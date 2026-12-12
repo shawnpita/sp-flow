@@ -7,8 +7,10 @@
   <title>SP Flow</title>
   <script>
     (function () {
-      // Preserve the repository path whether the visitor opens /sp-flow or /sp-flow/.
-      var basePath = window.location.pathname.endsWith("/")\n        ? window.location.pathname\n        : window.location.pathname + "/";
+      // Normalize /sp-flow to /sp-flow/ before resolving the app entry page.
+      var basePath = window.location.pathname.endsWith("/")
+        ? window.location.pathname
+        : window.location.pathname + "/";
       var target = new URL(basePath + "html/frontend/index.html", window.location.origin);
       target.search = window.location.search;
       target.hash = window.location.hash;
@@ -18,6 +20,6 @@
 </head>
 <body>
   <p>Opening SP Flow...</p>
-  <a href="https://shawnpita.github.io/sp-flow/html/frontend/index.html">Open SP Flow</a>
+  <a href="./html/frontend/index.html">Open SP Flow</a>
 </body>
 </html>
