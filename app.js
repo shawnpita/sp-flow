@@ -3,7 +3,7 @@
   "name": "sp-flow",
   "short_name": "SP",
   "id": "./",
-  "start_url": "./sp-flow/html/frontend/index.html",
+  "start_url": "./html/frontend/index.html",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#000000",
