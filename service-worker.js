@@ -1,10 +1,9 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
-const CACHE_NAME = "sp-flow-v8";
-// Dynamically resolve base URL from the service worker's own location so it works
-// on GitHub Pages (e.g. /sp-flow/), localhost, or custom domains without hardcoded paths.
-const BASE = new URL("./", self.location.href).href;
+const CACHE_NAME = "sp-flow-v9";
 
+// Derive the GitHub Pages project root from this file's own URL.
+const BASE = new URL("./", self.location.href).href;
 const OFFLINE_URL = new URL("html/frontend/offline.html", BASE).href;
 const INDEX_URL = new URL("html/frontend/index.html", BASE).href;
 
@@ -27,94 +26,75 @@ const PRECACHE_URLS = [
   new URL("images/icon2.png", BASE).href
 ];
 
-// INSTALL
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(
-        PRECACHE_URLS.map((url) => cache.add(url))
-      )
-    )
-  );
-
-  self.skipWaiting();
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // A missing optional image should not prevent the app from installing offline.
+    await Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(url)));
+    await self.skipWaiting();
+  })());
 });
 
-// ACTIVATE
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) =>
-            key.startsWith("sp-flow-") && key !== CACHE_NAME
-          )
-          .map((key) => caches.delete(key))
-      )
-    )
-  );
-
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter((key) => key.startsWith("sp-flow-") && key !== CACHE_NAME)
+      .map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
-// FETCH
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
 
-  // Do not cache Supabase requests.
+  // Never cache Supabase API calls or authentication responses.
   if (url.hostname.includes("supabase.co")) return;
 
-  // NETWORK-FIRST NAVIGATION
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, copy);
-            });
-          }
-
-          return response;
-        })
-        .catch(async () => {
-          return (
-            await caches.match(request) ||
-            await caches.match(INDEX_URL) ||
-            await caches.match(OFFLINE_URL)
-          );
-        })
-    );
-
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response?.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          cache.put(request, response.clone()).catch(() => {});
+        }
+        return response;
+      } catch {
+        return (await caches.match(request))
+          || (await caches.match(INDEX_URL))
+          || (await caches.match(OFFLINE_URL));
+      }
+    })());
     return;
   }
 
-  // CACHE-FIRST STATIC ASSETS
-  if (url.origin === location.origin) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const fresh = fetch(request)
-          .then((response) => {
-            if (response && response.ok) {
-              const copy = response.clone();
+  if (url.origin === self.location.origin) {
+    event.respondWith((async () => {
+      const cached = await caches.match(request);
+      if (cached) {
+        fetch(request).then(async (response) => {
+          if (response?.ok) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, response.clone());
+          }
+        }).catch(() => {});
+        return cached;
+      }
 
-              caches.open(CACHE_NAME).then((cache) => {
-                cache.put(request, copy);
-              });
-            }
-
-            return response;
-          })
-          .catch(() => cached);
-
-        return cached || fresh;
-      })
-    );
+      try {
+        const response = await fetch(request);
+        if (response?.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          cache.put(request, response.clone()).catch(() => {});
+        }
+        return response;
+      } catch {
+        return cached || Response.error();
+      }
+    })());
   }
 });
