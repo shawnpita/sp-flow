@@ -3,7 +3,7 @@
   "name": "sp-flow",
   "short_name": "SP",
   "description": "A creative studio for tools, projects, sound, design and development.",
-  "start_url": "./html/frontend/index.html",
+  "start_url": "./sp-flow/html/frontend/index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
