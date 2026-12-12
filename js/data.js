@@ -127,6 +127,25 @@ export function getToolCategoriesDisplay(tool, taxonomy = DEFAULT_TAXONOMY) {
 export const isToolNew = (tool) => Boolean(tool && !tool.hideNewBadge && tool.createdAt && (Date.now() - Number(tool.createdAt)) >= 0 && (Date.now() - Number(tool.createdAt)) < ONE_MONTH_MS);
 export const getToolNewDaysLeft = (tool) => (!isToolNew(tool) ? 0 : Math.ceil((ONE_MONTH_MS - (Date.now() - Number(tool.createdAt))) / 86400000));
 
+
+
+
+// Resolve local assets relative to the repository root.
+// Works with both GitHub Pages root sites and project sites.
+export function resolveAsset(src) {
+  if (!src || typeof src !== "string") return src;
+
+  const value = src.trim();
+
+  // Preserve external and embedded resources.
+  if (/^(https?:|data:|blob:|\/\/|#)/i.test(value)) {
+    return value;
+  }
+
+  const repositoryRoot = new URL("../", import.meta.url);
+  return new URL(value.replace(/^\/+/, ""), repositoryRoot).href;
+}
+
 export function toolMatchesCategory(tool, category) {
   if (!category || category.id === "__all__") return true;
   const code = String(category.code || "").toUpperCase(), label = String(category.label || "").toLowerCase(), aliases = (category.aliases || []).map((a) => String(a).toLowerCase());
