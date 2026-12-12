@@ -21,42 +21,42 @@ export const slugify = (s = "") => String(s).toLowerCase().trim().replace(/[^a-z
 
 export const defaultData = {
   slideshow: [
-    { src: "/images/pexels-mizunokozuki-13929967.jpg", alt: "Creative Studio Hub", cards: [{ heading: "Unified Studio", text: "Launch audio, 3D, VFX and code tools inside one workspace" }, { heading: "Local First", text: "Projects and stems stay cached right inside the app" }] },
-    { src: "/images/Screenshot (11).png", alt: "Audio & Mixing", cards: [{ heading: "Sound Engine", text: "Drop stems, MIDI and beats straight into your Room project" }, { heading: "Zero Friction", text: "Resume your latest session with a single tap from Home" }] },
-    { src: "/images/Screenshot (12).png", alt: "Visual Pipeline", cards: [{ heading: "VFX & Motion", text: "Layered shaders, compositing assets and visual presets" }, { heading: "Instant Switch", text: "Jump between tools without losing attached project files" }] },
-    { src: "/images/Jersey idea.jpeg", alt: "Design Systems", cards: [{ heading: "Brand & Mockups", text: "Craft crisp typography, layouts and high-res textures" }, { heading: "Ready Export", text: "Organize vector specs and assets per project" }] },
-    { src: "/images/NZMU 97 Athletic Jersey PREORDER.jpeg", alt: "3D & Spatial", cards: [{ heading: "3D Workflows", text: "Load GLB, OBJ and Blender scenes into Room containers" }, { heading: "Clean Pipeline", text: "Built to grow with every custom tool module you add" }] },
-    { src: "/images/y.jpg", alt: "Image Retouching", cards: [{ heading: "Pixel Lab", text: "Color grade and refine photography cleanly" }, { heading: "PWA Offline", text: "Keep reviewing local project assets without signal" }] },
-    { src: "/images/th.png", alt: "Developer Bench", cards: [{ heading: "Code & Scripts", text: "Attach source bundles and utility scripts to any project" }, { heading: "Omni Search", text: "Find tools, categories, projects and files instantly" }] },
-    { src: "/images/Big Kids' Air Jordan 11 Retro Low Shoes.jpeg", alt: "Asset Vault", cards: [{ heading: "Admin Pouch", text: "Private vault for admin notes, keys and raw files" }, { heading: "Custom Profile", text: "Personalize your nav identity with your own avatar" }] },
-    { src: "/images/Celtic-Cross-Pendant-600x600.jpeg", alt: "Cloud Sync", cards: [{ heading: "Supabase Sync", text: "Publish live Home layouts and tool cards globally" }, { heading: "Modular Routes", text: "Plug in future studio pages and modules seamlessly" }] },
-    { src: "/images/db006e8776b9eed4ca5ef87b115f8bca.jpg", alt: "Next Gen Tools", cards: [{ heading: "Always Fresh", text: "Newly deployed tools surface with a 30-day NEW marker" }, { heading: "Smart Picks", text: "Room adapts tool suggestions to what you actually use" }] },
+    { src: "/sp-flow/images/pexels-mizunokozuki-13929967.jpg", alt: "Creative Studio Hub", cards: [{ heading: "Unified Studio", text: "Launch audio, 3D, VFX and code tools inside one workspace" }, { heading: "Local First", text: "Projects and stems stay cached right inside the app" }] },
+    { src: "/sp-flow/images/Screenshot (11).png", alt: "Audio & Mixing", cards: [{ heading: "Sound Engine", text: "Drop stems, MIDI and beats straight into your Room project" }, { heading: "Zero Friction", text: "Resume your latest session with a single tap from Home" }] },
+    { src: "/sp-flow/images/Screenshot (12).png", alt: "Visual Pipeline", cards: [{ heading: "VFX & Motion", text: "Layered shaders, compositing assets and visual presets" }, { heading: "Instant Switch", text: "Jump between tools without losing attached project files" }] },
+    { src: "/sp-flow/images/Jersey idea.jpeg", alt: "Design Systems", cards: [{ heading: "Brand & Mockups", text: "Craft crisp typography, layouts and high-res textures" }, { heading: "Ready Export", text: "Organize vector specs and assets per project" }] },
+    { src: "/sp-flow/images/NZMU 97 Athletic Jersey PREORDER.jpeg", alt: "3D & Spatial", cards: [{ heading: "3D Workflows", text: "Load GLB, OBJ and Blender scenes into Room containers" }, { heading: "Clean Pipeline", text: "Built to grow with every custom tool module you add" }] },
+    { src: "/sp-flow/images/y.jpg", alt: "Image Retouching", cards: [{ heading: "Pixel Lab", text: "Color grade and refine photography cleanly" }, { heading: "PWA Offline", text: "Keep reviewing local project assets without signal" }] },
+    { src: "/sp-flow/images/th.png", alt: "Developer Bench", cards: [{ heading: "Code & Scripts", text: "Attach source bundles and utility scripts to any project" }, { heading: "Omni Search", text: "Find tools, categories, projects and files instantly" }] },
+    { src: "/sp-flow/images/Big Kids' Air Jordan 11 Retro Low Shoes.jpeg", alt: "Asset Vault", cards: [{ heading: "Admin Pouch", text: "Private vault for admin notes, keys and raw files" }, { heading: "Custom Profile", text: "Personalize your nav identity with your own avatar" }] },
+    { src: "/sp-flow/images/Celtic-Cross-Pendant-600x600.jpeg", alt: "Cloud Sync", cards: [{ heading: "Supabase Sync", text: "Publish live Home layouts and tool cards globally" }, { heading: "Modular Routes", text: "Plug in future studio pages and modules seamlessly" }] },
+    { src: "/sp-flow/images/db006e8776b9eed4ca5ef87b115f8bca.jpg", alt: "Next Gen Tools", cards: [{ heading: "Always Fresh", text: "Newly deployed tools surface with a 30-day NEW marker" }, { heading: "Smart Picks", text: "Room adapts tool suggestions to what you actually use" }] },
   ],
   taxonomy: structuredClone(DEFAULT_TAXONOMY),
   categories: [
-    { id: "cat-aud", code: "AUD", label: "Sound", src: "/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg", aliases: ["audio", "sound", "music"] },
-    { id: "cat-vfx", code: "VFX", label: "VFX", src: "/images/Adobe_Premiere_Pro_CC_icon.svg.png", aliases: ["vfx", "graphics", "motion"] },
-    { id: "cat-img", code: "IMG", label: "Image", src: "/images/Adobe software icon _ Premium Vector.jpg", aliases: ["image", "photo"] },
-    { id: "cat-3d", code: "3D", label: "3D", src: "/images/Blender 3d Logo - Blender Sticker.jpg", aliases: ["3d", "blender", "spatial"] },
-    { id: "cat-vid", code: "VID", label: "Video", src: "/images/Adobe_Premiere_Pro_CC_icon.svg.png", aliases: ["video", "film"] },
-    { id: "cat-dev", code: "DEV", label: "Code", src: "/images/Coding Icon Wallpaper for Android and iPhone.jpg", aliases: ["code", "dev", "script"] },
-    { id: "cat-dsn", code: "DSN", label: "Design", src: "/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg", aliases: ["design", "ui", "figma"] },
-    { id: "cat-cld", code: "CLD", label: "Cloud", src: "/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg", aliases: ["cloud", "aws", "deploy"] },
+    { id: "cat-aud", code: "AUD", label: "Sound", src: "/sp-flow/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg", aliases: ["audio", "sound", "music"] },
+    { id: "cat-vfx", code: "VFX", label: "VFX", src: "/sp-flow/images/Adobe_Premiere_Pro_CC_icon.svg.png", aliases: ["vfx", "graphics", "motion"] },
+    { id: "cat-img", code: "IMG", label: "Image", src: "/sp-flow/images/Adobe software icon _ Premium Vector.jpg", aliases: ["image", "photo"] },
+    { id: "cat-3d", code: "3D", label: "3D", src: "/sp-flow/images/Blender 3d Logo - Blender Sticker.jpg", aliases: ["3d", "blender", "spatial"] },
+    { id: "cat-vid", code: "VID", label: "Video", src: "/sp-flow/images/Adobe_Premiere_Pro_CC_icon.svg.png", aliases: ["video", "film"] },
+    { id: "cat-dev", code: "DEV", label: "Code", src: "/sp-flow/images/Coding Icon Wallpaper for Android and iPhone.jpg", aliases: ["code", "dev", "script"] },
+    { id: "cat-dsn", code: "DSN", label: "Design", src: "/sp-flow/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg", aliases: ["design", "ui", "figma"] },
+    { id: "cat-cld", code: "CLD", label: "Cloud", src: "/sp-flow/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg", aliases: ["cloud", "aws", "deploy"] },
   ],
   tools: [
-    { id: "science-sim-lab", name: "Sim Physics Lab", src: "/images/Recursos de Física y Química _ FisiQuímicamente.jpg", categories: ["DEV", "3D"], pageLink: "#room/create?tool=science-sim-lab", acceptedFiles: ".json,.js,.glb,.obj,.csv", createdAt: Date.now() - 45 * 86400000, hideNewBadge: false },
-    { id: "creative-suite", name: "Creative Suite", src: "/images/Adobe software icon _ Premium Vector.jpg", categories: ["IMG", "VFX", "DSN"], pageLink: "#room/create?tool=creative-suite", acceptedFiles: ".png,.jpg,.psd,.svg,.mp4,.aep", createdAt: Date.now() - 40 * 86400000, hideNewBadge: false },
-    { id: "glass-ui-forge", name: "Glass UI Forge", src: "/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg", categories: ["DSN", "IMG"], pageLink: "#room/create?tool=glass-ui-forge", acceptedFiles: ".fig,.svg,.png,.webp,.css", createdAt: Date.now() - 3 * 86400000, hideNewBadge: false },
-    { id: "fl-sound-engine", name: "FL Sound Engine", src: "/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg", categories: ["AUD"], pageLink: "#room/create?tool=fl-sound-engine", acceptedFiles: ".wav,.mp3,.flac,.mid,.flp", createdAt: Date.now() - 35 * 86400000, hideNewBadge: false },
-    { id: "blender-3d-studio", name: "Blender 3D", src: "/images/Blender 3d Logo - Blender Sticker.jpg", categories: ["3D", "VFX"], pageLink: "#room/create?tool=blender-3d-studio", acceptedFiles: ".blend,.glb,.gltf,.obj,.fbx", createdAt: Date.now() - 33 * 86400000, hideNewBadge: false },
-    { id: "synth-keys-deck", name: "Synth Keys Deck", src: "/images/Piano Black Buttons\u00a0_ Figma.jpg", categories: ["AUD", "VID"], pageLink: "#room/create?tool=synth-keys-deck", acceptedFiles: ".wav,.mid,.ogg,.mp3", createdAt: Date.now() - 38 * 86400000, hideNewBadge: false },
-    { id: "aws-cloud-studio", name: "Cloud Deploy", src: "/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg", categories: ["CLD", "DEV"], pageLink: "#room/create?tool=aws-cloud-studio", acceptedFiles: ".json,.yaml,.yml,.zip,.env", createdAt: Date.now() - 50 * 86400000, hideNewBadge: false },
-    { id: "code-workbench", name: "Code Bench", src: "/images/Coding Icon Wallpaper for Android and iPhone.jpg", categories: ["DEV"], pageLink: "#room/create?tool=code-workbench", acceptedFiles: ".js,.ts,.html,.css,.json,.zip", createdAt: Date.now() - 1 * 86400000, hideNewBadge: false },
+    { id: "science-sim-lab", name: "Sim Physics Lab", src: "/sp-flow/images/Recursos de Física y Química _ FisiQuímicamente.jpg", categories: ["DEV", "3D"], pageLink: "#room/create?tool=science-sim-lab", acceptedFiles: ".json,.js,.glb,.obj,.csv", createdAt: Date.now() - 45 * 86400000, hideNewBadge: false },
+    { id: "creative-suite", name: "Creative Suite", src: "/sp-flow/images/Adobe software icon _ Premium Vector.jpg", categories: ["IMG", "VFX", "DSN"], pageLink: "#room/create?tool=creative-suite", acceptedFiles: ".png,.jpg,.psd,.svg,.mp4,.aep", createdAt: Date.now() - 40 * 86400000, hideNewBadge: false },
+    { id: "glass-ui-forge", name: "Glass UI Forge", src: "/sp-flow/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg", categories: ["DSN", "IMG"], pageLink: "#room/create?tool=glass-ui-forge", acceptedFiles: ".fig,.svg,.png,.webp,.css", createdAt: Date.now() - 3 * 86400000, hideNewBadge: false },
+    { id: "fl-sound-engine", name: "FL Sound Engine", src: "/sp-flow/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg", categories: ["AUD"], pageLink："#room/create?tool=fl-sound-engine", acceptedFiles: ".wav,.mp3,.flac,.mid,.flp", createdAt: Date.now() - 35 * 86400000, hideNewBadge: false },
+    { id: "blender-3d-studio", name: "Blender 3D", src: "/sp-flow/images/Blender 3d Logo - Blender Sticker.jpg", categories: ["3D", "VFX"], pageLink: "#room/create?tool=blender-3d-studio", acceptedFiles: ".blend,.glb,.gltf,.obj,.fbx", createdAt: Date.now() - 33 * 86400000, hideNewBadge：false },
+    { id: "synth-keys-deck", name: "Synth Keys Deck", src: "/sp-flow/images/Piano Black Buttons/u00a0_ Figma.jpg", categories: ["AUD", "VID"], pageLink: "#room/create?tool=synth-keys-deck", acceptedFiles: ".wav,.mid,.ogg,.mp3", createdAt: Date.now() - 38 * 86400000, hideNewBadge: false },
+    { id: "aws-cloud-studio", name: "Cloud Deploy", src: "/sp-flow/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg", categories: ["CLD", "DEV"], pageLink: "#room/create?tool=aws-cloud-studio", acceptedFiles: ".json,.yaml,.yml,.zip,.env", createdAt: Date.now() - 50 * 86400000, hideNewBadge: false },
+    { id: "code-workbench", name: "Code Bench", src: "/sp-flow/images/Coding Icon Wallpaper for Android and iPhone.jpg", categories: ["DEV"], pageLink: "#room/create?tool=code-workbench", acceptedFiles: ".js,.ts,.html,.css,.json,.zip", createdAt: Date.now() - 1 * 86400000, hideNewBadge: false },
   ],
 };
 
 function inferTool(prod, idx) {
-  const src = String(prod?.src || "").replace("/images/images/", "/images/"), lower = src.toLowerCase();
+  const src = String(prod?.src || "").replace("/sp-flow/images/images/", "/sp-flow/images/"), lower = src.toLowerCase();
   let name = prod?.name || prod?.title || "";
   let categories = Array.isArray(prod?.categories) ? prod.categories : [];
   if (!name) {
@@ -126,25 +126,6 @@ export function getToolCategoriesDisplay(tool, taxonomy = DEFAULT_TAXONOMY) {
 
 export const isToolNew = (tool) => Boolean(tool && !tool.hideNewBadge && tool.createdAt && (Date.now() - Number(tool.createdAt)) >= 0 && (Date.now() - Number(tool.createdAt)) < ONE_MONTH_MS);
 export const getToolNewDaysLeft = (tool) => (!isToolNew(tool) ? 0 : Math.ceil((ONE_MONTH_MS - (Date.now() - Number(tool.createdAt))) / 86400000));
-
-
-
-
-// Resolve local assets relative to the repository root.
-// Works with both GitHub Pages root sites and project sites.
-export function resolveAsset(src) {
-  if (!src || typeof src !== "string") return src;
-
-  const value = src.trim();
-
-  // Preserve external and embedded resources.
-  if (/^(https?:|data:|blob:|\/\/|#)/i.test(value)) {
-    return value;
-  }
-
-  const repositoryRoot = new URL("../", import.meta.url);
-  return new URL(value.replace(/^\/+/, ""), repositoryRoot).href;
-}
 
 export function toolMatchesCategory(tool, category) {
   if (!category || category.id === "__all__") return true;
