@@ -188,7 +188,9 @@
     </div>
 
     <script>
-      if ("serviceWorker" in navigator) navigator.serviceWorker.register("/service-worker.js").catch(() => {});
+      if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sp-flow/service-worker.js", {
+  scope: "/sp-flow/"
+}).catch(console.error);
       let deferredPrompt;
       const installBtn = document.getElementById("install-btn"), menuBadge = document.getElementById("menu-badge");
       window.addEventListener("beforeinstallprompt", (e) => {
