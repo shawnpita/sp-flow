@@ -8,7 +8,19 @@ export const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
    GitHub Pages project: /sp-flow/
    ========================================================= */
 
-const APP_ROOT = new URL("../", import.meta.url);
+const APP_ROOT = (() => {
+  try {
+    const loc = typeof window !== "undefined" ? window.location.href : "https://shawnpita.github.io/sp-flow/html/frontend/index.html";
+    // If running under /html/frontend/, root is two levels up. Otherwise ./
+    const u = new URL(loc);
+    if (u.pathname.includes("/html/frontend")) {
+      return new URL("../../", u.href);
+    }
+    return new URL("./", u.href);
+  } catch (e) {
+    return new URL("../../", import.meta.url);
+  }
+})();
 
 export function resolveAsset(src) {
   if (!src || typeof src !== "string") {
