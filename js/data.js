@@ -47,8 +47,26 @@ export const defaultData = {
     { id: "science-sim-lab", name: "Sim Physics Lab", src: "/sp-flow/images/Recursos de Física y Química _ FisiQuímicamente.jpg", categories: ["DEV", "3D"], pageLink: "#room/create?tool=science-sim-lab", acceptedFiles: ".json,.js,.glb,.obj,.csv", createdAt: Date.now() - 45 * 86400000, hideNewBadge: false },
     { id: "creative-suite", name: "Creative Suite", src: "/sp-flow/images/Adobe software icon _ Premium Vector.jpg", categories: ["IMG", "VFX", "DSN"], pageLink: "#room/create?tool=creative-suite", acceptedFiles: ".png,.jpg,.psd,.svg,.mp4,.aep", createdAt: Date.now() - 40 * 86400000, hideNewBadge: false },
     { id: "glass-ui-forge", name: "Glass UI Forge", src: "/sp-flow/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg", categories: ["DSN", "IMG"], pageLink: "#room/create?tool=glass-ui-forge", acceptedFiles: ".fig,.svg,.png,.webp,.css", createdAt: Date.now() - 3 * 86400000, hideNewBadge: false },
-    { id: "fl-sound-engine", name: "FL Sound Engine", src: "/sp-flow/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg", categories: ["AUD"], pageLink："#room/create?tool=fl-sound-engine", acceptedFiles: ".wav,.mp3,.flac,.mid,.flp", createdAt: Date.now() - 35 * 86400000, hideNewBadge: false },
-    { id: "blender-3d-studio", name: "Blender 3D", src: "/sp-flow/images/Blender 3d Logo - Blender Sticker.jpg", categories: ["3D", "VFX"], pageLink: "#room/create?tool=blender-3d-studio", acceptedFiles: ".blend,.glb,.gltf,.obj,.fbx", createdAt: Date.now() - 33 * 86400000, hideNewBadge：false },
+    {
+  id: "fl-sound-engine",
+  name: "FL Sound Engine",
+  src: "/sp-flow/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg",
+  categories: ["AUD"],
+  pageLink: "#room/create?tool=fl-sound-engine",
+  acceptedFiles: ".wav,.mp3,.flac,.mid,.flp",
+  createdAt: Date.now() - 35 * 86400000,
+  hideNewBadge: false
+},
+{
+  id: "blender-3d-studio",
+  name: "Blender 3D",
+  src: "/sp-flow/images/Blender 3d Logo - Blender Sticker.jpg",
+  categories: ["3D", "VFX"],
+  pageLink: "#room/create?tool=blender-3d-studio",
+  acceptedFiles: ".blend,.glb,.gltf,.obj,.fbx",
+  createdAt: Date.now() - 33 * 86400000,
+  hideNewBadge: false
+},
     { id: "synth-keys-deck", name: "Synth Keys Deck", src: "/sp-flow/images/Piano Black Buttons/u00a0_ Figma.jpg", categories: ["AUD", "VID"], pageLink: "#room/create?tool=synth-keys-deck", acceptedFiles: ".wav,.mid,.ogg,.mp3", createdAt: Date.now() - 38 * 86400000, hideNewBadge: false },
     { id: "aws-cloud-studio", name: "Cloud Deploy", src: "/sp-flow/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg", categories: ["CLD", "DEV"], pageLink: "#room/create?tool=aws-cloud-studio", acceptedFiles: ".json,.yaml,.yml,.zip,.env", createdAt: Date.now() - 50 * 86400000, hideNewBadge: false },
     { id: "code-workbench", name: "Code Bench", src: "/sp-flow/images/Coding Icon Wallpaper for Android and iPhone.jpg", categories: ["DEV"], pageLink: "#room/create?tool=code-workbench", acceptedFiles: ".js,.ts,.html,.css,.json,.zip", createdAt: Date.now() - 1 * 86400000, hideNewBadge: false },
