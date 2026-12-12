@@ -1,10 +1,22 @@
 // service-worker.js — Offline-first shell + Network-first navigation with Glass Offline fallback.
-const CACHE_NAME = "sp-flow-v4";
-const OFFLINE_URL = "/html/frontend/offline.html";
+const CACHE_NAME = "sp-flow-v5";
+const BASE = "/sp-flow/";
+
+const OFFLINE_URL = `${BASE}html/frontend/offline.html`;
+
 const PRECACHE_URLS = [
-  "/", "/html/frontend/index.html", "/html/frontend/offline.html",
-  "/html/frontend/css/style.css", "/html/frontend/css/pages.css",
-  "/js/data.js", "/js/db.js", "/js/store.js", "/js/main.js", "/js/router.js", "/js/pages.js", "/manifest.json",
+  `${BASE}`,
+  `${BASE}html/frontend/index.html`,
+  `${BASE}html/frontend/offline.html`,
+  `${BASE}html/frontend/css/style.css`,
+  `${BASE}html/frontend/css/pages.css`,
+  `${BASE}js/data.js`,
+  `${BASE}js/db.js`,
+  `${BASE}js/store.js`,
+  `${BASE}js/main.js`,
+  `${BASE}js/router.js`,
+  `${BASE}js/pages.js`,
+  `${BASE}manifest.json`
 ];
 
 self.addEventListener("install", (e) => {
