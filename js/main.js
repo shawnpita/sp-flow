@@ -1,6 +1,6 @@
 // js/main.js — Main Home Controller: Slideshow, Categories, Multi-Row Blurred Tools Deck,
 // Continue/First-Project CTA, Omni-Search, & Profile Avatar Sync.
-import { defaultData, normalizeAppData, toolMatchesCategory, getToolsForInterest, interestMatchesQuery, renderFontAwesomeIconHTML } from "./data.js";
+import { defaultData, normalizeAppData, toolMatchesCategory, getToolsForInterest, interestMatchesQuery, renderFontAwesomeIconHTML, resolveAsset } from "./data.js";
 import { loadData, readCache, session, signIn } from "./db.js";
 import { getProfile, getProjects, getLastProject, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
@@ -52,7 +52,7 @@ function loadSlideshow(slidesData) {
   slidesData.forEach((slide, idx) => {
     const d = document.createElement("div");
     d.className = `hmpg-slides${idx === 0 ? " hmpg-active" : ""}`;
-    d.innerHTML = `<div class="hmpg-slide-media"><img src="${esc(slide.src)}" alt="${esc(slide.alt || `Slide ${idx + 1}`)}" /></div><div class="hmpg-slide-content">${(slide.cards || []).map((c) => `<div class="hmpg-content-card"><h3 class="hmpg-card-heading">${esc(c.heading)}</h3><p class="hmpg-card-text">${esc(c.text)}</p></div>`).join("")}</div>`;
+    d.innerHTML = `<div class="hmpg-slide-media"><img src="${esc(resolveAsset(slide.src))}" alt="${esc(slide.alt || `Slide ${idx + 1}`)}" /></div><div class="hmpg-slide-content">${(slide.cards || []).map((c) => `<div class="hmpg-content-card"><h3 class="hmpg-card-heading">${esc(c.heading)}</h3><p class="hmpg-card-text">${esc(c.text)}</p></div>`).join("")}</div>`;
     container.appendChild(d);
     const dot = Object.assign(document.createElement("button"), { type: "button", className: `hmpg-dot${idx === 0 ? " hmpg-active-dot" : ""}` });
     dot.setAttribute("aria-label", `Go to slide ${idx + 1}`);
@@ -173,7 +173,7 @@ function loadCategories(categoriesData) {
     btn.dataset.catId = cat.id;
     btn.innerHTML = cat.isAll
       ? `<span class="hmpg-cat-icon-badge"><i class="fa-solid fa-layer-group"></i></span><span class="hmpg-category-label">All Tools</span>`
-      : `<img class="hmpg-category-image" src="${esc(cat.src)}" alt="${esc(cat.label)}" onerror="this.style.display='none'" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span>`;
+      : `<img class="hmpg-category-image" src="${esc(resolveAsset(cat.src))}" alt="${esc(cat.label)}" onerror="this.style.display='none'" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span>`;
     btn.addEventListener("click", () => {
       if (container.dataset.dragging === "1") return;
       activeCategoryId = activeCategoryId === cat.id && cat.id !== "__all__" ? "__all__" : cat.id;
