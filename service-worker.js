@@ -1,5 +1,6 @@
-// service-worker.js — Offline-first shell + Network-first navigation with Glass Offline fallback.
-const CACHE_NAME = "sp-flow-v5";
+// service-worker.js — SP-Flow Offline-first Service Worker.
+
+const CACHE_NAME = "sp-flow-v7";
 const BASE = "/sp-flow/";
 
 const OFFLINE_URL = `${BASE}html/frontend/offline.html`;
@@ -15,42 +16,100 @@ const PRECACHE_URLS = [
   `${BASE}js/store.js`,
   `${BASE}js/main.js`,
   `${BASE}js/router.js`,
+  `${BASE}js/home-polish.js`,
   `${BASE}js/pages.js`,
-  `${BASE}manifest.json`
+  `${BASE}manifest.json`,
+  `${BASE}images/icon.png`,
+  `${BASE}images/icon2.png`
 ];
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then((c) => Promise.allSettled(PRECACHE_URLS.map((u) => c.add(u)))));
+// INSTALL
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(
+        PRECACHE_URLS.map((url) => cache.add(url))
+      )
+    )
+  );
+
   self.skipWaiting();
 });
 
-self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))));
+// ACTIVATE
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((key) =>
+            key.startsWith("sp-flow-") && key !== CACHE_NAME
+          )
+          .map((key) => caches.delete(key))
+      )
+    )
+  );
+
   self.clients.claim();
 });
 
-self.addEventListener("fetch", (e) => {
-  const req = e.request;
-  if (req.method !== "GET") return;
-  const url = new URL(req.url);
+// FETCH
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+
+  // Do not cache Supabase requests.
   if (url.hostname.includes("supabase.co")) return;
 
-  if (req.mode === "navigate") {
-    e.respondWith(
-      fetch(req).then((res) => { const c = res.clone(); caches.open(CACHE_NAME).then((ca) => ca.put(req, c)); return res; })
-        .catch(async () => (await caches.match(req)) || (await caches.match("caches.match(`${BASE}html/frontend/index.html`)")) || (await caches.match(OFFLINE_URL)))
+  // NETWORK-FIRST NAVIGATION
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(request, copy);
+            });
+          }
+
+          return response;
+        })
+        .catch(async () => {
+          return (
+            await caches.match(request) ||
+            await caches.match(`${BASE}html/frontend/index.html`) ||
+            await caches.match(OFFLINE_URL)
+          );
+        })
     );
+
     return;
   }
 
+  // CACHE-FIRST STATIC ASSETS
   if (url.origin === location.origin) {
-    e.respondWith(
-      caches.match(req).then((cached) => {
-        const fetched = fetch(req).then((res) => {
-          if (res && res.status === 200) { const c = res.clone(); caches.open(CACHE_NAME).then((ca) => ca.put(req, c)); }
-          return res;
-        }).catch(() => cached);
-        return cached || fetched;
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        const fresh = fetch(request)
+          .then((response) => {
+            if (response && response.ok) {
+              const copy = response.clone();
+
+              caches.open(CACHE_NAME).then((cache) => {
+                cache.put(request, copy);
+              });
+            }
+
+            return response;
+          })
+          .catch(() => cached);
+
+        return cached || fresh;
       })
     );
   }
