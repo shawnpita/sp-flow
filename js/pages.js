@@ -352,7 +352,7 @@ const resources = [
   { icon: "fa-solid fa-check-double", name: "Can I use", note: "Browser support tables", href: "https://caniuse.com" },
   { icon: "fa-solid fa-icons", name: "Font Awesome", note: "Icon search", href: "https://fontawesome.com/icons" },
   { icon: "fa-solid fa-bolt", name: "web.dev", note: "Performance and PWA guides", href: "https://web.dev" },
-  { icon: "fa-brands fa-github", name: "GitHub", note: "Your repositories", href: "https://github.com/shawnpita" },
+  { icon: "fa-brands fa-github", name: "GitHub", note: "Your repositories", href: "https://github.com" },
 ];
 const devTools = [
   { icon: "fa-solid fa-terminal", name: "Console", note: "Run snippets" },

@@ -538,11 +538,11 @@ function syncExploreHeaderBtn(routeName = window.spRouter?.getRoute?.()?.name ||
   if (onExplore) {
     btn.title = "Open Saved Tools & Resources";
     btn.setAttribute("aria-label", "Open Saved Tools & Resources");
-    btn.innerHTML = `<i class="fa-solid fa-bookmark"></i><span class="hmpg-hd-label">Saved</span>${count ? `<span class="hmpg-hd-saved-count">${count}</span>` : ""}`;
+    btn.innerHTML = `<span class="hmpg-hd-label">Saved</span>${count ? `<span class="hmpg-hd-saved-count">${count}</span>` : ""}`;
   } else {
     btn.title = onSaved ? "Back to Explore" : "Explore Studio";
     btn.setAttribute("aria-label", onSaved ? "Back to Explore" : "Explore Studio");
-    btn.innerHTML = `<i class="fa-solid fa-compass"></i><span class="hmpg-hd-label">Explore</span>`;
+    btn.innerHTML = `<span class="hmpg-hd-label">Explore</span>`;
   }
 }
 

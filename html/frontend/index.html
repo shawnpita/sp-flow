@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <link rel="stylesheet" href="/html/frontend/css/style.css">
-  <link rel="stylesheet" href="/html/frontend/css/pages.css">
+  <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/pages.css">
 
-  <link rel="manifest" href="/manifest.json">
+  <link rel="manifest" href="../../manifest.json">
 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 
-  <script type="module" src="/js/main.js"></script>
-  <script type="module" src="/js/router.js"></script>
+  <script type="module" src="../../js/main.js"></script>
+  <script type="module" src="../../js/router.js"></script>
 </head>
   <body class="hmpg-body">
     <svg width="0" height="0" class="hmpg-svg-defs" aria-hidden="true">
@@ -40,7 +40,7 @@
       </div>
 
       <div class="hmpg-header-actions">
-        <button type="button" class="hmpg-hd-btn hmpg-hd-explore" data-action="explore" title="Explore Studio" aria-label="Explore Studio"><i class="fa-solid fa-compass"></i><span class="hmpg-hd-label">Explore</span></button>
+        <button type="button" class="hmpg-hd-btn hmpg-hd-explore" data-action="explore" title="Explore Studio" aria-label="Explore Studio"><span class="hmpg-hd-label">Explore</span></button>
         <button type="button" class="hmpg-hd-btn hmpg-hd-pro" data-action="heavyduty" title="Open Studio Room" aria-label="Open Studio Room"><i class="fa-solid fa-cubes"></i><span class="hmpg-hd-label">Room</span></button>
         <button type="button" class="hmpg-hd-btn hmpg-hd-bag" data-action="bag" title="Create New Project" aria-label="Create New Project"><i class="fa-solid fa-folder-plus"></i></button>
         <button type="button" class="hmpg-hd-btn hmpg-hd-menu" onclick="toggleMenu()" title="Open Menu" aria-label="Open Menu" aria-expanded="false" aria-controls="hmpg-menu">
@@ -204,7 +204,7 @@
       document.addEventListener("DOMContentLoaded", () => {
         const w = document.getElementById("flt-social-widget");
         w?.querySelector("ul li:nth-child(4)")?.addEventListener("click", () => window.open("https://www.instagram.com/rushawn_255/", "_blank"));
-        w?.querySelector("ul li:nth-child(3)")?.addEventListener("click", () => window.open("https://github.com/shawnpita", "_blank"));
+        w?.querySelector("ul li:nth-child(3)")?.addEventListener("click", () => window.open("https://github.com", "_blank"));
       });
       window.addEventListener("click", (e) => { if (e.target === document.getElementById("dashboard-modal") && typeof closeDashboardModal === "function") closeDashboardModal(); });
     </script>
