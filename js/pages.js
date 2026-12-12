@@ -647,7 +647,7 @@ const adminHomeRoute = {
           <h3 class="pg-h3"><i class="fa-solid fa-thumbtack"></i> Pinned Slideshow Image</h3>
           <p class="pg-hint">Change the photo pinned at the top-right corner of the Home slideshow.</p>
           <div class="pg-admin-item" style="padding:10px 0 4px; background:transparent; border:none; box-shadow:none">
-            <img id="ah-pin-preview" src="${esc(pinSrc)}" alt="Pinned preview" class="pg-admin-thumb" onerror="this.src='/images/icon.jpeg'" />
+            <img id="ah-pin-preview" src="${esc(resolveAsset(pinSrc))}" alt="Pinned preview" class="pg-admin-thumb" onerror="this.src='${esc(resolveAsset('/images/icon.jpeg'))}'" />
             <div class="pg-admin-item-info">
               <label class="pg-mini-label">Pinned Image URL or Path</label>
               <input id="ah-pin-url" class="pg-input" value="${esc(pinSrc)}" placeholder="/images/DESIGN _.jpg or https://..." />

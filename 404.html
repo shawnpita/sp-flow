@@ -5,12 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>sp-flow</title>
     <script>
-      // Single Page App redirect for GitHub Pages
       (function() {
-        var pathSegments = location.pathname.split("/").filter(Boolean);
-        // If repo name exists in path (e.g. /sp-flow/...)
-        var repo = pathSegments[0] === "sp-flow" ? "/sp-flow/" : "/";
-        var redirectUrl = repo + "html/frontend/index.html" + location.search + location.hash;
+        var segments = location.pathname.split("/").filter(Boolean);
+        var isGitHubPagesRepo = location.hostname.endsWith(".github.io") && segments.length > 0;
+        var prefix = isGitHubPagesRepo ? "/" + segments[0] + "/" : "/";
+        var redirectUrl = prefix + "html/frontend/index.html" + (location.search || "") + (location.hash || "");
         location.replace(redirectUrl);
       })();
     </script>
