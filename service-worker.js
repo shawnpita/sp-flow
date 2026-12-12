@@ -38,7 +38,7 @@ self.addEventListener("fetch", (e) => {
   if (req.mode === "navigate") {
     e.respondWith(
       fetch(req).then((res) => { const c = res.clone(); caches.open(CACHE_NAME).then((ca) => ca.put(req, c)); return res; })
-        .catch(async () => (await caches.match(req)) || (await caches.match("/html/frontend/index.html")) || (await caches.match(OFFLINE_URL)))
+        .catch(async () => (await caches.match(req)) || (await caches.match("caches.match(`${BASE}html/frontend/index.html`)")) || (await caches.match(OFFLINE_URL)))
     );
     return;
   }
