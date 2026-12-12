@@ -1,3 +1,4 @@
+
 {
   "name": "sp-flow",
   "short_name": "SP",
@@ -10,12 +11,14 @@
     {
       "src": "/sp-flow/images/icon.jpeg",
       "sizes": "192x192",
-      "type": "image/jpeg"
+      "type": "image/jpeg",
+      "purpose": "any maskable"
     },
     {
       "src": "/sp-flow/images/icon.jpeg",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/jpeg",
+      "purpose": "any maskable"
     }
   ]
 }
