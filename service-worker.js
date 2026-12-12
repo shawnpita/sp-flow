@@ -1,7 +1,7 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
 const CACHE_NAME = "sp-flow-v7";
-const BASE = "/sp-flow/";
+const BASE = "/";
 
 const OFFLINE_URL = `${BASE}html/frontend/offline.html`;
 

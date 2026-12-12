@@ -1,5 +1,10 @@
 // js/pages.js — Room, Dev, Profile, Admin Dashboard, Edit Home Page, & Admin Pouch screens.
-import { defaultData, normalizeAppData, getToolCategoriesDisplay, isToolNew, getToolNewDaysLeft, getAcceptedFilesInfo, slugify } from "./data.js";
+import {
+  defaultData, normalizeAppData, resolveAsset, getToolCategoriesDisplay, isToolNew,
+  getToolNewDaysLeft, getAcceptedFilesInfo, getToolsForInterest, suggestToolsForInterest,
+  THEME_COLOR_PRESETS, STUDIO_IMAGE_PRESETS, DEFAULT_EXPLORE_CONFIG, hexToGlow,
+  renderFontAwesomeIconHTML, slugify
+} from "./data.js";
 import { readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, session, signIn, signOut } from "./db.js";
 import {
   getProfile, updateProfile, processAvatarFile, isAdminProfile, setAdminLocal, setSupabaseAdminActive,
@@ -7,10 +12,82 @@ import {
   attachToolToProject, updateProjectInfo, deleteProject, getSuggestedRoomTools,
   getPouches, createPouch, deletePouch, addPouchNote, addPouchFiles, getPouchFileRecord,
   setPouchFileCloudUrl, deletePouchItem, formatBytes, formatRelativeTime,
+  getSavedItems, getSavedTotalCount, isItemSaved, toggleSavedItem, clearSavedItems,
 } from "./store.js";
 
 export const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const getAppData = () => readCache() || normalizeAppData(defaultData);
+
+const INTEREST_ICON_PRESETS = [
+  "fa-solid fa-share-nodes", "fa-solid fa-terminal", "fa-solid fa-wand-magic-sparkles",
+  "fa-solid fa-music", "fa-solid fa-pen-nib", "fa-solid fa-clapperboard",
+  "fa-solid fa-compass", "fa-solid fa-cube", "fa-solid fa-camera",
+  "fa-solid fa-headphones", "fa-solid fa-bolt", "fa-solid fa-rocket",
+  "fa-solid fa-palette", "fa-solid fa-code", "fa-solid fa-film",
+  "fa-solid fa-gamepad", "fa-solid fa-microphone-lines", "fa-solid fa-cloud"
+];
+
+function safeHex(val, fallback = "#3b82f6") {
+  const s = String(val || "").trim();
+  if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(s)) return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
+  return fallback;
+}
+
+function safeOpenLink(rawLink, navigate, triggerEl) {
+  const link = String(rawLink || "").trim();
+  if (!link) return;
+  if (/^https?:\/\//i.test(link)) {
+    window.open(link, "_blank", "noopener");
+    return;
+  }
+  const clean = link.replace(/^#/, "");
+  const [path, qs] = clean.split("?");
+  const params = {};
+  if (qs) new URLSearchParams(qs).forEach((v, k) => { params[k] = v; });
+  navigate(path || "explore", params, { triggerEl });
+}
+
+function buildInterestStyleVars(interest) {
+  const baseAccent = interest?.accent || "#2563eb";
+  const l = interest?.themeColors?.light || {};
+  const d = interest?.themeColors?.dark || {};
+  const lAccent = l.accent || baseAccent;
+  const dAccent = d.accent || baseAccent;
+  const vars = [
+    `--int-accent:${esc(baseAccent)}`,
+    `--int-glow:${esc(interest?.glow || hexToGlow(baseAccent, 0.24))}`,
+    `--int-accent-light:${esc(lAccent)}`,
+    `--int-glow-light:${esc(l.glow || hexToGlow(lAccent, 0.26))}`,
+    `--int-title-light:${esc(l.title || "#f5f397")}`,
+    `--int-accent-dark:${esc(dAccent)}`,
+    `--int-glow-dark:${esc(d.glow || hexToGlow(dAccent, 0.24))}`,
+    `--int-title-dark:${esc(d.title || "#f5f397")}`
+  ];
+  if (l.text) vars.push(`--int-text-light:${esc(l.text)}`);
+  if (l.badgeBg) vars.push(`--int-badge-bg-light:${esc(l.badgeBg)}`);
+  if (l.badgeText) vars.push(`--int-badge-text-light:${esc(l.badgeText)}`);
+  if (d.text) vars.push(`--int-text-dark:${esc(d.text)}`);
+  if (d.badgeBg) vars.push(`--int-badge-bg-dark:${esc(d.badgeBg)}`);
+  if (d.badgeText) vars.push(`--int-badge-text-dark:${esc(d.badgeText)}`);
+  return vars.join(";");
+}
+
+function buildSectionStyleVars(sec) {
+  const l = sec?.themeColors?.light || {};
+  const d = sec?.themeColors?.dark || {};
+  const vars = [
+    `--sec-accent-light:${esc(l.accent || "#2563eb")}`,
+    `--sec-accent-dark:${esc(d.accent || "#60a5fa")}`
+  ];
+  if (l.surface) vars.push(`--sec-surface-light:${esc(l.surface)}`);
+  if (l.title) vars.push(`--sec-title-light:${esc(l.title)}`);
+  if (l.text) vars.push(`--sec-text-light:${esc(l.text)}`);
+  if (d.surface) vars.push(`--sec-surface-dark:${esc(d.surface)}`);
+  if (d.title) vars.push(`--sec-title-dark:${esc(d.title)}`);
+  if (d.text) vars.push(`--sec-text-dark:${esc(d.text)}`);
+  return vars.join(";");
+}
 
 export function showToast(msg, type = "info") {
   let host = document.getElementById("sp-toast-host");
@@ -51,8 +128,10 @@ export function renderToolPillsHTML(tool, taxonomy) {
 }
 
 export function renderToolCardHTML(tool, taxonomy, extraClass = "") {
+  const saved = isItemSaved("tools", tool.id);
   return `
     <article class="hmpg-tool-card ${extraClass}" data-tool-id="${esc(tool.id)}" tabindex="0" role="button" aria-label="Open ${esc(tool.name)} in Room">
+      <button type="button" class="hmpg-save-dot-btn${saved ? " is-saved" : ""}" data-save-tool="${esc(tool.id)}" aria-label="${saved ? "Remove from Saved" : "Save tool"}" title="${saved ? "Saved" : "Save"}"><i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark"></i></button>
       ${isToolNew(tool) ? '<span class="hmpg-tool-new">NEW</span>' : ""}
       <div class="hmpg-tool-thumb">
         <img src="${esc(tool.src)}" alt="${esc(tool.name)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
@@ -108,7 +187,10 @@ const roomRoute = {
       </section>`;
   },
   mount: (page, { navigate, rerender }) => {
-    page.querySelectorAll(".pg-room-tool-card").forEach((c) => c.addEventListener("click", () => navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c })));
+    page.querySelectorAll(".pg-room-tool-card").forEach((c) => c.addEventListener("click", (e) => {
+      if (e.target.closest("[data-save-tool]")) return;
+      navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
+    }));
     page.querySelectorAll(".pg-project-card").forEach((c) => c.addEventListener("click", (e) => {
       if (!e.target.closest("[data-delete-project]")) navigate("room/workspace", { project: c.dataset.projectId }, { triggerEl: c });
     }));
@@ -288,24 +370,41 @@ const profileRoute = {
   parentTab: "profile",
   render: () => {
     const profile = getProfile(), dark = document.documentElement.classList.contains("hmpg-dark-mode"), adminOn = isAdminProfile(), pouches = getPouches();
-    return head("Profile") + `
-      <section class="pg-card pg-profile">
-        <label class="pg-avatar-picker" title="Choose profile icon">
-          <input type="file" id="pg-avatar-input" accept="image/*" hidden />
-          ${profile.avatarDataUrl ? `<img class="pg-avatar" src="${esc(profile.avatarDataUrl)}" alt="Profile Icon" />` : `<div class="pg-avatar pg-avatar-placeholder">${avatarPlaceholderSvg}</div>`}
-          <span class="pg-avatar-cam"><i class="fa-solid fa-camera"></i></span>
-        </label>
-        <div class="pg-profile-meta">
-          <div class="pg-profile-name-row"><b>${esc(profile.name)}</b>${adminOn ? '<span class="pg-admin-badge"><i class="fa-solid fa-shield-halved"></i> Admin</span>' : ""}</div>
-          <small>${esc(profile.email)}</small>
+    const displayName = (profile.name || "").trim(), displayHandle = (profile.email || "").trim(), hasIdentity = Boolean(displayName || displayHandle);
+    const projectsCount = getProjects().length, savedCount = getSavedTotalCount();
+    return `<div class="pg-profile-bg" aria-hidden="true"></div>` + head("Profile") + `
+      <section class="pg-profile">
+        <div class="pg-profile-top-row">
+          <label class="pg-avatar-picker" title="Choose profile icon">
+            <input type="file" id="pg-avatar-input" accept="image/*" hidden />
+            ${profile.avatarDataUrl ? `<img class="pg-avatar" src="${esc(profile.avatarDataUrl)}" alt="Profile Icon" />` : `<div class="pg-avatar pg-avatar-placeholder">${avatarPlaceholderSvg}</div>`}
+            <span class="pg-avatar-cam"><i class="fa-solid fa-camera"></i></span>
+          </label>
           <div class="pg-profile-btns">
-            <label class="hmpg-profile-btn" for="pg-avatar-input">Choose Icon</label>
+            <label class="hmpg-profile-btn" for="pg-avatar-input"><i class="fa-solid fa-image"></i> Choose Icon</label>
             ${profile.avatarDataUrl ? `<button type="button" id="pg-reset-avatar" class="pg-ghost-btn">Use Placeholder</button>` : ""}
           </div>
         </div>
+        <div class="pg-profile-meta">
+          <h2 class="pg-profile-display-name ${displayName ? "" : "is-pending"}">${esc(displayName || "Waiting for user")}</h2>
+          <p class="pg-profile-handle">${esc(displayHandle || "Enter your name and handle below to set up this space")}</p>
+        </div>
+        <div class="pg-profile-pills">
+          <button type="button" class="pg-profile-stat-pill" data-go="room">
+            <i class="fa-solid fa-cubes"></i>
+            <span><b>${projectsCount}</b> Projects</span>
+          </button>
+          <button type="button" class="pg-profile-stat-pill" data-go="explore/saved">
+            <i class="fa-solid fa-bookmark"></i>
+            <span><b>${savedCount}</b> Saved</span>
+          </button>
+          ${adminOn
+            ? `<button type="button" class="pg-profile-stat-pill is-admin" data-go="profile/admin"><i class="fa-solid fa-shield-halved"></i><span>Admin</span></button>`
+            : `<button type="button" class="pg-profile-stat-pill" onclick="openDashboardModal()"><i class="fa-solid fa-user-shield"></i><span>${hasIdentity ? "Member" : "Guest"}</span></button>`}
+        </div>
       </section>
       <section class="pg-card pg-list" style="margin-top:14px">
-        <div class="pg-row"><span class="pg-ico"><i class="fa-solid fa-user-pen"></i></span><span class="pg-grow"><input id="pg-edit-name" class="pg-inline-input" value="${esc(profile.name)}" placeholder="Display name" /><input id="pg-edit-email" class="pg-inline-input pg-inline-sub" value="${esc(profile.email)}" placeholder="Email / Handle" /></span><button type="button" id="pg-save-profile" class="pg-pill-btn">Save</button></div>
+        <div class="pg-row"><span class="pg-ico"><i class="fa-solid fa-user-pen"></i></span><span class="pg-grow"><input id="pg-edit-name" class="pg-inline-input" value="${esc(displayName)}" placeholder="Enter your name" /><input id="pg-edit-email" class="pg-inline-input pg-inline-sub" value="${esc(displayHandle)}" placeholder="Enter email or handle" /></span><button type="button" id="pg-save-profile" class="pg-pill-btn">Save</button></div>
         <div class="pg-row"><span class="pg-ico"><i class="fa-solid fa-moon"></i></span><span class="pg-grow"><b>Dark mode</b><small>Syncs across Studio &amp; Offline page</small></span><label class="hmpg-switch"><input type="checkbox" id="pg-theme" ${dark ? "checked" : ""} onclick="toggleTheme()" /><span class="hmpg-slider"></span></label></div>
       </section>
       ${adminOn ? `
@@ -333,7 +432,7 @@ const profileRoute = {
     });
     page.querySelector("#pg-reset-avatar")?.addEventListener("click", () => { updateProfile({ avatarDataUrl: "" }); showToast("Reverted to placeholder"); rerender(); });
     page.querySelector("#pg-save-profile")?.addEventListener("click", () => {
-      updateProfile({ name: page.querySelector("#pg-edit-name").value.trim() || "Shawn Pita", email: page.querySelector("#pg-edit-email").value.trim() });
+      updateProfile({ name: page.querySelector("#pg-edit-name").value.trim(), email: page.querySelector("#pg-edit-email").value.trim() });
       showToast("Profile saved");
     });
     page.querySelector("#pg-quick-create-pouch")?.addEventListener("click", () => navigate("profile/pouch", { create: "1" }));
@@ -359,7 +458,7 @@ const adminDashboardRoute = {
       </div>
       <h2 class="pg-h2">App &amp; Content Modules</h2>
       <div class="pg-admin-cards">
-        <button type="button" class="pg-card pg-admin-tile" data-go="profile/admin-home"><div class="pg-ico pg-ico-blue"><i class="fa-solid fa-wand-magic-sparkles"></i></div><strong>Edit Home Page</strong><small>Slideshow cards, categories, tools, page links &amp; NEW badges</small></button>
+        <button type="button" class="pg-card pg-admin-tile" data-go="profile/admin-home"><div class="pg-ico pg-ico-blue"><i class="fa-solid fa-wand-magic-sparkles"></i></div><strong>Edit Home &amp; Explore</strong><small>Tools, categories, interest cards, Explore sections &amp; slideshow</small></button>
         <button type="button" class="pg-card pg-admin-tile" data-go="profile/pouch"><div class="pg-ico pg-ico-accent"><i class="fa-solid fa-vault"></i></div><strong>Admin File Pouch</strong><small>Create private info &amp; file pouches (${pouches.length} active)</small></button>
         <button type="button" class="pg-card pg-admin-tile" data-go="room"><div class="pg-ico pg-ico-purple"><i class="fa-solid fa-cubes"></i></div><strong>Room &amp; Projects</strong><small>Inspect suggested tool logic &amp; local workspace projects</small></button>
       </div>
@@ -372,7 +471,7 @@ const adminDashboardRoute = {
     bindBack(page, back);
     if (!isAdminProfile()) return;
     const statusBadge = page.querySelector("#pg-sb-status"), authBody = page.querySelector("#pg-sb-auth-body"), routesBox = page.querySelector("#pg-routes-inspector");
-    const descs = { home: "Main Studio Home & Tools Carousel", room: "Suggested Tools & Local Projects", "room/create": "Project Builder & File Binding", "room/workspace": "Project Assets & Processing Dock", dev: "Developer Resources & Tools", profile: "User Identity, Avatar & Admin Gate", "profile/admin": "Admin Control Center", "profile/admin-home": "Live Home Page & Tool Editor", "profile/pouch": "Admin Private File & Info Pouch" };
+    const descs = { home: "Main Studio Home & Tools Carousel", explore: "Explore Hub, Categories, Interests & Custom Sections", room: "Suggested Tools & Local Projects", "room/create": "Project Builder & File Binding", "room/workspace": "Project Assets & Processing Dock", dev: "Developer Resources & Tools", profile: "User Identity, Avatar & Admin Gate", "profile/admin": "Admin Control Center", "profile/admin-home": "Live Home, Explore & Interests Editor", "profile/pouch": "Admin Private File & Info Pouch" };
     const routes = [{ path: "home", desc: descs.home }, ...(window.spRouter?.getRegisteredRoutes?.() || []).map((r) => ({ path: r.name, desc: descs[r.name] || `Tab module (${r.parentTab})` }))];
     routesBox.innerHTML = routes.map((r) => `<button type="button" class="pg-row" data-go="${esc(r.path)}"><span class="pg-ico"><i class="fa-solid fa-route"></i></span><span class="pg-grow"><b>#${esc(r.path)}</b><small>${esc(r.desc)}</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>`).join("");
 
@@ -393,24 +492,75 @@ const adminDashboardRoute = {
   },
 };
 
-// 7. EDIT HOME PAGE IN PROFILE (profile/admin-home)
+// 7. EDIT HOME & EXPLORE IN PROFILE (profile/admin-home)
 const adminHomeRoute = {
   parentTab: "profile",
-  render: () => {
-    if (!isAdminProfile()) return renderAdminGate("Edit Home Page");
-    return head("Edit Home Page", { backBtn: true, rightHtml: `<button type="button" id="pg-ah-undo" class="pg-ghost-btn">Undo</button><button type="button" id="pg-ah-save" class="pg-pill-btn pg-accent-pill"><i class="fa-solid fa-floppy-disk"></i> Save</button>` }) + `
-      <div class="pg-tabs"><button type="button" class="pg-tab is-active" data-ah-tab="tools">Tools</button><button type="button" class="pg-tab" data-ah-tab="categories">Categories</button><button type="button" class="pg-tab" data-ah-tab="slideshow">Slideshow</button></div>
+  render: ({ params }) => {
+    if (!isAdminProfile()) return renderAdminGate("Edit Home & Explore");
+    const initTab = ["tools", "categories", "interests", "slideshow", "explore"].includes(params?.tab) ? params.tab : "tools";
+    const tabBtn = (id, label, icon) => `<button type="button" class="pg-tab${initTab === id ? " is-active" : ""}" data-ah-tab="${id}"><i class="${icon}"></i> ${label}</button>`;
+    return head("Edit Home & Explore", { backBtn: true, rightHtml: `<button type="button" id="pg-ah-undo" class="pg-ghost-btn">Undo</button><button type="button" id="pg-ah-save" class="pg-pill-btn pg-accent-pill"><i class="fa-solid fa-floppy-disk"></i> Save</button>` }) + `
+      <div class="pg-tabs">
+        ${tabBtn("tools", "Tools", "fa-solid fa-cubes")}
+        ${tabBtn("categories", "Categories", "fa-solid fa-layer-group")}
+        ${tabBtn("interests", "Interests", "fa-solid fa-compass")}
+        ${tabBtn("explore", "Explore", "fa-solid fa-sliders")}
+        ${tabBtn("slideshow", "Slideshow", "fa-solid fa-images")}
+      </div>
       <div id="pg-ah-body"></div>`;
   },
-  mount: (page, { back }) => {
+  mount: (page, { params, back }) => {
     bindBack(page, back);
     if (!isAdminProfile()) return;
-    let draft = structuredClone(getAppData()), backup = structuredClone(draft), activeTab = "tools", editIdx = -1;
-    loadData().then((latest) => { if (JSON.stringify(latest) !== JSON.stringify(backup)) { draft = structuredClone(latest); backup = structuredClone(latest); renderTab(); } });
+    let draft = normalizeAppData(structuredClone(getAppData()));
+    let backup = structuredClone(draft);
+    let activeTab = ["tools", "categories", "interests", "slideshow", "explore"].includes(params?.tab) ? params.tab : "tools";
+    let editIdx = -1;
+    let intEditIdx = -1;
+    let intColorMode = document.documentElement.classList.contains("hmpg-dark-mode") ? "dark" : "light";
+    let expColorMode = intColorMode;
+
+    const createBlankInterest = () => ({
+      id: "",
+      label: "New Interest",
+      badge: "Studio",
+      icon: "fa-solid fa-wand-magic-sparkles",
+      image: STUDIO_IMAGE_PRESETS[0].src,
+      accent: "#3b82f6",
+      glow: hexToGlow("#3b82f6", 0.24),
+      tagline: "Custom studio workflow & curated tools",
+      categories: ["DEV"],
+      toolIds: [],
+      keywords: [],
+      themeColors: {
+        light: { accent: "#0ea5e9", glow: hexToGlow("#0ea5e9", 0.26), title: "#f5f397", text: "#1e293b", badgeBg: "#0369a1", badgeText: "#ffffff" },
+        dark: { accent: "#38bdf8", glow: hexToGlow("#38bdf8", 0.24), title: "#f5f397", text: "#cbd5e1", badgeBg: "", badgeText: "#bae6fd" }
+      }
+    });
+    let intDraft = createBlankInterest();
+
+    loadData().then((latest) => {
+      const norm = normalizeAppData(latest);
+      if (JSON.stringify(norm) !== JSON.stringify(backup)) {
+        draft = structuredClone(norm);
+        backup = structuredClone(norm);
+        renderTab();
+      }
+    });
 
     const body = page.querySelector("#pg-ah-body"), tabs = page.querySelectorAll("[data-ah-tab]");
-    tabs.forEach((t) => t.addEventListener("click", () => { activeTab = t.dataset.ahTab; tabs.forEach((x) => x.classList.toggle("is-active", x === t)); renderTab(); }));
-    const renderTab = () => (activeTab === "tools" ? renderTools() : activeTab === "categories" ? renderCats() : renderSlides());
+    tabs.forEach((t) => t.addEventListener("click", () => {
+      activeTab = t.dataset.ahTab;
+      tabs.forEach((x) => x.classList.toggle("is-active", x === t));
+      renderTab();
+    }));
+    const renderTab = () => (
+      activeTab === "tools" ? renderTools()
+      : activeTab === "categories" ? renderCats()
+      : activeTab === "interests" ? renderInterests()
+      : activeTab === "explore" ? renderExploreEditor()
+      : renderSlides()
+    );
 
     function renderTools() {
       const ed = editIdx >= 0 ? draft.tools[editIdx] : null, selCats = new Set(ed ? ed.categories : ["AUD"]);
@@ -491,7 +641,23 @@ const adminHomeRoute = {
     }
 
     function renderSlides() {
+      const pinSrc = draft.pinnedImage || "/images/DESIGN _.jpg";
       body.innerHTML = `
+        <div class="pg-card pg-form-card" style="margin-bottom:14px">
+          <h3 class="pg-h3"><i class="fa-solid fa-thumbtack"></i> Pinned Slideshow Image</h3>
+          <p class="pg-hint">Change the photo pinned at the top-right corner of the Home slideshow.</p>
+          <div class="pg-admin-item" style="padding:10px 0 4px; background:transparent; border:none; box-shadow:none">
+            <img id="ah-pin-preview" src="${esc(pinSrc)}" alt="Pinned preview" class="pg-admin-thumb" onerror="this.src='/images/icon.jpeg'" />
+            <div class="pg-admin-item-info">
+              <label class="pg-mini-label">Pinned Image URL or Path</label>
+              <input id="ah-pin-url" class="pg-input" value="${esc(pinSrc)}" placeholder="/images/DESIGN _.jpg or https://..." />
+            </div>
+            <div class="pg-admin-item-actions">
+              <label class="pg-pill-btn"><i class="fa-solid fa-upload"></i> Upload<input type="file" id="ah-pin-file" accept="image/*" hidden /></label>
+              <button type="button" id="ah-pin-reset" class="pg-ghost-btn">Reset</button>
+            </div>
+          </div>
+        </div>
         <div class="pg-card pg-form-card">
           <h3 class="pg-h3">Add New Slide</h3>
           <div class="pg-two-col"><input id="ah-s-alt" class="pg-input" placeholder="Slide Title / Alt" /><input id="ah-s-url" class="pg-input" placeholder="Image URL" /></div>
@@ -505,6 +671,18 @@ const adminHomeRoute = {
           const c1 = s.cards?.[0] || { heading: "", text: "" }, c2 = s.cards?.[1] || { heading: "", text: "" };
           return `<div class="pg-card pg-admin-item"><img src="${esc(s.src)}" alt="" class="pg-admin-thumb" onerror="this.style.display='none'"/><div class="pg-admin-item-info"><input class="pg-input" data-sa="${i}" value="${esc(s.alt)}" placeholder="Alt text" /><div class="pg-two-col"><input class="pg-input" data-sc="${i}-0-h" value="${esc(c1.heading)}" placeholder="Card 1 Heading" /><input class="pg-input" data-sc="${i}-0-t" value="${esc(c1.text)}" placeholder="Card 1 Text" /></div><div class="pg-two-col"><input class="pg-input" data-sc="${i}-1-h" value="${esc(c2.heading)}" placeholder="Card 2 Heading" /><input class="pg-input" data-sc="${i}-1-t" value="${esc(c2.text)}" placeholder="Card 2 Text" /></div></div><div class="pg-admin-item-actions"><label class="pg-pill-btn">Image<input type="file" accept="image/*" data-si="${i}" hidden /></label><button type="button" class="pg-ghost-danger" data-ds="${i}"><i class="fa-regular fa-trash-can"></i></button></div></div>`;
         }).join("")}</div>`;
+
+      const pinUrl = body.querySelector("#ah-pin-url"), pinPrev = body.querySelector("#ah-pin-preview");
+      const setPin = (url) => {
+        const clean = String(url || "").trim() || "/images/DESIGN _.jpg";
+        draft.pinnedImage = clean;
+        if (pinUrl) pinUrl.value = clean;
+        if (pinPrev) pinPrev.src = clean;
+      };
+      pinUrl?.addEventListener("input", () => { draft.pinnedImage = pinUrl.value.trim(); if (pinPrev && draft.pinnedImage) pinPrev.src = draft.pinnedImage; });
+      pinUrl?.addEventListener("change", () => setPin(pinUrl.value));
+      body.querySelector("#ah-pin-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { setPin(await smartUploadImage(e.target.files[0])); showToast("Pinned image ready — click Save to apply"); } });
+      body.querySelector("#ah-pin-reset")?.addEventListener("click", () => { setPin("/images/DESIGN _.jpg"); showToast("Pinned image reset to default"); });
 
       body.querySelector("#ah-s-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-s-url").value = await smartUploadImage(e.target.files[0]); showToast("Slide image ready"); } });
       body.querySelector("#ah-s-add")?.addEventListener("click", () => {
@@ -524,13 +702,676 @@ const adminHomeRoute = {
       body.querySelectorAll("[data-ds]").forEach((el) => el.addEventListener("click", () => { draft.slideshow.splice(Number(el.dataset.ds), 1); renderSlides(); }));
     }
 
-    page.querySelector("#pg-ah-undo")?.addEventListener("click", () => { draft = structuredClone(backup); editIdx = -1; renderTab(); showToast("Reverted unsaved changes"); });
+    function renderInterests() {
+      const ed = intEditIdx >= 0 ? draft.interests[intEditIdx] : null;
+      const modeColors = intDraft.themeColors?.[intColorMode] || {};
+      const presets = THEME_COLOR_PRESETS[intColorMode] || [];
+
+      const renderLivePreviewHTML = () => `
+        <div class="pg-int-preview-bar">
+          <span class="pg-int-preview-label">Live Card Preview (${intColorMode === "dark" ? "Dark Mode" : "Light Mode"})</span>
+          <div class="pg-theme-tabs">
+            <button type="button" class="pg-theme-tab${intColorMode === "light" ? " is-active" : ""}" data-int-preview-mode="light"><i class="fa-solid fa-sun"></i> Light</button>
+            <button type="button" class="pg-theme-tab${intColorMode === "dark" ? " is-active" : ""}" data-int-preview-mode="dark"><i class="fa-solid fa-moon"></i> Dark</button>
+          </div>
+        </div>
+        <div class="pg-int-preview-card-wrap">${renderInterestCardHTML(intDraft, draft.tools)}</div>
+      `;
+
+      const renderToolsSuggestHTML = () => {
+        const { recommended, others } = suggestToolsForInterest(intDraft, draft.tools);
+        const assignedSet = new Set(intDraft.toolIds || []);
+        const assignedTools = (intDraft.toolIds || []).map((id) => draft.tools.find((t) => t.id === id)).filter(Boolean);
+        return `
+          <div class="pg-tool-suggest-head">
+            <b style="font-size:13.5px">Tools (${assignedTools.length})</b>
+            <button type="button" class="pg-pill-btn" id="ah-int-autopick"><i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Pick</button>
+          </div>
+          <div class="pg-tool-suggest-row" style="margin-bottom:8px">
+            ${assignedTools.length ? assignedTools.map((t, idx) => `
+              <span class="pg-suggest-chip is-assigned">
+                <img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" />
+                <span>${esc(t.name)}</span>
+                ${idx > 0 ? `<button type="button" class="pg-icon-mini" style="width:18px;height:18px;border:none;background:rgba(255,255,255,0.2);color:#fff" data-int-tool-mv="${idx}:-1" title="Move left"><i class="fa-solid fa-chevron-left"></i></button>` : ""}
+                <button type="button" class="pg-icon-mini" style="width:18px;height:18px;border:none;background:rgba(255,255,255,0.2);color:#fff" data-int-tool-rm="${esc(t.id)}" title="Remove"><i class="fa-solid fa-xmark"></i></button>
+              </span>`).join("") : `<span class="pg-hint">Pick suggested tools below — first 3 show on the card.</span>`}
+          </div>
+          <label class="pg-mini-label" style="margin-top:4px">${recommended.length ? "Suggested" : "Available Tools"}</label>
+          <div class="pg-tool-suggest-row" style="margin-top:6px">
+            ${(recommended.length ? recommended : others.slice(0, 6)).map(({ tool, reason }) => `
+              <button type="button" class="pg-suggest-chip${assignedSet.has(tool.id) ? " is-assigned" : ""}" data-int-tool-toggle="${esc(tool.id)}">
+                <img src="${esc(tool.src)}" alt="" onerror="this.style.display='none'" />
+                <span>${esc(tool.name)}</span>
+                ${recommended.length ? `<span class="pg-suggest-badge">${esc(reason)}</span>` : ""}
+              </button>`).join("")}
+          </div>
+          ${recommended.length && others.length ? `
+            <label class="pg-mini-label" style="margin-top:8px">More Tools</label>
+            <div class="pg-tool-suggest-row" style="margin-top:6px">
+              ${others.map(({ tool }) => `
+                <button type="button" class="pg-suggest-chip${assignedSet.has(tool.id) ? " is-assigned" : ""}" data-int-tool-toggle="${esc(tool.id)}">
+                  <img src="${esc(tool.src)}" alt="" onerror="this.style.display='none'" />
+                  <span>${esc(tool.name)}</span>
+                </button>`).join("")}
+            </div>` : ""}
+        `;
+      };
+
+      const renderColorPanelHTML = () => {
+        const mc = intDraft.themeColors?.[intColorMode] || {};
+        const curPresets = THEME_COLOR_PRESETS[intColorMode] || [];
+        return `
+          <div class="pg-tool-suggest-head">
+            <b style="font-size:13.5px">Theme Colors</b>
+            <div class="pg-theme-tabs">
+              <button type="button" class="pg-theme-tab${intColorMode === "light" ? " is-active" : ""}" data-int-cmode="light"><i class="fa-solid fa-sun"></i> Light</button>
+              <button type="button" class="pg-theme-tab${intColorMode === "dark" ? " is-active" : ""}" data-int-cmode="dark"><i class="fa-solid fa-moon"></i> Dark</button>
+            </div>
+          </div>
+          <div class="pg-swatch-row">
+            ${curPresets.map((p) => `
+              <button type="button" class="pg-swatch-btn${safeHex(mc.accent, "") === safeHex(p.accent, "") ? " is-active" : ""}" data-int-preset="${esc(p.id)}" title="${esc(p.name)}" aria-label="${esc(p.name)}">
+                <span class="pg-swatch-dot" style="background:${esc(p.accent)}"></span>
+              </button>`).join("")}
+          </div>
+          <div class="pg-color-grid">
+            <label class="pg-color-field"><small>Accent</small><input type="color" class="pg-color-dot-input" data-int-color="accent" value="${safeHex(mc.accent, intDraft.accent || "#3b82f6")}" /></label>
+            <label class="pg-color-field"><small>Title</small><input type="color" class="pg-color-dot-input" data-int-color="title" value="${safeHex(mc.title, "#f5f397")}" /></label>
+            <label class="pg-color-field"><small>Text</small><input type="color" class="pg-color-dot-input" data-int-color="text" value="${safeHex(mc.text, intColorMode === "dark" ? "#cbd5e1" : "#334155")}" /></label>
+            <label class="pg-color-field"><small>Badge</small><input type="color" class="pg-color-dot-input" data-int-color="badgeBg" value="${safeHex(mc.badgeBg, mc.accent || "#2563eb")}" /></label>
+            <label class="pg-color-field"><small>Badge Text</small><input type="color" class="pg-color-dot-input" data-int-color="badgeText" value="${safeHex(mc.badgeText, "#ffffff")}" /></label>
+          </div>
+          <div class="pg-row-actions" style="margin-top:10px;flex-wrap:wrap">
+            <button type="button" class="pg-pill-btn" id="ah-int-copy-mode"><i class="fa-regular fa-copy"></i> Copy to ${intColorMode === "light" ? "Dark" : "Light"}</button>
+            <button type="button" class="pg-ghost-btn" id="ah-int-reset-mode">Reset</button>
+          </div>
+        `;
+      };
+
+      const selCats = new Set((intDraft.categories || []).map((c) => String(c).toUpperCase()));
+      body.innerHTML = `
+        <div id="ah-int-live-preview" class="pg-int-preview-stage is-preview-${intColorMode}">
+          ${renderLivePreviewHTML()}
+        </div>
+        <div class="pg-card pg-form-card">
+          <div class="pg-sec-builder-head">
+            <h3 class="pg-h3" style="margin:0">${ed ? `Edit: ${esc(ed.label)}` : "New Interest Card"}</h3>
+            ${ed ? `<button type="button" id="ah-int-new-mode" class="pg-pill-btn"><i class="fa-solid fa-plus"></i> New</button>` : ""}
+          </div>
+          <div class="pg-two-col">
+            <div><label class="pg-mini-label">Title</label><input id="ah-int-label" class="pg-input" value="${esc(intDraft.label || "")}" placeholder="e.g. Social Media" /></div>
+            <div><label class="pg-mini-label">Badge</label><input id="ah-int-badge" class="pg-input" value="${esc(intDraft.badge || "")}" placeholder="e.g. Social, Code, Audio" /></div>
+          </div>
+          <div class="pg-two-col">
+            <div><label class="pg-mini-label">Description</label><input id="ah-int-tagline" class="pg-input" value="${esc(intDraft.tagline || "")}" placeholder="Short summary shown on the card" /></div>
+            <div><label class="pg-mini-label">Keywords</label><input id="ah-int-kw" class="pg-input" value="${esc((intDraft.keywords || []).join(", "))}" placeholder="reels, creator, motion" /></div>
+          </div>
+          <div class="pg-two-col">
+            <div>
+              <label class="pg-mini-label">Card Image</label>
+              <div class="pg-input-row">
+                <input id="ah-int-img" class="pg-input" value="${esc(intDraft.image || "")}" placeholder="/images/..." />
+                <label class="pg-pill-btn"><i class="fa-solid fa-upload"></i> Upload<input type="file" id="ah-int-file" accept="image/*" hidden /></label>
+              </div>
+              <div class="pg-img-gallery" id="ah-int-img-gallery">
+                ${STUDIO_IMAGE_PRESETS.map((img) => `<button type="button" class="pg-img-pick${resolveAsset(intDraft.image) === resolveAsset(img.src) ? " is-selected" : ""}" data-int-img-pick="${esc(img.src)}" title="${esc(img.label)}"><img src="${esc(resolveAsset(img.src))}" alt="${esc(img.label)}" loading="lazy" /></button>`).join("")}
+              </div>
+            </div>
+            <div>
+              <label class="pg-mini-label">Font Awesome Code (class or &lt;i&gt; tag + animations)</label>
+              <div class="pg-input-row">
+                <span class="pg-fa-live-badge" id="ah-int-icon-preview" title="Live icon preview">${renderFontAwesomeIconHTML(intDraft.icon)}</span>
+                <input id="ah-int-icon" class="pg-input" value="${esc(intDraft.icon || "fa-solid fa-compass")}" placeholder='&lt;i class="fa-solid fa-rocket fa-bounce"&gt;&lt;/i&gt;' />
+              </div>
+              <div class="pg-icon-grid" id="ah-int-icon-grid">
+                ${INTEREST_ICON_PRESETS.map((ic) => `<button type="button" class="pg-icon-pick${intDraft.icon === ic ? " is-selected" : ""}" data-int-icon-pick="${esc(ic)}" title="${esc(ic)}"><i class="${esc(ic)}"></i></button>`).join("")}
+              </div>
+            </div>
+          </div>
+          <label class="pg-mini-label">Categories</label>
+          <div class="pg-cat-picker" id="ah-int-cat-picker">
+            ${draft.taxonomy.map((t) => `<button type="button" class="pg-cat-pick-btn${selCats.has(t.code) ? " is-selected" : ""}" data-int-cat="${esc(t.code)}"><b>${esc(t.code)}</b><span>${esc(t.label)}</span></button>`).join("")}
+          </div>
+          <div class="pg-tool-suggest-box" id="ah-int-tools-panel">${renderToolsSuggestHTML()}</div>
+          <div class="pg-tool-suggest-box" id="ah-int-colors-panel">${renderColorPanelHTML()}</div>
+          <div class="pg-form-row-end">
+            ${ed ? `<button type="button" id="ah-int-cancel" class="pg-ghost-btn">Cancel Edit</button>` : ""}
+            <button type="button" id="ah-int-save" class="pg-primary-btn"><i class="fa-solid fa-${ed ? "check" : "plus"}"></i> ${ed ? "Update Interest Card" : "Create Interest Card"}</button>
+          </div>
+        </div>
+        <div class="pg-sec-head" style="margin-top:20px">
+          <h3 class="pg-h2" style="margin:0">Interest Cards (${draft.interests.length})</h3>
+          <button type="button" id="ah-int-restore" class="pg-ghost-btn"><i class="fa-solid fa-rotate-left"></i> Restore Defaults</button>
+        </div>
+        <div class="pg-admin-list">
+          ${draft.interests.map((item, i) => `
+            <div class="pg-card pg-admin-item${i === intEditIdx ? " is-selected" : ""}">
+              <img src="${esc(item.image)}" alt="" class="pg-admin-thumb" onerror="this.style.display='none'" />
+              <div class="pg-admin-item-info">
+                <div class="pg-admin-item-head">
+                  <span class="pg-swatch-dot" style="background:${esc(item.themeColors?.[intColorMode]?.accent || item.accent || "#3b82f6")}"></span>
+                  <strong>${esc(item.label)}</strong>
+                  <span class="pg-muted-pill">${esc(item.badge || "Interest")}</span>
+                  <span class="pg-muted-pill">${getToolsForInterest(item, draft.tools).length} tools</span>
+                </div>
+                <small class="pg-hint">${esc(item.tagline || "")}</small>
+              </div>
+              <div class="pg-admin-item-actions">
+                ${i > 0 ? `<button type="button" class="pg-icon-mini" data-int-mv="${i}:-1" title="Move Up"><i class="fa-solid fa-arrow-up"></i></button>` : ""}
+                ${i < draft.interests.length - 1 ? `<button type="button" class="pg-icon-mini" data-int-mv="${i}:1" title="Move Down"><i class="fa-solid fa-arrow-down"></i></button>` : ""}
+                <button type="button" class="pg-pill-btn" data-int-dup="${i}" title="Duplicate"><i class="fa-regular fa-copy"></i></button>
+                <button type="button" class="pg-pill-btn" data-int-edit="${i}"><i class="fa-solid fa-pen"></i> Edit</button>
+                <button type="button" class="pg-ghost-danger" data-int-del="${i}" title="Delete"><i class="fa-regular fa-trash-can"></i></button>
+              </div>
+            </div>`).join("")}
+        </div>
+      `;
+
+      const refreshPreview = () => {
+        const stage = body.querySelector("#ah-int-live-preview");
+        if (!stage) return;
+        stage.className = `pg-int-preview-stage is-preview-${intColorMode}`;
+        stage.innerHTML = renderLivePreviewHTML();
+        bindPreviewToggle();
+      };
+      const bindPreviewToggle = () => {
+        body.querySelectorAll("[data-int-preview-mode]").forEach((btn) => btn.addEventListener("click", () => {
+          intColorMode = btn.dataset.intPreviewMode;
+          refreshPreview();
+          refreshColorPanel();
+        }));
+      };
+      const refreshToolsPanel = () => {
+        const panel = body.querySelector("#ah-int-tools-panel");
+        if (!panel) return;
+        panel.innerHTML = renderToolsSuggestHTML();
+        bindToolsPanel();
+      };
+      const refreshColorPanel = () => {
+        const panel = body.querySelector("#ah-int-colors-panel");
+        if (!panel) return;
+        panel.innerHTML = renderColorPanelHTML();
+        bindColorPanel();
+      };
+
+      const bindToolsPanel = () => {
+        body.querySelector("#ah-int-autopick")?.addEventListener("click", () => {
+          const { recommended } = suggestToolsForInterest(intDraft, draft.tools);
+          const picked = (recommended.length ? recommended : draft.tools.map((tool) => ({ tool }))).slice(0, 3).map((x) => x.tool.id);
+          intDraft.toolIds = picked;
+          refreshToolsPanel();
+          refreshPreview();
+          showToast(picked.length ? `Picked ${picked.length} suitable tool(s)` : "No tools available");
+        });
+        body.querySelectorAll("[data-int-tool-toggle]").forEach((btn) => btn.addEventListener("click", () => {
+          const tid = btn.dataset.intToolToggle;
+          const list = Array.isArray(intDraft.toolIds) ? [...intDraft.toolIds] : [];
+          const idx = list.indexOf(tid);
+          if (idx >= 0) list.splice(idx, 1); else list.push(tid);
+          intDraft.toolIds = list;
+          refreshToolsPanel();
+          refreshPreview();
+        }));
+        body.querySelectorAll("[data-int-tool-rm]").forEach((btn) => btn.addEventListener("click", () => {
+          intDraft.toolIds = (intDraft.toolIds || []).filter((id) => id !== btn.dataset.intToolRm);
+          refreshToolsPanel();
+          refreshPreview();
+        }));
+        body.querySelectorAll("[data-int-tool-mv]").forEach((btn) => btn.addEventListener("click", () => {
+          const [idxStr, dirStr] = btn.dataset.intToolMv.split(":");
+          const i = Number(idxStr), j = i + Number(dirStr);
+          const arr = [...(intDraft.toolIds || [])];
+          if (j >= 0 && j < arr.length) { [arr[i], arr[j]] = [arr[j], arr[i]]; intDraft.toolIds = arr; refreshToolsPanel(); refreshPreview(); }
+        }));
+      };
+
+      const bindColorPanel = () => {
+        body.querySelectorAll("[data-int-cmode]").forEach((btn) => btn.addEventListener("click", () => {
+          intColorMode = btn.dataset.intCmode;
+          refreshColorPanel();
+          refreshPreview();
+        }));
+        body.querySelectorAll("[data-int-preset]").forEach((btn) => btn.addEventListener("click", () => {
+          const p = (THEME_COLOR_PRESETS[intColorMode] || []).find((x) => x.id === btn.dataset.intPreset);
+          if (!p) return;
+          intDraft.themeColors = intDraft.themeColors || { light: {}, dark: {} };
+          intDraft.themeColors[intColorMode] = {
+            accent: p.accent,
+            glow: hexToGlow(p.accent, intColorMode === "dark" ? 0.24 : 0.26),
+            title: p.title,
+            text: p.text,
+            badgeBg: p.badgeBg,
+            badgeText: p.badgeText
+          };
+          if (intColorMode === "light") { intDraft.accent = p.accent; intDraft.glow = hexToGlow(p.accent, 0.24); }
+          refreshColorPanel();
+          refreshPreview();
+        }));
+        body.querySelectorAll("[data-int-color]").forEach((inp) => inp.addEventListener("input", () => {
+          const key = inp.dataset.intColor;
+          intDraft.themeColors = intDraft.themeColors || { light: {}, dark: {} };
+          intDraft.themeColors[intColorMode] = intDraft.themeColors[intColorMode] || {};
+          intDraft.themeColors[intColorMode][key] = inp.value;
+          if (key === "accent") {
+            intDraft.themeColors[intColorMode].glow = hexToGlow(inp.value, intColorMode === "dark" ? 0.24 : 0.26);
+            intDraft.accent = inp.value;
+            intDraft.glow = hexToGlow(inp.value, 0.24);
+          }
+          refreshPreview();
+        }));
+        body.querySelector("#ah-int-copy-mode")?.addEventListener("click", () => {
+          const other = intColorMode === "light" ? "dark" : "light";
+          intDraft.themeColors[other] = structuredClone(intDraft.themeColors[intColorMode] || {});
+          showToast(`Copied ${intColorMode} colors to ${other} mode`);
+        });
+        body.querySelector("#ah-int-reset-mode")?.addEventListener("click", () => {
+          const defAcc = intDraft.accent || "#3b82f6";
+          intDraft.themeColors[intColorMode] = {
+            accent: defAcc,
+            glow: hexToGlow(defAcc, intColorMode === "dark" ? 0.24 : 0.26),
+            title: "#f5f397",
+            text: "",
+            badgeBg: "",
+            badgeText: ""
+          };
+          refreshColorPanel();
+          refreshPreview();
+        });
+      };
+
+      bindPreviewToggle();
+      bindToolsPanel();
+      bindColorPanel();
+
+      body.querySelector("#ah-int-label")?.addEventListener("input", (e) => { intDraft.label = e.target.value; refreshPreview(); refreshToolsPanel(); });
+      body.querySelector("#ah-int-badge")?.addEventListener("input", (e) => { intDraft.badge = e.target.value; refreshPreview(); });
+      body.querySelector("#ah-int-tagline")?.addEventListener("input", (e) => { intDraft.tagline = e.target.value; refreshPreview(); refreshToolsPanel(); });
+      body.querySelector("#ah-int-kw")?.addEventListener("input", (e) => {
+        intDraft.keywords = e.target.value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+        refreshToolsPanel();
+      });
+      body.querySelector("#ah-int-img")?.addEventListener("input", (e) => {
+        intDraft.image = e.target.value.trim();
+        refreshPreview();
+      });
+      body.querySelector("#ah-int-file")?.addEventListener("change", async (e) => {
+        if (e.target.files?.[0]) {
+          const url = await smartUploadImage(e.target.files[0]);
+          intDraft.image = url;
+          body.querySelector("#ah-int-img").value = url;
+          refreshPreview();
+          showToast("Card image ready");
+        }
+      });
+      const syncIconPreview = () => {
+        const box = body.querySelector("#ah-int-icon-preview");
+        if (box) box.innerHTML = renderFontAwesomeIconHTML(intDraft.icon);
+      };
+      body.querySelector("#ah-int-icon")?.addEventListener("input", (e) => {
+        intDraft.icon = e.target.value.trim() || "fa-solid fa-compass";
+        syncIconPreview();
+        refreshPreview();
+      });
+      body.querySelectorAll("[data-int-icon-pick]").forEach((btn) => btn.addEventListener("click", () => {
+        intDraft.icon = btn.dataset.intIconPick;
+        body.querySelector("#ah-int-icon").value = intDraft.icon;
+        body.querySelectorAll("[data-int-icon-pick]").forEach((x) => x.classList.toggle("is-selected", x === btn));
+        syncIconPreview();
+        refreshPreview();
+      }));
+      body.querySelectorAll("[data-int-img-pick]").forEach((btn) => btn.addEventListener("click", () => {
+        intDraft.image = btn.dataset.intImgPick;
+        body.querySelector("#ah-int-img").value = intDraft.image;
+        body.querySelectorAll("[data-int-img-pick]").forEach((x) => x.classList.toggle("is-selected", x === btn));
+        refreshPreview();
+      }));
+      body.querySelectorAll("[data-int-cat]").forEach((btn) => btn.addEventListener("click", () => {
+        const c = btn.dataset.intCat;
+        if (selCats.has(c)) selCats.delete(c); else selCats.add(c);
+        intDraft.categories = Array.from(selCats);
+        btn.classList.toggle("is-selected", selCats.has(c));
+        refreshToolsPanel();
+        refreshPreview();
+      }));
+      body.querySelector("#ah-int-new-mode")?.addEventListener("click", () => {
+        intEditIdx = -1;
+        intDraft = createBlankInterest();
+        renderInterests();
+      });
+      body.querySelector("#ah-int-cancel")?.addEventListener("click", () => {
+        intEditIdx = -1;
+        intDraft = createBlankInterest();
+        renderInterests();
+      });
+      body.querySelector("#ah-int-save")?.addEventListener("click", () => {
+        const label = String(intDraft.label || "").trim();
+        if (!label) return showToast("Enter a title for this interest card", "error");
+        const normItem = normalizeAppData({
+          ...draft,
+          interests: [{
+            ...intDraft,
+            id: ed ? ed.id : `${slugify(label)}-${Date.now().toString(36).slice(-4)}`,
+            label,
+            badge: String(intDraft.badge || "Explore").trim(),
+            tagline: String(intDraft.tagline || `${label} tools and workflows`).trim(),
+            image: intDraft.image || STUDIO_IMAGE_PRESETS[0].src
+          }]
+        }).interests[0];
+        if (ed) {
+          draft.interests[intEditIdx] = normItem;
+          showToast(`Updated "${label}"`);
+        } else {
+          draft.interests.push(normItem);
+          intEditIdx = draft.interests.length - 1;
+          showToast(`Created "${label}" — click Save at top to publish`);
+        }
+        intDraft = structuredClone(normItem);
+        renderInterests();
+      });
+      body.querySelector("#ah-int-restore")?.addEventListener("click", () => {
+        draft.interests = normalizeAppData(defaultData).interests;
+        intEditIdx = -1;
+        intDraft = createBlankInterest();
+        renderInterests();
+        showToast("Restored default Interest cards");
+      });
+      body.querySelectorAll("[data-int-edit]").forEach((btn) => btn.addEventListener("click", () => {
+        intEditIdx = Number(btn.dataset.intEdit);
+        intDraft = structuredClone(draft.interests[intEditIdx]);
+        renderInterests();
+        page.scrollTo({ top: 0, behavior: "smooth" });
+      }));
+      body.querySelectorAll("[data-int-dup]").forEach((btn) => btn.addEventListener("click", () => {
+        const srcItem = structuredClone(draft.interests[Number(btn.dataset.intDup)]);
+        srcItem.id = `${slugify(srcItem.label)}-copy-${Date.now().toString(36).slice(-3)}`;
+        srcItem.label = `${srcItem.label} Copy`;
+        draft.interests.push(srcItem);
+        intEditIdx = draft.interests.length - 1;
+        intDraft = structuredClone(srcItem);
+        renderInterests();
+        showToast("Duplicated Interest card");
+      }));
+      body.querySelectorAll("[data-int-mv]").forEach((btn) => btn.addEventListener("click", () => {
+        const [iStr, dStr] = btn.dataset.intMv.split(":");
+        const i = Number(iStr), j = i + Number(dStr);
+        if (j >= 0 && j < draft.interests.length) {
+          [draft.interests[i], draft.interests[j]] = [draft.interests[j], draft.interests[i]];
+          if (intEditIdx === i) intEditIdx = j;
+          else if (intEditIdx === j) intEditIdx = i;
+          renderInterests();
+        }
+      }));
+      body.querySelectorAll("[data-int-del]").forEach((btn) => btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.intDel);
+        draft.interests.splice(idx, 1);
+        if (intEditIdx === idx) { intEditIdx = -1; intDraft = createBlankInterest(); }
+        else if (intEditIdx > idx) intEditIdx -= 1;
+        renderInterests();
+        showToast("Interest removed");
+      }));
+    }
+
+    function renderExploreEditor() {
+      const cfg = draft.exploreConfig || structuredClone(DEFAULT_EXPLORE_CONFIG);
+      draft.exploreConfig = cfg;
+      cfg.sectionsBelow = Array.isArray(cfg.sectionsBelow) ? cfg.sectionsBelow : [];
+
+      const createSection = (type) => {
+        const id = `sec-${type}-${Date.now().toString(36).slice(-4)}`;
+        const baseColors = {
+          light: { accent: "#2563eb", surface: "", title: "#0f172a", text: "#475569" },
+          dark: { accent: "#60a5fa", surface: "", title: "#f8fafc", text: "#94a3b8" }
+        };
+        if (type === "tools") return { id, type, visible: true, title: "Featured Studio Tools", subtitle: "Quick-launch tools right from Explore", categoryCode: "ALL", toolIds: [], layout: "grid", image: "", ctaLabel: "", ctaLink: "", items: [], themeColors: baseColors };
+        if (type === "spotlight") return { id, type, visible: true, title: "Studio Spotlight", subtitle: "Drop audio stems, 3D meshes, or design kits into a new Room project.", categoryCode: "ALL", toolIds: [], layout: "grid", image: "/images/DESIGN _.jpg", ctaLabel: "Launch Room", ctaLink: "#room/create", items: [], themeColors: baseColors };
+        if (type === "resources") return {
+          id, type, visible: true, title: "Quick Workflows", subtitle: "Jump directly to your studio hubs", categoryCode: "ALL", toolIds: [], layout: "grid", image: "", ctaLabel: "", ctaLink: "",
+          items: [
+            { label: "New Project", desc: "Bind files & tools in Room", icon: "fa-solid fa-plus", link: "#room/create" },
+            { label: "Saved Picks", desc: "Your bookmarked studio items", icon: "fa-regular fa-bookmark", link: "#explore/saved" },
+            { label: "Dev Bench", desc: "Scripts & technical utilities", icon: "fa-solid fa-code", link: "#dev" }
+          ],
+          themeColors: baseColors
+        };
+        return { id, type: "saved", visible: true, title: "Your Saved Picks", subtitle: "Tools you bookmarked across Explore & Home", categoryCode: "ALL", toolIds: [], layout: "row", image: "", ctaLabel: "View All Saved", ctaLink: "#explore/saved", items: [], themeColors: baseColors };
+      };
+
+      const secTypeLabel = { tools: "Tools Showcase", spotlight: "Spotlight Banner", resources: "Quick Links Grid", saved: "Saved Picks Shelf" };
+
+      body.innerHTML = `
+        <div class="pg-card pg-form-card">
+          <div class="pg-sec-builder-head">
+            <h3 class="pg-h3" style="margin:0"><i class="fa-solid fa-sliders"></i> Explore Page Layout &amp; Core Sections</h3>
+            <div class="pg-theme-tabs">
+              <button type="button" class="pg-theme-tab${expColorMode === "light" ? " is-active" : ""}" data-exp-cmode="light"><i class="fa-solid fa-sun"></i> Light Colors</button>
+              <button type="button" class="pg-theme-tab${expColorMode === "dark" ? " is-active" : ""}" data-exp-cmode="dark"><i class="fa-solid fa-moon"></i> Dark Colors</button>
+            </div>
+          </div>
+          <div class="pg-two-col">
+            <div><label class="pg-mini-label">Hero Title</label><input id="ah-exp-hero" class="pg-input" value="${esc(cfg.heroTitle)}" placeholder="Explore" /></div>
+            <div>
+              <label class="pg-mini-label">Main Sections Order</label>
+              <select id="ah-exp-order" class="pg-input">
+                <option value="categories-first"${cfg.sectionOrder !== "interests-first" ? " selected" : ""}>Categories First → Interests</option>
+                <option value="interests-first"${cfg.sectionOrder === "interests-first" ? " selected" : ""}>Interests First → Categories</option>
+              </select>
+            </div>
+          </div>
+          <div class="pg-two-col" style="margin-top:8px">
+            <div class="pg-tool-suggest-box">
+              <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;cursor:pointer">
+                <input type="checkbox" id="ah-exp-show-cats" ${cfg.showCategories ? "checked" : ""} /> Show Categories Section
+              </label>
+              <input id="ah-exp-cats-title" class="pg-input" value="${esc(cfg.categoriesTitle)}" placeholder="Categories Heading" />
+              <input id="ah-exp-cats-hint" class="pg-input" value="${esc(cfg.categoriesHint)}" placeholder="Hint text (e.g. Filter Interests)" />
+            </div>
+            <div class="pg-tool-suggest-box">
+              <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;cursor:pointer">
+                <input type="checkbox" id="ah-exp-show-ints" ${cfg.showInterests ? "checked" : ""} /> Show Interests Carousel
+              </label>
+              <input id="ah-exp-ints-title" class="pg-input" value="${esc(cfg.interestsTitle)}" placeholder="Interests Heading" />
+              <input id="ah-exp-ints-hint" class="pg-input" value="${esc(cfg.interestsHint)}" placeholder="Hint text (e.g. Swipe or use arrows)" />
+            </div>
+          </div>
+        </div>
+
+        <div class="pg-card pg-form-card" style="margin-top:14px">
+          <h3 class="pg-h3" style="margin:0"><i class="fa-solid fa-layer-group"></i> Add Section Below Explore</h3>
+          <p class="pg-hint">Append modular sections underneath Categories &amp; Interests — reorder, theme for Light/Dark mode, or toggle anytime.</p>
+          <div class="pg-add-sec-grid">
+            <button type="button" class="pg-pill-btn" data-add-sec="tools"><i class="fa-solid fa-cubes"></i> + Tools Showcase</button>
+            <button type="button" class="pg-pill-btn" data-add-sec="spotlight"><i class="fa-solid fa-star"></i> + Spotlight Banner</button>
+            <button type="button" class="pg-pill-btn" data-add-sec="resources"><i class="fa-solid fa-grip"></i> + Quick Links</button>
+            <button type="button" class="pg-pill-btn" data-add-sec="saved"><i class="fa-regular fa-bookmark"></i> + Saved Picks</button>
+          </div>
+        </div>
+
+        <h3 class="pg-h2" style="margin-top:18px">Sections Below (${cfg.sectionsBelow.length})</h3>
+        ${cfg.sectionsBelow.length ? cfg.sectionsBelow.map((sec, si) => {
+          const sc = sec.themeColors?.[expColorMode] || {};
+          const pickedToolSet = new Set(sec.toolIds || []);
+          return `
+            <div class="pg-card pg-sec-builder-card">
+              <div class="pg-sec-builder-head">
+                <div class="pg-admin-item-head">
+                  <span class="pg-chip">${esc(secTypeLabel[sec.type] || sec.type)}</span>
+                  <strong>${esc(sec.title || "Untitled Section")}</strong>
+                </div>
+                <div class="pg-admin-item-actions">
+                  <button type="button" class="pg-pill-btn" data-sec-vis="${si}">${sec.visible ? '<i class="fa-regular fa-eye"></i> Visible' : '<i class="fa-regular fa-eye-slash"></i> Hidden'}</button>
+                  ${si > 0 ? `<button type="button" class="pg-icon-mini" data-sec-mv="${si}:-1" title="Move Up"><i class="fa-solid fa-arrow-up"></i></button>` : ""}
+                  ${si < cfg.sectionsBelow.length - 1 ? `<button type="button" class="pg-icon-mini" data-sec-mv="${si}:1" title="Move Down"><i class="fa-solid fa-arrow-down"></i></button>` : ""}
+                  <button type="button" class="pg-ghost-danger" data-sec-del="${si}" title="Delete section"><i class="fa-regular fa-trash-can"></i></button>
+                </div>
+              </div>
+              <div class="pg-two-col">
+                <div><label class="pg-mini-label">Section Heading</label><input class="pg-input" data-sec-f="${si}:title" value="${esc(sec.title)}" /></div>
+                <div><label class="pg-mini-label">Subtitle / Description</label><input class="pg-input" data-sec-f="${si}:subtitle" value="${esc(sec.subtitle)}" /></div>
+              </div>
+              ${sec.type === "tools" ? `
+                <div class="pg-two-col" style="margin-top:6px">
+                  <div>
+                    <label class="pg-mini-label">Tools Filter</label>
+                    <select class="pg-input" data-sec-f="${si}:categoryCode">
+                      <option value="ALL"${sec.categoryCode === "ALL" ? " selected" : ""}>All Tools</option>
+                      <option value="PICKED"${sec.categoryCode === "PICKED" ? " selected" : ""}>Picked Tools Below</option>
+                      ${draft.taxonomy.map((t) => `<option value="${esc(t.code)}"${sec.categoryCode === t.code ? " selected" : ""}>${esc(t.code)} — ${esc(t.label)}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="pg-mini-label">Display Layout</label>
+                    <select class="pg-input" data-sec-f="${si}:layout">
+                      <option value="grid"${sec.layout !== "row" ? " selected" : ""}>Responsive Grid</option>
+                      <option value="row"${sec.layout === "row" ? " selected" : ""}>Horizontal Scroll Row</option>
+                    </select>
+                  </div>
+                </div>
+                ${sec.categoryCode === "PICKED" ? `
+                  <label class="pg-mini-label">Pick Tools for this Section</label>
+                  <div class="pg-tool-suggest-row" style="margin-top:6px">
+                    ${draft.tools.map((t) => `<button type="button" class="pg-suggest-chip${pickedToolSet.has(t.id) ? " is-assigned" : ""}" data-sec-tool="${si}:${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" /><span>${esc(t.name)}</span></button>`).join("")}
+                  </div>` : ""}
+              ` : sec.type === "spotlight" ? `
+                <div class="pg-two-col" style="margin-top:6px">
+                  <div><label class="pg-mini-label">Banner Image URL</label><input class="pg-input" data-sec-f="${si}:image" value="${esc(sec.image)}" /><input type="file" accept="image/*" class="pg-file-input-sm" data-sec-file="${si}" /></div>
+                  <div>
+                    <label class="pg-mini-label">CTA Button Label &amp; Link</label>
+                    <input class="pg-input" data-sec-f="${si}:ctaLabel" value="${esc(sec.ctaLabel)}" placeholder="Open Studio" />
+                    <input class="pg-input" data-sec-f="${si}:ctaLink" value="${esc(sec.ctaLink)}" placeholder="#room/create or https://..." />
+                  </div>
+                </div>
+              ` : sec.type === "resources" ? `
+                <div style="margin-top:8px">
+                  <div class="pg-tool-suggest-head">
+                    <label class="pg-mini-label" style="margin:0">Quick Link Cards (${(sec.items || []).length})</label>
+                    <button type="button" class="pg-pill-btn" data-sec-add-res="${si}"><i class="fa-solid fa-plus"></i> Add Link</button>
+                  </div>
+                  ${(sec.items || []).map((it, ri) => `
+                    <div class="pg-res-edit-row">
+                      <input class="pg-input" data-sec-res="${si}:${ri}:label" value="${esc(it.label)}" placeholder="Title" />
+                      <input class="pg-input" data-sec-res="${si}:${ri}:desc" value="${esc(it.desc)}" placeholder="Subtitle" />
+                      <input class="pg-input" data-sec-res="${si}:${ri}:link" value="${esc(it.link)}" placeholder="#route or URL" />
+                      <button type="button" class="pg-icon-mini is-danger" data-sec-del-res="${si}:${ri}"><i class="fa-solid fa-xmark"></i></button>
+                    </div>`).join("")}
+                </div>
+              ` : `
+                <div class="pg-two-col" style="margin-top:6px">
+                  <div><label class="pg-mini-label">Action Link Label</label><input class="pg-input" data-sec-f="${si}:ctaLabel" value="${esc(sec.ctaLabel || "View All Saved")}" /></div>
+                  <div><label class="pg-mini-label">Action Link</label><input class="pg-input" data-sec-f="${si}:ctaLink" value="${esc(sec.ctaLink || "#explore/saved")}" /></div>
+                </div>
+              `}
+              <div class="pg-color-grid" style="margin-top:12px">
+                <label class="pg-color-field"><small>${expColorMode === "dark" ? "Dark" : "Light"} Accent</small><input type="color" class="pg-color-dot-input" data-sec-col="${si}:accent" value="${safeHex(sc.accent, expColorMode === "dark" ? "#60a5fa" : "#2563eb")}" /></label>
+                <label class="pg-color-field"><small>${expColorMode === "dark" ? "Dark" : "Light"} Heading</small><input type="color" class="pg-color-dot-input" data-sec-col="${si}:title" value="${safeHex(sc.title, expColorMode === "dark" ? "#f8fafc" : "#0f172a")}" /></label>
+                <label class="pg-color-field"><small>${expColorMode === "dark" ? "Dark" : "Light"} Text</small><input type="color" class="pg-color-dot-input" data-sec-col="${si}:text" value="${safeHex(sc.text, expColorMode === "dark" ? "#94a3b8" : "#475569")}" /></label>
+                <label class="pg-color-field"><small>${expColorMode === "dark" ? "Dark" : "Light"} Surface</small><input type="color" class="pg-color-dot-input" data-sec-col="${si}:surface" value="${safeHex(sc.surface, expColorMode === "dark" ? "#1e293b" : "#ffffff")}" /></label>
+              </div>
+            </div>`;
+        }).join("") : `<div class="pg-card pg-empty-state"><p>No extra sections added below Explore yet. Use the buttons above to add one.</p></div>`}
+      `;
+
+      body.querySelectorAll("[data-exp-cmode]").forEach((btn) => btn.addEventListener("click", () => {
+        expColorMode = btn.dataset.expCmode;
+        renderExploreEditor();
+      }));
+      body.querySelector("#ah-exp-hero")?.addEventListener("input", (e) => { cfg.heroTitle = e.target.value; });
+      body.querySelector("#ah-exp-order")?.addEventListener("change", (e) => { cfg.sectionOrder = e.target.value; });
+      body.querySelector("#ah-exp-show-cats")?.addEventListener("change", (e) => { cfg.showCategories = e.target.checked; });
+      body.querySelector("#ah-exp-cats-title")?.addEventListener("input", (e) => { cfg.categoriesTitle = e.target.value; });
+      body.querySelector("#ah-exp-cats-hint")?.addEventListener("input", (e) => { cfg.categoriesHint = e.target.value; });
+      body.querySelector("#ah-exp-show-ints")?.addEventListener("change", (e) => { cfg.showInterests = e.target.checked; });
+      body.querySelector("#ah-exp-ints-title")?.addEventListener("input", (e) => { cfg.interestsTitle = e.target.value; });
+      body.querySelector("#ah-exp-ints-hint")?.addEventListener("input", (e) => { cfg.interestsHint = e.target.value; });
+
+      body.querySelectorAll("[data-add-sec]").forEach((btn) => btn.addEventListener("click", () => {
+        cfg.sectionsBelow.push(createSection(btn.dataset.addSec));
+        renderExploreEditor();
+        showToast("Section added below Explore");
+      }));
+      body.querySelectorAll("[data-sec-vis]").forEach((btn) => btn.addEventListener("click", () => {
+        const s = cfg.sectionsBelow[Number(btn.dataset.secVis)];
+        if (s) { s.visible = !s.visible; renderExploreEditor(); }
+      }));
+      body.querySelectorAll("[data-sec-mv]").forEach((btn) => btn.addEventListener("click", () => {
+        const [iStr, dStr] = btn.dataset.secMv.split(":");
+        const i = Number(iStr), j = i + Number(dStr);
+        if (j >= 0 && j < cfg.sectionsBelow.length) {
+          [cfg.sectionsBelow[i], cfg.sectionsBelow[j]] = [cfg.sectionsBelow[j], cfg.sectionsBelow[i]];
+          renderExploreEditor();
+        }
+      }));
+      body.querySelectorAll("[data-sec-del]").forEach((btn) => btn.addEventListener("click", () => {
+        cfg.sectionsBelow.splice(Number(btn.dataset.secDel), 1);
+        renderExploreEditor();
+      }));
+      body.querySelectorAll("[data-sec-f]").forEach((inp) => {
+        const [si, key] = inp.dataset.secF.split(":");
+        const ev = inp.tagName === "SELECT" ? "change" : "input";
+        inp.addEventListener(ev, () => {
+          const sec = cfg.sectionsBelow[Number(si)];
+          if (!sec) return;
+          sec[key] = inp.value;
+          if (key === "categoryCode") renderExploreEditor();
+        });
+      });
+      body.querySelectorAll("[data-sec-tool]").forEach((btn) => btn.addEventListener("click", () => {
+        const [si, tid] = btn.dataset.secTool.split(":");
+        const sec = cfg.sectionsBelow[Number(si)];
+        if (!sec) return;
+        sec.toolIds = Array.isArray(sec.toolIds) ? sec.toolIds : [];
+        const idx = sec.toolIds.indexOf(tid);
+        if (idx >= 0) sec.toolIds.splice(idx, 1); else sec.toolIds.push(tid);
+        renderExploreEditor();
+      }));
+      body.querySelectorAll("[data-sec-file]").forEach((inp) => inp.addEventListener("change", async (e) => {
+        const sec = cfg.sectionsBelow[Number(inp.dataset.secFile)];
+        if (sec && e.target.files?.[0]) {
+          sec.image = await smartUploadImage(e.target.files[0]);
+          renderExploreEditor();
+          showToast("Spotlight image ready");
+        }
+      }));
+      body.querySelectorAll("[data-sec-add-res]").forEach((btn) => btn.addEventListener("click", () => {
+        const sec = cfg.sectionsBelow[Number(btn.dataset.secAddRes)];
+        if (!sec) return;
+        sec.items = Array.isArray(sec.items) ? sec.items : [];
+        sec.items.push({ label: "Studio Link", desc: "Open workspace module", icon: "fa-solid fa-bolt", link: "#room" });
+        renderExploreEditor();
+      }));
+      body.querySelectorAll("[data-sec-res]").forEach((inp) => inp.addEventListener("input", () => {
+        const [si, ri, key] = inp.dataset.secRes.split(":");
+        const sec = cfg.sectionsBelow[Number(si)];
+        if (sec?.items?.[Number(ri)]) sec.items[Number(ri)][key] = inp.value;
+      }));
+      body.querySelectorAll("[data-sec-del-res]").forEach((btn) => btn.addEventListener("click", () => {
+        const [si, ri] = btn.dataset.secDelRes.split(":");
+        const sec = cfg.sectionsBelow[Number(si)];
+        if (sec?.items) { sec.items.splice(Number(ri), 1); renderExploreEditor(); }
+      }));
+      body.querySelectorAll("[data-sec-col]").forEach((inp) => inp.addEventListener("input", () => {
+        const [si, key] = inp.dataset.secCol.split(":");
+        const sec = cfg.sectionsBelow[Number(si)];
+        if (!sec) return;
+        sec.themeColors = sec.themeColors || { light: {}, dark: {} };
+        sec.themeColors[expColorMode] = sec.themeColors[expColorMode] || {};
+        sec.themeColors[expColorMode][key] = inp.value;
+      }));
+    }
+
+    page.querySelector("#pg-ah-undo")?.addEventListener("click", () => {
+      draft = normalizeAppData(structuredClone(backup));
+      editIdx = -1;
+      intEditIdx = -1;
+      intDraft = createBlankInterest();
+      renderTab();
+      showToast("Reverted unsaved changes");
+    });
     page.querySelector("#pg-ah-save")?.addEventListener("click", async () => {
       const btn = page.querySelector("#pg-ah-save"); btn.disabled = true;
       try {
         const res = await saveData(draft, { allowLocalOnly: true });
         backup = structuredClone(res.data);
-        showToast(res.synced ? "Published to Supabase & updated Home!" : "Saved locally! Connect Supabase in Dashboard to sync globally.");
+        showToast(res.synced ? "Published to Supabase & updated Home/Explore!" : "Saved locally! Connect Supabase in Dashboard to sync globally.");
       } catch (err) { showToast("Save error: " + err.message, "error"); } finally { btn.disabled = false; }
     });
     renderTab();
@@ -612,7 +1453,872 @@ const adminPouchRoute = {
   },
 };
 
+function renderInterestCardHTML(interest, allTools = []) {
+  const relTools = getToolsForInterest(interest, allTools);
+  const saved = isItemSaved("interests", interest.id);
+  const cardImg = resolveAsset(interest.image || relTools[0]?.src || "/images/icon.jpeg");
+  return `
+    <article class="exp-interest-card" data-interest-id="${esc(interest.id)}" tabindex="0" role="button" aria-label="Explore ${esc(interest.label)}" style="${buildInterestStyleVars(interest)}">
+      <div class="exp-card-shell">
+        <span class="exp-card-spot" aria-hidden="true"><span class="exp-card-spot-glow"></span></span>
+        <div class="exp-card-media" aria-hidden="true">
+          <img src="${esc(cardImg)}" alt="" decoding="async" onerror="this.parentElement.style.display='none'" />
+        </div>
+        <div class="exp-card-logo" aria-hidden="true">
+          <span class="exp-card-circle c1"></span>
+          <span class="exp-card-circle c2"></span>
+          <span class="exp-card-circle c3"></span>
+          <span class="exp-card-circle c4"></span>
+          <span class="exp-card-circle c5">${renderFontAwesomeIconHTML(interest.icon)}</span>
+        </div>
+        <div class="exp-card-glass" aria-hidden="true"></div>
+        <div class="exp-interest-top">
+          <button type="button" class="hmpg-save-dot-btn${saved ? " is-saved" : ""}" data-save-interest="${esc(interest.id)}" aria-label="${saved ? "Remove from Saved" : "Save interest"}" title="${saved ? "Saved" : "Save"}"><i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark"></i></button>
+          <span class="exp-interest-badge">${esc(interest.badge || "Interest")}</span>
+        </div>
+        <div class="exp-interest-body">
+          <h3 class="exp-interest-name">${esc(interest.label)}</h3>
+          <p class="exp-interest-desc">${esc(interest.tagline || "")}</p>
+        </div>
+        <div class="exp-interest-foot">
+          <div class="exp-interest-tools-mini">
+            ${relTools.slice(0, 3).map((t) => `<button type="button" class="exp-tool-disc" data-open-tool="${esc(t.id)}" title="${esc(t.name)}" aria-label="Open ${esc(t.name)}"><img src="${esc(t.src)}" alt="${esc(t.name)}" decoding="async" onerror="this.parentElement.style.display='none'" /></button>`).join("")}
+            <span class="exp-interest-tool-count">${relTools.length} tool${relTools.length === 1 ? "" : "s"}</span>
+          </div>
+          <button type="button" class="exp-interest-go">Open <i class="fa-solid fa-chevron-right exp-go-ico" aria-hidden="true"></i></button>
+        </div>
+      </div>
+    </article>`;
+}
+
+function bindTrackDragScroll(track) {
+  if (!track || track._expDragBound) return;
+  track._expDragBound = true;
+  let down = false, sx = 0, ss = 0, moved = 0;
+  track.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch") return;
+    down = true; moved = 0; sx = e.clientX; ss = track.scrollLeft; track.dataset.dragging = "0";
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!down) return;
+    const dx = e.clientX - sx;
+    moved = Math.max(moved, Math.abs(dx));
+    if (moved > 6) { track.dataset.dragging = "1"; track.scrollLeft = ss - dx; }
+  });
+  window.addEventListener("pointerup", () => {
+    if (!down) return;
+    down = false;
+    setTimeout(() => { track.dataset.dragging = "0"; }, 60);
+  });
+}
+
+function mountInterestsCarousel(viewport, track, controls, dotsEl, onOpenCard) {
+  if (!viewport || !track) return;
+  if (typeof track._expDestroy === "function") track._expDestroy();
+
+  const cards = Array.from(track.querySelectorAll(".exp-interest-card"));
+  const n = cards.length;
+  track.classList.toggle("is-empty", n === 0);
+  track.dataset.dragging = "0";
+
+  if (dotsEl) dotsEl.innerHTML = "";
+  if (controls) controls.style.display = n > 1 ? "" : "none";
+  if (!n) return;
+
+  const layers = cards.map((card) => ({
+    card,
+    shell: card.querySelector(".exp-card-shell"),
+    spot: card.querySelector(".exp-card-spot-glow"),
+    top: card.querySelector(".exp-interest-top"),
+    body: card.querySelector(".exp-interest-body"),
+    foot: card.querySelector(".exp-interest-foot"),
+    prevState: "",
+    prevZ: "",
+    prevPtr: "",
+    prevBlur: "",
+    prevOp: "",
+    rect: null,
+  }));
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const mod = (v, m) => ((v % m) + m) % m;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  const socialIdx = cards.findIndex((c) => c.dataset.interestId === "social-media");
+  let index = socialIdx >= 0 ? socialIdx : 0;
+  let pos = index;
+  let targetPos = index;
+  let vel = 0;
+  let animRaf = 0;
+  let lastFrameTime = 0;
+  let dragResetTimer = 0;
+  let wheelLockUntil = 0;
+  let isDragging = false;
+  let dragDirty = false;
+  let lastActiveIdx = -1;
+
+  let metrics = { cardW: 480, span: 345, tilt: 20, zDepth: 110, scaleDrop: 0.11, blurMax: 1.5 };
+  const measure = () => {
+    const W = viewport.clientWidth || window.innerWidth;
+    const cardW = cards[0]?.getBoundingClientRect().width || Math.min(520, W * 0.46);
+    layers.forEach((l) => { l.rect = null; });
+    if (W >= 1024) {
+      metrics = { cardW, span: Math.max(250, cardW * 0.72), tilt: 22, zDepth: 115, scaleDrop: 0.11, blurMax: reducedMotion ? 0 : 1.5 };
+    } else if (W >= 768) {
+      metrics = { cardW, span: Math.max(220, cardW * 0.70), tilt: 19, zDepth: 96, scaleDrop: 0.11, blurMax: reducedMotion ? 0 : 1.3 };
+    } else {
+      metrics = { cardW, span: Math.max(185, cardW * 0.68), tilt: 16, zDepth: 85, scaleDrop: 0.12, blurMax: reducedMotion ? 0 : 1.1 };
+    }
+  };
+
+  const dots = [];
+  if (dotsEl && n > 1) {
+    cards.forEach((card, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "exp-c-dot";
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-label", `Show ${card.querySelector(".exp-interest-name")?.textContent || `Interest ${i + 1}`}`);
+      b.addEventListener("click", () => goTo(i));
+      dotsEl.appendChild(b);
+      dots.push(b);
+    });
+  }
+
+  const updateDots = (activeIdx) => {
+    if (activeIdx === lastActiveIdx) return;
+    lastActiveIdx = activeIdx;
+    for (let i = 0; i < dots.length; i++) {
+      dots[i].setAttribute("aria-selected", i === activeIdx ? "true" : "false");
+    }
+  };
+
+  const render = () => {
+    if (!viewport.isConnected) return;
+    const { span, tilt, zDepth, scaleDrop, blurMax } = metrics;
+    const activeIdx = n > 2 ? mod(Math.round(pos), n) : clamp(Math.round(pos), 0, n - 1);
+
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i];
+      const { card, top, body, foot } = layer;
+      let d = i - pos;
+      if (n > 2) {
+        if (d > n / 2) d -= n;
+        if (d < -n / 2) d += n;
+      }
+      const abs = Math.abs(d);
+      const isActive = abs < 0.35;
+      const tx = d * span;
+      const ty = Math.min(18, abs * 6);
+      const rotY = clamp(-d * tilt, -42, 42);
+      const rotX = -Math.min(4.5, abs * 2);
+      const depth = -abs * zDepth;
+      const scale = Math.max(0.68, 1 - abs * scaleDrop);
+      const opacity = n > 3 ? Math.max(0, 1 - Math.max(0, abs - 1.35) * 0.65) : 1;
+      const blurVal = opacity < 0.08 ? 0 : Math.round(Math.min(blurMax, abs * 0.85) * 4) / 4;
+
+      card.style.transform = `translate3d(calc(-50% + ${tx.toFixed(1)}px), calc(-50% + ${ty.toFixed(1)}px), ${depth.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+
+      const blurStr = blurVal > 0.1 ? `blur(${blurVal}px)` : "";
+      if (layer.prevBlur !== blurStr) {
+        layer.prevBlur = blurStr;
+        card.style.filter = blurStr;
+      }
+      const opStr = opacity.toFixed(2);
+      if (layer.prevOp !== opStr) {
+        layer.prevOp = opStr;
+        card.style.opacity = opStr;
+      }
+      const zStr = String(1000 - Math.round(abs * 100));
+      if (layer.prevZ !== zStr) {
+        layer.prevZ = zStr;
+        card.style.zIndex = zStr;
+      }
+      const ptrStr = opacity < 0.08 ? "none" : "auto";
+      if (layer.prevPtr !== ptrStr) {
+        layer.prevPtr = ptrStr;
+        card.style.pointerEvents = ptrStr;
+      }
+      const stateStr = isActive ? "active" : "rest";
+      if (layer.prevState !== stateStr) {
+        layer.prevState = stateStr;
+        card.dataset.state = stateStr;
+      }
+
+      if (!reducedMotion && opacity >= 0.08) {
+        const px1 = clamp(-d * 14, -22, 22);
+        const px2 = clamp(-d * 24, -34, 34);
+        const px3 = clamp(-d * 10, -16, 16);
+        if (top) top.style.transform = `translate3d(${px1.toFixed(1)}px, 0, 26px)`;
+        if (body) body.style.transform = `translate3d(${px2.toFixed(1)}px, 0, 26px)`;
+        if (foot) foot.style.transform = `translate3d(${px3.toFixed(1)}px, 0, 26px)`;
+      }
+    }
+    updateDots(activeIdx);
+  };
+
+  const ensureLoop = () => {
+    if (animRaf) return;
+    lastFrameTime = performance.now();
+    const tick = (now) => {
+      if (!viewport.isConnected) { animRaf = 0; return; }
+      const dt = Math.min(0.032, Math.max(0.004, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+
+      let moving = false;
+      if (!isDragging) {
+        const diff = targetPos - pos;
+        const stiffness = 185;
+        const damping = 22;
+        const accel = diff * stiffness - vel * damping;
+        vel += accel * dt;
+        pos += vel * dt;
+        if (Math.abs(diff) > 0.0008 || Math.abs(vel) > 0.002) {
+          moving = true;
+        } else {
+          pos = targetPos;
+          vel = 0;
+          if (n > 2) {
+            pos = mod(pos, n);
+            targetPos = pos;
+          }
+        }
+        render();
+      } else if (dragDirty) {
+        dragDirty = false;
+        render();
+      }
+
+      if (moving || isDragging) {
+        animRaf = requestAnimationFrame(tick);
+      } else {
+        animRaf = 0;
+      }
+    };
+    animRaf = requestAnimationFrame(tick);
+  };
+
+  const goTo = (targetIdx, initialVel = 0) => {
+    if (n === 1) { index = 0; pos = 0; targetPos = 0; vel = 0; render(); return; }
+    if (n > 2) {
+      const wrapped = mod(targetIdx, n);
+      let diff = wrapped - mod(pos, n);
+      if (diff > n / 2) diff -= n;
+      if (diff < -n / 2) diff += n;
+      targetPos = pos + diff;
+      index = wrapped;
+    } else {
+      targetPos = clamp(targetIdx, 0, n - 1);
+      index = targetPos;
+    }
+
+    if (reducedMotion) {
+      pos = index;
+      targetPos = index;
+      vel = 0;
+      render();
+      return;
+    }
+    vel = clamp(vel + initialVel, -14, 14);
+    ensureLoop();
+  };
+
+  const prev = () => goTo(index - 1);
+  const next = () => goTo(index + 1);
+
+  const prevBtn = controls?.querySelector(".exp-c-prev");
+  const nextBtn = controls?.querySelector(".exp-c-next");
+  prevBtn?.addEventListener("click", prev);
+  nextBtn?.addEventListener("click", next);
+
+  let tracking = false, sx = 0, sy = 0, basePos = 0, lastX = 0, lastT = 0, vx = 0;
+  const onPointerDown = (e) => {
+    if (n <= 1) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.target.closest("[data-save-interest], [data-open-tool], .exp-interest-go, .exp-c-btn")) return;
+    clearTimeout(dragResetTimer);
+    tracking = true;
+    isDragging = false;
+    dragDirty = false;
+    sx = e.clientX;
+    sy = e.clientY;
+    lastX = e.clientX;
+    lastT = performance.now();
+    vx = 0;
+    vel = 0;
+    basePos = pos;
+    track.dataset.dragging = "0";
+  };
+
+  const onPointerMove = (e) => {
+    if (!tracking) return;
+    const dx = e.clientX - sx;
+    const dy = e.clientY - sy;
+    if (!isDragging) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+        tracking = false;
+        return;
+      }
+      if (Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy)) {
+        isDragging = true;
+        track.dataset.dragging = "1";
+        ensureLoop();
+      } else {
+        return;
+      }
+    }
+    const now = performance.now();
+    const dt = Math.max(8, now - lastT);
+    const instantVx = (e.clientX - lastX) / dt;
+    vx = vx * 0.45 + instantVx * 0.55;
+    lastX = e.clientX;
+    lastT = now;
+
+    const nextPos = basePos - dx / metrics.span;
+    pos = n <= 2 ? clamp(nextPos, -0.35, n - 0.65) : nextPos;
+    targetPos = pos;
+    dragDirty = true;
+  };
+
+  const onPointerUp = () => {
+    if (!tracking) return;
+    tracking = false;
+    if (isDragging) {
+      isDragging = false;
+      dragDirty = false;
+      const slideVel = (-vx * 1000) / metrics.span;
+      const kick = clamp(slideVel * 0.14, -0.7, 0.7);
+      goTo(Math.round(pos + kick), slideVel * 0.45);
+      dragResetTimer = setTimeout(() => { track.dataset.dragging = "0"; }, 60);
+    }
+  };
+
+  const onWheel = (e) => {
+    if (n <= 1) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 16) {
+      e.preventDefault();
+      const now = performance.now();
+      if (now < wheelLockUntil) return;
+      wheelLockUntil = now + 220;
+      if (e.deltaX > 0) next();
+      else prev();
+    }
+  };
+
+  const onViewportKey = (e) => {
+    if (e.key === "ArrowLeft") { e.preventDefault(); prev(); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); next(); }
+  };
+
+  track.addEventListener("pointerdown", onPointerDown);
+  window.addEventListener("pointermove", onPointerMove, { passive: true });
+  window.addEventListener("pointerup", onPointerUp, { passive: true });
+  window.addEventListener("pointercancel", onPointerUp, { passive: true });
+  viewport.addEventListener("wheel", onWheel, { passive: false });
+  viewport.addEventListener("keydown", onViewportKey);
+
+  let spotRaf = 0;
+  const cardHandlers = [];
+  layers.forEach((layer, i) => {
+    const { card, spot } = layer;
+    let pendingSpotX = 0, pendingSpotY = 0, spotDirty = false;
+
+    const flushSpot = () => {
+      spotRaf = 0;
+      if (!spotDirty || !spot) return;
+      spotDirty = false;
+      spot.style.transform = `translate3d(${pendingSpotX.toFixed(1)}%, ${pendingSpotY.toFixed(1)}%, 0)`;
+    };
+
+    const onClick = (e) => {
+      if (e.target.closest("[data-save-interest]")) return;
+      if (track.dataset.dragging === "1") return;
+      const toolBtn = e.target.closest("[data-open-tool]");
+      if (toolBtn) {
+        if (card.dataset.state !== "active") {
+          goTo(i);
+          return;
+        }
+        onOpenCard?.(card, toolBtn);
+        return;
+      }
+      if (e.target.closest(".exp-interest-go")) {
+        onOpenCard?.(card);
+        return;
+      }
+      if (card.dataset.state !== "active") {
+        goTo(i);
+        return;
+      }
+      onOpenCard?.(card);
+    };
+    const onKey = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        if (card.dataset.state !== "active") goTo(i);
+        else onOpenCard?.(card);
+      }
+    };
+    const onCardEnter = () => {
+      layer.rect = card.getBoundingClientRect();
+    };
+    const onCardMove = (e) => {
+      if (reducedMotion || isDragging || !spot || e.pointerType !== "mouse") return;
+      const r = layer.rect || (layer.rect = card.getBoundingClientRect());
+      if (!r.width || !r.height) return;
+      const nx = clamp((e.clientX - r.left) / r.width, 0, 1);
+      const ny = clamp((e.clientY - r.top) / r.height, 0, 1);
+      pendingSpotX = (nx - 0.5) * 70;
+      pendingSpotY = (ny - 0.5) * 70;
+      spotDirty = true;
+      if (!spotRaf) spotRaf = requestAnimationFrame(flushSpot);
+    };
+    const onCardLeave = () => {
+      layer.rect = null;
+      spotDirty = false;
+      if (spot) spot.style.transform = "";
+    };
+    card.addEventListener("click", onClick);
+    card.addEventListener("keydown", onKey);
+    card.addEventListener("pointerenter", onCardEnter, { passive: true });
+    card.addEventListener("pointermove", onCardMove, { passive: true });
+    card.addEventListener("pointerleave", onCardLeave, { passive: true });
+    cardHandlers.push({ card, onClick, onKey, onCardEnter, onCardMove, onCardLeave });
+  });
+
+  const ro = new ResizeObserver(() => {
+    if (!viewport.isConnected) return;
+    measure();
+    render();
+  });
+  ro.observe(viewport);
+
+  measure();
+  render();
+
+  track._expDestroy = () => {
+    cancelAnimationFrame(animRaf);
+    cancelAnimationFrame(spotRaf);
+    animRaf = 0;
+    spotRaf = 0;
+    clearTimeout(dragResetTimer);
+    ro.disconnect();
+    prevBtn?.removeEventListener("click", prev);
+    nextBtn?.removeEventListener("click", next);
+    track.removeEventListener("pointerdown", onPointerDown);
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerUp);
+    viewport.removeEventListener("wheel", onWheel);
+    viewport.removeEventListener("keydown", onViewportKey);
+    cardHandlers.forEach(({ card, onClick, onKey, onCardEnter, onCardMove, onCardLeave }) => {
+      card.removeEventListener("click", onClick);
+      card.removeEventListener("keydown", onKey);
+      card.removeEventListener("pointerenter", onCardEnter);
+      card.removeEventListener("pointermove", onCardMove);
+      card.removeEventListener("pointerleave", onCardLeave);
+    });
+    track._expDestroy = null;
+  };
+}
+
+let activeExploreCat = "__all__";
+
+function filterInterestsByCategory(interests = [], categories = [], catId = "__all__") {
+  if (!catId || catId === "__all__") return { activeCat: null, items: interests };
+  const activeCat = categories.find((c) => c.id === catId) || null;
+  if (!activeCat) return { activeCat: null, items: interests };
+  const code = String(activeCat.code || "").toUpperCase();
+  const items = interests.filter((item) =>
+    (item.categories || []).some((c) => String(c).toUpperCase() === code)
+  );
+  return { activeCat, items };
+}
+
+function renderExploreBelowSectionHTML(sec, data) {
+  if (!sec || sec.visible === false) return "";
+  const styleAttr = buildSectionStyleVars(sec);
+  const headHTML = `
+    <div class="exp-below-head">
+      <div>
+        <h2 class="exp-below-title">${esc(sec.title || "Explore Section")}</h2>
+        ${sec.subtitle ? `<p class="exp-below-sub">${esc(sec.subtitle)}</p>` : ""}
+      </div>
+      ${sec.ctaLabel && sec.type === "saved" ? `<button type="button" class="pg-pill-btn" data-exp-link="${esc(sec.ctaLink || "#explore/saved")}">${esc(sec.ctaLabel)}</button>` : ""}
+    </div>`;
+
+  if (sec.type === "tools") {
+    let tools = data.tools || [];
+    if (sec.categoryCode === "PICKED") {
+      const idSet = new Set(sec.toolIds || []);
+      tools = (sec.toolIds || []).map((id) => tools.find((t) => t.id === id)).filter(Boolean);
+      if (!tools.length && !idSet.size) tools = (data.tools || []).slice(0, 4);
+    } else if (sec.categoryCode && sec.categoryCode !== "ALL") {
+      const code = String(sec.categoryCode).toUpperCase();
+      tools = tools.filter((t) => (t.categories || []).some((c) => String(c).toUpperCase() === code));
+    }
+    return `
+      <section class="exp-below-section" style="${styleAttr}">
+        ${headHTML}
+        ${tools.length
+          ? `<div class="exp-below-tools-grid${sec.layout === "row" ? " is-row" : ""}">${tools.map((t) => renderToolCardHTML(t, data.taxonomy, "exp-below-tool-card")).join("")}</div>`
+          : `<div class="pg-card pg-empty-mini">No tools match this section filter yet.</div>`}
+      </section>`;
+  }
+
+  if (sec.type === "spotlight") {
+    return `
+      <section class="exp-below-section" style="${styleAttr}">
+        <div class="exp-below-spotlight">
+          <div class="exp-spotlight-media"><img src="${esc(resolveAsset(sec.image || "/images/DESIGN _.jpg"))}" alt="${esc(sec.title)}" onerror="this.style.display='none'" /></div>
+          <div class="exp-spotlight-copy">
+            <h3>${esc(sec.title || "Studio Spotlight")}</h3>
+            <p>${esc(sec.subtitle || "")}</p>
+          </div>
+          ${sec.ctaLabel ? `<button type="button" class="exp-spotlight-cta" data-exp-link="${esc(sec.ctaLink || "#room/create")}">${esc(sec.ctaLabel)} <i class="fa-solid fa-arrow-right"></i></button>` : ""}
+        </div>
+      </section>`;
+  }
+
+  if (sec.type === "resources") {
+    const items = Array.isArray(sec.items) ? sec.items : [];
+    return `
+      <section class="exp-below-section" style="${styleAttr}">
+        ${headHTML}
+        <div class="exp-below-res-grid">
+          ${items.map((it) => `
+            <button type="button" class="exp-below-res-card" data-exp-link="${esc(it.link || "#room")}">
+              <span class="exp-below-res-ico">${renderFontAwesomeIconHTML(it.icon, "fa-solid fa-bolt")}</span>
+              <span class="exp-below-res-copy"><b>${esc(it.label || "Link")}</b><small>${esc(it.desc || "")}</small></span>
+            </button>`).join("")}
+        </div>
+      </section>`;
+  }
+
+  if (sec.type === "saved") {
+    const saved = getSavedItems();
+    const savedTools = (saved.tools || []).map((id) => (data.tools || []).find((t) => t.id === id)).filter(Boolean);
+    return `
+      <section class="exp-below-section" style="${styleAttr}">
+        ${headHTML}
+        ${savedTools.length
+          ? `<div class="exp-below-tools-grid is-row">${savedTools.map((t) => renderToolCardHTML(t, data.taxonomy, "exp-below-tool-card")).join("")}</div>`
+          : `<div class="pg-card pg-empty-mini">Bookmark tools or interest cards to surface your saved picks right here.</div>`}
+      </section>`;
+  }
+
+  return "";
+}
+
+// 9. EXPLORE (Carries main header + Explore hero + Categories + Interests + Custom Sections Below)
+const exploreRoute = {
+  parentTab: "explore",
+  keepHeader: true,
+  render: () => {
+    const data = getAppData();
+    const expCfg = data.exploreConfig || DEFAULT_EXPLORE_CONFIG;
+    const categories = data.categories || [];
+    const allInterests = data.interests || [];
+    const { activeCat, items: filteredInterests } = filterInterestsByCategory(allInterests, categories, activeExploreCat);
+    if (!activeCat) activeExploreCat = "__all__";
+    const catButtons = [
+      `<button type="button" class="hmpg-category-item${activeExploreCat === "__all__" ? " is-active" : ""}" data-exp-cat="__all__"><span class="hmpg-cat-icon-badge"><i class="fa-solid fa-layer-group"></i></span><span class="hmpg-category-label">All</span></button>`,
+      ...categories.map((cat) => `<button type="button" class="hmpg-category-item${cat.id === activeExploreCat ? " is-active" : ""}" data-exp-cat="${esc(cat.id)}"><img class="hmpg-category-image" src="${esc(cat.src)}" alt="${esc(cat.label)}" onerror="this.style.display='none'" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span></button>`)
+    ].join("");
+
+    const categoriesHTML = expCfg.showCategories !== false ? `
+      <section class="exp-categories-section">
+        <div class="hmpg-section-head">
+          <h2 class="hmpg-categories-title">${esc(expCfg.categoriesTitle || "Categories")}</h2>
+          <span class="hmpg-scroll-hint" id="exp-cat-hint" data-default-hint="${esc(expCfg.categoriesHint || "Filter Interests")}">${activeCat ? `${esc(activeCat.label)} • ${filteredInterests.length}` : esc(expCfg.categoriesHint || "Filter Interests")}</span>
+        </div>
+        <div class="hmpg-categories-container" id="exp-categories-track">${catButtons}</div>
+      </section>` : "";
+
+    const interestsHTML = expCfg.showInterests !== false ? `
+      <section class="exp-interests-section">
+        <div class="exp-interests-head">
+          <h2 class="exp-interests-title">${esc(expCfg.interestsTitle || "Interests")}</h2>
+          <span class="exp-interests-hint">${esc(expCfg.interestsHint || "Swipe or use arrows")} <i class="fa-solid fa-arrow-right"></i></span>
+        </div>
+        <div class="exp-interests-viewport" id="exp-interests-viewport" tabindex="0" aria-roledescription="carousel" aria-label="${esc(expCfg.interestsTitle || "Interests")}">
+          <div class="exp-interests-track${filteredInterests.length ? "" : " is-empty"}" id="exp-interests-track">
+            ${filteredInterests.length
+              ? filteredInterests.map((item) => renderInterestCardHTML(item, data.tools)).join("")
+              : `<div class="pg-card pg-empty-mini">No interests match <b>${esc(activeCat?.label || "this category")}</b>. <button type="button" class="pg-pill-btn" id="exp-reset-cat">Show All</button></div>`}
+          </div>
+          <div class="exp-c-controls" id="exp-c-controls" aria-label="Interests controls">
+            <button type="button" class="exp-c-btn exp-c-prev" aria-label="Previous interest">&#8249;</button>
+            <button type="button" class="exp-c-btn exp-c-next" aria-label="Next interest">&#8250;</button>
+          </div>
+        </div>
+        <div class="exp-c-dots" id="exp-c-dots" role="tablist" aria-label="Interests pagination"></div>
+      </section>` : "";
+
+    const mainSections = expCfg.sectionOrder === "interests-first"
+      ? `${interestsHTML}${categoriesHTML}`
+      : `${categoriesHTML}${interestsHTML}`;
+
+    const belowSectionsHTML = (expCfg.sectionsBelow || [])
+      .map((sec) => renderExploreBelowSectionHTML(sec, data))
+      .join("");
+
+    const adminActionsHTML = isAdminProfile() ? `
+      <div class="exp-hero-admin-bar">
+        <button type="button" class="exp-admin-edit-pill" data-exp-edit-tab="explore"><i class="fa-solid fa-sliders"></i> Edit Explore</button>
+        <button type="button" class="exp-admin-edit-pill" data-exp-edit-tab="interests"><i class="fa-solid fa-compass"></i> Edit Interests</button>
+      </div>` : "";
+
+    return `
+      <section class="exp-hero-section">
+        <div class="exp-hero-stage">
+          <div class="exp-hero-bg" aria-hidden="true"></div>
+          <div class="exp-hero-left">
+            <div class="exp-hero-title-wrap">
+              <span class="exp-hero-aura" aria-hidden="true"></span>
+              <h1 class="exp-hero-title">${esc(expCfg.heroTitle || "Explore")}</h1>
+            </div>
+            ${adminActionsHTML}
+          </div>
+        </div>
+      </section>
+      ${mainSections}
+      ${belowSectionsHTML}
+    `;
+  },
+  mount: (page, { navigate }) => {
+    const catTrack = page.querySelector("#exp-categories-track");
+    const catHint = page.querySelector("#exp-cat-hint");
+    const viewport = page.querySelector("#exp-interests-viewport");
+    const track = page.querySelector("#exp-interests-track");
+    const controls = page.querySelector("#exp-c-controls");
+    const dotsEl = page.querySelector("#exp-c-dots");
+
+    page.querySelectorAll("[data-exp-edit-tab]").forEach((btn) => btn.addEventListener("click", () => {
+      navigate("profile/admin-home", { tab: btn.dataset.expEditTab }, { triggerEl: btn });
+    }));
+
+    const data = getAppData();
+    page.querySelectorAll(".exp-below-tool-card").forEach((c) => {
+      const open = (e) => {
+        if (e?.target?.closest?.("[data-save-tool]")) return;
+        const tool = (data.tools || []).find((t) => t.id === c.dataset.toolId);
+        if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
+        navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
+      };
+      c.addEventListener("click", open);
+      c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    });
+    page.querySelectorAll("[data-exp-link]").forEach((btn) => btn.addEventListener("click", () => {
+      safeOpenLink(btn.dataset.expLink, navigate, btn);
+    }));
+
+    const openCard = (card, toolBtn) => {
+      if (toolBtn?.dataset?.openTool) {
+        navigate("room/create", { tool: toolBtn.dataset.openTool }, { triggerEl: toolBtn });
+        return;
+      }
+      if (!card?.dataset?.interestId) return;
+      navigate("explore/interest", { id: card.dataset.interestId }, { triggerEl: card });
+    };
+
+    const mountCarousel = () => {
+      if (!viewport || !track) return;
+      page.querySelector("#exp-reset-cat")?.addEventListener("click", () => applyCategory("__all__"));
+      mountInterestsCarousel(viewport, track, controls, dotsEl, openCard);
+    };
+
+    const applyCategory = (nextId) => {
+      const latest = getAppData();
+      activeExploreCat = nextId || "__all__";
+      const { activeCat, items } = filterInterestsByCategory(latest.interests || [], latest.categories || [], activeExploreCat);
+      if (!activeCat) activeExploreCat = "__all__";
+      catTrack?.querySelectorAll("[data-exp-cat]").forEach((el) => {
+        el.classList.toggle("is-active", el.dataset.expCat === activeExploreCat);
+      });
+      const defHint = catHint?.dataset?.defaultHint || "Filter Interests";
+      if (catHint) catHint.textContent = activeCat ? `${activeCat.label} • ${items.length}` : defHint;
+      if (track) {
+        if (typeof track._expDestroy === "function") track._expDestroy();
+        track.innerHTML = items.length
+          ? items.map((item) => renderInterestCardHTML(item, latest.tools)).join("")
+          : `<div class="pg-card pg-empty-mini">No interests match <b>${esc(activeCat?.label || "this category")}</b>. <button type="button" class="pg-pill-btn" id="exp-reset-cat">Show All</button></div>`;
+        mountCarousel();
+      }
+    };
+
+    if (catTrack) {
+      bindTrackDragScroll(catTrack);
+      catTrack.querySelectorAll("[data-exp-cat]").forEach((btn) => btn.addEventListener("click", () => {
+        if (catTrack.dataset.dragging === "1") return;
+        const picked = btn.dataset.expCat;
+        applyCategory(activeExploreCat === picked && picked !== "__all__" ? "__all__" : picked);
+      }));
+    }
+
+    mountCarousel();
+  },
+};
+
+// 10. EXPLORE -> INTEREST DETAIL (Carries main header + feature container + responsible tools)
+const exploreInterestRoute = {
+  parentTab: "explore",
+  keepHeader: true,
+  render: ({ params }) => {
+    const data = getAppData();
+    const interest = (data.interests || []).find((i) => i.id === params?.id) || data.interests?.[0];
+    if (!interest) {
+      return `
+        <div class="pg-card pg-empty-state">
+          <h3>Interest Not Found</h3>
+          <button type="button" class="pg-primary-btn" data-action="back">Back to Explore</button>
+        </div>`;
+    }
+    const relTools = getToolsForInterest(interest, data.tools);
+    const saved = isItemSaved("interests", interest.id);
+    return `
+      <div class="exp-int-hero" style="${buildInterestStyleVars(interest)}">
+        <div class="exp-int-hero-left">
+          <button class="pg-icon-btn pg-back-btn" type="button" data-action="back" aria-label="Back to Explore"><i class="fa-solid fa-chevron-left"></i></button>
+          <div class="exp-int-title-block">
+            <span class="exp-interest-ico">${renderFontAwesomeIconHTML(interest.icon)}</span>
+            <div>
+              <h1 class="exp-int-title">${esc(interest.label)}</h1>
+              <p class="pg-sub">${esc(interest.tagline || "")}</p>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="pg-pill-btn" data-save-interest="${esc(interest.id)}">
+          <i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark"></i>
+          <span>${saved ? "Saved" : "Save"}</span>
+        </button>
+      </div>
+      <section class="exp-int-feature-stage" style="--int-glow:${esc(interest.glow || "rgba(56,189,248,0.16)")}">
+        <p class="exp-int-feature-note"><i class="fa-solid fa-layer-group"></i> <b>${esc(interest.label)}</b> hub ready for your custom modules and workspace features.</p>
+        <span class="pg-count-badge">${esc(interest.badge || "Interest")}</span>
+      </section>
+      <section class="pg-section">
+        <div class="pg-sec-head">
+          <div>
+            <h2 class="pg-h2">Tools for ${esc(interest.label)}</h2>
+            <p class="pg-sub">Responsible studio tools connected to this interest</p>
+          </div>
+          <span class="pg-count-badge">${relTools.length}</span>
+        </div>
+        ${relTools.length
+          ? `<div class="pg-tools-grid">${relTools.map((t) => renderToolCardHTML(t, data.taxonomy, "exp-interest-tool-card")).join("")}</div>`
+          : `<div class="pg-card pg-empty-state"><p>No tools linked to ${esc(interest.label)} yet.</p></div>`}
+      </section>
+    `;
+  },
+  mount: (page, { back, navigate }) => {
+    bindBack(page, back);
+    const data = getAppData();
+    page.querySelectorAll(".exp-interest-tool-card").forEach((c) => {
+      const open = (e) => {
+        if (e?.target?.closest?.("[data-save-tool]")) return;
+        const tool = data.tools.find((t) => t.id === c.dataset.toolId);
+        if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
+        navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
+      };
+      c.addEventListener("click", open);
+      c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    });
+  },
+};
+
+// 11. EXPLORE -> SAVED (Carries main header + saved tools, interests & resources)
+const exploreSavedRoute = {
+  parentTab: "explore",
+  keepHeader: true,
+  render: () => {
+    const data = getAppData(), saved = getSavedItems();
+    const savedTools = saved.tools.map((id) => data.tools.find((t) => t.id === id)).filter(Boolean);
+    const savedInterests = saved.interests.map((id) => (data.interests || []).find((i) => i.id === id)).filter(Boolean);
+    const savedCats = saved.categories.map((id) => data.categories.find((c) => c.id === id)).filter(Boolean);
+    const total = savedTools.length + savedInterests.length + savedCats.length;
+    return `
+      <div class="exp-saved-head">
+        <div class="pg-head-left">
+          <button class="pg-icon-btn pg-back-btn" type="button" data-action="back" aria-label="Back to Explore"><i class="fa-solid fa-chevron-left"></i></button>
+          <div>
+            <h1 class="exp-saved-title">Saved</h1>
+            <p class="pg-sub">Your bookmarked tools and resources</p>
+          </div>
+        </div>
+        <div class="pg-head-right">
+          <span class="pg-count-badge">${total} saved</span>
+          ${total ? `<button type="button" class="pg-ghost-danger" id="exp-clear-saved">Clear All</button>` : ""}
+        </div>
+      </div>
+      ${savedTools.length ? `
+        <section class="pg-section">
+          <div class="pg-sec-head"><h2 class="pg-h2">Saved Tools</h2><span class="pg-count-badge">${savedTools.length}</span></div>
+          <div class="pg-tools-grid">${savedTools.map((t) => renderToolCardHTML(t, data.taxonomy, "exp-saved-tool-card")).join("")}</div>
+        </section>` : ""}
+      ${savedInterests.length ? `
+        <section class="pg-section">
+          <div class="pg-sec-head"><h2 class="pg-h2">Saved Interests</h2><span class="pg-count-badge">${savedInterests.length}</span></div>
+          <div class="pg-card pg-list">${savedInterests.map((item) => `
+            <div class="pg-row" data-open-saved-interest="${esc(item.id)}">
+              <span class="exp-interest-ico" style="--int-accent:${esc(item.accent || "#2563eb")};--int-glow:${esc(item.glow || "rgba(59,130,246,0.22)")}">${renderFontAwesomeIconHTML(item.icon)}</span>
+              <div class="pg-grow"><b>${esc(item.label)}</b><small>${esc(item.tagline || item.badge || "Interest")}</small></div>
+              <button type="button" class="pg-icon-mini is-danger" data-unsave-interest="${esc(item.id)}" aria-label="Remove"><i class="fa-solid fa-xmark"></i></button>
+            </div>`).join("")}</div>
+        </section>` : ""}
+      ${savedCats.length ? `
+        <section class="pg-section">
+          <div class="pg-sec-head"><h2 class="pg-h2">Saved Categories</h2><span class="pg-count-badge">${savedCats.length}</span></div>
+          <div class="pg-card pg-list">${savedCats.map((c) => `
+            <div class="pg-row">
+              <img src="${esc(c.src)}" alt="" class="pg-ico" style="object-fit:cover" onerror="this.style.display='none'" />
+              <div class="pg-grow"><b>${esc(c.label)}</b><small>${esc(c.code || "Resource")}</small></div>
+              <button type="button" class="pg-icon-mini is-danger" data-unsave-cat="${esc(c.id)}" aria-label="Remove"><i class="fa-solid fa-xmark"></i></button>
+            </div>`).join("")}</div>
+        </section>` : ""}
+      ${!total ? `
+        <div class="pg-card pg-empty-state">
+          <div class="pg-empty-ico"><i class="fa-regular fa-bookmark"></i></div>
+          <h3>No Saved Tools Yet</h3>
+          <p>Tap the bookmark icon on any tool or interest card to keep your favorites here.</p>
+          <button type="button" class="pg-primary-btn" data-action="back"><i class="fa-solid fa-compass"></i> Back to Explore</button>
+        </div>` : ""}
+    `;
+  },
+  mount: (page, { back, navigate, rerender }) => {
+    bindBack(page, back);
+    const data = getAppData();
+    page.querySelectorAll(".exp-saved-tool-card").forEach((c) => c.addEventListener("click", (e) => {
+      if (e.target.closest("[data-save-tool]")) return;
+      const tool = data.tools.find((t) => t.id === c.dataset.toolId);
+      if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
+      navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
+    }));
+    page.querySelectorAll("[data-open-saved-interest]").forEach((row) => row.addEventListener("click", (e) => {
+      if (e.target.closest("[data-unsave-interest]")) return;
+      navigate("explore/interest", { id: row.dataset.openSavedInterest }, { triggerEl: row });
+    }));
+    page.querySelectorAll("[data-unsave-interest]").forEach((b) => b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleSavedItem("interests", b.dataset.unsaveInterest);
+      rerender();
+    }));
+    page.querySelectorAll("[data-unsave-cat]").forEach((b) => b.addEventListener("click", () => {
+      toggleSavedItem("categories", b.dataset.unsaveCat);
+      rerender();
+    }));
+    page.querySelector("#exp-clear-saved")?.addEventListener("click", () => {
+      clearSavedItems();
+      showToast("Cleared saved items");
+      rerender();
+    });
+  },
+};
+
 export function registerBuiltInRoutes(registerRoute) {
+  registerRoute("explore", exploreRoute);
+  registerRoute("explore/interest", exploreInterestRoute);
+  registerRoute("explore/saved", exploreSavedRoute);
   registerRoute("room", roomRoute);
   registerRoute("room/create", roomCreateRoute);
   registerRoute("room/workspace", roomWorkspaceRoute);
@@ -623,4 +2329,4 @@ export function registerBuiltInRoutes(registerRoute) {
   registerRoute("profile/pouch", adminPouchRoute);
 }
 
-export const pages = { room: () => roomRoute.render({}), dev: () => devRoute.render({}), profile: () => profileRoute.render({}) };
+export const pages = { explore: () => exploreRoute.render({}), room: () => roomRoute.render({}), dev: () => devRoute.render({}), profile: () => profileRoute.render({}) };

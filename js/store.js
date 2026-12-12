@@ -52,8 +52,14 @@ export function formatRelativeTime(ts) {
   return days < 30 ? `${days}d ago` : new Date(ts).toLocaleDateString();
 }
 
-const DEFAULT_PROFILE = { name: "Shawn Pita", email: "Shawnpita@email.com", avatarDataUrl: "", isAdminLocal: false };
-export const getProfile = () => ({ ...DEFAULT_PROFILE, ...readJSON(KEY_PROFILE, {}) });
+const DEFAULT_PROFILE = { name: "", email: "", avatarDataUrl: "", isAdminLocal: false };
+export const getProfile = () => {
+  const stored = readJSON(KEY_PROFILE, {});
+  const clean = { ...DEFAULT_PROFILE, ...stored };
+  if (clean.name === "Shawn Pita") clean.name = "";
+  if (clean.email === "Shawnpita@email.com") clean.email = "";
+  return clean;
+};
 export function updateProfile(patch) {
   const next = { ...getProfile(), ...patch };
   writeJSON(KEY_PROFILE, next);

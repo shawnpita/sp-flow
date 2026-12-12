@@ -48,8 +48,11 @@ export function resolveAsset(src) {
   // Prevent duplicated GitHub repository prefixes.
   const rootPath = APP_ROOT.pathname.replace(/^\/+/, "");
 
-  if (clean.startsWith(rootPath)) {
+  if (rootPath && clean.startsWith(rootPath)) {
     clean = clean.slice(rootPath.length);
+  }
+  if (clean.startsWith("sp-flow/")) {
+    clean = clean.slice("sp-flow/".length);
   }
 
   // Resolve everything from the repository root.
@@ -161,14 +164,100 @@ export const slugify = (s = "") =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "item";
 
+export function hexToGlow(hex = "#3b82f6", alpha = 0.26) {
+  const clean = String(hex || "").replace("#", "").trim();
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return `rgba(59,130,246,${alpha})`;
+  const n = parseInt(full, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+export function renderFontAwesomeIconHTML(rawIcon, fallback = "fa-solid fa-compass") {
+  const raw = String(rawIcon || "").trim();
+  if (!raw) return `<i class="${fallback}"></i>`;
+
+  let cls = raw;
+  let style = "";
+
+  if (raw.includes("<")) {
+    const classMatch = raw.match(/class\s*=\s*["']([^"']+)["']/i);
+    const styleMatch = raw.match(/style\s*=\s*["']([^"']+)["']/i);
+    cls = classMatch ? classMatch[1] : "";
+    style = styleMatch ? styleMatch[1] : "";
+  }
+
+  cls = cls.replace(/[^a-zA-Z0-9_\-\s]/g, " ").replace(/\s+/g, " ").trim();
+  if (!cls) return `<i class="${fallback}"></i>`;
+  if (!/\b(fa-solid|fa-regular|fa-brands|fa-light|fa-thin|fa-duotone|fa-sharp|fas|far|fab|fal|fad)\b/i.test(cls)) {
+    cls = `fa-solid ${cls}`;
+  }
+
+  const safeStyle = style
+    .replace(/[<>"`]/g, "")
+    .replace(/url\s*\(|expression\s*\(|javascript:/gi, "")
+    .trim();
+
+  return `<i class="${cls}"${safeStyle ? ` style="${safeStyle}"` : ""}></i>`;
+}
+
+export const THEME_COLOR_PRESETS = {
+  light: [
+    { id: "berry-pop", name: "Berry Pop", accent: "#ec4899", title: "#f5f397", text: "#334155", badgeBg: "#be185d", badgeText: "#ffffff" },
+    { id: "emerald-fresh", name: "Emerald Fresh", accent: "#10b981", title: "#f5f397", text: "#1e293b", badgeBg: "#047857", badgeText: "#ffffff" },
+    { id: "amber-sun", name: "Solar Amber", accent: "#f59e0b", title: "#ffffff", text: "#334155", badgeBg: "#b45309", badgeText: "#ffffff" },
+    { id: "ocean-sky", name: "Ocean Sky", accent: "#0ea5e9", title: "#f5f397", text: "#1e293b", badgeBg: "#0369a1", badgeText: "#ffffff" },
+    { id: "royal-violet", name: "Royal Violet", accent: "#8b5cf6", title: "#f5f397", text: "#1e293b", badgeBg: "#6d28d9", badgeText: "#ffffff" },
+    { id: "coral-beat", name: "Coral Beat", accent: "#fb7185", title: "#fffbeb", text: "#334155", badgeBg: "#be123c", badgeText: "#ffffff" },
+    { id: "slate-ink", name: "Studio Slate", accent: "#475569", title: "#0f172a", text: "#334155", badgeBg: "#0f172a", badgeText: "#f8fafc" }
+  ],
+  dark: [
+    { id: "neon-pink", name: "Neon Pink", accent: "#ec4899", title: "#f5f397", text: "#cbd5e1", badgeBg: "", badgeText: "#fbcfe8" },
+    { id: "cyber-mint", name: "Cyber Mint", accent: "#10b981", title: "#f5f397", text: "#cbd5e1", badgeBg: "", badgeText: "#a7f3d0" },
+    { id: "gold-pulse", name: "Gold Pulse", accent: "#f59e0b", title: "#fef08a", text: "#e2e8f0", badgeBg: "", badgeText: "#fde68a" },
+    { id: "electric-cyan", name: "Electric Cyan", accent: "#38bdf8", title: "#f5f397", text: "#cbd5e1", badgeBg: "", badgeText: "#bae6fd" },
+    { id: "ultraviolet", name: "Ultraviolet", accent: "#a855f7", title: "#f5f397", text: "#cbd5e1", badgeBg: "", badgeText: "#e9d5ff" },
+    { id: "crimson-wave", name: "Crimson Wave", accent: "#fb7185", title: "#f5f397", text: "#cbd5e1", badgeBg: "", badgeText: "#fecdd3" },
+    { id: "midnight-blue", name: "Midnight Blue", accent: "#60a5fa", title: "#f8fafc", text: "#94a3b8", badgeBg: "", badgeText: "#bfdbfe" }
+  ]
+};
+
+export const STUDIO_IMAGE_PRESETS = [
+  { label: "Social Chat", src: "/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg" },
+  { label: "Code Wall", src: "/images/Coding Icon Wallpaper for Android and iPhone.jpg" },
+  { label: "Physics Lab", src: "/images/Recursos de Física y Química _ FisiQuímicamente.jpg" },
+  { label: "FL Studio", src: "/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg" },
+  { label: "Design Spec", src: "/images/DESIGN AVAILABLE FOR SALE.jpeg" },
+  { label: "Blender 3D", src: "/images/Blender 3d Modelling and Animation.jpg" },
+  { label: "Adobe Suite", src: "/images/Adobe software icon _ Premium Vector.jpg" },
+  { label: "AWS Cloud", src: "/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg" },
+  { label: "Design Poster", src: "/images/DESIGN FOR SALE.jpeg" },
+  { label: "Studio Glow", src: "/images/ba9f7fe44dd953e899712911364ca16e (1).jpg" },
+  { label: "Gradient Art", src: "/images/d1d25d201ed3dfbcc66dfb0420208442.jpg" },
+  { label: "Studio Cover", src: "/images/DESIGN _.jpg" }
+];
+
+export const DEFAULT_EXPLORE_CONFIG = {
+  heroTitle: "Explore",
+  showCategories: true,
+  categoriesTitle: "Categories",
+  categoriesHint: "Filter Interests",
+  showInterests: true,
+  interestsTitle: "Interests",
+  interestsHint: "Swipe or use arrows",
+  sectionOrder: "categories-first",
+  sectionsBelow: []
+};
+
 /* =========================================================
    BUILT-IN DEFAULT DATA
    ========================================================= */
 
 export const defaultData = {
+  pinnedImage: "/images/DESIGN _.jpg",
+  exploreConfig: { ...DEFAULT_EXPLORE_CONFIG },
   slideshow: [
     {
-      src: "/sp-flow/images/pexels-mizunokozuki-13929967.jpg",
+      src: "/images/pexels-mizunokozuki-13929967.jpg",
       alt: "Creative Studio Hub",
       cards: [
         {
@@ -182,7 +271,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/sp-flow/images/Screenshot (11).png",
+      src: "/images/Screenshot (11).png",
       alt: "Audio & Mixing",
       cards: [
         {
@@ -196,7 +285,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/sp-flow/images/Screenshot (12).png",
+      src: "/images/Screenshot (12).png",
       alt: "Visual Pipeline",
       cards: [
         {
@@ -210,7 +299,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/sp-flow/images/Jersey idea.jpeg",
+      src: "/images/Jersey idea.jpeg",
       alt: "Design Systems",
       cards: [
         {
@@ -224,7 +313,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/sp-flow/images/NZMU 97 Athletic Jersey PREORDER.jpeg",
+      src: "/images/NZMU 97 Athletic Jersey PREORDER.jpeg",
       alt: "3D & Spatial",
       cards: [
         {
@@ -238,7 +327,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/sp-flow/images/y.jpg",
+      src: "/images/y.jpg",
       alt: "Image Retouching",
       cards: [
         {
@@ -252,7 +341,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/sp-flow/images/th.png",
+      src: "/images/th.png",
       alt: "Developer Bench",
       cards: [
         {
@@ -266,7 +355,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/sp-flow/images/Big Kids' Air Jordan 11 Retro Low Shoes.jpeg",
+      src: "/images/Big Kids' Air Jordan 11 Retro Low Shoes.jpeg",
       alt: "Asset Vault",
       cards: [
         {
@@ -280,7 +369,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/sp-flow/images/Celtic-Cross-Pendant-600x600.jpeg",
+      src: "/images/Celtic-Cross-Pendant-600x600.jpeg",
       alt: "Cloud Sync",
       cards: [
         {
@@ -294,7 +383,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/sp-flow/images/db006e8776b9eed4ca5ef87b115f8bca.jpg",
+      src: "/images/db006e8776b9eed4ca5ef87b115f8bca.jpg",
       alt: "Next Gen Tools",
       cards: [
         {
@@ -316,56 +405,56 @@ export const defaultData = {
       id: "cat-aud",
       code: "AUD",
       label: "Sound",
-      src: "/sp-flow/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg",
+      src: "/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg",
       aliases: ["audio", "sound", "music"]
     },
     {
       id: "cat-vfx",
       code: "VFX",
       label: "VFX",
-      src: "/sp-flow/images/Adobe_Premiere_Pro_CC_icon.svg.png",
+      src: "/images/Adobe_Premiere_Pro_CC_icon.svg.png",
       aliases: ["vfx", "graphics", "motion"]
     },
     {
       id: "cat-img",
       code: "IMG",
       label: "Image",
-      src: "/sp-flow/images/Adobe software icon _ Premium Vector.jpg",
+      src: "/images/Adobe software icon _ Premium Vector.jpg",
       aliases: ["image", "photo"]
     },
     {
       id: "cat-3d",
       code: "3D",
       label: "3D",
-      src: "/sp-flow/images/Blender 3d Logo - Blender Sticker.jpg",
+      src: "/images/Blender 3d Logo - Blender Sticker.jpg",
       aliases: ["3d", "blender", "spatial"]
     },
     {
       id: "cat-vid",
       code: "VID",
       label: "Video",
-      src: "/sp-flow/images/Adobe_Premiere_Pro_CC_icon.svg.png",
+      src: "/images/Adobe_Premiere_Pro_CC_icon.svg.png",
       aliases: ["video", "film"]
     },
     {
       id: "cat-dev",
       code: "DEV",
       label: "Code",
-      src: "/sp-flow/images/Coding Icon Wallpaper for Android and iPhone.jpg",
+      src: "/images/Coding Icon Wallpaper for Android and iPhone.jpg",
       aliases: ["code", "dev", "script"]
     },
     {
       id: "cat-dsn",
       code: "DSN",
       label: "Design",
-      src: "/sp-flow/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg",
+      src: "/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg",
       aliases: ["design", "ui", "figma"]
     },
     {
       id: "cat-cld",
       code: "CLD",
       label: "Cloud",
-      src: "/sp-flow/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg",
+      src: "/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg",
       aliases: ["cloud", "aws", "deploy"]
     }
   ],
@@ -374,7 +463,7 @@ export const defaultData = {
     {
       id: "science-sim-lab",
       name: "Sim Physics Lab",
-      src: "/sp-flow/images/Recursos de Física y Química _ FisiQuímicamente.jpg",
+      src: "/images/Recursos de Física y Química _ FisiQuímicamente.jpg",
       categories: ["DEV", "3D"],
       pageLink: "#room/create?tool=science-sim-lab",
       acceptedFiles: ".json,.js,.glb,.obj,.csv",
@@ -384,7 +473,7 @@ export const defaultData = {
     {
       id: "creative-suite",
       name: "Creative Suite",
-      src: "/sp-flow/images/Adobe software icon _ Premium Vector.jpg",
+      src: "/images/Adobe software icon _ Premium Vector.jpg",
       categories: ["IMG", "VFX", "DSN"],
       pageLink: "#room/create?tool=creative-suite",
       acceptedFiles: ".png,.jpg,.psd,.svg,.mp4,.aep",
@@ -394,7 +483,7 @@ export const defaultData = {
     {
       id: "glass-ui-forge",
       name: "Glass UI Forge",
-      src: "/sp-flow/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg",
+      src: "/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg",
       categories: ["DSN", "IMG"],
       pageLink: "#room/create?tool=glass-ui-forge",
       acceptedFiles: ".fig,.svg,.png,.webp,.css",
@@ -404,7 +493,7 @@ export const defaultData = {
     {
       id: "fl-sound-engine",
       name: "FL Sound Engine",
-      src: "/sp-flow/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg",
+      src: "/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg",
       categories: ["AUD"],
       pageLink: "#room/create?tool=fl-sound-engine",
       acceptedFiles: ".wav,.mp3,.flac,.mid,.flp",
@@ -414,7 +503,7 @@ export const defaultData = {
     {
       id: "blender-3d-studio",
       name: "Blender 3D",
-      src: "/sp-flow/images/Blender 3d Logo - Blender Sticker.jpg",
+      src: "/images/Blender 3d Logo - Blender Sticker.jpg",
       categories: ["3D", "VFX"],
       pageLink: "#room/create?tool=blender-3d-studio",
       acceptedFiles: ".blend,.glb,.gltf,.obj,.fbx",
@@ -424,7 +513,7 @@ export const defaultData = {
     {
       id: "synth-keys-deck",
       name: "Synth Keys Deck",
-      src: "/sp-flow/images/Piano Black Buttons _ Figma.jpg",
+      src: "/images/Piano Black Buttons _ Figma.jpg",
       categories: ["AUD", "VID"],
       pageLink: "#room/create?tool=synth-keys-deck",
       acceptedFiles: ".wav,.mid,.ogg,.mp3",
@@ -434,7 +523,7 @@ export const defaultData = {
     {
       id: "aws-cloud-studio",
       name: "Cloud Deploy",
-      src: "/sp-flow/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg",
+      src: "/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg",
       categories: ["CLD", "DEV"],
       pageLink: "#room/create?tool=aws-cloud-studio",
       acceptedFiles: ".json,.yaml,.yml,.zip,.env",
@@ -444,12 +533,93 @@ export const defaultData = {
     {
       id: "code-workbench",
       name: "Code Bench",
-      src: "/sp-flow/images/Coding Icon Wallpaper for Android and iPhone.jpg",
+      src: "/images/Coding Icon Wallpaper for Android and iPhone.jpg",
       categories: ["DEV"],
       pageLink: "#room/create?tool=code-workbench",
       acceptedFiles: ".js,.ts,.html,.css,.json,.zip",
       createdAt: Date.now() - 1 * 86400000,
       hideNewBadge: false
+    }
+  ],
+
+  interests: [
+    {
+      id: "social-media",
+      label: "Social Media",
+      badge: "Social",
+      icon: "fa-solid fa-share-nodes",
+      image: "/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg",
+      accent: "#ec4899",
+      glow: "rgba(236,72,153,0.24)",
+      tagline: "Reels, social cuts, thumbnails & creator campaigns",
+      categories: ["VID", "IMG", "DSN"],
+      toolIds: ["creative-suite", "glass-ui-forge"],
+      keywords: ["social", "socialmedia", "reels", "tiktok", "instagram", "youtube", "post", "creator", "content", "media"]
+    },
+    {
+      id: "dev",
+      label: "Dev",
+      badge: "Code",
+      icon: "fa-solid fa-terminal",
+      image: "/images/Coding Icon Wallpaper for Android and iPhone.jpg",
+      accent: "#10b981",
+      glow: "rgba(16,185,129,0.24)",
+      tagline: "Code benches, cloud pipelines, APIs & simulation",
+      categories: ["DEV", "CLD"],
+      toolIds: ["code-workbench", "aws-cloud-studio", "science-sim-lab"],
+      keywords: ["dev", "developer", "code", "coding", "programming", "web", "app", "cloud", "api", "script"]
+    },
+    {
+      id: "playground",
+      label: "Playground",
+      badge: "Sandbox",
+      icon: "fa-solid fa-wand-magic-sparkles",
+      image: "/images/Recursos de Física y Química _ FisiQuímicamente.jpg",
+      accent: "#f59e0b",
+      glow: "rgba(245,158,11,0.24)",
+      tagline: "Interactive 3D experiments, physics labs & motion FX",
+      categories: ["3D", "VFX", "DEV"],
+      toolIds: ["science-sim-lab", "blender-3d-studio", "glass-ui-forge"],
+      keywords: ["playground", "sandbox", "experiment", "physics", "3d", "vfx", "lab", "interactive", "test"]
+    },
+    {
+      id: "music",
+      label: "Music",
+      badge: "Audio",
+      icon: "fa-solid fa-music",
+      image: "/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg",
+      accent: "#fb7185",
+      glow: "rgba(251,113,133,0.24)",
+      tagline: "Beats, stems, synths, keys & studio mixing",
+      categories: ["AUD"],
+      toolIds: ["fl-sound-engine", "synth-keys-deck"],
+      keywords: ["music", "audio", "sound", "beat", "synth", "daw", "stems", "mix", "fl"]
+    },
+    {
+      id: "design",
+      label: "Design",
+      badge: "Visual",
+      icon: "fa-solid fa-pen-nib",
+      image: "/images/DESIGN AVAILABLE FOR SALE.jpeg",
+      accent: "#38bdf8",
+      glow: "rgba(56,189,248,0.24)",
+      tagline: "Glass UI systems, brand kits, mockups & vector specs",
+      categories: ["DSN", "IMG"],
+      toolIds: ["glass-ui-forge", "creative-suite"],
+      keywords: ["design", "ui", "ux", "figma", "brand", "graphics", "mockup", "vector", "glass"]
+    },
+    {
+      id: "film-3d",
+      label: "Film & 3D",
+      badge: "Studio",
+      icon: "fa-solid fa-clapperboard",
+      image: "/images/Blender 3d Modelling and Animation.jpg",
+      accent: "#a855f7",
+      glow: "rgba(168,85,247,0.24)",
+      tagline: "3D worlds, VFX compositing, renders & video cuts",
+      categories: ["VFX", "VID", "3D"],
+      toolIds: ["blender-3d-studio", "creative-suite", "synth-keys-deck"],
+      keywords: ["film", "video", "cinema", "3d", "blender", "render", "vfx", "motion", "cut"]
     }
   ]
 };
@@ -618,13 +788,122 @@ export function normalizeAppData(raw) {
 
   const tools = srcTools.map((t, idx) => inferTool(t, idx));
 
+  const pinnedImage = resolveAsset(
+    base.pinnedImage || defaultData.pinnedImage || "/images/DESIGN _.jpg"
+  );
+
+  const interestSource = Array.isArray(base.interests)
+    ? base.interests
+    : defaultData.interests;
+
+  const defaultIntById = new Map(defaultData.interests.map(i => [i.id, i]));
+  const interests = interestSource.map((item, idx) => {
+    const label = item?.label || `Interest ${idx + 1}`;
+    const id = item?.id || slugify(label);
+    const def = defaultIntById.get(id);
+    const baseAccent = item?.accent || def?.accent || "#3b82f6";
+    const rawLight = item?.themeColors?.light || {};
+    const rawDark = item?.themeColors?.dark || {};
+    const lightAccent = rawLight.accent || baseAccent;
+    const darkAccent = rawDark.accent || baseAccent;
+    return {
+      id,
+      label,
+      badge: item?.badge || "Explore",
+      icon: item?.icon || "fa-solid fa-sparkles",
+      image: resolveAsset(item?.image || def?.image || "/images/icon.jpeg"),
+      accent: baseAccent,
+      glow: item?.glow || hexToGlow(baseAccent, 0.24),
+      tagline: item?.tagline || `${label} tools and workflows`,
+      categories: Array.isArray(item?.categories)
+        ? item.categories.map(c => String(c).toUpperCase())
+        : [],
+      toolIds: Array.isArray(item?.toolIds) ? item.toolIds : [],
+      keywords: Array.isArray(item?.keywords)
+        ? item.keywords.map(k => String(k).toLowerCase())
+        : [label.toLowerCase()],
+      themeColors: {
+        light: {
+          accent: lightAccent,
+          glow: rawLight.glow || hexToGlow(lightAccent, 0.26),
+          title: rawLight.title || "#f5f397",
+          text: rawLight.text || "",
+          badgeBg: rawLight.badgeBg || "",
+          badgeText: rawLight.badgeText || ""
+        },
+        dark: {
+          accent: darkAccent,
+          glow: rawDark.glow || hexToGlow(darkAccent, 0.24),
+          title: rawDark.title || "#f5f397",
+          text: rawDark.text || "",
+          badgeBg: rawDark.badgeBg || "",
+          badgeText: rawDark.badgeText || ""
+        }
+      }
+    };
+  });
+
+  const rawExp = base.exploreConfig && typeof base.exploreConfig === "object" ? base.exploreConfig : {};
+  const rawBelow = Array.isArray(rawExp.sectionsBelow) ? rawExp.sectionsBelow : [];
+  const exploreConfig = {
+    heroTitle: String(rawExp.heroTitle || DEFAULT_EXPLORE_CONFIG.heroTitle),
+    showCategories: rawExp.showCategories !== false,
+    categoriesTitle: String(rawExp.categoriesTitle || DEFAULT_EXPLORE_CONFIG.categoriesTitle),
+    categoriesHint: String(rawExp.categoriesHint ?? DEFAULT_EXPLORE_CONFIG.categoriesHint),
+    showInterests: rawExp.showInterests !== false,
+    interestsTitle: String(rawExp.interestsTitle || DEFAULT_EXPLORE_CONFIG.interestsTitle),
+    interestsHint: String(rawExp.interestsHint ?? DEFAULT_EXPLORE_CONFIG.interestsHint),
+    sectionOrder: rawExp.sectionOrder === "interests-first" ? "interests-first" : "categories-first",
+    sectionsBelow: rawBelow.map((sec, idx) => {
+      const type = ["tools", "spotlight", "resources", "saved"].includes(sec?.type) ? sec.type : "tools";
+      const sLight = sec?.themeColors?.light || {};
+      const sDark = sec?.themeColors?.dark || {};
+      return {
+        id: sec?.id || `sec-${type}-${idx + 1}`,
+        type,
+        visible: sec?.visible !== false,
+        title: String(sec?.title || (type === "tools" ? "Featured Tools" : type === "spotlight" ? "Studio Spotlight" : type === "resources" ? "Quick Workflows" : "Saved Picks")),
+        subtitle: String(sec?.subtitle || ""),
+        categoryCode: String(sec?.categoryCode || "ALL").toUpperCase(),
+        toolIds: Array.isArray(sec?.toolIds) ? sec.toolIds : [],
+        layout: sec?.layout === "row" ? "row" : "grid",
+        image: sec?.image ? resolveAsset(sec.image) : resolveAsset("/images/DESIGN _.jpg"),
+        ctaLabel: String(sec?.ctaLabel || "Open Studio"),
+        ctaLink: String(sec?.ctaLink || "#room/create"),
+        items: Array.isArray(sec?.items) ? sec.items.map((it) => ({
+          label: String(it?.label || "Resource"),
+          desc: String(it?.desc || ""),
+          icon: String(it?.icon || "fa-solid fa-bolt"),
+          link: String(it?.link || "#room")
+        })) : [],
+        themeColors: {
+          light: {
+            accent: sLight.accent || "#2563eb",
+            surface: sLight.surface || "",
+            title: sLight.title || "",
+            text: sLight.text || ""
+          },
+          dark: {
+            accent: sDark.accent || "#60a5fa",
+            surface: sDark.surface || "",
+            title: sDark.title || "",
+            text: sDark.text || ""
+          }
+        }
+      };
+    })
+  };
+
   return {
     ...base,
+    pinnedImage,
+    exploreConfig,
     slideshow,
     taxonomy,
     categories,
     tools,
-    products: tools
+    products: tools,
+    interests
   };
 }
 
@@ -736,6 +1015,92 @@ export function toolMatchesCategory(tool, category) {
       aliases.includes(low)
     );
   });
+}
+
+/* =========================================================
+   INTEREST <-> TOOLS & SEARCH HELPERS
+   ========================================================= */
+
+export function getToolsForInterest(interest, allTools = []) {
+  if (!interest || !Array.isArray(allTools)) return [];
+  const preferredIds = Array.isArray(interest.toolIds) ? interest.toolIds : [];
+  const catSet = new Set((interest.categories || []).map(c => String(c).toUpperCase()));
+  const matched = [];
+  const seen = new Set();
+
+  preferredIds.forEach(id => {
+    const tool = allTools.find(t => t.id === id);
+    if (tool && !seen.has(tool.id)) {
+      seen.add(tool.id);
+      matched.push(tool);
+    }
+  });
+
+  allTools.forEach(tool => {
+    if (seen.has(tool.id)) return;
+    if ((tool.categories || []).some(c => catSet.has(String(c).toUpperCase()))) {
+      seen.add(tool.id);
+      matched.push(tool);
+    }
+  });
+
+  return matched;
+}
+
+export function interestMatchesQuery(interest, rawQuery, allTools = []) {
+  const q = String(rawQuery || "").trim().toLowerCase();
+  if (!q || !interest) return false;
+  if (
+    interest.label.toLowerCase().includes(q) ||
+    (interest.badge || "").toLowerCase().includes(q) ||
+    (interest.tagline || "").toLowerCase().includes(q) ||
+    (interest.keywords || []).some(k => k.includes(q)) ||
+    (interest.categories || []).some(c => c.toLowerCase().includes(q))
+  ) {
+    return true;
+  }
+  return getToolsForInterest(interest, allTools).some(t =>
+    t.name.toLowerCase().includes(q)
+  );
+}
+
+export function suggestToolsForInterest(interest, allTools = []) {
+  if (!Array.isArray(allTools)) return { recommended: [], others: [] };
+  const catSet = new Set((interest?.categories || []).map(c => String(c).toUpperCase()));
+  const textTokens = [
+    interest?.label || "",
+    interest?.badge || "",
+    interest?.tagline || "",
+    ...(interest?.keywords || [])
+  ]
+    .join(" ")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(w => w.length >= 2);
+
+  const scored = allTools.map(tool => {
+    let score = 0;
+    const reasons = [];
+    const tCats = (tool.categories || []).map(c => String(c).toUpperCase());
+    const matchedCats = tCats.filter(c => catSet.has(c));
+    if (matchedCats.length) {
+      score += matchedCats.length * 4;
+      reasons.push(`Matches ${matchedCats.join(", ")}`);
+    }
+    const hay = `${tool.name} ${tCats.join(" ")}`.toLowerCase();
+    const matchedWords = textTokens.filter(w => hay.includes(w));
+    if (matchedWords.length) {
+      score += Math.min(4, matchedWords.length * 2);
+      if (!reasons.length) reasons.push(`Fits "${matchedWords[0]}"`);
+    }
+    return { tool, score, reason: reasons[0] || "Studio tool" };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return {
+    recommended: scored.filter(s => s.score > 0),
+    others: scored.filter(s => s.score === 0)
+  };
 }
 
 /* =========================================================

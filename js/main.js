@@ -1,8 +1,8 @@
 // js/main.js — Main Home Controller: Slideshow, Categories, Multi-Row Blurred Tools Deck,
 // Continue/First-Project CTA, Omni-Search, & Profile Avatar Sync.
-import { defaultData, normalizeAppData, toolMatchesCategory } from "./data.js";
+import { defaultData, normalizeAppData, toolMatchesCategory, getToolsForInterest, interestMatchesQuery, renderFontAwesomeIconHTML } from "./data.js";
 import { loadData, readCache, session, signIn } from "./db.js";
-import { getProfile, getProjects, getLastProject, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime } from "./store.js";
+import { getProfile, getProjects, getLastProject, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
 
 let appData = readCache() || normalizeAppData(defaultData);
@@ -32,11 +32,17 @@ window.addEventListener("sp:projects-changed", () => renderProjectCtaSection());
 window.addEventListener("sp:profile-changed", () => syncProfileEverywhere());
 
 function renderAll(data) {
+  syncPinnedImage(data.pinnedImage);
   loadSlideshow(data.slideshow);
   loadCategories(data.categories);
   loadToolsDeck(data.tools);
   renderProjectCtaSection();
   updateSlides();
+}
+
+function syncPinnedImage(src) {
+  const img = document.getElementById("hmpg-pinned-img");
+  if (img && src) img.src = src;
 }
 
 function loadSlideshow(slidesData) {
@@ -46,14 +52,74 @@ function loadSlideshow(slidesData) {
   slidesData.forEach((slide, idx) => {
     const d = document.createElement("div");
     d.className = `hmpg-slides${idx === 0 ? " hmpg-active" : ""}`;
-    d.innerHTML = `<img src="${esc(slide.src)}" alt="${esc(slide.alt || `Slide ${idx + 1}`)}" /><div class="hmpg-slide-content">${(slide.cards || []).map((c) => `<div class="hmpg-content-card"><h3 class="hmpg-card-heading">${esc(c.heading)}</h3><p class="hmpg-card-text">${esc(c.text)}</p></div>`).join("")}</div>`;
+    d.innerHTML = `<div class="hmpg-slide-media"><img src="${esc(slide.src)}" alt="${esc(slide.alt || `Slide ${idx + 1}`)}" /></div><div class="hmpg-slide-content">${(slide.cards || []).map((c) => `<div class="hmpg-content-card"><h3 class="hmpg-card-heading">${esc(c.heading)}</h3><p class="hmpg-card-text">${esc(c.text)}</p></div>`).join("")}</div>`;
     container.appendChild(d);
     const dot = Object.assign(document.createElement("button"), { type: "button", className: `hmpg-dot${idx === 0 ? " hmpg-active-dot" : ""}` });
     dot.setAttribute("aria-label", `Go to slide ${idx + 1}`);
-    dot.addEventListener("click", () => { slideIndex = idx + 1; updateSlides(); if (!isSlideshowHovered) scheduleNextSlide(); });
+    dot.addEventListener("click", () => { if (dots.dataset.swiping === "1") return; slideIndex = idx + 1; updateSlides(true); if (!isSlideshowHovered) scheduleNextSlide(); });
     dots.appendChild(dot);
   });
   container.appendChild(Object.assign(document.createElement("div"), { className: "hmpg-slide-status", innerHTML: '<i class="fa-solid fa-pause"></i> Paused' }));
+  setupDotSwipe(dots);
+}
+
+function setupDotSwipe(dots) {
+  if (!dots || dots._swipeBound) return;
+  dots._swipeBound = true;
+  let dragging = false, startX = 0, lastIdx = -1, moved = false;
+
+  const pickIndexAtX = (clientX) => {
+    const dotEls = [...dots.querySelectorAll(".hmpg-dot")];
+    if (!dotEls.length) return -1;
+    const first = dotEls[0].getBoundingClientRect();
+    const last = dotEls[dotEls.length - 1].getBoundingClientRect();
+    const span = Math.max(1, last.right - first.left);
+    const ratio = Math.min(1, Math.max(0, (clientX - first.left) / span));
+    return Math.min(dotEls.length, Math.max(1, Math.round(ratio * (dotEls.length - 1)) + 1));
+  };
+
+  dots.addEventListener("pointerdown", (e) => {
+    if (e.button && e.button !== 0) return;
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    lastIdx = slideIndex;
+    dots.dataset.swiping = "0";
+    dots.setPointerCapture?.(e.pointerId);
+    clearTimeout(slideshowTimer);
+  });
+
+  dots.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    if (!moved && Math.abs(e.clientX - startX) > 6) {
+      moved = true;
+      dots.dataset.swiping = "1";
+    }
+    if (!moved) return;
+    const nextIdx = pickIndexAtX(e.clientX);
+    if (nextIdx > 0 && nextIdx !== lastIdx) {
+      lastIdx = nextIdx;
+      slideIndex = nextIdx;
+      updateSlides(true);
+    }
+  });
+
+  const endSwipe = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (moved) {
+      const nextIdx = pickIndexAtX(e.clientX);
+      if (nextIdx > 0 && nextIdx !== slideIndex) {
+        slideIndex = nextIdx;
+        updateSlides(true);
+      }
+      setTimeout(() => { dots.dataset.swiping = "0"; }, 80);
+    }
+    if (!isSlideshowHovered) scheduleNextSlide();
+  };
+
+  dots.addEventListener("pointerup", endSwipe);
+  dots.addEventListener("pointercancel", endSwipe);
 }
 
 function setupSlideshowHover() {
@@ -70,10 +136,10 @@ function showSlides() {
   const slides = document.getElementsByClassName("hmpg-slides");
   if (!slides.length) return;
   slideIndex = slideIndex >= slides.length ? 1 : slideIndex + 1;
-  updateSlides(); scheduleNextSlide();
+  updateSlides(true); scheduleNextSlide();
 }
 
-function updateSlides() {
+function updateSlides(triggerFlow = false) {
   const slides = document.getElementsByClassName("hmpg-slides"), dots = document.getElementsByClassName("hmpg-dot");
   if (!slides.length) return;
   if (slideIndex < 1) slideIndex = slides.length; if (slideIndex > slides.length) slideIndex = 1;
@@ -81,10 +147,18 @@ function updateSlides() {
   for (let i = 0; i < dots.length; i++) dots[i].classList.remove("hmpg-active-dot");
   slides[slideIndex - 1].classList.add("hmpg-active");
   dots[slideIndex - 1]?.classList.add("hmpg-active-dot");
+  if (triggerFlow) {
+    const pinned = document.getElementById("hmpg-pinned-photo");
+    if (pinned) {
+      pinned.classList.remove("is-flowing");
+      void pinned.offsetWidth;
+      pinned.classList.add("is-flowing");
+    }
+  }
 }
 
 function scheduleNextSlide() { clearTimeout(slideshowTimer); if (!isSlideshowHovered) slideshowTimer = setTimeout(showSlides, SLIDE_INTERVAL_MS); }
-function startSlideshow() { updateSlides(); scheduleNextSlide(); }
+function startSlideshow() { updateSlides(false); scheduleNextSlide(); }
 
 function loadCategories(categoriesData) {
   const container = document.getElementById("categories-container");
@@ -129,7 +203,8 @@ function loadToolsDeck(toolsData) {
 
   track.innerHTML = filtered.map((t) => renderToolCardHTML(t, appData.taxonomy)).join("");
   track.querySelectorAll(".hmpg-tool-card").forEach((card) => {
-    const open = () => {
+    const open = (e) => {
+      if (e?.target?.closest?.("[data-save-tool]")) return;
       if (track.dataset.dragging === "1") return;
       const tool = appData.tools.find((t) => t.id === card.dataset.toolId);
       if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
@@ -161,42 +236,133 @@ function updateDeckVisualState(viewport, track) {
 }
 
 function bindToolsScrollAndDrift(viewport, track) {
-  const centerTrack = () => {
+  const isMobile = () => window.matchMedia("(max-width: 767px)").matches;
+  let driftDir = 1; // 1 = toward right, -1 = calm return toward left
+  let edgeHoldUntil = 0;
+  let lastTick = 0;
+  let lastProgrammaticAt = 0;
+  let isTouching = false;
+
+  const initTrackPos = () => {
     const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
-    track.scrollLeft = maxScroll > 8 ? maxScroll / 2 : 0;
-    driftBaseScroll = track.scrollLeft;
+    if (isMobile()) {
+      // Start near left so first 4 cards + peek of next cards show clearly, then glide right
+      track.scrollLeft = 0;
+      driftBaseScroll = 0;
+      driftDir = 1;
+      edgeHoldUntil = performance.now() + 1100;
+    } else {
+      track.scrollLeft = maxScroll > 8 ? maxScroll / 2 : 0;
+      driftBaseScroll = track.scrollLeft;
+    }
     updateDeckVisualState(viewport, track);
   };
-  requestAnimationFrame(() => { centerTrack(); setTimeout(centerTrack, 80); });
+
+  requestAnimationFrame(() => { initTrackPos(); setTimeout(initTrackPos, 80); });
   track._toolsCleanup?.();
+
   let scrollRaf = null;
-  const onScroll = () => {
-    if (!isProgrammaticDrift) { userInteractingUntil = performance.now() + 3600; driftBaseScroll = track.scrollLeft; }
-    if (!scrollRaf) scrollRaf = requestAnimationFrame(() => { scrollRaf = null; updateDeckVisualState(viewport, track); });
+  const pauseAndSync = (delay = 1800) => {
+    userInteractingUntil = performance.now() + delay;
+    driftBaseScroll = track.scrollLeft;
   };
-  const pause = () => { userInteractingUntil = performance.now() + 3800; };
+
+  const onUserStart = () => {
+    isTouching = true;
+    pauseAndSync(2200);
+  };
+  const onUserEnd = () => {
+    isTouching = false;
+    pauseAndSync(1800);
+  };
+  const onWheel = () => pauseAndSync(2000);
+
+  const onScroll = () => {
+    const now = performance.now();
+    const recentProgrammatic = isProgrammaticDrift || (now - lastProgrammaticAt < 80);
+    if (!recentProgrammatic || isTouching) {
+      pauseAndSync(1800);
+    }
+    if (!scrollRaf) {
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = null;
+        updateDeckVisualState(viewport, track);
+      });
+    }
+  };
+
+  const onResize = () => {
+    const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+    if (!isMobile()) {
+      track.scrollLeft = maxScroll > 8 ? maxScroll / 2 : 0;
+      driftBaseScroll = track.scrollLeft;
+    } else {
+      driftBaseScroll = Math.max(0, Math.min(maxScroll, track.scrollLeft));
+    }
+    updateDeckVisualState(viewport, track);
+  };
+
   track.addEventListener("scroll", onScroll, { passive: true });
-  ["pointerdown", "touchstart", "wheel", "mouseenter"].forEach((ev) => viewport.addEventListener(ev, pause, { passive: true }));
-  window.addEventListener("resize", centerTrack);
+  track.addEventListener("touchstart", onUserStart, { passive: true });
+  track.addEventListener("touchend", onUserEnd, { passive: true });
+  track.addEventListener("touchcancel", onUserEnd, { passive: true });
+  viewport.addEventListener("pointerdown", onUserStart, { passive: true });
+  window.addEventListener("pointerup", onUserEnd, { passive: true });
+  viewport.addEventListener("wheel", onWheel, { passive: true });
+  window.addEventListener("resize", onResize);
+
   track._toolsCleanup = () => {
     track.removeEventListener("scroll", onScroll);
-    ["pointerdown", "touchstart", "wheel", "mouseenter"].forEach((ev) => viewport.removeEventListener(ev, pause));
-    window.removeEventListener("resize", centerTrack);
+    track.removeEventListener("touchstart", onUserStart);
+    track.removeEventListener("touchend", onUserEnd);
+    track.removeEventListener("touchcancel", onUserEnd);
+    viewport.removeEventListener("pointerdown", onUserStart);
+    window.removeEventListener("pointerup", onUserEnd);
+    viewport.removeEventListener("wheel", onWheel);
+    window.removeEventListener("resize", onResize);
   };
 
   if (prefersReducedMotion) return;
-  driftStartTime = performance.now() + 1400;
+  driftStartTime = performance.now() + 900;
+  lastTick = performance.now();
+
   const tick = (now) => {
     driftRaf = requestAnimationFrame(tick);
-    if (now < driftStartTime || now < userInteractingUntil || document.body.classList.contains("pg-open")) return;
+    const dt = Math.min(0.05, Math.max(0, (now - lastTick) / 1000));
+    lastTick = now;
+
+    if (!isMobile() || isTouching || now < driftStartTime || now < userInteractingUntil || document.body.classList.contains("pg-open")) {
+      return;
+    }
+
     const maxScroll = track.scrollWidth - track.clientWidth;
     if (maxScroll <= 12) return;
-    const amp = Math.min(26, maxScroll * 0.25), wave = Math.sin((now - driftStartTime) * 0.00085) * amp;
+
+    if (now < edgeHoldUntil) return;
+
+    // Gentle speed: rightward 28 px/s, calmer return leftward 20 px/s, easing smoothly near edges
+    const distToEdge = driftDir > 0 ? Math.max(0, maxScroll - driftBaseScroll) : Math.max(0, driftBaseScroll);
+    const edgeEase = 0.35 + 0.65 * Math.min(1, distToEdge / 52);
+    const baseSpeed = driftDir > 0 ? 28 : 20;
+    driftBaseScroll += driftDir * baseSpeed * edgeEase * dt;
+
+    if (driftDir > 0 && driftBaseScroll >= maxScroll - 0.5) {
+      driftBaseScroll = maxScroll;
+      driftDir = -1;
+      edgeHoldUntil = now + 1500;
+    } else if (driftDir < 0 && driftBaseScroll <= 0.5) {
+      driftBaseScroll = 0;
+      driftDir = 1;
+      edgeHoldUntil = now + 1500;
+    }
+
     isProgrammaticDrift = true;
-    track.scrollLeft = Math.max(0, Math.min(maxScroll, driftBaseScroll + wave));
+    lastProgrammaticAt = now;
+    track.scrollLeft = driftBaseScroll;
     updateDeckVisualState(viewport, track);
     isProgrammaticDrift = false;
   };
+
   driftRaf = requestAnimationFrame(tick);
 }
 
@@ -264,12 +430,29 @@ function setupOmniSearch() {
   const input = document.getElementById("hmpg-search-input"), panel = document.getElementById("hmpg-search-results"), clearBtn = document.getElementById("hmpg-search-clear");
   if (!input || !panel) return;
   let activeIdx = -1;
+  const clearAutofill = () => {
+    if (input.hasAttribute("readonly")) {
+      input.value = "";
+      if (clearBtn) clearBtn.style.display = "none";
+    }
+  };
+  clearAutofill();
+  setTimeout(clearAutofill, 120);
+  window.addEventListener("pageshow", clearAutofill);
+  const unlock = () => { if (input.hasAttribute("readonly")) input.removeAttribute("readonly"); };
+  input.addEventListener("pointerdown", unlock);
+  input.addEventListener("touchstart", unlock, { passive: true });
+  input.addEventListener("focus", unlock);
   const close = () => { panel.classList.remove("is-open"); panel.innerHTML = ""; activeIdx = -1; };
   const run = (raw) => {
     const q = raw.trim().toLowerCase();
     if (clearBtn) clearBtn.style.display = q ? "inline-flex" : "none";
     if (!q) return close();
-    const tools = appData.tools.filter((t) => t.name.toLowerCase().includes(q) || (t.categories || []).some((c) => c.toLowerCase().includes(q)));
+    const interests = (appData.interests || []).filter((item) => interestMatchesQuery(item, q, appData.tools));
+    const directTools = appData.tools.filter((t) => t.name.toLowerCase().includes(q) || (t.categories || []).some((c) => c.toLowerCase().includes(q)));
+    const toolMap = new Map(directTools.map((t) => [t.id, t]));
+    interests.forEach((item) => getToolsForInterest(item, appData.tools).forEach((t) => { if (!toolMap.has(t.id)) toolMap.set(t.id, t); }));
+    const tools = Array.from(toolMap.values());
     const cats = appData.categories.filter((c) => c.label.toLowerCase().includes(q) || (c.code || "").toLowerCase().includes(q) || (c.aliases || []).some((a) => a.toLowerCase().includes(q)));
     const projs = [];
     getProjects().forEach((p) => {
@@ -278,16 +461,18 @@ function setupOmniSearch() {
     });
 
     const parts = [];
-    if (tools.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Tools</div>${tools.slice(0, 5).map((t) => `<button type="button" class="hmpg-sr-item" data-sr="tool::${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"/><span class="hmpg-sr-main"><b>${esc(t.name)}</b><small>${esc((t.categories || []).join(" • "))}</small></span><span class="hmpg-sr-tag">Launch</span></button>`).join("")}</div>`);
+    if (interests.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Interests</div>${interests.slice(0, 4).map((item) => `<button type="button" class="hmpg-sr-item" data-sr="interest::${esc(item.id)}"><span class="hmpg-sr-ico" style="color:${esc(item.accent || "#2563eb")};background:${esc(item.glow || "rgba(59,130,246,0.16)")}">${renderFontAwesomeIconHTML(item.icon)}</span><span class="hmpg-sr-main"><b>${esc(item.label)}</b><small>${esc(item.tagline || item.badge || "Explore interest")}</small></span><span class="hmpg-sr-tag">Explore</span></button>`).join("")}</div>`);
+    if (tools.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Tools</div>${tools.slice(0, 6).map((t) => `<button type="button" class="hmpg-sr-item" data-sr="tool::${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"/><span class="hmpg-sr-main"><b>${esc(t.name)}</b><small>${esc((t.categories || []).join(" • "))}</small></span><span class="hmpg-sr-tag">Launch</span></button>`).join("")}</div>`);
     if (projs.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Projects &amp; Files</div>${projs.slice(0, 5).map(({ p, files }) => `<button type="button" class="hmpg-sr-item" data-sr="project::${esc(p.id)}"><span class="hmpg-sr-ico"><i class="fa-solid fa-folder-open"></i></span><span class="hmpg-sr-main"><b>${esc(p.name)}</b><small>${esc(files.length ? `File: ${files.map((f) => f.name).slice(0, 2).join(", ")}` : `${p.files?.length || 0} file(s)`)}</small></span><span class="hmpg-sr-tag">Room</span></button>`).join("")}</div>`);
     if (cats.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Categories</div>${cats.slice(0, 4).map((c) => `<button type="button" class="hmpg-sr-item" data-sr="cat::${esc(c.id)}"><img src="${esc(c.src)}" alt="" class="is-round" onerror="this.style.display='none'"/><span class="hmpg-sr-main"><b>${esc(c.label)}</b><small>Filter tools (${esc(c.code)})</small></span><span class="hmpg-sr-tag">Filter</span></button>`).join("")}</div>`);
     panel.innerHTML = parts.length ? parts.join("") : `<div class="hmpg-sr-empty"><i class="fa-solid fa-magnifying-glass"></i> No matches for “${esc(raw)}”</div>`;
     panel.classList.add("is-open"); activeIdx = -1;
     panel.querySelectorAll("[data-sr]").forEach((btn) => btn.addEventListener("click", () => {
       const [type, id] = btn.dataset.sr.split("::"); close();
-      if (type === "tool") window.spRouter?.navigate("room/create", { tool: id }, { triggerEl: btn });
+      if (type === "interest") window.spRouter?.navigate("explore/interest", { id }, { triggerEl: btn });
+      else if (type === "tool") window.spRouter?.navigate("room/create", { tool: id }, { triggerEl: btn });
       else if (type === "project") window.spRouter?.navigate("room/workspace", { project: id }, { triggerEl: btn });
-      else { activeCategoryId = id; loadCategories(appData.categories); loadToolsDeck(appData.tools); document.getElementById("tools-section")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      else { if (window.spRouter?.getRoute?.()?.name !== "home") window.spRouter?.navigate("home"); activeCategoryId = id; loadCategories(appData.categories); loadToolsDeck(appData.tools); setTimeout(() => document.getElementById("tools-section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }
     }));
   };
 
@@ -309,8 +494,8 @@ function setupOmniSearch() {
 function syncProfileEverywhere() {
   const profile = getProfile();
   const dAv = document.querySelector(".hmpg-profile-avatar"), dName = document.querySelector(".hmpg-profile-name"), dMail = document.querySelector(".hmpg-profile-email"), dBtn = document.querySelector(".hmpg-profile-btn");
-  if (dName) dName.textContent = profile.name;
-  if (dMail) dMail.textContent = profile.email;
+  if (dName) dName.textContent = profile.name || "Waiting for user";
+  if (dMail) dMail.textContent = profile.email || "Tap Open Profile to set up";
   if (dBtn) { dBtn.textContent = isAdminProfile() ? "Admin Profile" : "Open Profile"; dBtn.setAttribute("data-go", "profile"); }
   if (dAv) {
     if (profile.avatarDataUrl) {
@@ -342,10 +527,83 @@ function setupMenuInteractions() {
   menu?.addEventListener("click", (e) => { if (e.target === menu && menu.classList.contains("hmpg-menu-open")) toggleMenu(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu?.classList.contains("hmpg-menu-open")) toggleMenu(); });
 }
+function syncExploreHeaderBtn(routeName = window.spRouter?.getRoute?.()?.name || "home") {
+  const btn = document.querySelector('[data-action="explore"]');
+  if (!btn) return;
+  const onExplore = routeName === "explore" || routeName === "explore/interest";
+  const onSaved = routeName === "explore/saved";
+  const count = getSavedTotalCount();
+  btn.classList.toggle("is-saved-mode", onExplore);
+  btn.classList.toggle("is-explore-back", onSaved);
+  if (onExplore) {
+    btn.title = "Open Saved Tools & Resources";
+    btn.setAttribute("aria-label", "Open Saved Tools & Resources");
+    btn.innerHTML = `<i class="fa-solid fa-bookmark"></i><span class="hmpg-hd-label">Saved</span>${count ? `<span class="hmpg-hd-saved-count">${count}</span>` : ""}`;
+  } else {
+    btn.title = onSaved ? "Back to Explore" : "Explore Studio";
+    btn.setAttribute("aria-label", onSaved ? "Back to Explore" : "Explore Studio");
+    btn.innerHTML = `<i class="fa-solid fa-compass"></i><span class="hmpg-hd-label">Explore</span>`;
+  }
+}
+
+function syncToolSaveButtons() {
+  document.querySelectorAll("[data-save-tool]").forEach((btn) => {
+    const saved = isItemSaved("tools", btn.dataset.saveTool);
+    btn.classList.toggle("is-saved", saved);
+    btn.title = saved ? "Saved" : "Save";
+    btn.setAttribute("aria-label", saved ? "Remove from Saved" : "Save tool");
+    const ico = btn.querySelector("i");
+    if (ico) ico.className = `${saved ? "fa-solid" : "fa-regular"} fa-bookmark`;
+  });
+  document.querySelectorAll("[data-save-interest]").forEach((btn) => {
+    const saved = isItemSaved("interests", btn.dataset.saveInterest);
+    btn.classList.toggle("is-saved", saved);
+    btn.title = saved ? "Saved" : "Save";
+    btn.setAttribute("aria-label", saved ? "Remove from Saved" : "Save interest");
+    const ico = btn.querySelector("i");
+    if (ico) ico.className = `${saved ? "fa-solid" : "fa-regular"} fa-bookmark`;
+    const lbl = btn.querySelector("span");
+    if (lbl) lbl.textContent = saved ? "Saved" : "Save";
+  });
+}
+
 function setupHeaderActions() {
-  document.querySelector('[data-action="explore"]')?.addEventListener("click", () => document.getElementById("categories-section")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  const exploreBtn = document.querySelector('[data-action="explore"]');
+  exploreBtn?.addEventListener("click", () => {
+    const current = window.spRouter?.getRoute?.()?.name || "home";
+    if (current === "explore" || current === "explore/interest") {
+      window.spRouter?.navigate("explore/saved", {}, { triggerEl: exploreBtn });
+    } else if (current === "explore/saved") {
+      window.spRouter?.navigate("explore", {}, { triggerEl: exploreBtn, direction: "back" });
+    } else {
+      window.spRouter?.navigate("explore", {}, { triggerEl: exploreBtn });
+    }
+  });
   document.querySelector('[data-action="heavyduty"]')?.addEventListener("click", () => window.spRouter?.navigate("room"));
   document.querySelector('[data-action="bag"]')?.addEventListener("click", () => window.spRouter?.navigate("room/create"));
+  document.addEventListener("click", (e) => {
+    const saveToolBtn = e.target.closest("[data-save-tool]");
+    if (saveToolBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const saved = toggleSavedItem("tools", saveToolBtn.dataset.saveTool);
+      showToast(saved ? "Saved to Explore → Saved" : "Removed from Saved");
+      return;
+    }
+    const saveIntBtn = e.target.closest("[data-save-interest]");
+    if (saveIntBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const saved = toggleSavedItem("interests", saveIntBtn.dataset.saveInterest);
+      showToast(saved ? "Saved to Explore → Saved" : "Removed from Saved");
+    }
+  });
+  syncExploreHeaderBtn();
+  window.addEventListener("sp:route-changed", (e) => syncExploreHeaderBtn(e.detail?.name));
+  window.addEventListener("sp:saved-changed", () => {
+    syncExploreHeaderBtn();
+    syncToolSaveButtons();
+  });
 }
 
 function setupDashboardAuthModal() {
@@ -397,7 +655,8 @@ function setupFooterGlassNavigation() {
     pointer.style.transform = `translate3d(${t.left - f.left}px, ${t.top - f.top}px, 0)`; pointer.style.opacity = "1";
   };
   requestAnimationFrame(() => move(selectedLink));
-  window.addEventListener("resize", () => move(selectedLink));
+  window.addEventListener("resize", () => requestAnimationFrame(() => move(selectedLink)));
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => requestAnimationFrame(() => move(selectedLink))).observe(footer);
   window.addEventListener("sp:nav-sync", (e) => { if (e.detail?.button) { selectedLink = e.detail.button; requestAnimationFrame(() => move(selectedLink)); } });
   links.forEach((l) => {
     l.addEventListener("click", (e) => { e.preventDefault(); selectedLink = l; move(selectedLink); });

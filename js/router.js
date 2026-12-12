@@ -14,10 +14,11 @@ const historyStack = [];
 let currentRoute = "home", currentParams = {}, busy = false, popping = false;
 
 export function registerRoute(name, def) {
-  routeRegistry.set(name, { name, parentTab: def.parentTab || name.split("/")[0], render: def.render, mount: def.mount });
+  routeRegistry.set(name, { name, parentTab: def.parentTab || name.split("/")[0], keepHeader: Boolean(def.keepHeader), render: def.render, mount: def.mount });
 }
 export const getRegisteredRoutes = () => Array.from(routeRegistry.values());
 export const getRoute = () => ({ name: currentRoute, params: { ...currentParams } });
+const shouldKeepHeader = (name) => Boolean(routeRegistry.get(name)?.keepHeader || name === "explore" || name.startsWith("explore/"));
 
 function parseHash(raw = location.hash) {
   const cleaned = String(raw || "").replace(/^#/, "");
@@ -45,7 +46,7 @@ function createPageEl(name, params) {
   const def = routeRegistry.get(name);
   if (!def) return null;
   const page = document.createElement("section");
-  page.className = "pg-page"; page.dataset.page = name;
+  page.className = `pg-page${shouldKeepHeader(name) ? " pg-page-with-header" : ""}`; page.dataset.page = name;
   const inner = document.createElement("div");
   inner.className = "pg-inner";
   inner.innerHTML = def.render({ params, route: name, navigate, back });
@@ -59,6 +60,8 @@ async function transitionToPage(name, params, { triggerEl = null, direction = "f
   if (!def) return;
   const prev = stack.lastElementChild, page = stack.appendChild(createPageEl(name, params)), inner = page.firstElementChild;
   document.body.classList.add("pg-open");
+  document.body.classList.toggle("pg-keep-header", shouldKeepHeader(name));
+  document.documentElement.classList.add("pg-open-lock");
   syncNavUI(def.parentTab);
   const btn = triggerEl || linkOf(def.parentTab);
   const isNested = name.includes("/") && prev && prev.dataset.page?.startsWith(def.parentTab);
@@ -91,7 +94,8 @@ async function transitionToPage(name, params, { triggerEl = null, direction = "f
 
 async function closeToHome(triggerEl = null) {
   const page = stack.lastElementChild;
-  document.body.classList.remove("pg-open");
+  document.body.classList.remove("pg-open", "pg-keep-header");
+  document.documentElement.classList.remove("pg-open-lock");
   syncNavUI("home");
   if (!page) return;
   const btn = triggerEl || linkOf("home"), inner = page.firstElementChild, r = btn?.getBoundingClientRect?.(), o = { duration: DUR * 0.85, easing: EASE, fill: "forwards" };
@@ -159,12 +163,13 @@ const initial = parseHash(location.hash);
 if (initial.name !== "home") {
   currentRoute = initial.name; currentParams = initial.params;
   const def = routeRegistry.get(initial.name);
-  if (def) { syncNavUI(def.parentTab); const el = createPageEl(initial.name, initial.params); if (el) stack.appendChild(el); document.body.classList.add("pg-open"); }
+  if (def) { syncNavUI(def.parentTab); const el = createPageEl(initial.name, initial.params); if (el) stack.appendChild(el); document.body.classList.add("pg-open"); document.body.classList.toggle("pg-keep-header", shouldKeepHeader(initial.name)); document.documentElement.classList.add("pg-open-lock"); }
 }
 
-["sp:data-changed", "sp:projects-changed", "sp:profile-changed", "sp:pouches-changed"].forEach((evt) => {
+["sp:data-changed", "sp:projects-changed", "sp:profile-changed", "sp:pouches-changed", "sp:saved-changed"].forEach((evt) => {
   window.addEventListener(evt, () => {
     if (currentRoute === "home") return;
+    if (evt === "sp:saved-changed" && currentRoute !== "explore/saved") return;
     const tag = document.activeElement?.tagName;
     if (evt === "sp:data-changed" && currentRoute === "profile/admin-home") return;
     if ((tag === "INPUT" || tag === "TEXTAREA") && currentRoute === "profile/pouch") return;
