@@ -1,25 +1,30 @@
-// app.js
-console.log("App Loaded!");
 
-let installPromptEvent;
-
-window.addEventListener("beforeinstallprompt", (event) => {
-  event.preventDefault();
-  installPromptEvent = event;
-  document.getElementById("install-btn").style.display = "block";
-});
-
-document.getElementById("install-btn").addEventListener("click", () => {
-  if (installPromptEvent) {
-    installPromptEvent.prompt();
-    installPromptEvent.userChoice.then((choice) => {
-      if (choice.outcome === "accepted") {
-        console.log("User installed the app.");
-        document.getElementById("install-btn").style.display = "none"; // Hide button after install
-      } else {
-        console.log("User dismissed the install prompt.");
-      }
-      installPromptEvent = null;
-    });
-  }
-});
+{
+  "name": "sp-flow",
+  "short_name": "SP",
+  "id": "./",
+  "start_url": "./html/frontend/index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#000000",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "./images/icon.jpeg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./images/icon.jpeg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./images/splash-icon.png",
+      "sizes": "384x384",
+      "type": "image/png"
+    }
+  ]
+}
