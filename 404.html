@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>sp-flow</title>
+    <script>
+      // Single Page App redirect for GitHub Pages
+      (function() {
+        var pathSegments = location.pathname.split("/").filter(Boolean);
+        // If repo name exists in path (e.g. /sp-flow/...)
+        var repo = pathSegments[0] === "sp-flow" ? "/sp-flow/" : "/";
+        var redirectUrl = repo + "html/frontend/index.html" + location.search + location.hash;
+        location.replace(redirectUrl);
+      })();
+    </script>
+  </head>
+  <body>
+    <p>Redirecting to sp-flow...</p>
+    <a href="./html/frontend/index.html">Click here if not redirected</a>
+  </body>
+</html>

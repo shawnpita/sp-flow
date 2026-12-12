@@ -1,26 +1,30 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
-const CACHE_NAME = "sp-flow-v7";
-const BASE = "/";
+const CACHE_NAME = "sp-flow-v8";
+// Dynamically resolve base URL from the service worker's own location so it works
+// on GitHub Pages (e.g. /sp-flow/), localhost, or custom domains without hardcoded paths.
+const BASE = new URL("./", self.location.href).href;
 
-const OFFLINE_URL = `${BASE}html/frontend/offline.html`;
+const OFFLINE_URL = new URL("html/frontend/offline.html", BASE).href;
+const INDEX_URL = new URL("html/frontend/index.html", BASE).href;
 
 const PRECACHE_URLS = [
-  `${BASE}`,
-  `${BASE}html/frontend/index.html`,
-  `${BASE}html/frontend/offline.html`,
-  `${BASE}html/frontend/css/style.css`,
-  `${BASE}html/frontend/css/pages.css`,
-  `${BASE}js/data.js`,
-  `${BASE}js/db.js`,
-  `${BASE}js/store.js`,
-  `${BASE}js/main.js`,
-  `${BASE}js/router.js`,
-  `${BASE}js/home-polish.js`,
-  `${BASE}js/pages.js`,
-  `${BASE}manifest.json`,
-  `${BASE}images/icon.png`,
-  `${BASE}images/icon2.png`
+  BASE,
+  new URL("index.html", BASE).href,
+  INDEX_URL,
+  OFFLINE_URL,
+  new URL("html/frontend/css/style.css", BASE).href,
+  new URL("html/frontend/css/pages.css", BASE).href,
+  new URL("js/data.js", BASE).href,
+  new URL("js/db.js", BASE).href,
+  new URL("js/store.js", BASE).href,
+  new URL("js/main.js", BASE).href,
+  new URL("js/router.js", BASE).href,
+  new URL("js/pages.js", BASE).href,
+  new URL("manifest.json", BASE).href,
+  new URL("images/icon.jpeg", BASE).href,
+  new URL("images/icon.png", BASE).href,
+  new URL("images/icon2.png", BASE).href
 ];
 
 // INSTALL
@@ -82,7 +86,7 @@ self.addEventListener("fetch", (event) => {
         .catch(async () => {
           return (
             await caches.match(request) ||
-            await caches.match(`${BASE}html/frontend/index.html`) ||
+            await caches.match(INDEX_URL) ||
             await caches.match(OFFLINE_URL)
           );
         })

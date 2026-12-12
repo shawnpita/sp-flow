@@ -1,25 +1,25 @@
 {
-  "id": "/html/frontend/index.html",
+  "id": "./html/frontend/index.html",
   "name": "sp-flow",
   "short_name": "SP",
   "description": "A creative studio for tools, projects, sound, design and development.",
-  "start_url": "/html/frontend/index.html",
-  "scope": "/",
+  "start_url": "./html/frontend/index.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#000000",
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "/images/icon.jpeg",
+      "src": "./images/icon.jpeg",
       "sizes": "192x192",
-      "type": "image/png",
+      "type": "image/jpeg",
       "purpose": "any"
     },
     {
-      "src": "/images/icon.jpeg",
+      "src": "./images/icon.jpeg",
       "sizes": "512x512",
-      "type": "image/png",
+      "type": "image/jpeg",
       "purpose": "any"
     }
   ]
