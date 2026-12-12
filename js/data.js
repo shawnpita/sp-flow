@@ -98,7 +98,7 @@ function inferTool(prod, idx) {
     else categories = ["VFX", "DEV"];
   }
   const id = prod?.id || `${slugify(name)}-${idx + 1}`;
-  return { id, name, src: src || "/images/icon.jpeg", categories: categories.slice(0, 3).map((c) => String(c).toUpperCase()), pageLink: prod?.pageLink || `#room/create?tool=${id}`, acceptedFiles: prod?.acceptedFiles || "", createdAt: prod?.createdAt ?? null, hideNewBadge: Boolean(prod?.hideNewBadge) };
+  return { id, name, src: src || "/sp-flow/images/icon.jpeg", categories: categories.slice(0, 3).map((c) => String(c).toUpperCase()), pageLink: prod?.pageLink || `#room/create?tool=${id}`, acceptedFiles: prod?.acceptedFiles || "", createdAt: prod?.createdAt ?? null, hideNewBadge: Boolean(prod?.hideNewBadge) };
 }
 
 export function normalizeAppData(raw) {
@@ -110,12 +110,12 @@ export function normalizeAppData(raw) {
     taxMap.set(code, { code, label: t.label || ex.label || code, color: t.color || ex.color || "#38bdf8", bg: t.bg || ex.bg || "rgba(56,189,248,0.16)", border: t.border || ex.border || "rgba(56,189,248,0.42)", accepts: t.accepts || ex.accepts || "*", hint: t.hint || ex.hint || `${t.label || code} project files`, aliases: Array.isArray(t.aliases) ? t.aliases : ex.aliases || [String(t.label || code).toLowerCase()] });
   });
   const taxonomy = Array.from(taxMap.values());
-  const slideshow = (Array.isArray(base.slideshow) && base.slideshow.length ? base.slideshow : defaultData.slideshow).map((s, i) => ({ src: s.src || "/images/icon.jpeg", alt: s.alt || `Slide ${i + 1}`, cards: Array.isArray(s.cards) ? s.cards : [] }));
+  const slideshow = (Array.isArray(base.slideshow) && base.slideshow.length ? base.slideshow : defaultData.slideshow).map((s, i) => ({ src: s.src || "/sp-flow/images/icon.jpeg", alt: s.alt || `Slide ${i + 1}`, cards: Array.isArray(s.cards) ? s.cards : [] }));
   const categories = (Array.isArray(base.categories) && base.categories.length ? base.categories : defaultData.categories).map((c, idx) => {
     const label = c.label || `Category ${idx + 1}`, lower = label.toLowerCase();
     let code = c.code ? String(c.code).toUpperCase().slice(0, 4) : "";
     if (!code) { const m = taxonomy.find((t) => t.label.toLowerCase() === lower || t.aliases?.includes(lower)); code = m ? m.code : label.slice(0, 3).toUpperCase(); }
-    return { id: c.id || `cat-${slugify(label)}-${idx}`, code, label, src: c.src || "/images/icon.jpeg", aliases: Array.isArray(c.aliases) ? c.aliases : [lower, code.toLowerCase()] };
+    return { id: c.id || `cat-${slugify(label)}-${idx}`, code, label, src: c.src || "/sp-flow/images/icon.jpeg", aliases: Array.isArray(c.aliases) ? c.aliases : [lower, code.toLowerCase()] };
   });
   const srcTools = Array.isArray(base.tools) && base.tools.length ? base.tools : Array.isArray(base.products) && base.products.length ? base.products : defaultData.tools;
   const tools = srcTools.map((t, idx) => inferTool(t, idx));
