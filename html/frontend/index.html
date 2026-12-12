@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en">
   <head>
+   <!doctype html>
+<html lang="en">
+  <head>
     <link rel="stylesheet" href="/sp-flow/html/frontend/css/style.css?v=5">
 <link rel="stylesheet" href="/sp-flow/html/frontend/css/pages.css?v=5">
 
@@ -12,6 +15,205 @@
 
 <script type="module" src="/sp-flow/js/main.js"></script>
 <script type="module" src="/sp-flow/js/router.js"></script>
+  </head>
+  <body class="hmpg-body">
+    <svg width="0" height="0" class="hmpg-svg-defs" aria-hidden="true">
+      <defs>
+        <clipPath id="hmpg-lagoon-clip" clipPathUnits="objectBoundingBox">
+          <path d="M 0.06 0.14 C 0.111 0.032 0.139 0.048 0.24 0.03 C 0.341 0.013 0.401 0.065 0.52 0.06 C 0.639 0.056 0.685 0.00 0.78 0.01 C 0.815 0.02 0.826 0.055 0.842 0.085 C 0.858 0.112 0.90 0.10 0.95 0.12 C 0.996 0.21 0.992 0.279 0.99 0.42 C 0.988 0.561 0.977 0.641 0.94 0.76 C 0.903 0.879 0.908 0.925 0.82 0.96 C 0.732 0.995 0.663 0.914 0.54 0.92 C 0.417 0.927 0.368 1.0 0.26 0.99 C 0.152 0.977 0.105 0.964 0.05 0.86 C 0.0 0.757 0.008 0.679 0.01 0.52 C 0.012 0.362 0.009 0.248 0.06 0.14 Z" />
+        </clipPath>
+        <clipPath id="hmpg-lagoon-clip-mobile" clipPathUnits="objectBoundingBox">
+          <path d="M 0.06 0.14 C 0.111 0.032 0.139 0.048 0.24 0.03 C 0.341 0.013 0.401 0.065 0.52 0.06 C 0.639 0.056 0.685 0.00 0.78 0.01 C 0.815 0.02 0.826 0.055 0.842 0.085 C 0.858 0.112 0.90 0.10 0.95 0.12 C 0.996 0.21 0.992 0.279 0.99 0.42 C 0.988 0.561 0.977 0.641 0.94 0.76 C 0.903 0.879 0.908 0.925 0.82 0.96 C 0.732 0.995 0.663 0.914 0.54 0.92 C 0.417 0.927 0.368 1.0 0.26 0.99 C 0.152 0.977 0.105 0.964 0.05 0.86 C 0.0 0.757 0.008 0.679 0.01 0.52 C 0.012 0.362 0.009 0.248 0.06 0.14 Z" />
+        </clipPath>
+      </defs>
+    </svg>
+
+    <header class="hmpg-header">
+      <a href="#" class="hmpg-header-title" data-go="home" aria-label="Shawnpita Home">
+        <span class="hmpg-sp-aura" aria-hidden="true"></span>
+        <span class="hmpg-sp-ring" aria-hidden="true"></span>
+        <svg class="hmpg-sp-logo-svg" viewBox="0 0 64 40" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SP">
+          <defs>
+            <linearGradient id="spSpectrumGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#4285F4" /><stop offset="28%" stop-color="#EA4335" />
+              <stop offset="62%" stop-color="#FBBC05" /><stop offset="100%" stop-color="#34A853" />
+            </linearGradient>
+          </defs>
+          <text class="hmpg-sp-letters hmpg-sp-letters-base" x="32" y="28.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif" font-weight="800" font-size="24" letter-spacing="-1.5">SP</text>
+          <text class="hmpg-sp-letters hmpg-sp-letters-glow" x="32" y="28.5" text-anchor="middle" fill="url(#spSpectrumGrad)" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif" font-weight="800" font-size="24" letter-spacing="-1.5">SP</text>
+        </svg>
+      </a>
+
+      <div class="hmpg-search-container">
+        <i class="fas fa-search hmpg-search-icon"></i>
+        <input id="hmpg-search-input" class="hmpg-search-input" placeholder="Search tools, projects, files..." type="text" autocomplete="off" aria-label="Search tools, categories, projects and project files" />
+        <button type="button" id="hmpg-search-clear" class="hmpg-search-clear" style="display:none" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
+        <div id="hmpg-search-results" class="hmpg-search-results" role="listbox" aria-label="Search results"></div>
+      </div>
+
+      <div class="hmpg-header-actions">
+        <button type="button" class="hmpg-hd-btn hmpg-hd-explore" data-action="explore" title="Jump to Categories" aria-label="Explore Categories"><i class="fa-solid fa-compass"></i><span class="hmpg-hd-label">Explore</span></button>
+        <button type="button" class="hmpg-hd-btn hmpg-hd-pro" data-action="heavyduty" title="Open Studio Room" aria-label="Open Studio Room"><i class="fa-solid fa-cubes"></i><span class="hmpg-hd-label">Room</span></button>
+        <button type="button" class="hmpg-hd-btn hmpg-hd-bag" data-action="bag" title="Create New Project" aria-label="Create New Project"><i class="fa-solid fa-folder-plus"></i></button>
+        <button type="button" class="hmpg-hd-btn hmpg-hd-menu" onclick="toggleMenu()" title="Open Menu" aria-label="Open Menu" aria-expanded="false" aria-controls="hmpg-menu">
+          <i class="fas fa-bars hmpg-menu-icon"><span id="menu-badge" class="hmpg-badge" style="display:none">+</span></i>
+        </button>
+      </div>
+    </header>
+
+    <div id="hmpg-menu" class="hmpg-menu" aria-hidden="true">
+      <div class="hmpg-menu-content" role="dialog" aria-modal="true" aria-label="Navigation Menu">
+        <div class="hmpg-menu-header">
+          <span class="hmpg-menu-title">Menu</span>
+          <button type="button" class="hmpg-menu-close-btn" onclick="toggleMenu()" aria-label="Close Menu"><i class="fas fa-times hmpg-menu-close-icon"></i></button>
+        </div>
+        <div class="hmpg-menu-inner">
+          <div class="hmpg-profile hmpg-profile-card">
+            <img src="/images/icon.jpeg" alt="User Avatar" class="hmpg-profile-avatar" style="display:none" />
+            <div class="hmpg-profile-info">
+              <span class="hmpg-profile-name">Shawn Pita</span>
+              <span class="hmpg-profile-email">Shawnpita@email.com</span>
+              <a href="#" class="hmpg-profile-btn" data-go="profile">Open Profile</a>
+            </div>
+          </div>
+          <hr class="hmpg-divider" />
+          <button class="install-btn" id="install-btn" style="display:none"><i class="fa-solid fa-download"></i> Install App</button>
+          <div class="hmpg-theme-toggle-container">
+            <span class="hmpg-theme-toggle-label">Light/Dark Mode</span>
+            <label class="hmpg-switch"><input type="checkbox" id="hmpg-theme-toggle" onclick="toggleTheme()" /><span class="hmpg-slider"></span></label>
+          </div>
+          <hr class="hmpg-divider" />
+          <div class="hmpg-nav-links">
+            <a href="#" class="hmpg-nav-item" data-go="home"><i class="fa-solid fa-house"></i> Home</a>
+            <a href="#" class="hmpg-nav-item" data-go="room"><i class="fa-solid fa-cubes"></i> Studio Room</a>
+            <a href="#" class="hmpg-nav-item" data-go="room/create"><i class="fa-solid fa-folder-plus"></i> New Project</a>
+            <a href="#" class="hmpg-nav-item" data-go="dev"><i class="fa-solid fa-code"></i> Dev Lab</a>
+            <a href="#" class="hmpg-nav-item" data-go="profile"><i class="fa-solid fa-user"></i> Profile</a>
+            <a href="#" class="hmpg-nav-item" onclick="event.preventDefault(); openDashboardModal()"><i class="fa-solid fa-gauge-high"></i> Admin Dashboard</a>
+          </div>
+          <hr class="hmpg-divider" />
+          <div class="hmpg-socials">
+            <a href="#" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
+            <a href="#" aria-label="Twitter"><i class="fab fa-twitter"></i></a>
+            <a href="#" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+            <a href="#" aria-label="LinkedIn"><i class="fab fa-linkedin-in"></i></a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="dashboard-modal" class="hmpg-modal">
+      <div class="hmpg-modal-content">
+        <span class="hmpg-modal-close" onclick="closeDashboardModal()">&times;</span>
+        <h2>Admin Profile Access</h2>
+        <p class="hmpg-modal-sub">Unlock Admin tools, Home editor &amp; File Pouch inside Profile:</p>
+        <input type="email" id="dashboard-email" placeholder="Supabase email (optional for local)" autocomplete="email" />
+        <input type="password" id="dashboard-password" placeholder="Passcode or Supabase password" onkeydown="if(event.key==='Enter')checkDashboardPassword()" />
+        <button onclick="checkDashboardPassword()">Unlock Admin Profile</button>
+        <p id="dashboard-error" class="hmpg-error-message"></p>
+      </div>
+    </div>
+
+    <main class="hmpg-main">
+      <section class="hmpg-slideshow-section">
+        <div class="hmpg-lagoon-shell">
+          <div id="slideshow-container" class="hmpg-slideshow-container"></div>
+          <div class="hmpg-pin" aria-hidden="true">
+            <svg viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="pinNeedle" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3a4250"/><stop offset="35%" stop-color="#cbd5e1"/><stop offset="55%" stop-color="#f8fafc"/><stop offset="75%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#2f3846"/></linearGradient>
+                <radialGradient id="pinBaseTop" cx="34%" cy="26%" r="78%"><stop offset="0%" stop-color="#ff7a88"/><stop offset="18%" stop-color="#eb2a3e"/><stop offset="48%" stop-color="#b81020"/><stop offset="78%" stop-color="#730614"/><stop offset="100%" stop-color="#3a0006"/></radialGradient>
+                <linearGradient id="pinBaseSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3a0006"/><stop offset="18%" stop-color="#8c0510"/><stop offset="42%" stop-color="#d42030"/><stop offset="56%" stop-color="#eb2a3e"/><stop offset="82%" stop-color="#8c0510"/><stop offset="100%" stop-color="#3a0006"/></linearGradient>
+                <linearGradient id="pinStem" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3a0006"/><stop offset="14%" stop-color="#8c0510"/><stop offset="38%" stop-color="#e8253a"/><stop offset="52%" stop-color="#ff6b7a"/><stop offset="68%" stop-color="#d42030"/><stop offset="90%" stop-color="#730614"/><stop offset="100%" stop-color="#3a0006"/></linearGradient>
+                <radialGradient id="pinCapTop" cx="34%" cy="26%" r="82%"><stop offset="0%" stop-color="#ffb0bc"/><stop offset="12%" stop-color="#ff4a5e"/><stop offset="35%" stop-color="#d42030"/><stop offset="70%" stop-color="#8c0510"/><stop offset="95%" stop-color="#4a0008"/><stop offset="100%" stop-color="#2a0004"/></radialGradient>
+                <linearGradient id="pinCapSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3a0006"/><stop offset="16%" stop-color="#8c0510"/><stop offset="40%" stop-color="#e8253a"/><stop offset="54%" stop-color="#ff4a5e"/><stop offset="76%" stop-color="#b81020"/><stop offset="100%" stop-color="#3a0006"/></linearGradient>
+                <filter id="pinSoft"><feGaussianBlur stdDeviation="1.3"/></filter><filter id="pinTiny"><feGaussianBlur stdDeviation="0.55"/></filter>
+              </defs>
+              <ellipse cx="50" cy="142" rx="24" ry="4.5" fill="rgba(0,0,0,0.32)" filter="url(#pinSoft)"/>
+              <path d="M 47.5 108 L 46.5 138 L 50 146 L 53.5 138 L 52.5 108 Z" fill="url(#pinNeedle)"/><path d="M 48.2 118 L 48.2 139 L 49.6 143 L 49.6 118 Z" fill="rgba(255,255,255,0.75)" filter="url(#pinTiny)"/>
+              <path d="M 22 92 Q 22 112 50 112 Q 78 112 78 92 Z" fill="url(#pinBaseSide)"/><ellipse cx="50" cy="92" rx="28" ry="10" fill="url(#pinBaseTop)"/><ellipse cx="50" cy="92" rx="28" ry="10" fill="none" stroke="rgba(255,190,200,0.55)" stroke-width="0.9"/>
+              <ellipse cx="50" cy="92" rx="11" ry="3.8" fill="rgba(28,0,5,0.7)" filter="url(#pinTiny)"/><ellipse cx="36" cy="89" rx="11" ry="3.4" fill="rgba(255,220,225,0.6)" filter="url(#pinTiny)"/><ellipse cx="64" cy="94" rx="6" ry="2" fill="rgba(255,150,160,0.4)" filter="url(#pinTiny)"/>
+              <path d="M 40 92 L 40 50 Q 40 48 42 48 L 58 48 Q 60 48 60 50 L 60 92 Z" fill="url(#pinStem)"/><path d="M 45 90 L 45 50 Q 45 49 46.6 49 L 48 49 L 48 90 Z" fill="rgba(255,210,215,0.7)" filter="url(#pinTiny)"/><ellipse cx="50" cy="92" rx="11" ry="2.8" fill="rgba(38,0,5,0.55)" filter="url(#pinTiny)"/>
+              <path d="M 24 32 Q 24 45 42 50 L 58 50 Q 76 45 76 32 Z" fill="url(#pinCapSide)"/><ellipse cx="50" cy="32" rx="26" ry="10" fill="url(#pinCapTop)"/><ellipse cx="50" cy="32" rx="26" ry="10" fill="none" stroke="rgba(255,200,210,0.6)" stroke-width="1"/>
+              <ellipse cx="40" cy="29" rx="10" ry="3.4" fill="rgba(255,255,255,0.9)" filter="url(#pinTiny)"/><path d="M 30 32 Q 42 27 58 29" stroke="rgba(255,255,255,0.55)" stroke-width="1" fill="none" filter="url(#pinTiny)"/><ellipse cx="50" cy="50" rx="9" ry="2" fill="rgba(28,0,5,0.5)" filter="url(#pinTiny)"/>
+            </svg>
+          </div>
+        </div>
+        <div id="dot-container" class="hmpg-dot-container"></div>
+      </section>
+
+      <section id="categories-section" class="hmpg-categories-section">
+        <div class="hmpg-section-head">
+          <h2 class="hmpg-categories-title">Categories</h2>
+          <span class="hmpg-scroll-hint">Filter Tools</span>
+        </div>
+        <div id="categories-container" class="hmpg-categories-container"></div>
+      </section>
+
+      <section id="tools-section" class="hmpg-tools-section">
+        <div class="hmpg-tools-header">
+          <div class="hmpg-tools-title-wrap">
+            <span class="hmpg-tools-glow-aura" aria-hidden="true"></span>
+            <h2 class="hmpg-tools-title">Tools</h2>
+            <span id="tools-filter-pill" class="hmpg-tools-count-pill"></span>
+          </div>
+          <a class="hmpg-view-all-link" href="#" data-go="room">OPEN ROOM <i class="fa-solid fa-arrow-right"></i></a>
+        </div>
+        <div class="hmpg-tools-viewport" id="tools-viewport" data-overflow="false">
+          <div class="hmpg-tools-blur-edge hmpg-blur-left" aria-hidden="true"></div>
+          <div id="tools-track" class="hmpg-tools-track"></div>
+          <div class="hmpg-tools-blur-edge hmpg-blur-right" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <section id="project-cta-section" class="hmpg-project-cta-section" aria-live="polite"></section>
+    </main>
+
+    <footer class="ftrr-footer">
+      <div class="ftrr-anchored-pointer" aria-hidden="true"></div>
+      <a class="ftrr-footer-link ftrr-selected" href="#" data-index="0" data-page="home"><i class="fa-solid fa-house ftrr-footer-icon"></i><span class="ftrr-footer-label">Home</span></a>
+      <a class="ftrr-footer-link" href="#" data-index="1" data-page="room"><i class="fa-solid fa-cubes ftrr-footer-icon"></i><span class="ftrr-footer-label">Room</span></a>
+      <a class="ftrr-footer-link" href="#" data-index="2" data-page="dev"><i class="fa-solid fa-code ftrr-footer-icon"></i><span class="ftrr-footer-label">Dev</span></a>
+      <a class="ftrr-footer-link" href="#" data-index="3" data-page="profile">
+        <span id="ftrr-profile-icon-slot" class="ftrr-profile-slot"><span class="ftrr-profile-placeholder"><i class="fa-regular fa-user"></i></span></span>
+        <span class="ftrr-footer-label">Profile</span>
+      </a>
+    </footer>
+
+    <div id="flt-social-widget">
+      <div class="flt-action" onclick="fltActionToggle()">
+        <span>+</span>
+        <ul>
+          <li><i class="fab fa-facebook"></i>See my Facebook</li><li><i class="fab fa-vk"></i>See my VK</li>
+          <li><i class="fab fa-github"></i>See my GitHub</li><li><i class="fab fa-instagram"></i>See my Instagram</li>
+          <li><i class="fab fa-codepen"></i>See my Codepen</li><li><i class="fab fa-linkedin"></i>See my LinkedIn</li>
+        </ul>
+      </div>
+    </div>
+
+    <script>
+      if ("serviceWorker" in navigator) navigator.serviceWorker.register("/service-worker.js").catch(() => {});
+      let deferredPrompt;
+      const installBtn = document.getElementById("install-btn"), menuBadge = document.getElementById("menu-badge");
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault(); deferredPrompt = e; installBtn.style.display = "block"; menuBadge.style.display = "block";
+        installBtn.addEventListener("click", () => {
+          deferredPrompt.prompt();
+          deferredPrompt.userChoice.then((r) => { if (r.outcome === "accepted") { installBtn.style.display = "none"; menuBadge.style.display = "none"; } deferredPrompt = null; });
+        });
+      });
+      window.addEventListener("appinstalled", () => { installBtn.style.display = "none"; menuBadge.style.display = "none"; });
+      if (window.matchMedia("(display-mode: standalone)").matches) { installBtn.style.display = "none"; menuBadge.style.display = "none"; }
+      function fltActionToggle() { document.querySelector("#flt-social-widget .flt-action")?.classList.toggle("flt-active"); }
+      document.addEventListener("DOMContentLoaded", () => {
+        const w = document.getElementById("flt-social-widget");
+        w?.querySelector("ul li:nth-child(4)")?.addEventListener("click", () => window.open("https://www.instagram.com/rushawn_255/", "_blank"));
+        w?.querySelector("ul li:nth-child(3)")?.addEventListener("click", () => window.open("https://github.com/shawnpita", "_blank"));
+      });
+      window.addEventListener("click", (e) => { if (e.target === document.getElementById("dashboard-modal") && typeof closeDashboardModal === "function") closeDashboardModal(); });
+    </script>
+  </body>
+</html>
   </head>
   <body class="hmpg-body">
     <svg width="0" height="0" class="hmpg-svg-defs" aria-hidden="true">
