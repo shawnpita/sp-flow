@@ -8,7 +8,7 @@
   <script>
     (function () {
       // Preserve the repository path whether the visitor opens /sp-flow or /sp-flow/.
-      var basePath = window.location.pathname.replace(/\\/?$/, "/");
+      var basePath = window.location.pathname.endsWith("/")\n        ? window.location.pathname\n        : window.location.pathname + "/";
       var target = new URL(basePath + "html/frontend/index.html", window.location.origin);
       target.search = window.location.search;
       target.hash = window.location.hash;
