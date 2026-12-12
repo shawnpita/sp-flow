@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shopping App</title>
+    <link
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* General Styles */
+      body {
+        font-family: "Roboto", sans-serif;
+        margin: 0;
+        padding: 0;
+        background-color: #f3f4f6;
+        color: #111827;
+      }
+
+      .hmpg-dark-mode body {
+        background-color: #1f2937;
+        color: #f3f4f6;
+      }
+
+      /* Header Styles */
+      .hmpg-header {
+        position: sticky;
+        top: 0;
+        z-index: 1000;
+        background-color: #ffffff;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        padding: 16px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .hmpg-dark-mode .hmpg-header {
+        background-color: #374151;
+      }
+
+      .hmpg-header-title {
+        font-size: 30px;
+        font-weight: bold;
+        font-family: Verdana, Geneva, Tahoma, sans-serif;
+        margin-left: 8px;
+      }
+      .hmpg-dark-mode .hmpg-header-title {
+        font-size: 30px;
+        font-weight: 900;
+        font-family: Verdana, Geneva, Tahoma, sans-serif;
+        color: #ffb701;
+        margin-left: 8px;
+      }
+
+      .hmpg-search-container {
+        display: flex;
+        align-items: center;
+      }
+
+      .hmpg-search-icon {
+        position: absolute; /* Position it absolutely */
+        padding-left: 8px;
+        color: #6b7280;
+      }
+
+      .hmpg-dark-mode .hmpg-search-icon {
+        position: absolute;
+        color: #d1d5db;
+      }
+
+      .hmpg-search-input {
+        border: 1px solid #d1d5db;
+        border-radius: 9999px;
+        padding: 8px 16px;
+        font-size: 14px;
+        width: 192px;
+        background-color: transparent;
+      }
+
+      .hmpg-dark-mode .hmpg-search-input {
+        background-color: #4b5563;
+        color: #f3f4f6;
+        border-color: #6b7280;
+      }
+
+      .hmpg-menu-icon {
+        font-size: 24px;
+        color: #374151;
+        cursor: pointer;
+      }
+
+      .hmpg-dark-mode .hmpg-menu-icon {
+        color: #d1d5db;
+      }
+
+      /* Menu Styles */
+      .hmpg-menu {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.5);
+        z-index: 1000;
+      }
+
+      .hmpg-menu-content {
+        background-color: #ffffffd3;
+        width: 92.6%;
+        height: 100%;
+        padding: 16px;
+      }
+
+      .hmpg-dark-mode .hmpg-menu-content {
+        background-color: #374151bf;
+      }
+
+      .hmpg-menu-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+        margin-top: 10px;
+      }
+
+      .hmpg-menu-title {
+        font-size: 30px;
+        font-weight: bold;
+      }
+
+      .hmpg-menu-close-icon {
+        font-size: 24px;
+        cursor: pointer;
+      }
+
+      .hmpg-theme-toggle-container {
+        display: flex;
+        align-items: center;
+        margin-bottom: 16px;
+      }
+
+      .hmpg-theme-toggle-label {
+        margin-right: 8px;
+      }
+
+      .hmpg-switch {
+        position: relative;
+        display: inline-block;
+        width: 40px;
+        height: 20px;
+      }
+
+      .hmpg-switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+      }
+
+      .hmpg-slider {
+        position: absolute;
+        cursor: pointer;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: #ccc;
+        transition: 0.4s;
+        border-radius: 20px;
+      }
+
+      .hmpg-slider:before {
+        position: absolute;
+        content: "";
+        height: 16px;
+        width: 16px;
+        left: 2px;
+        bottom: 2px;
+        background-color: white;
+        transition: 0.4s;
+        border-radius: 50%;
+      }
+
+      input:checked + .hmpg-slider {
+        background-color: #2196f3;
+      }
+
+      input:checked + .hmpg-slider:before {
+        transform: translateX(20px);
+      }
+
+      /* Main Content Styles */
+      .hmpg-main {
+        padding: 20px 16px 80px; /* Added padding-top to create space below the header */
+      }
+
+      /* Slideshow Styles */
+      .hmpg-slideshow-container {
+        position: relative;
+        width: 100%;
+        max-width: 100%;
+        height: 200px;
+        margin: auto;
+        overflow: hidden;
+      }
+
+      .hmpg-slides {
+        display: none;
+        width: 100%;
+        height: 100%;
+      }
+
+      .hmpg-slides img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: 8px;
+      }
+
+      .hmpg-active {
+        display: block;
+      }
+
+      .hmpg-prev,
+      .hmpg-next {
+        cursor: pointer;
+        position: absolute;
+        top: 50%;
+        width: auto;
+        padding: 16px;
+        margin-top: -22px;
+        color: white;
+        font-weight: bold;
+        font-size: 18px;
+        transition: 0.6s ease;
+        border-radius: 0 3px 3px 0;
+        user-select: none;
+      }
+
+      .hmpg-next {
+        right: 0;
+        border-radius: 3px 0 0 3px;
+      }
+
+      .hmpg-prev:hover,
+      .hmpg-next:hover {
+        background-color: rgba(0, 0, 0, 0.8);
+      }
+
+      .hmpg-dot-container {
+        text-align: center;
+        padding: 10px;
+      }
+
+      .hmpg-dot {
+        cursor: pointer;
+        height: 10px;
+        width: 10px;
+        margin: 0 2px;
+        background-color: #bbb;
+        border-radius: 50%;
+        display: inline-block;
+        transition: background-color 0.6s ease;
+      }
+
+      .hmpg-active-dot {
+        background-color: #717171;
+      }
+
+      /* Categories Styles */
+      .hmpg-categories-section {
+        margin-bottom: 24px;
+      }
+
+      .hmpg-categories-title {
+        font-size: 18px;
+        font-weight: bold;
+        margin-bottom: 16px;
+      }
+
+      .hmpg-categories-container {
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .hmpg-category-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .hmpg-category-image {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background-color: #e5e7eb;
+      }
+
+      .hmpg-dark-mode .hmpg-category-image {
+        background-color: #4b5563;
+      }
+
+      .hmpg-category-label {
+        font-size: 14px;
+        margin-top: 8px;
+      }
+
+      /* Best Sale Styles */
+      .hmpg-best-sale-section {
+        margin-bottom: 24px;
+      }
+
+      .hmpg-best-sale-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+      }
+
+      .hmpg-best-sale-title {
+        font-size: 18px;
+        font-weight: bold;
+      }
+
+      .hmpg-view-all-link {
+        font-size: 14px;
+        color: #3b82f6;
+        text-decoration: none;
+      }
+
+      .hmpg-best-sale-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+      }
+
+      .hmpg-best-sale-item {
+        background-color: #ffffff;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        padding: 16px;
+      }
+
+      .hmpg-dark-mode .hmpg-best-sale-item {
+        background-color: #374151;
+      }
+
+      .hmpg-best-sale-image {
+        width: 100%;
+        height: 150px;
+        border-radius: 8px;
+      }
+
+      .hmpg-best-sale-price {
+        font-size: 14px;
+        color: #6b7280;
+        text-decoration: line-through;
+        margin-top: 8px;
+      }
+
+      .hmpg-dark-mode .hmpg-best-sale-price {
+        color: #9ca3af;
+      }
+
+      .hmpg-best-sale-discounted-price {
+        font-size: 18px;
+        font-weight: bold;
+        margin-top: 4px;
+      }
+
+      /* Footer Styles */
+      .hmpg-footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background-color: #ffffff;
+        box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.1);
+        padding: 16px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .hmpg-dark-mode .hmpg-footer {
+        background-color: #374151;
+      }
+
+      .hmpg-footer-link {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        color: #374151;
+        text-decoration: none;
+      }
+
+      .hmpg-dark-mode .hmpg-footer-link {
+        color: #d1d5db;
+      }
+
+      .hmpg-footer-icon {
+        font-size: 20px;
+      }
+
+      .hmpg-footer-label {
+        font-size: 12px;
+        margin-top: 4px;
+      }
+
+      .hmpg-slideshow-info {
+        color: #000000;
+        border-radius: 40px;
+        padding: 10px;
+        border: 5px solid #f49609;
+      }
+      .hmpg-dark-mode .hmpg-slideshow-info {
+        color: #ffffff;
+        border-radius: 40px;
+        padding: 10px;
+        border: 5px solid #f49609;
+      }
+    </style>
+  </head>
+  <body class="hmpg-body">
+    <header class="hmpg-header">
+      <div class="hmpg-header-title">SP</div>
+      <div class="hmpg-search-container">
+        <input
+          class="hmpg-search-input"
+          placeholder="Search anything"
+          type="text"
+        />
+        <i class="fas fa-search hmpg-search-icon"></i>
+      </div>
+      <i class="fas fa-bars hmpg-menu-icon" onclick="toggleMenu()"></i>
+    </header>
+    <div id="hmpg-menu" class="hmpg-menu">
+      <div class="hmpg-menu-content">
+        <div class="hmpg-menu-header">
+          <span class="hmpg-menu-title">Menu</span>
+          <i
+            class="fas fa-times hmpg-menu-close-icon"
+            onclick="toggleMenu()"
+          ></i>
+        </div>
+        <div class="hmpg-theme-toggle-container">
+          <span class="hmpg-theme-toggle-label">Light/Dark Mode</span>
+          <label class="hmpg-switch">
+            <input
+              type="checkbox"
+              id="hmpg-theme-toggle"
+              onclick="toggleTheme()"
+            />
+            <span class="hmpg-slider"></span>
+          </label>
+        </div>
+      </div>
+    </div>
+    <main class="hmpg-main">
+      <section class="hmpg-slideshow-section">
+        <div class="hmpg-slideshow-container">
+          <div class="hmpg-slides hmpg-active">
+            <img src="images/DESIGN _.jpg" alt="Hand Bag 1" />
+          </div>
+          <div class="hmpg-slides">
+            <img src="images/DESIGN FOR SALE.jpeg" alt="Hand Bag 2" />
+          </div>
+          <div class="hmpg-slides">
+            <img src="images/DESIGN AVAILABLE FOR SALE.jpeg" alt="Hand Bag 3" />
+          </div>
+          <div class="hmpg-slides">
+            <img src="images/Jersey idea.jpeg" alt="Hand Bag 4" />
+          </div>
+          <div class="hmpg-slides">
+            <img
+              src="images/NZMU 97 Athletic Jersey PREORDER.jpeg"
+              alt="Hand Bag 5"
+            />
+          </div>
+          <div class="hmpg-slides">
+            <img src="images/y.jpg" alt="Hand Bag 6" />
+          </div>
+          <div class="hmpg-slides">
+            <img src="images/th.png" alt="Hand Bag 7" />
+          </div>
+          <div class="hmpg-slides">
+            <img
+              src="images/Big Kids' Air Jordan 11 Retro Low Shoes.jpeg"
+              alt="Hand Bag 8"
+            />
+          </div>
+          <div class="hmpg-slides">
+            <img
+              src="images/Celtic-Cross-Pendant-600x600.jpeg"
+              alt="Hand Bag 9"
+            />
+          </div>
+          <div class="hmpg-slides">
+            <img
+              src="images/db006e8776b9eed4ca5ef87b115f8bca.jpg"
+              alt="Hand Bag 10"
+            />
+          </div>
+          <a class="hmpg-prev" onclick="plusSlides(-1)">&#10094;</a>
+          <a class="hmpg-next" onclick="plusSlides(1)">&#10095;</a>
+        </div>
+        <div class="hmpg-dot-container">
+          <span
+            class="hmpg-dot hmpg-active-dot"
+            onclick="currentSlide(1)"
+          ></span>
+          <span class="hmpg-dot" onclick="currentSlide(2)"></span>
+          <span class="hmpg-dot" onclick="currentSlide(3)"></span>
+          <span class="hmpg-dot" onclick="currentSlide(4)"></span>
+          <span class="hmpg-dot" onclick="currentSlide(5)"></span>
+          <span class="hmpg-dot" onclick="currentSlide(6)"></span>
+          <span class="hmpg-dot" onclick="currentSlide(7)"></span>
+          <span class="hmpg-dot" onclick="currentSlide(8)"></span>
+          <span class="hmpg-dot" onclick="currentSlide(9)"></span>
+          <span class="hmpg-dot" onclick="currentSlide(10)"></span>
+        </div>
+        <div class="hmpg-slideshow-info">
+          <h2 class="hmpg-slideshow-title">Most popular Hand Bag</h2>
+          <p class="hmpg-slideshow-discount">GET 30% OFF</p>
+        </div>
+      </section>
+      <section class="hmpg-categories-section">
+        <h2 class="hmpg-categories-title">Categories</h2>
+        <div class="hmpg-categories-container">
+          <div class="hmpg-category-item">
+            <img
+              class="hmpg-category-image"
+              src="https://storage.googleapis.com/a1aa/image/aRM1penFdKQ_JY0Ka6diIAKWXUsWlXRX0qTQkhwyLCQ.jpg"
+              alt="Men category"
+            />
+            <span class="hmpg-category-label">Men</span>
+          </div>
+          <div class="hmpg-category-item">
+            <img
+              class="hmpg-category-image"
+              src="https://storage.googleapis.com/a1aa/image/zF7M5P0BAuVCSiOj9oJO5PXbr5WZG6QDJeRXdjCzHAQ.jpg"
+              alt="Women category"
+            />
+            <span class="hmpg-category-label">Women</span>
+          </div>
+          <div class="hmpg-category-item">
+            <img
+              class="hmpg-category-image"
+              src="https://storage.googleapis.com/a1aa/image/WGbw1h6UNDRaN4b1IyOUckC-GmLIwtxqkXJqPNZmGTk.jpg"
+              alt="Bag category"
+            />
+            <span class="hmpg-category-label">Bag</span>
+          </div>
+          <div class="hmpg-category-item">
+            <img
+              class="hmpg-category-image"
+              src="https://storage.googleapis.com/a1aa/image/iQj-F9wCU3MVYfZz4ikZwMLWs82rDqqThcDA3pxGrtg.jpg"
+              alt="Cosmetics category"
+            />
+            <span class="hmpg-category-label">Cosmetics</span>
+          </div>
+          <div class="hmpg-category-item">
+            <img
+              class="hmpg-category-image"
+              src="https://storage.googleapis.com/a1aa/image/arZJwfKD2igxjKPDPqu8hjQw9pDVEW7AKO7us8zJS70.jpg"
+              alt="Sports category"
+            />
+            <span class="hmpg-category-label">Sports</span>
+          </div>
+        </div>
+      </section>
+      <section class="hmpg-best-sale-section">
+        <div class="hmpg-best-sale-header">
+          <h2 class="hmpg-best-sale-title">Best Sale</h2>
+          <a class="hmpg-view-all-link" href="#">VIEW ALL</a>
+        </div>
+        <div class="hmpg-best-sale-grid">
+          <div class="hmpg-best-sale-item">
+            <img
+              class="hmpg-best-sale-image"
+              src="https://storage.googleapis.com/a1aa/image/_eWuLjQWuQIjcITJdRQVyvBWurI9O244xVzPIO_BnME.jpg"
+              alt="Best Sale Item 1"
+            />
+            <div class="hmpg-best-sale-price">$45.00</div>
+            <div class="hmpg-best-sale-discounted-price">$30.00</div>
+          </div>
+          <div class="hmpg-best-sale-item">
+            <img
+              class="hmpg-best-sale-image"
+              src="https://storage.googleapis.com/a1aa/image/wFg_LDez4HrRz4FXG2KH4uXPJuTQDDS1MTymn0waAs4.jpg"
+              alt="Best Sale Item 2"
+            />
+            <div class="hmpg-best-sale-price">$45.00</div>
+            <div class="hmpg-best-sale-discounted-price">$30.00</div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="hmpg-footer">
+      <a class="hmpg-footer-link" href="#">
+        <i class="fas fa-home hmpg-footer-icon"></i>
+        <span class="hmpg-footer-label">Home</span>
+      </a>
+      <a class="hmpg-footer-link" href="#">
+        <i class="fas fa-comments hmpg-footer-icon"></i>
+        <span class="hmpg-footer-label">Chat</span>
+      </a>
+      <a class="hmpg-footer-link" href="#">
+        <i class="fas fa-shopping-cart hmpg-footer-icon"></i>
+        <span class="hmpg-footer-label">Cart</span>
+      </a>
+      <a class="hmpg-footer-link" href="#">
+        <i class="fas fa-user hmpg-footer-icon"></i>
+        <span class="hmpg-footer-label">Profile</span>
+      </a>
+    </footer>
+    <script>
+      // Slideshow functionality
+      let slideIndex = 0;
+      showSlides();
+
+      function showSlides() {
+        let slides = document.getElementsByClassName("hmpg-slides");
+        let dots = document.getElementsByClassName("hmpg-dot");
+        for (let i = 0; i < slides.length; i++) {
+          slides[i].classList.remove("hmpg-active");
+        }
+        for (let i = 0; i < dots.length; i++) {
+          dots[i].classList.remove("hmpg-active-dot");
+        }
+        slideIndex++;
+        if (slideIndex > slides.length) {
+          slideIndex = 1;
+        }
+        slides[slideIndex - 1].classList.add("hmpg-active");
+        dots[slideIndex - 1].classList.add("hmpg-active-dot");
+        setTimeout(showSlides, 2000); // Change image every 2 seconds
+      }
+
+      function plusSlides(n) {
+        slideIndex += n;
+        if (
+          slideIndex > document.getElementsByClassName("hmpg-slides").length
+        ) {
+          slideIndex = 1;
+        }
+        if (slideIndex < 1) {
+          slideIndex = document.getElementsByClassName("hmpg-slides").length;
+        }
+        showSlides();
+      }
+
+      function currentSlide(n) {
+        slideIndex = n - 1;
+        showSlides();
+      }
+
+      // Menu toggle functionality
+      function toggleMenu() {
+        const menu = document.getElementById("hmpg-menu");
+        menu.style.display = menu.style.display === "block" ? "none" : "block";
+      }
+
+      // Theme toggle functionality
+      function toggleTheme() {
+        const html = document.documentElement;
+        html.classList.toggle("hmpg-dark-mode");
+        const isDarkMode = html.classList.contains("hmpg-dark-mode");
+        localStorage.setItem("theme", isDarkMode ? "dark" : "light");
+        updateThemeToggle(isDarkMode);
+      }
+
+      function updateThemeToggle(isDarkMode) {
+        const themeToggle = document.getElementById("hmpg-theme-toggle");
+        themeToggle.checked = isDarkMode;
+      }
+
+      // Initialize theme based on localStorage or system preference
+      function initializeTheme() {
+        const savedTheme = localStorage.getItem("theme");
+        const systemPrefersDark = window.matchMedia(
+          "(prefers-color-scheme: dark)"
+        ).matches;
+        const isDarkMode = savedTheme
+          ? savedTheme === "dark"
+          : systemPrefersDark;
+        document.documentElement.classList.toggle("hmpg-dark-mode", isDarkMode);
+        updateThemeToggle(isDarkMode);
+      }
+
+      // Initialize theme on page load
+      document.addEventListener("DOMContentLoaded", initializeTheme);
+    </script>
+  </body>
+</html>

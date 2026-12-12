@@ -1,0 +1,32 @@
+<div id="cartItems"></div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const cart = JSON.parse(localStorage.getItem("cart")) || [];
+    const cartContainer = document.getElementById("cartItems");
+
+    if (cart.length === 0) {
+      cartContainer.innerHTML = "<p>Your cart is empty</p>";
+      return;
+    }
+
+    cart.forEach((product) => {
+      const productDiv = document.createElement("div");
+      productDiv.innerHTML = `
+              <img src="${product.image}" width="50">
+              <h3>${product.name}</h3>
+              <p>Price: $${product.price}</p>
+              <p>Quantity: ${product.quantity}</p>
+              <button onclick="removeFromCart(${product.id})">Remove</button>
+          `;
+      cartContainer.appendChild(productDiv);
+    });
+  });
+
+  function removeFromCart(id) {
+    let cart = JSON.parse(localStorage.getItem("cart")) || [];
+    cart = cart.filter((product) => product.id !== id); // Remove the selected product
+    localStorage.setItem("cart", JSON.stringify(cart)); // Update cart
+    location.reload(); // Refresh the page to reflect changes
+  }
+</script>

@@ -1,0 +1,451 @@
+// js/store.js — Local IndexedDB binary storage, Saved Items, Pending Room Demo, & Physical Folder Exporter.
+const DB_NAME = "sp_flow_db", STORE_PROJECT_FILES = "project_files", STORE_POUCH_FILES = "pouch_files";
+const KEY_PROJECTS = "sp_projects_meta", KEY_USAGE = "sp_tool_usage", KEY_PROFILE = "sp_profile", KEY_POUCHES = "sp_pouches_meta";
+const KEY_SAVED = "sp_saved_items", KEY_PENDING_DEMO = "sp_pending_room_demo";
+let dbPromise = null, supabaseAdminActive = false;
+
+function openDB() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = (e) => {
+      const idb = e.target.result;
+      if (!idb.objectStoreNames.contains(STORE_PROJECT_FILES)) idb.createObjectStore(STORE_PROJECT_FILES, { keyPath: "id" });
+      if (!idb.objectStoreNames.contains(STORE_POUCH_FILES)) idb.createObjectStore(STORE_POUCH_FILES, { keyPath: "id" });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+const idbOp = async (store, mode, fn) => {
+  const idb = await openDB();
+  return new Promise((res, rej) => {
+    const tx = idb.transaction(store, mode), req = fn(tx.objectStore(store));
+    tx.oncomplete = () => res(req?.result ?? true);
+    tx.onerror = () => rej(tx.error);
+  });
+};
+const idbPut = (s, r) => idbOp(s, "readwrite", (os) => os.put(r));
+const idbGet = (s, id) => idbOp(s, "readonly", (os) => os.get(id));
+const idbDelete = (s, id) => idbOp(s, "readwrite", (os) => os.delete(id));
+const uid = (p = "id") => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+const readJSON = (k, fb) => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch { return fb; } };
+const writeJSON = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+export function formatBytes(b = 0) {
+  if (!b) return "0 B";
+  const u = ["B", "KB", "MB", "GB"], i = Math.min(u.length - 1, Math.floor(Math.log(b) / Math.log(1024)));
+  const v = b / Math.pow(1024, i);
+  return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+}
+
+export function formatRelativeTime(ts) {
+  if (!ts) return "Recently";
+  const min = Math.floor(Math.max(0, Date.now() - Number(ts)) / 60000);
+  if (min < 1) return "Just now";
+  if (min < 60) return `${min}m ago`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return days < 30 ? `${days}d ago` : new Date(ts).toLocaleDateString();
+}
+
+const DEFAULT_PROFILE = { name: "Shawn Pita", email: "Shawnpita@email.com", avatarDataUrl: "", isAdminLocal: false };
+export const getProfile = () => ({ ...DEFAULT_PROFILE, ...readJSON(KEY_PROFILE, {}) });
+export function updateProfile(patch) {
+  const next = { ...getProfile(), ...patch };
+  writeJSON(KEY_PROFILE, next);
+  window.dispatchEvent(new CustomEvent("sp:profile-changed", { detail: next }));
+  return next;
+}
+export const setAdminLocal = (f) => updateProfile({ isAdminLocal: Boolean(f) });
+export function setSupabaseAdminActive(flag) {
+  const next = Boolean(flag);
+  if (supabaseAdminActive !== next) { supabaseAdminActive = next; window.dispatchEvent(new CustomEvent("sp:profile-changed", { detail: getProfile() })); }
+}
+export const isAdminProfile = (sbSess = null) => Boolean(sbSess || supabaseAdminActive || getProfile().isAdminLocal);
+
+export function processAvatarFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image format"));
+      img.onload = () => {
+        const size = 256, c = document.createElement("canvas");
+        c.width = size; c.height = size;
+        const m = Math.min(img.width, img.height);
+        c.getContext("2d").drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, size, size);
+        resolve(updateProfile({ avatarDataUrl: c.toDataURL("image/jpeg", 0.88) }));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* =========================================================
+   SAVED ITEMS (Persistent across sessions)
+   ========================================================= */
+const DEFAULT_SAVED = { tools: [], demos: [], categories: [], interests: [] };
+export function getSavedItems() {
+  const raw = readJSON(KEY_SAVED, DEFAULT_SAVED);
+  return {
+    tools: Array.isArray(raw?.tools) ? raw.tools : [],
+    demos: Array.isArray(raw?.demos) ? raw.demos : [],
+    categories: Array.isArray(raw?.categories) ? raw.categories : [],
+    interests: Array.isArray(raw?.interests) ? raw.interests : [],
+  };
+}
+export function getSavedTotalCount() {
+  const s = getSavedItems();
+  return s.tools.length + s.demos.length + s.categories.length + s.interests.length;
+}
+export function isItemSaved(kind, id) {
+  const list = getSavedItems()[kind] || [];
+  return list.includes(id);
+}
+export function toggleSavedItem(kind, id) {
+  if (!id) return false;
+  const s = getSavedItems();
+  const list = s[kind] || [];
+  const exists = list.includes(id);
+  s[kind] = exists ? list.filter((x) => x !== id) : [id, ...list];
+  writeJSON(KEY_SAVED, s);
+  window.dispatchEvent(new CustomEvent("sp:saved-changed", { detail: { kind, id, saved: !exists, state: s } }));
+  return !exists;
+}
+export function clearSavedItems() {
+  writeJSON(KEY_SAVED, DEFAULT_SAVED);
+  window.dispatchEvent(new CustomEvent("sp:saved-changed", { detail: { state: DEFAULT_SAVED } }));
+}
+
+/* =========================================================
+   PENDING DEMO -> ROOM STAGING
+   ========================================================= */
+export function setPendingRoomDemo(demoPayload) {
+  if (!demoPayload) { sessionStorage.removeItem(KEY_PENDING_DEMO); return; }
+  sessionStorage.setItem(KEY_PENDING_DEMO, JSON.stringify(demoPayload));
+}
+export function getPendingRoomDemo() {
+  try { const r = sessionStorage.getItem(KEY_PENDING_DEMO); return r ? JSON.parse(r) : null; }
+  catch { return null; }
+}
+export function clearPendingRoomDemo() { sessionStorage.removeItem(KEY_PENDING_DEMO); }
+
+/* =========================================================
+   PURE-JS ZIP & PHYSICAL FOLDER DOWNLOADER
+   ========================================================= */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+export async function buildZipBlob(entries = []) {
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let offset = 0;
+  for (const item of entries) {
+    const nameBytes = enc.encode(item.path.replace(/^\/+/, ""));
+    const data = item.bytes instanceof Uint8Array
+      ? item.bytes
+      : item.blob
+        ? new Uint8Array(await item.blob.arrayBuffer())
+        : enc.encode(String(item.content || ""));
+    const crc = crc32(data);
+    const local = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0x5421, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    local.set(nameBytes, 30);
+    parts.push(local, data);
+
+    const cd = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cd.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0x5421, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    cd.set(nameBytes, 46);
+    central.push(cd);
+
+    offset += local.length + data.length;
+  }
+  const cdSize = central.reduce((s, a) => s + a.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, eocd], { type: "application/zip" });
+}
+
+export async function downloadProjectBundle(project, fileRecords = []) {
+  const safeSlug = String(project?.name || "sp-project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "sp-project";
+  const entries = [];
+  for (const meta of project?.files || []) {
+    const rec = fileRecords.find((r) => r?.id === meta.id) || (await getProjectFileRecord(meta.id));
+    if (!rec?.blob) continue;
+    const relPath = meta.folderPath ? `${safeSlug}/${meta.folderPath}` : `${safeSlug}/${meta.name}`;
+    entries.push({ path: relPath, blob: rec.blob });
+  }
+  entries.push({
+    path: `${safeSlug}/sp-flow.project.json`,
+    content: JSON.stringify({ id: project.id, name: project.name, notes: project.notes, toolIds: project.toolIds, exportedAt: new Date().toISOString() }, null, 2),
+  });
+  const zipBlob = await buildZipBlob(entries);
+  const url = URL.createObjectURL(zipBlob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: `${safeSlug}.zip` });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export async function saveProjectFolderToDisk(project) {
+  if (!("showDirectoryPicker" in window)) {
+    await downloadProjectBundle(project);
+    return { mode: "zip" };
+  }
+  const rootDir = await window.showDirectoryPicker({ mode: "readwrite" });
+  const safeSlug = String(project?.name || "sp-project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "sp-project";
+  const projDir = await rootDir.getDirectoryHandle(safeSlug, { create: true });
+  for (const meta of project?.files || []) {
+    const rec = await getProjectFileRecord(meta.id);
+    if (!rec?.blob) continue;
+    const segments = String(meta.folderPath || meta.name).split("/").filter(Boolean);
+    let curDir = projDir;
+    for (let i = 0; i < segments.length - 1; i++) curDir = await curDir.getDirectoryHandle(segments[i], { create: true });
+    const fh = await curDir.getFileHandle(segments[segments.length - 1], { create: true });
+    const w = await fh.createWritable();
+    await w.write(rec.blob);
+    await w.close();
+  }
+  return { mode: "folder", folderName: safeSlug };
+}
+
+/* =========================================================
+   PROJECTS & WORKSPACE STORAGE
+   ========================================================= */
+export function getProjects() {
+  const list = readJSON(KEY_PROJECTS, []);
+  return Array.isArray(list) ? list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)) : [];
+}
+export const getProject = (id) => getProjects().find((p) => p.id === id) || null;
+export const getLastProject = () => getProjects()[0] || null;
+export const getToolUsage = () => readJSON(KEY_USAGE, {});
+
+export function recordToolUsage(toolIds = []) {
+  const usage = getToolUsage(), now = Date.now();
+  toolIds.forEach((id) => { if (id) usage[id] = { count: (usage[id]?.count || 0) + 1, lastUsedAt: now }; });
+  writeJSON(KEY_USAGE, usage);
+}
+
+export async function createProject({ name, notes = "", toolIds = [], files = [] }) {
+  const uniqueTools = [...new Set(toolIds.filter(Boolean))];
+  const projectId = uid("proj"), now = Date.now(), fileMeta = [];
+  for (const item of files) {
+    const f = item?.file instanceof File || item?.blob instanceof Blob ? (item.file || item.blob) : item;
+    const fileName = item?.name || f.name || "file.txt";
+    const folderPath = item?.folderPath || fileName;
+    const fileId = uid("pf");
+    await idbPut(STORE_PROJECT_FILES, { id: fileId, projectId, name: fileName, folderPath, size: f.size, type: f.type || "application/octet-stream", blob: f, addedAt: now });
+    fileMeta.push({ id: fileId, name: fileName, folderPath, size: f.size, type: f.type || "application/octet-stream", addedAt: now });
+  }
+  const project = { id: projectId, name: String(name || "").trim() || "Untitled Project", notes: String(notes || "").trim(), toolIds: uniqueTools, primaryToolId: uniqueTools[0] || null, files: fileMeta, createdAt: now, updatedAt: now };
+  const list = getProjects(); list.unshift(project); writeJSON(KEY_PROJECTS, list);
+  recordToolUsage(uniqueTools);
+  window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project } }));
+  return project;
+}
+
+export async function addFilesToProject(projectId, files = []) {
+  const list = getProjects(), project = list.find((p) => p.id === projectId);
+  if (!project) return null;
+  const now = Date.now(); project.files = project.files || [];
+  for (const item of files) {
+    const f = item?.file instanceof File || item?.blob instanceof Blob ? (item.file || item.blob) : item;
+    const fileName = item?.name || f.name || "file.txt";
+    const folderPath = item?.folderPath || fileName;
+    const fileId = uid("pf");
+    await idbPut(STORE_PROJECT_FILES, { id: fileId, projectId, name: fileName, folderPath, size: f.size, type: f.type || "application/octet-stream", blob: f, addedAt: now });
+    project.files.push({ id: fileId, name: fileName, folderPath, size: f.size, type: f.type || "application/octet-stream", addedAt: now });
+  }
+  project.updatedAt = now; writeJSON(KEY_PROJECTS, list);
+  window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project } }));
+  return project;
+}
+
+export const getProjectFileRecord = (fileId) => idbGet(STORE_PROJECT_FILES, fileId);
+
+export async function deleteProjectFile(projectId, fileId) {
+  const list = getProjects(), p = list.find((x) => x.id === projectId);
+  if (!p) return null;
+  p.files = (p.files || []).filter((f) => f.id !== fileId); p.updatedAt = Date.now();
+  await idbDelete(STORE_PROJECT_FILES, fileId); writeJSON(KEY_PROJECTS, list);
+  window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project: p } }));
+  return p;
+}
+
+export function attachToolToProject(projectId, toolId) {
+  const list = getProjects(), p = list.find((x) => x.id === projectId);
+  if (!p || !toolId) return null;
+  p.toolIds = [...new Set([...(p.toolIds || []), toolId])]; p.updatedAt = Date.now();
+  writeJSON(KEY_PROJECTS, list); recordToolUsage([toolId]);
+  window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project: p } }));
+  return p;
+}
+
+export function updateProjectInfo(projectId, patch = {}) {
+  const list = getProjects(), p = list.find((x) => x.id === projectId);
+  if (!p) return null;
+  if (typeof patch.name === "string" && patch.name.trim()) p.name = patch.name.trim();
+  if (typeof patch.notes === "string") p.notes = patch.notes.trim();
+  p.updatedAt = Date.now(); writeJSON(KEY_PROJECTS, list);
+  window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project: p } }));
+  return p;
+}
+
+export async function deleteProject(projectId) {
+  const list = getProjects(), target = list.find((p) => p.id === projectId);
+  for (const f of target?.files || []) await idbDelete(STORE_PROJECT_FILES, f.id);
+  const next = list.filter((p) => p.id !== projectId); writeJSON(KEY_PROJECTS, next);
+  window.dispatchEvent(new CustomEvent("sp:projects-changed"));
+  return next;
+}
+
+let cachedRandomOrder = null;
+export function getSuggestedRoomTools(allTools = []) {
+  if (!allTools.length) return [];
+  const usage = getToolUsage(), projects = getProjects();
+  const latestTool = [...allTools].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || allTools[allTools.length - 1];
+  if (projects.length > 0 || Object.keys(usage).length > 0) {
+    const usedIds = Object.keys(usage).sort((a, b) => (usage[b].lastUsedAt - usage[a].lastUsedAt) || (usage[b].count - usage[a].count));
+    const picked = [];
+    usedIds.forEach((id) => { const f = allTools.find((t) => t.id === id); if (f && !picked.includes(f) && picked.length < 6) picked.push(f); });
+    if (picked.length < 6) {
+      for (const item of allTools.filter((t) => !picked.includes(t) && t.id !== latestTool?.id)) {
+        if (picked.length >= (latestTool && !picked.includes(latestTool) ? 5 : 6)) break;
+        picked.push(item);
+      }
+      if (latestTool && !picked.includes(latestTool) && picked.length < 6) picked.push(latestTool);
+    }
+    return picked.slice(0, 6);
+  }
+  const pool = allTools.filter((t) => t.id !== latestTool?.id);
+  if (!cachedRandomOrder || cachedRandomOrder.length !== pool.length) {
+    cachedRandomOrder = [...pool];
+    for (let i = cachedRandomOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [cachedRandomOrder[i], cachedRandomOrder[j]] = [cachedRandomOrder[j], cachedRandomOrder[i]];
+    }
+  }
+  const firstFive = cachedRandomOrder.slice(0, 5);
+  return latestTool ? [...firstFive, latestTool] : firstFive.slice(0, 6);
+}
+
+/* =========================================================
+   ADMIN POUCHES
+   ========================================================= */
+export function getPouches() {
+  const list = readJSON(KEY_POUCHES, []);
+  return Array.isArray(list) ? list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)) : [];
+}
+
+export function createPouch({ name, color = "#fc7a00", description = "" }) {
+  const pouches = getPouches(), now = Date.now();
+  const pouch = { id: uid("pouch"), name: String(name || "").trim() || "Private Pouch", color, description: String(description || "").trim(), items: [], createdAt: now, updatedAt: now };
+  pouches.unshift(pouch); writeJSON(KEY_POUCHES, pouches);
+  window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
+  return pouch;
+}
+
+export async function deletePouch(pouchId) {
+  const pouches = getPouches(), target = pouches.find((p) => p.id === pouchId);
+  for (const item of target?.items || []) if (item.kind === "file") await idbDelete(STORE_POUCH_FILES, item.id);
+  const next = pouches.filter((p) => p.id !== pouchId); writeJSON(KEY_POUCHES, next);
+  window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
+  return next;
+}
+
+export function addPouchNote(pouchId, { title, content }) {
+  const pouches = getPouches(), pouch = pouches.find((p) => p.id === pouchId);
+  if (!pouch) return null;
+  const now = Date.now();
+  pouch.items.unshift({ id: uid("pnote"), kind: "note", title: String(title || "").trim() || "Note", content: String(content || ""), createdAt: now });
+  pouch.updatedAt = now; writeJSON(KEY_POUCHES, pouches);
+  window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
+  return pouch;
+}
+
+export async function addPouchFiles(pouchId, files = []) {
+  const pouches = getPouches(), pouch = pouches.find((p) => p.id === pouchId);
+  if (!pouch) return null;
+  const now = Date.now();
+  for (const f of files) {
+    const fileId = uid("pfile");
+    await idbPut(STORE_POUCH_FILES, { id: fileId, pouchId, name: f.name, size: f.size, type: f.type || "application/octet-stream", blob: f, createdAt: now });
+    pouch.items.unshift({ id: fileId, kind: "file", title: f.name, fileName: f.name, fileSize: f.size, fileType: f.type || "application/octet-stream", cloudUrl: "", createdAt: now });
+  }
+  pouch.updatedAt = now; writeJSON(KEY_POUCHES, pouches);
+  window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
+  return pouch;
+}
+
+export function setPouchFileCloudUrl(pouchId, itemId, cloudUrl) {
+  const pouches = getPouches(), pouch = pouches.find((p) => p.id === pouchId);
+  const item = pouch?.items.find((i) => i.id === itemId);
+  if (item) { item.cloudUrl = cloudUrl; writeJSON(KEY_POUCHES, pouches); window.dispatchEvent(new CustomEvent("sp:pouches-changed")); }
+  return item || null;
+}
+
+export const getPouchFileRecord = (fileId) => idbGet(STORE_POUCH_FILES, fileId);
+
+export async function deletePouchItem(pouchId, itemId) {
+  const pouches = getPouches(), pouch = pouches.find((p) => p.id === pouchId);
+  if (!pouch) return null;
+  const target = pouch.items.find((i) => i.id === itemId);
+  if (target?.kind === "file") await idbDelete(STORE_POUCH_FILES, itemId);
+  pouch.items = pouch.items.filter((i) => i.id !== itemId); pouch.updatedAt = Date.now();
+  writeJSON(KEY_POUCHES, pouches);
+  window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
+  return pouch;
+}

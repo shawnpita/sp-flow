@@ -1,0 +1,80 @@
+// js/db.js — Supabase data layer + local cache normalization.
+import { defaultData, normalizeAppData } from "./data.js";
+
+const SUPABASE_URL = "https://wburofbjvlexogtyleto.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndidXJvZmJqdmxleG9ndHlsZXRvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NzEwNDMsImV4cCI6MjExMjU0NzA0M30.uHMkDW6XclmgzOIG4iVy3Wwn0mdx6M0cwuwKAApK2ig";
+const CACHE_KEY = "appData";
+
+let client;
+export async function db() {
+  if (!client) {
+    const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
+    client = createClient(SUPABASE_URL, SUPABASE_KEY);
+  }
+  return client;
+}
+
+export const readCache = () => { try { const r = localStorage.getItem(CACHE_KEY); return r ? normalizeAppData(JSON.parse(r)) : null; } catch { return null; } };
+export const writeCache = (d) => {
+  try {
+    const norm = normalizeAppData(d);
+    localStorage.setItem(CACHE_KEY, JSON.stringify(norm));
+    window.dispatchEvent(new CustomEvent("sp:data-changed", { detail: norm }));
+    return norm;
+  } catch { return normalizeAppData(d); }
+};
+
+export async function loadData() {
+  try {
+    const sb = await db();
+    const { data, error } = await Promise.race([
+      sb.from("site_data").select("data").eq("id", "main").maybeSingle(),
+      new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 6000)),
+    ]);
+    if (error) throw error;
+    if (data?.data) return writeCache(data.data);
+  } catch (e) { console.warn("Using saved copy:", e.message); }
+  return readCache() || normalizeAppData(defaultData);
+}
+
+export async function saveData(d, { allowLocalOnly = false } = {}) {
+  const norm = normalizeAppData(d);
+  try {
+    const sb = await db();
+    const { error } = await sb.from("site_data").upsert({ id: "main", data: norm, updated_at: new Date().toISOString() });
+    if (error) throw error;
+    writeCache(norm);
+    return { synced: true, data: norm };
+  } catch (err) {
+    if (allowLocalOnly) { writeCache(norm); return { synced: false, error: err, data: norm }; }
+    throw err;
+  }
+}
+
+export async function uploadImage(file) {
+  const sb = await db();
+  const ext = (file.name?.split(".").pop() || "png").toLowerCase();
+  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await sb.storage.from("images").upload(path, file, { cacheControl: "31536000", contentType: file.type });
+  if (error) throw error;
+  return sb.storage.from("images").getPublicUrl(path).data.publicUrl;
+}
+
+export async function uploadPouchFileToCloud(file) {
+  const sb = await db();
+  const path = `pouch/${Date.now()}-${(file.name || "file").replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+  const { error } = await sb.storage.from("images").upload(path, file, { cacheControl: "31536000", contentType: file.type || "application/octet-stream" });
+  if (error) throw error;
+  return sb.storage.from("images").getPublicUrl(path).data.publicUrl;
+}
+
+export async function session() { try { return (await (await db()).auth.getSession()).data.session; } catch { return null; } }
+export async function signIn(email, password) {
+  const { error } = await (await db()).auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  window.dispatchEvent(new CustomEvent("sp:profile-changed"));
+}
+export async function signOut() {
+  try { await (await db()).auth.signOut(); }
+  finally { window.dispatchEvent(new CustomEvent("sp:profile-changed")); }
+}

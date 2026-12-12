@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1" name="viewport"/>
+  <title>Responsive Sidebar Menu</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" rel="stylesheet"/>
+  <style>
+    /* Custom CSS replacing Tailwind */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background-color: #e3e3e3;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+    
+    /* Sidebar container */
+    .sidebar-container {
+      display: flex;
+      gap: 24px;
+      width: 100%;
+      max-width: 1200px;
+      justify-content: center;
+    }
+    
+    /* Expanded Sidebar */
+    .sidebar-expanded {
+      background-color: white;
+      border-radius: 24px;
+      width: 280px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 24px;
+      box-shadow: 0 0 15px rgba(0, 0, 0, 0.05);
+      height: 720px;
+    }
+    
+    .sidebar-top {
+      flex: 1;
+    }
+    
+    .top-icons {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+    
+    .menu-button {
+      color: black;
+      font-size: 24px;
+      font-weight: 800;
+      background: none;
+      border: none;
+      cursor: pointer;
+      position: relative;
+    }
+    
+    .menu-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      background-color: #fc7a00;
+      color: white;
+      border-radius: 50%;
+      padding: 2px 6px;
+      font-size: 12px;
+      font-weight: bold;
+      display: none;
+    }
+    
+    .collapse-button {
+      color: #9ca3af;
+      font-size: 12px;
+      font-weight: bold;
+      border-radius: 50%;
+      border: 1px solid #e5e7eb;
+      width: 24px;
+      height: 24px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: none;
+      cursor: pointer;
+    }
+    
+    .search-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    
+    .search-button {
+      color: #9ca3af;
+      font-size: 18px;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+    
+    .search-input {
+      flex-grow: 1;
+      font-size: 12px;
+      color: #9ca3af;
+      background: none;
+      border: none;
+      outline: none;
+    }
+    
+    .search-input::placeholder {
+      color: #9ca3af;
+    }
+    
+    .shortcut-button {
+      background-color: white;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 12px;
+      color: #9ca3af;
+      padding: 4px 8px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    
+    .section-label {
+      font-size: 9px;
+      font-weight: 600;
+      color: #9ca3af;
+      margin-bottom: 8px;
+      user-select: none;
+    }
+    
+    .nav-menu {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #6b7280;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+    }
+    
+    .nav-item:hover {
+      background-color: #f3f4f6;
+    }
+    
+    .nav-item.active {
+      background-color: #f3f4f6;
+      color: #374151;
+      font-weight: 600;
+    }
+    
+    .nav-item i {
+      font-size: 12px;
+      width: 16px;
+    }
+    
+    .submenu {
+      margin-left: 32px;
+      border-left: 1px solid #d1d5db;
+      padding-left: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    
+    .submenu-item {
+      font-size: 10px;
+      color: #9ca3af;
+      background: none;
+      border: none;
+      cursor: pointer;
+      text-align: left;
+      padding: 4px 8px;
+    }
+    
+    .submenu-item.active {
+      background-color: #f3f4f6;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+    
+    .messages-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 32px;
+    }
+    
+    .message-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: #4b5563;
+    }
+    
+    .avatar {
+      position: relative;
+      width: 24px;
+      height: 24px;
+    }
+    
+    .avatar img {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+    
+    .status-indicator {
+      position: absolute;
+      bottom: 0;
+      right: 0;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 2px solid white;
+    }
+    
+    .status-online {
+      background-color: #16a34a;
+    }
+    
+    .status-offline {
+      background-color: #dc2626;
+    }
+    
+    .user-profile {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background-color: white;
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
+      padding: 12px 16px;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+    }
+    
+    .user-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+    
+    .user-info {
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .user-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+    }
+    
+    .user-role {
+      font-size: 8px;
+      color: #d1d5db;
+    }
+    
+    .dropdown-icon {
+      color: #9ca3af;
+      font-size: 12px;
+      margin-left: auto;
+    }
+    
+    /* Collapsed Sidebar */
+    .sidebar-collapsed {
+      background-color: white;
+      border-radius: 24px;
+      width: 64px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px;
+      box-shadow: 0 0 15px rgba(0, 0, 0, 0.05);
+      height: 720px;
+    }
+    
+    .collapsed-menu-button {
+      color: black;
+      font-size: 24px;
+      font-weight: 800;
+      background: none;
+      border: none;
+      cursor: pointer;
+      position: relative;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+    }
+    
+    .expand-button {
+      color: #9ca3af;
+      font-size: 12px;
+      font-weight: bold;
+      border-radius: 50%;
+      border: 1px solid #e5e7eb;
+      width: 24px;
+      height: 24px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: none;
+      cursor: pointer;
+    }
+    
+    .collapsed-search-button {
+      color: #9ca3af;
+      font-size: 18px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      margin-bottom: 24px;
+    }
+    
+    .collapsed-nav-menu {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      align-items: center;
+    }
+    
+    .collapsed-nav-item {
+      color: #6b7280;
+      font-size: 18px;
+      padding: 8px;
+      border-radius: 8px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      position: relative;
+    }
+    
+    .collapsed-nav-item:hover {
+      background-color: #f3f4f6;
+    }
+    
+    .submenu-popup {
+      position: absolute;
+      left: 100%;
+      top: 50%;
+      transform: translateY(-50%);
+      margin-left: 12px;
+      width: 144px;
+      background-color: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 10;
+    }
+    
+    .nav-item-group:hover .submenu-popup {
+      display: flex;
+    }
+    
+    .submenu-popup-item {
+      font-size: 12px;
+      color: #374151;
+      background: none;
+      border: none;
+      cursor: pointer;
+      text-align: left;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    
+    .submenu-popup-item.active {
+      background-color: #f3f4f6;
+      font-weight: 600;
+    }
+    
+    .collapsed-messages-list {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      align-items: center;
+      margin-top: 32px;
+    }
+    
+    .collapsed-user-profile {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background-color: white;
+      border: 1px solid #e5e7eb;
+      border-radius: 50%;
+      width: 48px;
+      height: 48px;
+      margin: 0 auto;
+      cursor: pointer;
+    }
+    
+    .collapsed-user-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+    
+    /* Menu overlay */
+    .menu-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+    }
+    
+    .menu-content {
+      background-color: rgba(255, 255, 255, 0.67);
+      backdrop-filter: blur(10px);
+      width: 80%;
+      max-width: 320px;
+      height: 100%;
+      padding: 16px;
+      position: absolute;
+      right: 0;
+      top: 0;
+    }
+    
+    .dark-mode .menu-content {
+      background-color: rgba(55, 65, 81, 0.75);
+    }
+    
+    .menu-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      margin-top: 10px;
+    }
+    
+    .menu-title {
+      font-size: 30px;
+      font-weight: bold;
+    }
+    
+    .menu-close-icon {
+      font-size: 24px;
+      cursor: pointer;
+    }
+    
+    .install-btn {
+      padding: 10px 70px;
+      width: 100%;
+      margin-bottom: 20px;
+      color: #ffffff;
+      font-size: 20px;
+      background-color: #fc7a00;
+      border-radius: 20px;
+      border: none;
+      cursor: pointer;
+      display: none;
+    }
+    
+    .theme-toggle-container {
+      display: flex;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    
+    .theme-toggle-label {
+      margin-right: 8px;
+      font-size: 20px;
+    }
+    
+    .theme-switch {
+      position: relative;
+      display: inline-block;
+      width: 40px;
+      height: 20px;
+    }
+    
+    .theme-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    
+    .theme-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #ccc;
+      transition: 0.4s;
+      border-radius: 20px;
+    }
+    
+    .theme-slider:before {
+      position: absolute;
+      content: "";
+      height: 16px;
+      width: 16px;
+      left: 2px;
+      bottom: 2px;
+      background-color: white;
+      transition: 0.4s;
+      border-radius: 50%;
+    }
+    
+    input:checked + .theme-slider {
+      background-color: #fc7a00;
+    }
+    
+    input:checked + .theme-slider:before {
+      transform: translateX(20px);
+    }
+    
+    /* Dark mode styles */
+    .dark-mode {
+      background-color: #1f2937;
+    }
+    
+    .dark-mode .sidebar-expanded,
+    .dark-mode .sidebar-collapsed {
+      background-color: #374151;
+      color: #d1d5db;
+    }
+    
+    .dark-mode .menu-button,
+    .dark-mode .collapsed-menu-button {
+      color: #d1d5db;
+    }
+    
+    .dark-mode .nav-item {
+      color: #d1d5db;
+    }
+    
+    .dark-mode .nav-item:hover,
+    .dark-mode .nav-item.active {
+      background-color: #4b5563;
+    }
+    
+    .dark-mode .submenu-item {
+      color: #9ca3af;
+    }
+    
+    .dark-mode .submenu-item.active {
+      background-color: #4b5563;
+    }
+    
+    .dark-mode .message-item {
+      color: #d1d5db;
+    }
+    
+    .dark-mode .user-profile {
+      background-color: #4b5563;
+      border-color: #4b5563;
+      color: #d1d5db;
+    }
+    
+    .dark-mode .user-name {
+      color: #d1d5db;
+    }
+    
+    .dark-mode .search-input,
+    .dark-mode .search-input::placeholder {
+      color: #9ca3af;
+    }
+    
+    .dark-mode .section-label {
+      color: #9ca3af;
+    }
+    
+    /* Responsive styles */
+    @media (max-width: 768px) {
+      .sidebar-container {
+        flex-direction: column;
+        align-items: center;
+      }
+      
+      .sidebar-expanded {
+        display: none;
+        width: 100%;
+        max-width: 280px;
+        height: auto;
+        max-height: 80vh;
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 1001;
+      }
+      
+      .sidebar-collapsed {
+        display: none;
+      }
+      
+      .mobile-menu-button {
+        display: block;
+        position: fixed;
+        top: 20px;
+        left: 20px;
+        z-index: 100;
+      }
+    }
+    
+    @media (min-width: 769px) {
+      .mobile-menu-button {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Mobile menu button (visible only on mobile) -->
+  <button class="mobile-menu-button menu-button" onclick="toggleMenu()">
+    <i class="fas fa-bars"></i>
+    <span id="menu-badge" class="menu-badge">+</span>
+  </button>
+
+  <div class="sidebar-container">
+    <!-- Expanded Sidebar -->
+    <aside class="sidebar-expanded" id="expanded-sidebar">
+      <div class="sidebar-top">
+        <!-- Top icons -->
+        <div class="top-icons">
+          <button class="menu-button" onclick="toggleMenu()">
+            <i class="fas fa-bars"></i>
+            <span id="menu-badge-expanded" class="menu-badge">+</span>
+          </button>
+          <button class="collapse-button" onclick="toggleSidebar()">
+            <i class="fas fa-chevron-left"></i>
+          </button>
+        </div>
+        
+        <!-- Search -->
+        <form class="search-form">
+          <button class="search-button" type="submit">
+            <i class="fas fa-search"></i>
+          </button>
+          <input class="search-input" placeholder="Search" type="search"/>
+          <button class="shortcut-button" type="button">
+            <span>⌘</span>
+            <span>S</span>
+          </button>
+        </form>
+        
+        <!-- Main label -->
+        <p class="section-label">MAIN</p>
+        
+        <!-- Main menu -->
+        <nav class="nav-menu">
+          <!-- Dashboard with submenu -->
+          <div>
+            <button class="nav-item active">
+              <i class="fas fa-th-large"></i>
+              Dashboard
+              <i class="fas fa-chevron-up" style="margin-left: auto;"></i>
+            </button>
+            <div class="submenu">
+              <button class="submenu-item">Project</button>
+              <button class="submenu-item">Revenue</button>
+              <button class="submenu-item active">Insights</button>
+            </div>
+          </div>
+          
+          <!-- Other main items -->
+          <button class="nav-item">
+            <i class="far fa-file-alt"></i>
+            Contracts
+          </button>
+          <button class="nav-item">
+            <i class="far fa-folder"></i>
+            Payments
+          </button>
+          <button class="nav-item">
+            <i class="far fa-bell"></i>
+            Notification
+          </button>
+        </nav>
+        
+        <!-- Messages label -->
+        <p class="section-label" style="margin-top: 32px;">MESSAGES</p>
+        
+        <!-- Messages list -->
+        <ul class="messages-list">
+          <li class="message-item">
+            <div class="avatar">
+              <img alt="Esther Howard" src="https://storage.googleapis.com/a1aa/image/e9218613-fbc5-49da-27cb-b24446798ca7.jpg"/>
+              <span class="status-indicator status-online"></span>
+            </div>
+            Esther Howard
+          </li>
+          <li class="message-item">
+            <div class="avatar">
+              <img alt="Jacob Jones" src="https://storage.googleapis.com/a1aa/image/cd5eecb7-58d6-487a-7e01-38e147b28d71.jpg"/>
+              <span class="status-indicator status-offline"></span>
+            </div>
+            Jacob Jones
+          </li>
+          <li class="message-item">
+            <div class="avatar">
+              <img alt="Cody Fisher" src="https://storage.googleapis.com/a1aa/image/f6cf349f-da47-4f68-dae8-eb7ff60b701a.jpg"/>
+              <span class="status-indicator status-online"></span>
+            </div>
+            Cody Fisher
+          </li>
+        </ul>
+      </div>
+      
+      <!-- User profile bottom -->
+      <button class="user-profile">
+        <img alt="John Doe" class="user-avatar" src="https://storage.googleapis.com/a1aa/image/665ae2af-b009-43af-18c9-25b74fb0063f.jpg"/>
+        <div class="user-info">
+          <span class="user-name">John Doe</span>
+          <span class="user-role">DESIGNER</span>
+        </div>
+        <i class="dropdown-icon fas fa-chevron-down"></i>
+      </button>
+    </aside>
+    
+    <!-- Collapsed Sidebar -->
+    <aside class="sidebar-collapsed" id="collapsed-sidebar">
+      <div>
+        <!-- Top icons -->
+        <div class="top-icons">
+          <button class="collapsed-menu-button" onclick="toggleMenu()">
+            <i class="fas fa-bars"></i>
+            <span id="menu-badge-collapsed" class="menu-badge">+</span>
+          </button>
+          <button class="expand-button" onclick="toggleSidebar()">
+            <i class="fas fa-chevron-right"></i>
+          </button>
+        </div>
+        
+        <!-- Search icon only -->
+        <button class="collapsed-search-button">
+          <i class="fas fa-search"></i>
+        </button>
+        
+        <!-- Main label -->
+        <p class="section-label" style="text-align: center;">MAIN</p>
+        
+        <!-- Main menu icons only -->
+        <nav class="collapsed-nav-menu">
+          <div class="nav-item-group">
+            <button class="collapsed-nav-item">
+              <i class="fas fa-th-large"></i>
+            </button>
+            <!-- Submenu popup -->
+            <div class="submenu-popup">
+              <button class="submenu-popup-item">Project</button>
+              <button class="submenu-popup-item">Revenue</button>
+              <button class="submenu-popup-item active">Insights</button>
+            </div>
+          </div>
+          
+          <button class="collapsed-nav-item">
+            <i class="far fa-file-alt"></i>
+          </button>
+          <button class="collapsed-nav-item">
+            <i class="far fa-folder"></i>
+          </button>
+          <button class="collapsed-nav-item">
+            <i class="far fa-bell"></i>
+          </button>
+        </nav>
+        
+        <!-- Messages label -->
+        <p class="section-label" style="text-align: center; margin-top: 32px;">MESSAGES</p>
+        
+        <!-- Messages icons only -->
+        <ul class="collapsed-messages-list">
+          <li class="avatar">
+            <img alt="Esther Howard" src="https://storage.googleapis.com/a1aa/image/e9218613-fbc5-49da-27cb-b24446798ca7.jpg"/>
+            <span class="status-indicator status-online"></span>
+          </li>
+          <li class="avatar">
+            <img alt="Jacob Jones" src="https://storage.googleapis.com/a1aa/image/cd5eecb7-58d6-487a-7e01-38e147b28d71.jpg"/>
+            <span class="status-indicator status-offline"></span>
+          </li>
+          <li class="avatar">
+            <img alt="Cody Fisher" src="https://storage.googleapis.com/a1aa/image/f6cf349f-da47-4f68-dae8-eb7ff60b701a.jpg"/>
+            <span class="status-indicator status-online"></span>
+          </li>
+        </ul>
+      </div>
+      
+      <!-- User profile bottom small -->
+      <button class="collapsed-user-profile">
+        <img alt="John Doe" class="collapsed-user-avatar" src="https://storage.googleapis.com/a1aa/image/665ae2af-b009-43af-18c9-25b74fb0063f.jpg"/>
+      </button>
+    </aside>
+  </div>
+  
+  <!-- Menu overlay (for mobile) -->
+  <div id="menu-overlay" class="menu-overlay">
+    <div class="menu-content">
+      <div class="menu-header">
+        <span class="menu-title">Menu</span>
+        <i class="fas fa-times menu-close-icon" onclick="toggleMenu()"></i>
+      </div>
+      <button class="install-btn" id="install-btn">
+        <i class="fas fa-download"></i> Install App
+      </button>
+      <div class="theme-toggle-container">
+        <span class="theme-toggle-label">Light/Dark Mode</span>
+        <label class="theme-switch">
+          <input type="checkbox" id="theme-toggle" onclick="toggleTheme()"/>
+          <span class="theme-slider"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Sidebar toggle functionality
+    function toggleSidebar() {
+      const expanded = document.getElementById('expanded-sidebar');
+      const collapsed = document.getElementById('collapsed-sidebar');
+      
+      if (expanded.style.display !== 'none') {
+        expanded.style.display = 'none';
+        collapsed.style.display = 'flex';
+      } else {
+        expanded.style.display = 'flex';
+        collapsed.style.display = 'none';
+      }
+    }
+    
+    // Menu toggle functionality
+    function toggleMenu() {
+      const menu = document.getElementById("menu-overlay");
+      if (window.innerWidth <= 768) {
+        menu.style.display = menu.style.display === "block" ? "none" : "block";
+      }
+    }
+    
+    // Theme toggle functionality
+    function toggleTheme() {
+      const html = document.documentElement;
+      html.classList.toggle("dark-mode");
+      const isDarkMode = html.classList.contains("dark-mode");
+      localStorage.setItem("theme", isDarkMode ? "dark" : "light");
+      updateThemeToggle(isDarkMode);
+    }
+    
+    function updateThemeToggle(isDarkMode) {
+      const themeToggle = document.getElementById("theme-toggle");
+      if (themeToggle) {
+        themeToggle.checked = isDarkMode;
+      }
+    }
+    
+    // Initialize theme based on localStorage or system preference
+    function initializeTheme() {
+      const savedTheme = localStorage.getItem("theme");
+      const systemPrefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const isDarkMode = savedTheme ? savedTheme === "dark" : systemPrefersDark;
+      
+      document.documentElement.classList.toggle("dark-mode", isDarkMode);
+      updateThemeToggle(isDarkMode);
+    }
+    
+    // Install Button Logic
+    let deferredPrompt;
+    const installBtn = document.getElementById("install-btn");
+    const menuBadge = document.getElementById("menu-badge");
+    const menuBadgeExpanded = document.getElementById("menu-badge-expanded");
+    const menuBadgeCollapsed = document.getElementById("menu-badge-collapsed");
+    
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault(); // Prevent the default prompt
+      deferredPrompt = e; // Save the event for later
+      installBtn.style.display = "block"; // Show the install button
+      
+      // Show the badges
+      if (menuBadge) menuBadge.style.display = "block";
+      if (menuBadgeExpanded) menuBadgeExpanded.style.display = "block";
+      if (menuBadgeCollapsed) menuBadgeCollapsed.style.display = "block";
+      
+      installBtn.addEventListener("click", () => {
+        deferredPrompt.prompt(); // Show the install prompt
+        deferredPrompt.userChoice.then((choiceResult) => {
+          if (choiceResult.outcome === "accepted") {
+            console.log("User accepted the install prompt");
+            installBtn.style.display = "none"; // Hide the install button
+            hideBadges();
+          } else {
+            console.log("User dismissed the install prompt");
+          }
+          deferredPrompt = null; // Clear the deferred prompt
+        });
+      });
+    });
+    
+    // Hide all badges
+    function hideBadges() {
+      if (menuBadge) menuBadge.style.display = "none";
+      if (menuBadgeExpanded) menuBadgeExpanded.style.display = "none";
+      if (menuBadgeCollapsed) menuBadgeCollapsed.style.display = "none";
+    }
+    
+    // Hide install button and badge if the app is already installed
+    window.addEventListener("appinstalled", () => {
+      console.log("App installed successfully");
+      installBtn.style.display = "none"; // Hide the install button
+      hideBadges();
+    });
+    
+    // Check if the app is already installed
+    if (window.matchMedia("(display-mode: standalone)").matches) {
+      installBtn.style.display = "none"; // Hide the install button
+      hideBadges();
+    }
+    
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+      initializeTheme();
+      
+      // Set initial sidebar state
+      if (window.innerWidth <= 768) {
+        document.getElementById('expanded-sidebar').style.display = 'none';
+        document.getElementById('collapsed-sidebar').style.display = 'none';
+      } else {
+        document.getElementById('expanded-sidebar').style.display = 'flex';
+        document.getElementById('collapsed-sidebar').style.display = 'none';
+      }
+      
+      // Handle window resize
+      window.addEventListener('resize', function() {
+        if (window.innerWidth <= 768) {
+          document.getElementById('expanded-sidebar').style.display = 'none';
+          document.getElementById('collapsed-sidebar').style.display = 'none';
+        } else {
+          document.getElementById('expanded-sidebar').style.display = 'flex';
+          document.getElementById('collapsed-sidebar').style.display = 'none';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
