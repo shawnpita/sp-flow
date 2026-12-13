@@ -2103,7 +2103,7 @@ const exploreRoute = {
       const open = (e) => {
         if (e?.target?.closest?.("[data-save-tool]")) return;
         const tool = (data.tools || []).find((t) => t.id === c.dataset.toolId);
-        if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
+        if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { navigate(tool.pageLink.slice(1), {}, { triggerEl: c }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
         navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
       };
       c.addEventListener("click", open);
@@ -2218,7 +2218,7 @@ const exploreInterestRoute = {
       const open = (e) => {
         if (e?.target?.closest?.("[data-save-tool]")) return;
         const tool = data.tools.find((t) => t.id === c.dataset.toolId);
-        if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
+        if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { navigate(tool.pageLink.slice(1), {}, { triggerEl: c }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
         navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
       };
       c.addEventListener("click", open);
@@ -2291,7 +2291,7 @@ const exploreSavedRoute = {
     page.querySelectorAll(".exp-saved-tool-card").forEach((c) => c.addEventListener("click", (e) => {
       if (e.target.closest("[data-save-tool]")) return;
       const tool = data.tools.find((t) => t.id === c.dataset.toolId);
-      if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
+      if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { navigate(tool.pageLink.slice(1), {}, { triggerEl: c }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
       navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
     }));
     page.querySelectorAll("[data-open-saved-interest]").forEach((row) => row.addEventListener("click", (e) => {
@@ -2315,6 +2315,8 @@ const exploreSavedRoute = {
   },
 };
 
+import { audioStudioRoute } from "./studios/audio/audio-studio-ui.js";
+
 export function registerBuiltInRoutes(registerRoute) {
   registerRoute("explore", exploreRoute);
   registerRoute("explore/interest", exploreInterestRoute);
@@ -2322,6 +2324,7 @@ export function registerBuiltInRoutes(registerRoute) {
   registerRoute("room", roomRoute);
   registerRoute("room/create", roomCreateRoute);
   registerRoute("room/workspace", roomWorkspaceRoute);
+  registerRoute("audio-studio", audioStudioRoute);
   registerRoute("dev", devRoute);
   registerRoute("profile", profileRoute);
   registerRoute("profile/admin", adminDashboardRoute);
