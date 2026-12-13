@@ -207,7 +207,7 @@ function loadToolsDeck(toolsData) {
       if (e?.target?.closest?.("[data-save-tool]")) return;
       if (track.dataset.dragging === "1") return;
       const tool = appData.tools.find((t) => t.id === card.dataset.toolId);
-      if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
+      if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { window.spRouter?.navigate(tool.pageLink.slice(1), {}, { triggerEl: card }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
       window.spRouter?.navigate("room/create", { tool: card.dataset.toolId }, { triggerEl: card });
     };
     card.addEventListener("click", open);

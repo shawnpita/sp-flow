@@ -699,7 +699,10 @@ function inferTool(prod, idx) {
     pageLink: prod?.pageLink || `#room/create?tool=${id}`,
     acceptedFiles: prod?.acceptedFiles || "",
     createdAt: prod?.createdAt ?? null,
-    hideNewBadge: Boolean(prod?.hideNewBadge)
+    hideNewBadge: Boolean(prod?.hideNewBadge),
+    ...(typeof prod?.registryId === "string" ? { registryId: prod.registryId.slice(0, 64) } : {}),
+    ...(typeof prod?.description === "string" ? { description: prod.description.slice(0, 500) } : {}),
+    ...(Array.isArray(prod?.capabilities) ? { capabilities: prod.capabilities.filter((c) => typeof c === "string").slice(0, 32) } : {})
   };
 }
 
@@ -799,6 +802,9 @@ export function normalizeAppData(raw) {
         : defaultData.tools;
 
   const tools = srcTools.map((t, idx) => inferTool(t, idx));
+  if (!tools.some((t) => t.registryId === "sp-audio-remix")) {
+    tools.push(inferTool({ id: "sp-audio-remix", registryId: "sp-audio-remix", name: "Audio Remix Studio", categories: ["AUD"], pageLink: "#audio-studio", acceptedFiles: "audio/*", description: "Mix songs, set tempo and pitch independently, and export a WAV." }, tools.length));
+  }
 
   const pinnedImage = resolveAsset(
     base.pinnedImage || defaultData.pinnedImage || "/images/DESIGN _.jpg"

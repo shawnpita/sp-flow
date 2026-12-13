@@ -1,6 +1,6 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
-const CACHE_NAME = "sp-flow-v9";
+const CACHE_NAME = "sp-flow-v10";
 
 // Derive the GitHub Pages project root from this file's own URL.
 const BASE = new URL("./", self.location.href).href;
@@ -20,6 +20,20 @@ const PRECACHE_URLS = [
   new URL("js/main.js", BASE).href,
   new URL("js/router.js", BASE).href,
   new URL("js/pages.js", BASE).href,
+  new URL("js/studios/core/tool-manifest.js", BASE).href,
+  new URL("js/studios/core/adapter-registry.js", BASE).href,
+  new URL("js/studios/core/tool-registry.js", BASE).href,
+  new URL("js/studios/core/task-graph.js", BASE).href,
+  new URL("js/studios/core/task-scheduler.js", BASE).href,
+  new URL("js/studios/audio/audio-stretch.js", BASE).href,
+  new URL("js/studios/audio/audio-pitch.js", BASE).href,
+  new URL("js/studios/audio/audio-project.js", BASE).href,
+  new URL("js/studios/audio/audio-renderer.js", BASE).href,
+  new URL("js/studios/audio/audio-export.js", BASE).href,
+  new URL("js/studios/audio/audio-engine.js", BASE).href,
+  new URL("js/studios/audio/audio-studio-ui.js", BASE).href,
+  new URL("js/studios/audio/audio-waveform.js", BASE).href,
+  new URL("js/studios/audio/audio-history.js", BASE).href,
   new URL("manifest.json", BASE).href,
   new URL("images/icon.jpeg", BASE).href,
   new URL("images/icon.png", BASE).href,
