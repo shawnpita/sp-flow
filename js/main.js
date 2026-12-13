@@ -553,10 +553,29 @@ function syncProfileEverywhere() {
 function toggleMenu() {
   const menu = document.getElementById("hmpg-menu"), trigger = document.querySelector(".hmpg-hd-menu");
   if (!menu) return;
-  const open = menu.classList.toggle("hmpg-menu-open");
-  menu.setAttribute("aria-hidden", String(!open));
-  trigger?.setAttribute("aria-expanded", String(open));
-  document.body.style.overflow = open ? "hidden" : "";
+
+  const open = !menu.classList.contains("hmpg-menu-open");
+
+  if (open) {
+    // Make the dialog available before moving keyboard focus into it.
+    menu.inert = false;
+    menu.removeAttribute("inert");
+    menu.setAttribute("aria-hidden", "false");
+    menu.classList.add("hmpg-menu-open");
+    trigger?.setAttribute("aria-expanded", "true");
+    document.body.style.overflow = "hidden";
+    requestAnimationFrame(() => menu.querySelector(".hmpg-menu-close-btn")?.focus());
+    return;
+  }
+
+  // Return focus before hiding the dialog from assistive technology.
+  if (menu.contains(document.activeElement)) trigger?.focus();
+  menu.classList.remove("hmpg-menu-open");
+  menu.setAttribute("aria-hidden", "true");
+  menu.inert = true;
+  menu.setAttribute("inert", "");
+  trigger?.setAttribute("aria-expanded", "false");
+  document.body.style.overflow = "";
 }
 function setupMenuInteractions() {
   const menu = document.getElementById("hmpg-menu");
