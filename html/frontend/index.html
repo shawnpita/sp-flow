@@ -243,8 +243,7 @@
           const installEvent = deferredPrompt;
           deferredPrompt = null;
           try {
-            installEvent.prompt();
-            const choice = await installEvent.userChoice;
+            const choice = await installEvent.prompt();
             if (choice?.outcome === "accepted") {
               if (installBtn) installBtn.style.display = "none";
               if (menuBadge) menuBadge.style.display = "none";
