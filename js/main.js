@@ -207,6 +207,7 @@ function loadToolsDeck(toolsData) {
       if (e?.target?.closest?.("[data-save-tool]")) return;
       if (track.dataset.dragging === "1") return;
       const tool = appData.tools.find((t) => t.id === card.dataset.toolId);
+      if (tool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
       if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { window.spRouter?.navigate(tool.pageLink.slice(1), {}, { triggerEl: card }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
       window.spRouter?.navigate("room/create", { tool: card.dataset.toolId }, { triggerEl: card });
     };
@@ -470,7 +471,11 @@ function setupOmniSearch() {
     panel.querySelectorAll("[data-sr]").forEach((btn) => btn.addEventListener("click", () => {
       const [type, id] = btn.dataset.sr.split("::"); close();
       if (type === "interest") window.spRouter?.navigate("explore/interest", { id }, { triggerEl: btn });
-      else if (type === "tool") window.spRouter?.navigate("room/create", { tool: id }, { triggerEl: btn });
+      else if (type === "tool") {
+        const selectedTool = appData.tools.find((item) => item.id === id);
+        if (selectedTool?.registryId === "sp-audio-remix") window.location.assign("tools/audio-remix.html");
+        else window.spRouter?.navigate("room/create", { tool: id }, { triggerEl: btn });
+      }
       else if (type === "project") window.spRouter?.navigate("room/workspace", { project: id }, { triggerEl: btn });
       else { if (window.spRouter?.getRoute?.()?.name !== "home") window.spRouter?.navigate("home"); activeCategoryId = id; loadCategories(appData.categories); loadToolsDeck(appData.tools); setTimeout(() => document.getElementById("tools-section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }
     }));
