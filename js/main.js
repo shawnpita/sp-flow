@@ -61,7 +61,7 @@ function loadSlideshow(slidesData) {
     d.className = `hmpg-slides${idx === 0 ? " hmpg-active" : ""}`;
     const safeSrc = esc(resolveAsset(slide.src || DEFAULT_FALLBACK_IMAGE));
     const fallbackSrc = esc(DEFAULT_FALLBACK_IMAGE);
-    d.innerHTML = `<div class="hmpg-slide-media"><img data-src="${safeSrc}" alt="${esc(slide.alt || `Slide ${idx + 1}`)}" loading="lazy" decoding="async" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}" /></div><div class="hmpg-slide-content">${(slide.cards || []).map((c) => `<div class="hmpg-content-card"><h3 class="hmpg-card-heading">${esc(c.heading)}</h3><p class="hmpg-card-text">${esc(c.text)}</p></div>`).join("")}</div>`;
+    d.innerHTML = `<div class="hmpg-slide-media"><img src="${safeSrc}" alt="${esc(slide.alt || `Slide ${idx + 1}`)}" decoding="async" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}" /></div><div class="hmpg-slide-content">${(slide.cards || []).map((c) => `<div class="hmpg-content-card"><h3 class="hmpg-card-heading">${esc(c.heading)}</h3><p class="hmpg-card-text">${esc(c.text)}</p></div>`).join("")}</div>`;
     container.appendChild(d);
     const dot = Object.assign(document.createElement("button"), { type: "button", className: `hmpg-dot${idx === 0 ? " hmpg-active-dot" : ""}` });
     dot.setAttribute("aria-label", `Go to slide ${idx + 1}`);
@@ -154,17 +154,8 @@ function updateSlides(triggerFlow = false) {
   if (slideIndex < 1) slideIndex = slides.length; if (slideIndex > slides.length) slideIndex = 1;
   for (let i = 0; i < slides.length; i++) slides[i].classList.remove("hmpg-active");
   for (let i = 0; i < dots.length; i++) dots[i].classList.remove("hmpg-active-dot");
-  const loadSlideImage = (slide) => {
-    const img = slide?.querySelector(".hmpg-slide-media img[data-src]");
-    if (!img) return;
-    img.src = img.dataset.src;
-    img.removeAttribute("data-src");
-  };
-  const activeSlide = slides[slideIndex - 1];
-  activeSlide.classList.add("hmpg-active");
+  slides[slideIndex - 1].classList.add("hmpg-active");
   dots[slideIndex - 1]?.classList.add("hmpg-active-dot");
-  loadSlideImage(activeSlide);
-  loadSlideImage(slides[slideIndex % slides.length]);
   if (triggerFlow) {
     const pinned = document.getElementById("hmpg-pinned-photo");
     if (pinned) {
