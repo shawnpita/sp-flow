@@ -246,7 +246,7 @@
             installEvent.prompt();
             const choice = await installEvent.userChoice;
             if (choice?.outcome === "accepted") {
-              syncInstallButton();
+              if (installBtn) installBtn.style.display = "none";
               if (menuBadge) menuBadge.style.display = "none";
             }
           } catch (error) {
@@ -261,7 +261,7 @@
 
       window.addEventListener("appinstalled", () => {
         deferredPrompt = null;
-        syncInstallButton();
+        if (installBtn) installBtn.style.display = "none";
         if (menuBadge) menuBadge.style.display = "none";
       });
       function fltActionToggle() { document.querySelector("#flt-social-widget .flt-action")?.classList.toggle("flt-active"); }
