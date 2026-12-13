@@ -1,5 +1,6 @@
 
 // js/data.js — Schema, taxonomy, normalization, and built-in offline defaults.
+import { normalizeToolPageConfig } from "./tool-showcase.js";
 
 export const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -29,8 +30,32 @@ export function resolveAsset(src) {
 
   const value = src.trim();
 
-  // Preserve external URLs, embedded images and special resources.
-  if (/^(https?:|data:|blob:|\/\/)/i.test(value)) {
+  // Preserve data/blob URLs directly.
+  if (/^(data:|blob:)/i.test(value)) {
+    return value;
+  }
+
+  // Handle full URLs: remap own-host / localhost / preview cloud / GitHub Pages /images/ paths onto APP_ROOT
+  // so stale cloud-cached origin URLs never break or trigger CORS errors across hosts.
+  if (/^(https?:|\/\/)/i.test(value)) {
+    try {
+      const parsed = new URL(value, APP_ROOT.href);
+      const isAppOrigin =
+        parsed.hostname === APP_ROOT.hostname ||
+        parsed.hostname === "localhost" ||
+        parsed.hostname === "127.0.0.1" ||
+        parsed.hostname.endsWith(".github.io") ||
+        parsed.hostname.endsWith(".run.app") ||
+        parsed.hostname.endsWith(".web.app");
+      const imgMatch = parsed.pathname.match(/(?:^|\/)(images\/.+)$/i);
+      if (isAppOrigin && imgMatch && !parsed.pathname.includes("/storage/v1/")) {
+        let rel = imgMatch[1];
+        try { rel = decodeURIComponent(rel); } catch { /* keep raw */ }
+        return new URL(rel + parsed.search + parsed.hash, APP_ROOT).href;
+      }
+    } catch {
+      // Fallback to returning original external value below
+    }
     return value;
   }
 
@@ -640,7 +665,7 @@ export const defaultData = {
    TOOL NORMALIZATION
    ========================================================= */
 
-function inferTool(prod, idx) {
+function inferTool(prod, idx, taxonomy = DEFAULT_TAXONOMY) {
   const src = resolveAsset(
     prod?.src || "/images/icon.jpeg"
   );
@@ -689,7 +714,7 @@ function inferTool(prod, idx) {
 
   const id = prod?.id || `${slugify(name)}-${idx + 1}`;
 
-  return {
+  const toolObj = {
     id,
     name,
     src,
@@ -702,8 +727,12 @@ function inferTool(prod, idx) {
     hideNewBadge: Boolean(prod?.hideNewBadge),
     ...(typeof prod?.registryId === "string" ? { registryId: prod.registryId.slice(0, 64) } : {}),
     ...(typeof prod?.description === "string" ? { description: prod.description.slice(0, 500) } : {}),
-    ...(Array.isArray(prod?.capabilities) ? { capabilities: prod.capabilities.filter((c) => typeof c === "string").slice(0, 32) } : {})
+    ...(Array.isArray(prod?.capabilities) ? { capabilities: prod.capabilities.filter((c) => typeof c === "string").slice(0, 32) } : {}),
+    ...(prod?.pageConfig && typeof prod.pageConfig === "object" ? { pageConfig: prod.pageConfig } : {})
   };
+
+  toolObj.pageConfig = normalizeToolPageConfig(toolObj, taxonomy);
+  return toolObj;
 }
 
 /* =========================================================
@@ -801,9 +830,18 @@ export function normalizeAppData(raw) {
         ? base.products
         : defaultData.tools;
 
-  const tools = srcTools.map((t, idx) => inferTool(t, idx));
+  const tools = srcTools.map((t, idx) => inferTool(t, idx, taxonomy));
   if (!tools.some((t) => t.registryId === "sp-audio-remix")) {
-    tools.push(inferTool({ id: "sp-audio-remix", registryId: "sp-audio-remix", name: "Audio Remix Studio", categories: ["AUD"], pageLink: "#audio-studio", acceptedFiles: "audio/*", description: "Mix songs, set tempo and pitch independently, and export a WAV." }, tools.length));
+    tools.push(inferTool({
+      id: "sp-audio-remix",
+      registryId: "sp-audio-remix",
+      name: "Audio Remix Studio",
+      src: "/images/ba9f7fe44dd953e899712911364ca16e (1).jpg",
+      categories: ["AUD"],
+      pageLink: "#audio-studio",
+      acceptedFiles: "audio/*",
+      description: "Mix songs, set tempo and pitch independently, and export a WAV."
+    }, tools.length, taxonomy));
   }
 
   const pinnedImage = resolveAsset(

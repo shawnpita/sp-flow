@@ -5,23 +5,28 @@ const SUPABASE_URL = "https://wburofbjvlexogtyleto.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndidXJvZmJqdmxleG9ndHlsZXRvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NzEwNDMsImV4cCI6MjExMjU0NzA0M30.uHMkDW6XclmgzOIG4iVy3Wwn0mdx6M0cwuwKAApK2ig";
 const CACHE_KEY = "appData";
 
-let client;
+const GLOBAL_SB_PROMISE_KEY = "__spSupabaseClientPromise";
+
 export async function db() {
-  if (!client) {
-    const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
-    client = createClient(SUPABASE_URL, SUPABASE_KEY);
+  if (!globalThis[GLOBAL_SB_PROMISE_KEY]) {
+    globalThis[GLOBAL_SB_PROMISE_KEY] = import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm")
+      .then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_KEY));
   }
-  return client;
+  return globalThis[GLOBAL_SB_PROMISE_KEY];
 }
 
 export const readCache = () => { try { const r = localStorage.getItem(CACHE_KEY); return r ? normalizeAppData(JSON.parse(r)) : null; } catch { return null; } };
-export const writeCache = (d) => {
+export const writeCache = (d, { silentIfSame = false } = {}) => {
+  const norm = normalizeAppData(d);
   try {
-    const norm = normalizeAppData(d);
-    localStorage.setItem(CACHE_KEY, JSON.stringify(norm));
-    window.dispatchEvent(new CustomEvent("sp:data-changed", { detail: norm }));
+    const nextJson = JSON.stringify(norm);
+    const prevJson = localStorage.getItem(CACHE_KEY);
+    localStorage.setItem(CACHE_KEY, nextJson);
+    if (!silentIfSame || prevJson !== nextJson) {
+      window.dispatchEvent(new CustomEvent("sp:data-changed", { detail: norm }));
+    }
     return norm;
-  } catch { return normalizeAppData(d); }
+  } catch { return norm; }
 };
 
 export async function loadData() {
@@ -32,7 +37,7 @@ export async function loadData() {
       new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 6000)),
     ]);
     if (error) throw error;
-    if (data?.data) return writeCache(data.data);
+    if (data?.data) return writeCache(data.data, { silentIfSame: true });
   } catch (e) { console.warn("Using saved copy:", e.message); }
   return readCache() || normalizeAppData(defaultData);
 }

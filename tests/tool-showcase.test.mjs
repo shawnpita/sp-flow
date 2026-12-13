@@ -1,0 +1,158 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  PREVIEW_PRESETS,
+  LAYOUT_VARIANTS,
+  suggestToolPageConfig,
+  normalizeToolPageConfig,
+  resolveToolLaunchTarget,
+} from "../js/tool-showcase.js";
+import {
+  defaultData,
+  normalizeAppData,
+  resolveAsset,
+} from "../js/data.js";
+
+test("suggestToolPageConfig generates tailored showcase content for brand-new tools", () => {
+  const synthTool = {
+    id: "modular-synth-lab",
+    name: "Modular Synth Lab",
+    categories: ["AUD"],
+    acceptedFiles: ".wav,.mid",
+  };
+  const cfg = suggestToolPageConfig(synthTool, defaultData.taxonomy);
+
+  assert.equal(cfg.headline, "Modular Synth Lab");
+  assert.equal(cfg.previewPreset, "synth-keys");
+  assert.equal(cfg.heroStripType, "waveform");
+  assert.equal(cfg.layout, "standard");
+  assert.ok(cfg.features.length >= 4);
+  assert.equal(cfg.workflow.length, 4);
+  assert.equal(cfg.stats.length, 4);
+  assert.ok(cfg.lede.includes("Modular Synth Lab"));
+
+  const vfxTool = {
+    id: "chroma-grade-vfx",
+    name: "Chroma Grade VFX",
+    categories: ["VFX"],
+    acceptedFiles: ".mp4,.exr",
+  };
+  const vfxCfg = suggestToolPageConfig(vfxTool, defaultData.taxonomy);
+  assert.equal(vfxCfg.previewPreset, "visual-layers");
+  assert.equal(vfxCfg.heroStripType, "spectrum");
+
+  const particleTool = {
+    id: "shader-particle-fx",
+    name: "Shader Particle FX",
+    categories: ["VFX"],
+    acceptedFiles: ".mp4,.exr",
+  };
+  const pCfg = suggestToolPageConfig(particleTool, defaultData.taxonomy);
+  assert.equal(pCfg.previewPreset, "physics-sim");
+  assert.equal(pCfg.heroStripType, "telemetry");
+
+  const cloudTool = {
+    id: "edge-cloud-runner",
+    name: "Edge Cloud Runner",
+    categories: ["CLD"],
+  };
+  const cldCfg = suggestToolPageConfig(cloudTool, defaultData.taxonomy);
+  assert.equal(cldCfg.previewPreset, "cloud-pipeline");
+  assert.equal(cldCfg.heroStripType, "nodes");
+});
+
+test("normalizeToolPageConfig preserves admin customizations and sanitizes invalid values", () => {
+  const tool = {
+    id: "custom-3d-rig",
+    name: "Custom 3D Rig",
+    categories: ["3D"],
+    pageConfig: {
+      layout: "visual-first",
+      previewPreset: "spatial-3d",
+      accentColor: "#ff5500",
+      sections: { stats: false, finalCta: true },
+      features: [{ icon: "cube", title: "Rig Solver", desc: "IK kinematics.", badge: "3D" }],
+      workflow: [
+        { title: "Import mesh", desc: "Upload GLB or FBX." },
+        { title: "Place bones", desc: "Auto-bind skeleton." },
+        { title: "Preview motion", desc: "Test cycles live." },
+        { title: "Export rig", desc: "Save GLTF bundle." },
+      ],
+      stats: [{ value: "120fps", label: "Viewport rate" }],
+    },
+  };
+
+  const norm = normalizeToolPageConfig(tool, defaultData.taxonomy);
+  assert.equal(norm.layout, "visual-first");
+  assert.equal(norm.previewPreset, "spatial-3d");
+  assert.equal(norm.heroStripType, "mesh");
+  assert.equal(norm.accentColor, "#ff5500");
+  assert.equal(norm.sections.stats, false);
+  assert.equal(norm.sections.finalCta, true);
+  assert.equal(norm.features.length, 1);
+  assert.equal(norm.features[0].title, "Rig Solver");
+  assert.equal(norm.workflow.length, 4);
+  assert.equal(norm.stats.length, 1);
+  assert.equal(norm.stats[0].value, "120fps");
+
+  const fallback = normalizeToolPageConfig({
+    id: "bad-preset",
+    name: "Fallback Tool",
+    categories: ["DEV"],
+    pageConfig: { layout: "bogus", previewPreset: "non-existent" },
+  }, defaultData.taxonomy);
+  assert.ok(LAYOUT_VARIANTS.some((v) => v.id === fallback.layout));
+  assert.ok(PREVIEW_PRESETS.some((p) => p.id === fallback.previewPreset));
+});
+
+test("resolveToolLaunchTarget directs sp-audio-remix to audio-studio and others to Room or external", () => {
+  assert.deepEqual(
+    resolveToolLaunchTarget({ id: "tool-aud-remix", registryId: "sp-audio-remix", pageLink: "#audio-studio" }),
+    { mode: "route", route: "audio-studio", params: {} }
+  );
+  assert.deepEqual(
+    resolveToolLaunchTarget({ id: "blender-3d-studio", pageLink: "#room/create?tool=blender-3d-studio" }),
+    { mode: "route", route: "room/create", params: { tool: "blender-3d-studio" } }
+  );
+  assert.deepEqual(
+    resolveToolLaunchTarget({ id: "ext-tool", pageLink: "https://example.com/studio" }),
+    { mode: "external", url: "https://example.com/studio" }
+  );
+});
+
+test("normalizeAppData populates distinct tailored pageConfig across built-in and newly added tools", () => {
+  const norm = normalizeAppData({
+    ...defaultData,
+    tools: [
+      ...defaultData.tools,
+      { id: "new-physics-sandbox", name: "Orbit Physics Lab", src: "/images/icon.jpeg", categories: ["3D", "DEV"] },
+    ],
+  });
+
+  const remix = norm.tools.find((t) => t.id === "sp-audio-remix");
+  const blender = norm.tools.find((t) => t.id === "blender-3d-studio");
+  const synth = norm.tools.find((t) => t.id === "synth-keys-deck");
+  const added = norm.tools.find((t) => t.id === "new-physics-sandbox");
+
+  assert.equal(remix.pageConfig.previewPreset, "audio-daw");
+  assert.equal(blender.pageConfig.previewPreset, "spatial-3d");
+  assert.equal(synth.pageConfig.previewPreset, "synth-keys");
+  assert.notEqual(remix.pageConfig.headline, blender.pageConfig.headline);
+  assert.ok(added.pageConfig);
+  assert.equal(added.pageConfig.headline, "Orbit Physics Lab");
+  assert.equal(added.pageConfig.workflow.length, 4);
+});
+
+test("resolveAsset repairs stale origin/subpath /images/ URLs while preserving Supabase Storage URLs", () => {
+  const fixedGithubRoot = resolveAsset("https://shawnpita.github.io/images/Screenshot%20(12).png");
+  assert.equal(fixedGithubRoot, "https://shawnpita.github.io/sp-flow/images/Screenshot%20(12).png");
+
+  const fixedLocalhost = resolveAsset("http://localhost:3000/images/Piano%20Black%20Buttons%C2%A0_%20Figma.jpg");
+  assert.equal(fixedLocalhost, "https://shawnpita.github.io/sp-flow/images/Piano%20Black%20Buttons%C2%A0_%20Figma.jpg");
+
+  const fixedRunApp = resolveAsset("https://ais-dev-k76qvjly6zhvyzgvy7xr3j-596146476071.europe-west2.run.app/images/1_487118_FS_ALT5.jpeg");
+  assert.equal(fixedRunApp, "https://shawnpita.github.io/sp-flow/images/1_487118_FS_ALT5.jpeg");
+
+  const supabaseStorage = "https://xyzcompany.supabase.co/storage/v1/object/public/images/custom-cover.jpg";
+  assert.equal(resolveAsset(supabaseStorage), supabaseStorage);
+});

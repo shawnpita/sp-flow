@@ -14,6 +14,11 @@ import {
   setPouchFileCloudUrl, deletePouchItem, formatBytes, formatRelativeTime,
   getSavedItems, getSavedTotalCount, isItemSaved, toggleSavedItem, clearSavedItems,
 } from "./store.js";
+import { toolPageRoute } from "./tool-page-ui.js";
+import {
+  PREVIEW_PRESETS, LAYOUT_VARIANTS, FEATURE_ICON_KEYS,
+  suggestToolPageConfig, normalizeToolPageConfig
+} from "./tool-showcase.js";
 
 export const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const getAppData = () => readCache() || normalizeAppData(defaultData);
@@ -189,9 +194,7 @@ const roomRoute = {
   mount: (page, { navigate, rerender }) => {
     page.querySelectorAll(".pg-room-tool-card").forEach((c) => c.addEventListener("click", (e) => {
       if (e.target.closest("[data-save-tool]")) return;
-      const selectedTool = getAppData().tools.find((item) => item.id === c.dataset.toolId);
-      if (selectedTool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
-      navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
+      navigate("tool", { id: c.dataset.toolId }, { triggerEl: c });
     }));
     page.querySelectorAll(".pg-project-card").forEach((c) => c.addEventListener("click", (e) => {
       if (!e.target.closest("[data-delete-project]")) navigate("room/workspace", { project: c.dataset.projectId }, { triggerEl: c });
@@ -513,13 +516,25 @@ const adminHomeRoute = {
       </div>
       <div id="pg-ah-body"></div>`;
   },
-  mount: (page, { params, back }) => {
+  mount: (page, { params, navigate, back }) => {
     bindBack(page, back);
     if (!isAdminProfile()) return;
     let draft = normalizeAppData(structuredClone(getAppData()));
     let backup = structuredClone(draft);
     let activeTab = ["tools", "categories", "interests", "slideshow", "explore"].includes(params?.tab) ? params.tab : "tools";
     let editIdx = -1;
+    let toolMetaDraft = null;
+    let toolPageDraft = null;
+    let toolPagePanelOpen = false;
+    if (params?.editTool) {
+      const preIdx = draft.tools.findIndex((t) => t.id === params.editTool);
+      if (preIdx >= 0) {
+        activeTab = "tools";
+        editIdx = preIdx;
+        toolPageDraft = normalizeToolPageConfig(draft.tools[preIdx], draft.taxonomy);
+        toolPagePanelOpen = true;
+      }
+    }
     let intEditIdx = -1;
     let intColorMode = document.documentElement.classList.contains("hmpg-dark-mode") ? "dark" : "light";
     let expColorMode = intColorMode;
@@ -553,11 +568,14 @@ const adminHomeRoute = {
     });
 
     const body = page.querySelector("#pg-ah-body"), tabs = page.querySelectorAll("[data-ah-tab]");
-    tabs.forEach((t) => t.addEventListener("click", () => {
-      activeTab = t.dataset.ahTab;
-      tabs.forEach((x) => x.classList.toggle("is-active", x === t));
-      renderTab();
-    }));
+    tabs.forEach((t) => {
+      t.classList.toggle("is-active", t.dataset.ahTab === activeTab);
+      t.addEventListener("click", () => {
+        activeTab = t.dataset.ahTab;
+        tabs.forEach((x) => x.classList.toggle("is-active", x === t));
+        renderTab();
+      });
+    });
     const renderTab = () => (
       activeTab === "tools" ? renderTools()
       : activeTab === "categories" ? renderCats()
@@ -567,55 +585,320 @@ const adminHomeRoute = {
     );
 
     function renderTools() {
-      const ed = editIdx >= 0 ? draft.tools[editIdx] : null, selCats = new Set(ed ? ed.categories : ["AUD"]);
+      const ed = editIdx >= 0 ? draft.tools[editIdx] : null;
+      if (!toolMetaDraft) {
+        toolMetaDraft = ed
+          ? { name: ed.name || "", pageLink: ed.pageLink || "", src: ed.src || "", acceptedFiles: ed.acceptedFiles || "", categories: [...(ed.categories || ["AUD"])] }
+          : { name: "", pageLink: "", src: "", acceptedFiles: "", categories: ["AUD"] };
+      }
+      const selCats = new Set(toolMetaDraft.categories?.length ? toolMetaDraft.categories : ["AUD"]);
+      if (ed && !toolPageDraft) toolPageDraft = normalizeToolPageConfig(ed, draft.taxonomy);
+      const pgCfg = toolPageDraft || suggestToolPageConfig({
+        id: ed?.id || "new-tool",
+        name: toolMetaDraft.name || ed?.name || "Studio Tool",
+        categories: Array.from(selCats),
+        acceptedFiles: toolMetaDraft.acceptedFiles || ed?.acceptedFiles || ""
+      }, draft.taxonomy);
+
       body.innerHTML = `
         <div class="pg-card pg-form-card">
           <h3 class="pg-h3">${ed ? `Edit Tool: ${esc(ed.name)}` : "Deploy New Tool Card"}</h3>
           <div class="pg-two-col">
-            <div><label class="pg-mini-label">Tool Name</label><input id="ah-t-name" class="pg-input" value="${esc(ed?.name || "")}" placeholder="e.g. Synth Lab Pro" /></div>
-            <div><label class="pg-mini-label">Page Link / Route</label><input id="ah-t-link" class="pg-input" value="${esc(ed?.pageLink || "")}" placeholder="#room/create?tool=..." /></div>
+            <div><label class="pg-mini-label">Tool Name</label><input id="ah-t-name" class="pg-input" value="${esc(toolMetaDraft.name)}" placeholder="e.g. Synth Lab Pro" /></div>
+            <div><label class="pg-mini-label">Launch Target Route / URL</label><input id="ah-t-link" class="pg-input" value="${esc(toolMetaDraft.pageLink)}" placeholder="#room/create?tool=..." /></div>
           </div>
           <div class="pg-two-col">
-            <div><label class="pg-mini-label">Tool Image (Upload or URL)</label><input id="ah-t-img" class="pg-input" value="${esc(ed?.src || "")}" placeholder="/images/..." /><input type="file" id="ah-t-file" accept="image/*" class="pg-file-input-sm" /></div>
-            <div><label class="pg-mini-label">Accepted File Types</label><input id="ah-t-acc" class="pg-input" value="${esc(ed?.acceptedFiles || "")}" placeholder=".wav,.mp3,.mid (blank = auto)" /></div>
+            <div><label class="pg-mini-label">Tool Image (Card + Top Hero Background)</label><input id="ah-t-img" class="pg-input" value="${esc(toolMetaDraft.src)}" placeholder="/images/..." /><input type="file" id="ah-t-file" accept="image/*" class="pg-file-input-sm" /></div>
+            <div><label class="pg-mini-label">Accepted File Types</label><input id="ah-t-acc" class="pg-input" value="${esc(toolMetaDraft.acceptedFiles)}" placeholder=".wav,.mp3,.mid (blank = auto)" /></div>
           </div>
-          <label class="pg-mini-label">Categories (up to 3 — remaining card slots auto-show dimmed possible codes)</label>
+          <label class="pg-mini-label">Categories (up to 3 — also guides auto-suggested showcase pages)</label>
           <div class="pg-cat-picker">${draft.taxonomy.map((t) => `<button type="button" class="pg-cat-pick-btn ${selCats.has(t.code) ? "is-selected" : ""}" data-pick-code="${esc(t.code)}"><b>${esc(t.code)}</b><span>${esc(t.label)}</span></button>`).join("")}</div>
-          <div class="pg-form-row-end">${ed ? `<button type="button" id="ah-t-cancel" class="pg-ghost-btn">Cancel</button>` : ""}<button type="button" id="ah-t-save" class="pg-primary-btn"><i class="fa-solid fa-plus"></i> ${ed ? "Update Tool" : "Add Tool (30-Day NEW Badge)"}</button></div>
+
+          <details class="pg-tl-editor-panel" id="ah-tp-details" ${toolPagePanelOpen ? "open" : ""}>
+            <summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+              <span><i class="fa-solid fa-wand-magic-sparkles"></i> Showcase Page Design, Layout &amp; Animation (${esc(pgCfg.layout)} • ${esc(pgCfg.previewPreset)})</span>
+              <span class="pg-muted-pill">Auto-generated for new tools</span>
+            </summary>
+            <div class="pg-tl-editor-head" style="margin-top:12px">
+              <small class="pg-hint">Customize how this tool’s #tool page looks inside the app navigation, or click Auto-Suggest to populate everything.</small>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" id="ah-t-suggest" class="pg-pill-btn"><i class="fa-solid fa-sparkles"></i> Auto-Suggest Page</button>
+                ${ed ? `<button type="button" id="ah-t-preview-open" class="pg-pill-btn pg-accent-pill"><i class="fa-solid fa-eye"></i> View Page</button>` : ""}
+              </div>
+            </div>
+            <div class="pg-two-col">
+              <div>
+                <label class="pg-mini-label">Page Layout Order</label>
+                <select id="ah-tp-layout" class="pg-input">
+                  ${LAYOUT_VARIANTS.map((v) => `<option value="${esc(v.id)}" ${pgCfg.layout === v.id ? "selected" : ""}>${esc(v.label)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label class="pg-mini-label">Illustrating Animation Style</label>
+                <select id="ah-tp-preset" class="pg-input">
+                  ${PREVIEW_PRESETS.map((p) => `<option value="${esc(p.id)}" ${pgCfg.previewPreset === p.id ? "selected" : ""}>${esc(p.label)}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+            <div class="pg-two-col">
+              <div class="pg-color-field">
+                <small>Primary Accent</small>
+                <input id="ah-tp-accent" type="color" class="pg-color-dot-input" value="${esc(safeHex(pgCfg.accentColor, "#8b5cf6"))}" />
+              </div>
+              <div class="pg-color-field">
+                <small>Secondary Accent</small>
+                <input id="ah-tp-sec" type="color" class="pg-color-dot-input" value="${esc(safeHex(pgCfg.secondaryColor, "#22d3ee"))}" />
+              </div>
+            </div>
+            <label class="pg-mini-label" style="margin-top:10px">Visible Page Sections</label>
+            <div class="pg-tl-sec-toggles">
+              ${[
+                ["heroStrip", "Hero Motion Strip"],
+                ["features", "Feature Cards"],
+                ["preview", "Live Illustrating Preview"],
+                ["workflow", "4-Step How-To Workflow"],
+                ["stats", "Key Stats Band"],
+                ["finalCta", "Bottom Launch CTA"]
+              ].map(([key, label]) => `
+                <label class="pg-tl-toggle-chip">
+                  <input type="checkbox" data-tp-sec="${key}" ${pgCfg.sections?.[key] !== false ? "checked" : ""} />
+                  <span>${label}</span>
+                </label>`).join("")}
+            </div>
+            <div class="pg-two-col">
+              <div><label class="pg-mini-label">Hero Headline</label><input id="ah-tp-head" class="pg-input" value="${esc(pgCfg.headline || "")}" /></div>
+              <div><label class="pg-mini-label">Primary CTA Button Text</label><input id="ah-tp-cta" class="pg-input" value="${esc(pgCfg.ctaLabel || "")}" /></div>
+            </div>
+            <label class="pg-mini-label" style="margin-top:6px">Hero Lede Description</label>
+            <textarea id="ah-tp-lede" class="pg-input pg-textarea" rows="2">${esc(pgCfg.lede || "")}</textarea>
+            <div class="pg-two-col">
+              <div><label class="pg-mini-label">Preview Section Heading</label><input id="ah-tp-prev-title" class="pg-input" value="${esc(pgCfg.previewTitle || "")}" /></div>
+              <div><label class="pg-mini-label">Preview Window Session Label</label><input id="ah-tp-prev-session" class="pg-input" value="${esc(pgCfg.previewSessionTitle || "")}" /></div>
+            </div>
+            <label class="pg-mini-label" style="margin-top:6px">Animated Preview Items / Lanes (comma-separated)</label>
+            <input id="ah-tp-prev-items" class="pg-input" value="${esc((pgCfg.previewItems || []).join(", "))}" />
+
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px">
+              <label class="pg-mini-label" style="margin:0">Feature Cards (${pgCfg.features.length})</label>
+              <button type="button" id="ah-tp-add-feat" class="pg-pill-btn"><i class="fa-solid fa-plus"></i> Add Feature</button>
+            </div>
+            <div id="ah-tp-feat-list">
+              ${pgCfg.features.map((f, fi) => `
+                <div class="pg-tl-feat-row" data-feat-idx="${fi}">
+                  <select class="pg-input" data-fi-icon="${fi}">
+                    ${FEATURE_ICON_KEYS.map((ic) => `<option value="${ic}" ${f.icon === ic ? "selected" : ""}>${ic}</option>`).join("")}
+                  </select>
+                  <input class="pg-input" data-fi-title="${fi}" value="${esc(f.title)}" placeholder="Title" />
+                  <input class="pg-input" data-fi-desc="${fi}" value="${esc(f.desc)}" placeholder="Description" />
+                  <input class="pg-input" data-fi-badge="${fi}" value="${esc(f.badge)}" maxlength="8" placeholder="Tag" />
+                  <button type="button" class="pg-ghost-danger" data-fi-del="${fi}" aria-label="Remove feature"><i class="fa-regular fa-trash-can"></i></button>
+                </div>`).join("")}
+            </div>
+
+            <label class="pg-mini-label" style="margin-top:12px">How to Use It — 4 Workflow Steps</label>
+            <div class="pg-tl-step-grid">
+              ${pgCfg.workflow.map((st, si) => `
+                <div class="pg-tl-mini-card">
+                  <small class="pg-mini-label">Step 0${si + 1}</small>
+                  <input class="pg-input" data-wf-title="${si}" value="${esc(st.title)}" placeholder="Step title" />
+                  <textarea class="pg-input pg-textarea" rows="2" data-wf-desc="${si}" placeholder="Step explanation">${esc(st.desc)}</textarea>
+                </div>`).join("")}
+            </div>
+
+            <label class="pg-mini-label" style="margin-top:12px">Tool Highlights / Stats (4)</label>
+            <div class="pg-tl-step-grid">
+              ${pgCfg.stats.map((st, ki) => `
+                <div class="pg-tl-mini-card">
+                  <input class="pg-input" data-st-val="${ki}" value="${esc(st.value)}" placeholder="Value (e.g. 60fps)" />
+                  <input class="pg-input" data-st-lbl="${ki}" value="${esc(st.label)}" placeholder="Label" />
+                </div>`).join("")}
+            </div>
+          </details>
+
+          <div class="pg-form-row-end" style="margin-top:14px">
+            ${ed ? `<button type="button" id="ah-t-cancel" class="pg-ghost-btn">Cancel</button>` : ""}
+            <button type="button" id="ah-t-save" class="pg-primary-btn"><i class="fa-solid fa-plus"></i> ${ed ? "Update Tool & Page" : "Add Tool (Auto Showcase + 30d NEW)"}</button>
+          </div>
         </div>
         <h3 class="pg-h2" style="margin-top:18px">Deployed Tools (${draft.tools.length})</h3>
         <div class="pg-admin-list">${draft.tools.map((tool, i) => {
           const isNew = isToolNew(tool), days = getToolNewDaysLeft(tool);
+          const tCfg = normalizeToolPageConfig(tool, draft.taxonomy);
           return `<div class="pg-card pg-admin-item"><img src="${esc(tool.src)}" alt="" class="pg-admin-thumb" onerror="this.style.display='none'"/>
-            <div class="pg-admin-item-info"><div class="pg-admin-item-head"><strong>${esc(tool.name)}</strong>${isNew ? `<span class="pg-new-pill">NEW • ${days}d left</span>` : `<span class="pg-muted-pill">${tool.hideNewBadge ? "NEW dismissed" : "Standard"}</span>`}</div>
-              <small class="pg-mono">${esc(tool.pageLink || "#room/create")}</small>
+            <div class="pg-admin-item-info"><div class="pg-admin-item-head"><strong>${esc(tool.name)}</strong>${isNew ? `<span class="pg-new-pill">NEW • ${days}d left</span>` : `<span class="pg-muted-pill">${tool.hideNewBadge ? "NEW dismissed" : "Standard"}</span>`}<span class="pg-muted-pill">${esc(tCfg.previewPreset)}</span></div>
+              <small class="pg-mono">#tool?id=${esc(tool.id)} → ${esc(tool.pageLink || "#room/create")}</small>
               <div style="margin-top:6px">${renderToolPillsHTML(tool, draft.taxonomy)}</div></div>
-            <div class="pg-admin-item-actions"><button type="button" class="pg-pill-btn" data-toggle-new="${i}">${isNew ? "Remove NEW" : "Mark NEW"}</button><button type="button" class="pg-pill-btn" data-edit-tool="${i}"><i class="fa-solid fa-pen"></i></button><button type="button" class="pg-ghost-danger" data-del-tool="${i}"><i class="fa-regular fa-trash-can"></i></button></div></div>`;
+            <div class="pg-admin-item-actions"><button type="button" class="pg-pill-btn" data-open-tool-page="${i}"><i class="fa-solid fa-eye"></i> Page</button><button type="button" class="pg-pill-btn" data-toggle-new="${i}">${isNew ? "Remove NEW" : "Mark NEW"}</button><button type="button" class="pg-pill-btn" data-edit-tool="${i}"><i class="fa-solid fa-pen"></i></button><button type="button" class="pg-ghost-danger" data-del-tool="${i}"><i class="fa-regular fa-trash-can"></i></button></div></div>`;
         }).join("")}</div>`;
+
+      const syncToolMetaFromDom = () => {
+        toolMetaDraft = {
+          name: body.querySelector("#ah-t-name")?.value ?? toolMetaDraft.name,
+          pageLink: body.querySelector("#ah-t-link")?.value ?? toolMetaDraft.pageLink,
+          src: body.querySelector("#ah-t-img")?.value ?? toolMetaDraft.src,
+          acceptedFiles: body.querySelector("#ah-t-acc")?.value ?? toolMetaDraft.acceptedFiles,
+          categories: Array.from(selCats).slice(0, 3),
+        };
+      };
+
+      const syncPageDraftFromDom = () => {
+        const current = structuredClone(pgCfg);
+        current.layout = body.querySelector("#ah-tp-layout")?.value || current.layout;
+        current.previewPreset = body.querySelector("#ah-tp-preset")?.value || current.previewPreset;
+        const presetMeta = PREVIEW_PRESETS.find((p) => p.id === current.previewPreset);
+        if (presetMeta) current.heroStripType = presetMeta.heroStripType;
+        current.accentColor = body.querySelector("#ah-tp-accent")?.value || current.accentColor;
+        current.secondaryColor = body.querySelector("#ah-tp-sec")?.value || current.secondaryColor;
+        current.headline = body.querySelector("#ah-tp-head")?.value ?? current.headline;
+        current.ctaLabel = body.querySelector("#ah-tp-cta")?.value ?? current.ctaLabel;
+        current.lede = body.querySelector("#ah-tp-lede")?.value ?? current.lede;
+        current.previewTitle = body.querySelector("#ah-tp-prev-title")?.value ?? current.previewTitle;
+        current.previewSessionTitle = body.querySelector("#ah-tp-prev-session")?.value ?? current.previewSessionTitle;
+        const rawItems = body.querySelector("#ah-tp-prev-items")?.value;
+        if (typeof rawItems === "string") {
+          const parsed = rawItems.split(",").map((x) => x.trim()).filter(Boolean);
+          if (parsed.length) current.previewItems = parsed.slice(0, 6);
+        }
+        current.sections = current.sections || {};
+        body.querySelectorAll("[data-tp-sec]").forEach((cb) => {
+          current.sections[cb.dataset.tpSec] = cb.checked;
+        });
+        current.features = current.features.map((f, fi) => ({
+          icon: body.querySelector(`[data-fi-icon="${fi}"]`)?.value || f.icon,
+          title: body.querySelector(`[data-fi-title="${fi}"]`)?.value ?? f.title,
+          desc: body.querySelector(`[data-fi-desc="${fi}"]`)?.value ?? f.desc,
+          badge: body.querySelector(`[data-fi-badge="${fi}"]`)?.value ?? f.badge,
+        }));
+        current.workflow = current.workflow.map((st, si) => ({
+          title: body.querySelector(`[data-wf-title="${si}"]`)?.value ?? st.title,
+          desc: body.querySelector(`[data-wf-desc="${si}"]`)?.value ?? st.desc,
+        }));
+        current.stats = current.stats.map((st, ki) => ({
+          value: body.querySelector(`[data-st-val="${ki}"]`)?.value ?? st.value,
+          label: body.querySelector(`[data-st-lbl="${ki}"]`)?.value ?? st.label,
+        }));
+        toolPageDraft = current;
+        return current;
+      };
+
+      ["#ah-t-name", "#ah-t-link", "#ah-t-img", "#ah-t-acc"].forEach((sel) => {
+        body.querySelector(sel)?.addEventListener("input", syncToolMetaFromDom);
+      });
+      body.querySelector("#ah-tp-details")?.addEventListener("toggle", (e) => {
+        toolPagePanelOpen = e.currentTarget.open;
+      });
+      body.querySelector("#ah-t-suggest")?.addEventListener("click", () => {
+        syncToolMetaFromDom();
+        const typedName = toolMetaDraft.name.trim() || ed?.name || "Studio Tool";
+        const typedAcc = toolMetaDraft.acceptedFiles.trim() || ed?.acceptedFiles || "";
+        toolPageDraft = suggestToolPageConfig({
+          id: ed?.id || slugify(typedName) || "studio-tool",
+          name: typedName,
+          categories: Array.from(selCats),
+          acceptedFiles: typedAcc,
+        }, draft.taxonomy);
+        toolPagePanelOpen = true;
+        renderTools();
+        showToast(`Auto-suggested showcase page for "${typedName}"`);
+      });
+      body.querySelector("#ah-t-preview-open")?.addEventListener("click", () => {
+        if (ed) navigate("tool", { id: ed.id });
+      });
+      body.querySelector("#ah-tp-add-feat")?.addEventListener("click", () => {
+        syncToolMetaFromDom();
+        const cur = syncPageDraftFromDom();
+        cur.features.push({ icon: "sparkles", title: "New Capability", desc: "Describe what this studio tool unlocks for creators.", badge: Array.from(selCats)[0] || "PRO" });
+        toolPagePanelOpen = true;
+        renderTools();
+      });
+      body.querySelectorAll("[data-fi-del]").forEach((btn) => btn.addEventListener("click", () => {
+        syncToolMetaFromDom();
+        const cur = syncPageDraftFromDom();
+        if (cur.features.length <= 1) return showToast("Keep at least 1 feature", "error");
+        cur.features.splice(Number(btn.dataset.fiDel), 1);
+        toolPagePanelOpen = true;
+        renderTools();
+      }));
 
       body.querySelectorAll("[data-pick-code]").forEach((b) => b.addEventListener("click", () => {
         const c = b.dataset.pickCode;
         if (selCats.has(c)) { if (selCats.size > 1) selCats.delete(c); }
         else { if (selCats.size >= 3) selCats.delete(selCats.values().next().value); selCats.add(c); }
+        syncToolMetaFromDom();
         body.querySelectorAll("[data-pick-code]").forEach((x) => x.classList.toggle("is-selected", selCats.has(x.dataset.pickCode)));
       }));
-      body.querySelector("#ah-t-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-t-img").value = await smartUploadImage(e.target.files[0]); showToast("Image ready"); } });
-      body.querySelector("#ah-t-cancel")?.addEventListener("click", () => { editIdx = -1; renderTools(); });
+      body.querySelector("#ah-t-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-t-img").value = await smartUploadImage(e.target.files[0]); syncToolMetaFromDom(); showToast("Image ready"); } });
+      body.querySelector("#ah-t-cancel")?.addEventListener("click", () => { editIdx = -1; toolMetaDraft = null; toolPageDraft = null; toolPagePanelOpen = false; renderTools(); });
       body.querySelector("#ah-t-save")?.addEventListener("click", () => {
-        const name = body.querySelector("#ah-t-name").value.trim(), src = body.querySelector("#ah-t-img").value.trim() || "/images/icon.jpeg";
+        syncToolMetaFromDom();
+        const name = toolMetaDraft.name.trim(), src = toolMetaDraft.src.trim() || "/images/icon.jpeg";
         if (!name) return showToast("Enter a tool name", "error");
         const id = ed ? ed.id : `${slugify(name)}-${Date.now().toString(36).slice(-4)}`;
-        const obj = { id, name, src, categories: Array.from(selCats).slice(0, 3), pageLink: body.querySelector("#ah-t-link").value.trim() || `#room/create?tool=${id}`, acceptedFiles: body.querySelector("#ah-t-acc").value.trim(), createdAt: ed ? ed.createdAt : Date.now(), hideNewBadge: ed ? ed.hideNewBadge : false };
-        if (ed) { draft.tools[editIdx] = obj; editIdx = -1; showToast(`Updated "${name}"`); } else { draft.tools.push(obj); showToast(`Added "${name}" with 30d NEW badge`); }
+        const baseTool = {
+          id,
+          name,
+          src,
+          categories: Array.from(selCats).slice(0, 3),
+          pageLink: toolMetaDraft.pageLink.trim() || `#room/create?tool=${id}`,
+          acceptedFiles: toolMetaDraft.acceptedFiles.trim(),
+          createdAt: ed ? ed.createdAt : Date.now(),
+          hideNewBadge: ed ? ed.hideNewBadge : false,
+        };
+        if (ed?.registryId) baseTool.registryId = ed.registryId;
+
+        let finalPageCfg;
+        if (toolPageDraft || toolPagePanelOpen) {
+          const edited = syncPageDraftFromDom();
+          if (!ed && (!edited.headline || edited.headline === "Studio Tool")) edited.headline = name;
+          finalPageCfg = normalizeToolPageConfig({ ...baseTool, pageConfig: edited }, draft.taxonomy);
+        } else {
+          finalPageCfg = suggestToolPageConfig(baseTool, draft.taxonomy);
+        }
+        baseTool.pageConfig = finalPageCfg;
+
+        if (ed) {
+          draft.tools[editIdx] = baseTool;
+          editIdx = -1;
+          toolMetaDraft = null;
+          toolPageDraft = null;
+          toolPagePanelOpen = false;
+          showToast(`Updated "${name}" & its showcase page`);
+        } else {
+          draft.tools.push(baseTool);
+          toolMetaDraft = null;
+          toolPageDraft = null;
+          toolPagePanelOpen = false;
+          showToast(`Added "${name}" with suggested showcase page & 30d NEW badge`);
+        }
         renderTools();
       });
+      body.querySelectorAll("[data-open-tool-page]").forEach((b) => b.addEventListener("click", () => {
+        const t = draft.tools[Number(b.dataset.openToolPage)];
+        if (!t) return;
+        const exists = (getAppData().tools || []).some((item) => item.id === t.id);
+        if (!exists) return showToast("Tap Save (top right) first to publish this new tool page", "info");
+        navigate("tool", { id: t.id }, { triggerEl: b });
+      }));
       body.querySelectorAll("[data-toggle-new]").forEach((b) => b.addEventListener("click", () => {
         const t = draft.tools[Number(b.dataset.toggleNew)];
         if (isToolNew(t)) t.hideNewBadge = true; else { t.hideNewBadge = false; t.createdAt = Date.now(); }
         renderTools();
       }));
-      body.querySelectorAll("[data-edit-tool]").forEach((b) => b.addEventListener("click", () => { editIdx = Number(b.dataset.editTool); renderTools(); page.scrollTo({ top: 0, behavior: "smooth" }); }));
-      body.querySelectorAll("[data-del-tool]").forEach((b) => b.addEventListener("click", () => { draft.tools.splice(Number(b.dataset.delTool), 1); if (editIdx >= draft.tools.length) editIdx = -1; renderTools(); }));
+      body.querySelectorAll("[data-edit-tool]").forEach((b) => b.addEventListener("click", () => {
+        editIdx = Number(b.dataset.editTool);
+        toolMetaDraft = null;
+        toolPageDraft = normalizeToolPageConfig(draft.tools[editIdx], draft.taxonomy);
+        toolPagePanelOpen = true;
+        renderTools();
+        page.scrollTo({ top: 0, behavior: "smooth" });
+      }));
+      body.querySelectorAll("[data-del-tool]").forEach((b) => b.addEventListener("click", () => {
+        draft.tools.splice(Number(b.dataset.delTool), 1);
+        if (editIdx >= draft.tools.length) editIdx = -1;
+        toolMetaDraft = null;
+        toolPageDraft = null;
+        renderTools();
+      }));
     }
 
     function renderCats() {
@@ -2106,10 +2389,7 @@ const exploreRoute = {
     page.querySelectorAll(".exp-below-tool-card").forEach((c) => {
       const open = (e) => {
         if (e?.target?.closest?.("[data-save-tool]")) return;
-        const tool = (data.tools || []).find((t) => t.id === c.dataset.toolId);
-        if (tool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
-        if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { navigate(tool.pageLink.slice(1), {}, { triggerEl: c }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
-        navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
+        navigate("tool", { id: c.dataset.toolId }, { triggerEl: c });
       };
       c.addEventListener("click", open);
       c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
@@ -2120,9 +2400,7 @@ const exploreRoute = {
 
     const openCard = (card, toolBtn) => {
       if (toolBtn?.dataset?.openTool) {
-        const selectedTool = getAppData().tools.find((item) => item.id === toolBtn.dataset.openTool);
-        if (selectedTool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
-        navigate("room/create", { tool: toolBtn.dataset.openTool }, { triggerEl: toolBtn });
+        navigate("tool", { id: toolBtn.dataset.openTool }, { triggerEl: toolBtn });
         return;
       }
       if (!card?.dataset?.interestId) return;
@@ -2224,10 +2502,7 @@ const exploreInterestRoute = {
     page.querySelectorAll(".exp-interest-tool-card").forEach((c) => {
       const open = (e) => {
         if (e?.target?.closest?.("[data-save-tool]")) return;
-        const tool = data.tools.find((t) => t.id === c.dataset.toolId);
-        if (tool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
-        if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { navigate(tool.pageLink.slice(1), {}, { triggerEl: c }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
-        navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
+        navigate("tool", { id: c.dataset.toolId }, { triggerEl: c });
       };
       c.addEventListener("click", open);
       c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
@@ -2298,10 +2573,7 @@ const exploreSavedRoute = {
     const data = getAppData();
     page.querySelectorAll(".exp-saved-tool-card").forEach((c) => c.addEventListener("click", (e) => {
       if (e.target.closest("[data-save-tool]")) return;
-      const tool = data.tools.find((t) => t.id === c.dataset.toolId);
-      if (tool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
-      if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { navigate(tool.pageLink.slice(1), {}, { triggerEl: c }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
-      navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
+      navigate("tool", { id: c.dataset.toolId }, { triggerEl: c });
     }));
     page.querySelectorAll("[data-open-saved-interest]").forEach((row) => row.addEventListener("click", (e) => {
       if (e.target.closest("[data-unsave-interest]")) return;
@@ -2333,6 +2605,7 @@ export function registerBuiltInRoutes(registerRoute) {
   registerRoute("room", roomRoute);
   registerRoute("room/create", roomCreateRoute);
   registerRoute("room/workspace", roomWorkspaceRoute);
+  registerRoute("tool", toolPageRoute);
   registerRoute("audio-studio", audioStudioRoute);
   registerRoute("dev", devRoute);
   registerRoute("profile", profileRoute);
