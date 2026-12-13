@@ -312,7 +312,7 @@ const roomWorkspaceRoute = {
         <div id="pg-ws-preview-box" class="pg-card pg-preview-box" style="display:none"></div>
       </section>
       <section class="pg-section">
-        <div class="pg-sec-head"><div><h2 class="pg-h2">Tool Execution Dock</h2><p class="pg-sub">Processing interface ready for future studio execution modules</p></div></div>
+        <div class="pg-sec-head"><div><h2 class="pg-h2">Tools in this project</h2><p class="pg-sub">Launch connected studios using files in this workspace. Other tool processors are still being connected.</p></div></div>
         <div class="pg-ws-tools-deck">${used.map((t) => `<div class="pg-card pg-ws-tool-module"><div class="pg-ws-mod-head"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"/><div><strong>${esc(t.name)}</strong>${renderToolPillsHTML(t, data.taxonomy)}</div></div>
           <div class="pg-ws-mod-stage"><span><i class="fa-solid fa-folder-open"></i> Project files ready for <b>${esc(t.name)}</b></span>${t.registryId === "sp-audio-remix" ? `<button type="button" class="pg-primary-btn" data-launch-audio="${esc(project.id)}"><i class="fa-solid fa-wave-square"></i> Open Audio Remix Studio</button>` : `<em class="pg-chip">Studio pending</em>`}</div></div>`).join("")}</div>
         ${avail.length ? `<div class="pg-attach-bar"><span>Attach another tool:</span><select id="pg-ws-attach-select" class="pg-input pg-select-sm"><option value="">Choose tool...</option>${avail.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select><button type="button" id="pg-ws-attach-btn" class="pg-pill-btn">Attach</button></div>` : ""}
@@ -2299,6 +2299,7 @@ const exploreSavedRoute = {
     page.querySelectorAll(".exp-saved-tool-card").forEach((c) => c.addEventListener("click", (e) => {
       if (e.target.closest("[data-save-tool]")) return;
       const tool = data.tools.find((t) => t.id === c.dataset.toolId);
+      if (tool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
       if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { navigate(tool.pageLink.slice(1), {}, { triggerEl: c }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
       navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
     }));
