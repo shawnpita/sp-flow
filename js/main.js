@@ -5,7 +5,8 @@ import { loadData, readCache, session, signIn } from "./db.js";
 import { getProfile, getProjects, getLastProject, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
 
-let appData = readCache() || normalizeAppData(defaultData);
+let appData = readCache();
+let hasRenderedInitialData = false, slideshowStarted = false;
 let activeCategoryId = "__all__", slideIndex = 1, slideshowTimer = null, isSlideshowHovered = false;
 let driftRaf = null, userInteractingUntil = 0, driftBaseScroll = 0, driftStartTime = 0, isProgrammaticDrift = false;
 const SLIDE_INTERVAL_MS = 5500, prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -19,21 +20,32 @@ document.addEventListener("DOMContentLoaded", async () => {
   setupOmniSearch();
   setupDashboardAuthModal();
   syncProfileEverywhere();
-  renderAll(appData);
-  startSlideshow();
+  // Render the last saved configuration immediately when available. On a first visit,
+  // wait for the remote configuration so starter slides are never downloaded first.
+  if (appData) applyAppData(appData);
 
   session().then((sbSess) => setSupabaseAdminActive(Boolean(sbSess))).catch(() => {});
   try {
     const fresh = await loadData();
-    if (JSON.stringify(fresh) !== JSON.stringify(appData)) { appData = fresh; renderAll(appData); }
+    if (!hasRenderedInitialData || JSON.stringify(fresh) !== JSON.stringify(appData)) applyAppData(fresh);
   } catch {
-    /* keep local copy */
+    if (!hasRenderedInitialData) applyAppData(readCache() || defaultData);
   }
 });
 
-window.addEventListener("sp:data-changed", (e) => { appData = normalizeAppData(e.detail || readCache() || defaultData); renderAll(appData); });
+window.addEventListener("sp:data-changed", (e) => applyAppData(e.detail || readCache() || defaultData));
 window.addEventListener("sp:projects-changed", () => renderProjectCtaSection());
 window.addEventListener("sp:profile-changed", () => syncProfileEverywhere());
+
+function applyAppData(data) {
+  appData = normalizeAppData(data || readCache() || defaultData);
+  renderAll(appData);
+  hasRenderedInitialData = true;
+  if (!slideshowStarted) {
+    slideshowStarted = true;
+    startSlideshow();
+  }
+}
 
 function renderAll(data) {
   syncPinnedImage(data.pinnedImage);
@@ -61,7 +73,7 @@ function loadSlideshow(slidesData) {
     d.className = `hmpg-slides${idx === 0 ? " hmpg-active" : ""}`;
     const safeSrc = esc(resolveAsset(slide.src));
     const fallbackSrc = esc(DEFAULT_FALLBACK_IMAGE);
-    d.innerHTML = `<div class="hmpg-slide-media"><img src="${safeSrc}" alt="${esc(slide.alt || `Slide ${idx + 1}`)}" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}" /></div><div class="hmpg-slide-content">${(slide.cards || []).map((c) => `<div class="hmpg-content-card"><h3 class="hmpg-card-heading">${esc(c.heading)}</h3><p class="hmpg-card-text">${esc(c.text)}</p></div>`).join("")}</div>`;
+    d.innerHTML = `<div class="hmpg-slide-media"><img data-src="${safeSrc}" alt="${esc(slide.alt || `Slide ${idx + 1}`)}" decoding="async" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}" /></div><div class="hmpg-slide-content">${(slide.cards || []).map((c) => `<div class="hmpg-content-card"><h3 class="hmpg-card-heading">${esc(c.heading)}</h3><p class="hmpg-card-text">${esc(c.text)}</p></div>`).join("")}</div>`;
     container.appendChild(d);
     const dot = Object.assign(document.createElement("button"), { type: "button", className: `hmpg-dot${idx === 0 ? " hmpg-active-dot" : ""}` });
     dot.setAttribute("aria-label", `Go to slide ${idx + 1}`);
@@ -148,6 +160,15 @@ function showSlides() {
   updateSlides(true); scheduleNextSlide();
 }
 
+function loadSlideImage(slide) {
+  const image = slide?.querySelector(".hmpg-slide-media img[data-src]");
+  if (!image) return;
+  image.fetchPriority = slide.classList.contains("hmpg-active") ? "high" : "low";
+  image.loading = "eager";
+  image.src = image.dataset.src;
+  image.removeAttribute("data-src");
+}
+
 function updateSlides(triggerFlow = false) {
   const slides = document.getElementsByClassName("hmpg-slides"), dots = document.getElementsByClassName("hmpg-dot");
   if (!slides.length) return;
@@ -156,6 +177,9 @@ function updateSlides(triggerFlow = false) {
   for (let i = 0; i < dots.length; i++) dots[i].classList.remove("hmpg-active-dot");
   slides[slideIndex - 1].classList.add("hmpg-active");
   dots[slideIndex - 1]?.classList.add("hmpg-active-dot");
+  // Fetch only the visible slide and its successor; load later slides as they approach.
+  loadSlideImage(slides[slideIndex - 1]);
+  if (slides.length > 1) loadSlideImage(slides[slideIndex % slides.length]);
   if (triggerFlow) {
     const pinned = document.getElementById("hmpg-pinned-photo");
     if (pinned) {
