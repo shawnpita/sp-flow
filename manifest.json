@@ -11,6 +11,18 @@
   "prefer_related_applications": false,
   "icons": [
     {
+      "src": "./images/icon-from-jpeg.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./images/icon.jpeg",
+      "sizes": "736x736",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
       "src": "./images/icon.png",
       "sizes": "192x192",
       "type": "image/png",

@@ -1,6 +1,6 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
-const CACHE_NAME = "sp-flow-v20";
+const CACHE_NAME = "sp-flow-v21";
 
 // Derive the GitHub Pages project root from this file's own URL.
 const BASE = new URL("./", self.location.href).href;
@@ -43,7 +43,8 @@ const PRECACHE_URLS = [
   new URL("manifest.json", BASE).href,
   new URL("images/icon.jpeg", BASE).href,
   new URL("images/icon.png", BASE).href,
-  new URL("images/icon2.png", BASE).href
+  new URL("images/icon2.png", BASE).href,
+  new URL("images/icon-from-jpeg.svg", BASE).href
 ];
 
 self.addEventListener("install", (event) => {
