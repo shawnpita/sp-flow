@@ -37,35 +37,20 @@ export const writeCache = (d, { silentIfSame = false } = {}) => {
 };
 
 export async function loadData() {
-  let timeoutId = null;
-
   try {
-    // Bound the complete load, including the initial dynamic Supabase SDK import.
-    const request = (async () => {
-      const sb = await db();
-      const { data, error } = await sb
-        .from("site_data")
-        .select("data")
-        .eq("id", "main")
-        .maybeSingle();
-
-      if (error) throw error;
-      return data?.data || null;
-    })();
-
-    const timeout = new Promise((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error("Supabase load timeout")), 6000);
-    });
-
-    const remoteData = await Promise.race([request, timeout]);
-    if (remoteData) return writeCache(remoteData, { silentIfSame: true });
-  } catch (error) {
-    // Keep the app usable when the SDK CDN, Supabase, or network is unavailable.
-    console.warn("Using local app data after remote load failed:", error?.message || error);
-  } finally {
-    if (timeoutId !== null) clearTimeout(timeoutId);
+    const sb = await db();
+    const { data, error } = await Promise.race([
+      sb.from("site_data").select("data").eq("id", "main").maybeSingle(),
+      new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 4000)),
+    ]);
+    if (error) {
+      // Remote site_data table may require auth; fall back gracefully to local cache or defaults.
+      return readCache() || normalizeAppData(defaultData);
+    }
+    if (data?.data) return writeCache(data.data, { silentIfSame: true });
+  } catch {
+    // Offline or network timeout — fallback to local cache
   }
-
   return readCache() || normalizeAppData(defaultData);
 }
 
