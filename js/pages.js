@@ -1,6 +1,6 @@
 // js/pages.js — Room, Dev, Profile, Admin Dashboard, Edit Home Page, & Admin Pouch screens.
 import {
-  defaultData, DEFAULT_IMAGE_PLACEHOLDER, normalizeAppData, resolveAsset, getToolCategoriesDisplay, isToolNew,
+  defaultData, normalizeAppData, resolveAsset, getToolCategoriesDisplay, isToolNew,
   getToolNewDaysLeft, getAcceptedFilesInfo, getToolsForInterest, suggestToolsForInterest,
   THEME_COLOR_PRESETS, STUDIO_IMAGE_PRESETS, DEFAULT_EXPLORE_CONFIG, hexToGlow,
   renderFontAwesomeIconHTML, slugify
@@ -644,7 +644,7 @@ const adminHomeRoute = {
       const ed = editIdx >= 0 ? draft.tools[editIdx] : null;
       if (!toolMetaDraft) {
         toolMetaDraft = ed
-          ? { name: ed.name || "", pageLink: ed.pageLink || "", src: ed.src === DEFAULT_IMAGE_PLACEHOLDER ? "" : (ed.src || ""), acceptedFiles: ed.acceptedFiles || "", categories: [...(ed.categories || ["AUD"])] }
+          ? { name: ed.name || "", pageLink: ed.pageLink || "", src: ed.src || "", acceptedFiles: ed.acceptedFiles || "", categories: [...(ed.categories || ["AUD"])] }
           : { name: "", pageLink: "", src: "", acceptedFiles: "", categories: ["AUD"] };
       }
       const selCats = new Set(toolMetaDraft.categories?.length ? toolMetaDraft.categories : ["AUD"]);
@@ -664,7 +664,7 @@ const adminHomeRoute = {
             <div><label class="pg-mini-label">Launch Target Route / URL</label><input id="ah-t-link" class="pg-input" value="${esc(toolMetaDraft.pageLink)}" placeholder="#room/create?tool=..." /></div>
           </div>
           <div class="pg-two-col">
-            <div><label class="pg-mini-label">Tool Image (Card + Top Hero Background)</label><input id="ah-t-img" class="pg-input" value="${esc(toolMetaDraft.src)}" placeholder="Upload an image or paste a URL" /><input type="file" id="ah-t-file" accept="image/*" class="pg-file-input-sm" /></div>
+            <div><label class="pg-mini-label">Tool Image (Card + Top Hero Background)</label><input id="ah-t-img" class="pg-input" value="${esc(toolMetaDraft.src)}" placeholder="/images/..." /><input type="file" id="ah-t-file" accept="image/*" class="pg-file-input-sm" /></div>
             <div><label class="pg-mini-label">Accepted File Types</label><input id="ah-t-acc" class="pg-input" value="${esc(toolMetaDraft.acceptedFiles)}" placeholder=".wav,.mp3,.mid (blank = auto)" /></div>
           </div>
           <label class="pg-mini-label">Categories (up to 3 — also guides auto-suggested showcase pages)</label>
@@ -887,7 +887,7 @@ const adminHomeRoute = {
       body.querySelector("#ah-t-cancel")?.addEventListener("click", () => { editIdx = -1; toolMetaDraft = null; toolPageDraft = null; toolPagePanelOpen = false; renderTools(); });
       body.querySelector("#ah-t-save")?.addEventListener("click", () => {
         syncToolMetaFromDom();
-        const name = toolMetaDraft.name.trim(), src = toolMetaDraft.src.trim() || DEFAULT_IMAGE_PLACEHOLDER;
+        const name = toolMetaDraft.name.trim(), src = toolMetaDraft.src.trim() || "/images/icon.jpeg";
         if (!name) return showToast("Enter a tool name", "error");
         const id = ed ? ed.id : `${slugify(name)}-${Date.now().toString(36).slice(-4)}`;
         const baseTool = {
@@ -971,7 +971,7 @@ const adminHomeRoute = {
 
       body.querySelector("#ah-c-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-c-img").value = await smartUploadImage(e.target.files[0]); showToast("Image ready"); } });
       body.querySelector("#ah-c-add")?.addEventListener("click", () => {
-        const label = body.querySelector("#ah-c-lbl").value.trim(), code = (body.querySelector("#ah-c-code").value.trim() || label.slice(0, 3)).toUpperCase().slice(0, 4), src = body.querySelector("#ah-c-img").value.trim() || DEFAULT_IMAGE_PLACEHOLDER, color = body.querySelector("#ah-c-col").value || "#38bdf8";
+        const label = body.querySelector("#ah-c-lbl").value.trim(), code = (body.querySelector("#ah-c-code").value.trim() || label.slice(0, 3)).toUpperCase().slice(0, 4), src = body.querySelector("#ah-c-img").value.trim() || "/images/icon.jpeg", color = body.querySelector("#ah-c-col").value || "#38bdf8";
         if (!label) return showToast("Enter label", "error");
         draft.categories.push({ id: `cat-${slugify(label)}-${Date.now().toString(36).slice(-3)}`, code, label, src, aliases: [label.toLowerCase(), code.toLowerCase()] });
         if (!draft.taxonomy.some((t) => t.code === code)) draft.taxonomy.push({ code, label, color, bg: `${color}28`, border: `${color}66`, accepts: "*", hint: `${label} project files`, aliases: [label.toLowerCase()] });
@@ -984,17 +984,16 @@ const adminHomeRoute = {
     }
 
     function renderSlides() {
-      const pinValue = draft.pinnedImage === DEFAULT_IMAGE_PLACEHOLDER ? "" : (draft.pinnedImage || "");
-      const pinSrc = pinValue || DEFAULT_IMAGE_PLACEHOLDER;
+      const pinSrc = draft.pinnedImage || "/images/DESIGN _.jpg";
       body.innerHTML = `
         <div class="pg-card pg-form-card" style="margin-bottom:14px">
           <h3 class="pg-h3"><i class="fa-solid fa-thumbtack"></i> Pinned Slideshow Image</h3>
           <p class="pg-hint">Change the photo pinned at the top-right corner of the Home slideshow.</p>
           <div class="pg-admin-item" style="padding:10px 0 4px; background:transparent; border:none; box-shadow:none">
-            <img id="ah-pin-preview" src="${esc(resolveAsset(pinSrc))}" alt="Pinned preview" class="pg-admin-thumb" onerror="this.src='${esc(resolveAsset(DEFAULT_IMAGE_PLACEHOLDER))}'" />
+            <img id="ah-pin-preview" src="${esc(resolveAsset(pinSrc))}" alt="Pinned preview" class="pg-admin-thumb" onerror="this.src='${esc(resolveAsset('/images/icon.jpeg'))}'" />
             <div class="pg-admin-item-info">
               <label class="pg-mini-label">Pinned Image URL or Path</label>
-              <input id="ah-pin-url" class="pg-input" value="${esc(pinValue)}" placeholder="Upload an image or paste a URL" />
+              <input id="ah-pin-url" class="pg-input" value="${esc(pinSrc)}" placeholder="/images/DESIGN _.jpg or https://..." />
             </div>
             <div class="pg-admin-item-actions">
               <label class="pg-pill-btn"><i class="fa-solid fa-upload"></i> Upload<input type="file" id="ah-pin-file" accept="image/*" hidden /></label>
@@ -1018,19 +1017,19 @@ const adminHomeRoute = {
 
       const pinUrl = body.querySelector("#ah-pin-url"), pinPrev = body.querySelector("#ah-pin-preview");
       const setPin = (url) => {
-        const clean = String(url || "").trim() || DEFAULT_IMAGE_PLACEHOLDER;
+        const clean = String(url || "").trim() || "/images/DESIGN _.jpg";
         draft.pinnedImage = clean;
-        if (pinUrl) pinUrl.value = clean === DEFAULT_IMAGE_PLACEHOLDER ? "" : clean;
+        if (pinUrl) pinUrl.value = clean;
         if (pinPrev) pinPrev.src = clean;
       };
-      pinUrl?.addEventListener("input", () => { draft.pinnedImage = pinUrl.value.trim() || DEFAULT_IMAGE_PLACEHOLDER; if (pinPrev) pinPrev.src = draft.pinnedImage; });
+      pinUrl?.addEventListener("input", () => { draft.pinnedImage = pinUrl.value.trim(); if (pinPrev && draft.pinnedImage) pinPrev.src = draft.pinnedImage; });
       pinUrl?.addEventListener("change", () => setPin(pinUrl.value));
       body.querySelector("#ah-pin-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { setPin(await smartUploadImage(e.target.files[0])); showToast("Pinned image ready — click Save to apply"); } });
-      body.querySelector("#ah-pin-reset")?.addEventListener("click", () => { setPin(DEFAULT_IMAGE_PLACEHOLDER); showToast("Pinned image reset to placeholder"); });
+      body.querySelector("#ah-pin-reset")?.addEventListener("click", () => { setPin("/images/DESIGN _.jpg"); showToast("Pinned image reset to default"); });
 
       body.querySelector("#ah-s-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-s-url").value = await smartUploadImage(e.target.files[0]); showToast("Slide image ready"); } });
       body.querySelector("#ah-s-add")?.addEventListener("click", () => {
-        const alt = body.querySelector("#ah-s-alt").value.trim() || `Slide ${draft.slideshow.length + 1}`, src = body.querySelector("#ah-s-url").value.trim() || DEFAULT_IMAGE_PLACEHOLDER;
+        const alt = body.querySelector("#ah-s-alt").value.trim() || `Slide ${draft.slideshow.length + 1}`, src = body.querySelector("#ah-s-url").value.trim() || "/images/icon.jpeg";
         const cards = [], c1h = body.querySelector("#ah-s-c1h").value.trim(), c1t = body.querySelector("#ah-s-c1t").value.trim(), c2h = body.querySelector("#ah-s-c2h").value.trim(), c2t = body.querySelector("#ah-s-c2t").value.trim();
         if (c1h || c1t) cards.push({ heading: c1h || "Featured", text: c1t }); if (c2h || c2t) cards.push({ heading: c2h || "Studio", text: c2t });
         draft.slideshow.push({ src, alt, cards }); renderSlides();
@@ -1154,7 +1153,7 @@ const adminHomeRoute = {
             <div>
               <label class="pg-mini-label">Card Image</label>
               <div class="pg-input-row">
-                <input id="ah-int-img" class="pg-input" value="${esc(intDraft.image === DEFAULT_IMAGE_PLACEHOLDER ? "" : (intDraft.image || ""))}" placeholder="Upload an image or paste a URL" />
+                <input id="ah-int-img" class="pg-input" value="${esc(intDraft.image || "")}" placeholder="/images/..." />
                 <label class="pg-pill-btn"><i class="fa-solid fa-upload"></i> Upload<input type="file" id="ah-int-file" accept="image/*" hidden /></label>
               </div>
               <div class="pg-img-gallery" id="ah-int-img-gallery">
@@ -1467,7 +1466,7 @@ const adminHomeRoute = {
           dark: { accent: "#60a5fa", surface: "", title: "#f8fafc", text: "#94a3b8" }
         };
         if (type === "tools") return { id, type, visible: true, title: "Featured Studio Tools", subtitle: "Quick-launch tools right from Explore", categoryCode: "ALL", toolIds: [], layout: "grid", image: "", ctaLabel: "", ctaLink: "", items: [], themeColors: baseColors };
-        if (type === "spotlight") return { id, type, visible: true, title: "Studio Spotlight", subtitle: "Drop audio stems, 3D meshes, or design kits into a new Room project.", categoryCode: "ALL", toolIds: [], layout: "grid", image: "", ctaLabel: "Launch Room", ctaLink: "#room/create", items: [], themeColors: baseColors };
+        if (type === "spotlight") return { id, type, visible: true, title: "Studio Spotlight", subtitle: "Drop audio stems, 3D meshes, or design kits into a new Room project.", categoryCode: "ALL", toolIds: [], layout: "grid", image: "/images/DESIGN _.jpg", ctaLabel: "Launch Room", ctaLink: "#room/create", items: [], themeColors: baseColors };
         if (type === "resources") return {
           id, type, visible: true, title: "Quick Workflows", subtitle: "Jump directly to your studio hubs", categoryCode: "ALL", toolIds: [], layout: "grid", image: "", ctaLabel: "", ctaLink: "",
           items: [
@@ -1577,7 +1576,7 @@ const adminHomeRoute = {
                   </div>` : ""}
               ` : sec.type === "spotlight" ? `
                 <div class="pg-two-col" style="margin-top:6px">
-                  <div><label class="pg-mini-label">Banner Image URL</label><input class="pg-input" data-sec-f="${si}:image" value="${esc(sec.image === DEFAULT_IMAGE_PLACEHOLDER ? "" : (sec.image || ""))}" placeholder="Upload an image or paste a URL" /><input type="file" accept="image/*" class="pg-file-input-sm" data-sec-file="${si}" /></div>
+                  <div><label class="pg-mini-label">Banner Image URL</label><input class="pg-input" data-sec-f="${si}:image" value="${esc(sec.image)}" /><input type="file" accept="image/*" class="pg-file-input-sm" data-sec-file="${si}" /></div>
                   <div>
                     <label class="pg-mini-label">CTA Button Label &amp; Link</label>
                     <input class="pg-input" data-sec-f="${si}:ctaLabel" value="${esc(sec.ctaLabel)}" placeholder="Open Studio" />
@@ -1800,7 +1799,7 @@ const adminPouchRoute = {
 function renderInterestCardHTML(interest, allTools = []) {
   const relTools = getToolsForInterest(interest, allTools);
   const saved = isItemSaved("interests", interest.id);
-  const cardImg = resolveAsset(interest.image || relTools[0]?.src || DEFAULT_IMAGE_PLACEHOLDER);
+  const cardImg = resolveAsset(interest.image || relTools[0]?.src || "/images/icon.jpeg");
   return `
     <article class="exp-interest-card" data-interest-id="${esc(interest.id)}" tabindex="0" role="button" aria-label="Explore ${esc(interest.label)}" style="${buildInterestStyleVars(interest)}">
       <div class="exp-card-shell">
@@ -2314,7 +2313,7 @@ function renderExploreBelowSectionHTML(sec, data) {
     return `
       <section class="exp-below-section" style="${styleAttr}">
         <div class="exp-below-spotlight">
-          <div class="exp-spotlight-media"><img src="${esc(resolveAsset(sec.image || DEFAULT_IMAGE_PLACEHOLDER))}" alt="${esc(sec.title)}" onerror="this.style.display='none'" /></div>
+          <div class="exp-spotlight-media"><img src="${esc(resolveAsset(sec.image || "/images/DESIGN _.jpg"))}" alt="${esc(sec.title)}" onerror="this.style.display='none'" /></div>
           <div class="exp-spotlight-copy">
             <h3>${esc(sec.title || "Studio Spotlight")}</h3>
             <p>${esc(sec.subtitle || "")}</p>
