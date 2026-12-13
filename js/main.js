@@ -5,7 +5,8 @@ import { loadData, readCache, session, signIn } from "./db.js";
 import { getProfile, getProjects, getLastProject, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
 
-let appData = readCache();
+const cachedAppData = readCache();
+let appData = cachedAppData || normalizeAppData(defaultData);
 let hasRenderedInitialData = false, slideshowStarted = false;
 let activeCategoryId = "__all__", slideIndex = 1, slideshowTimer = null, isSlideshowHovered = false;
 let driftRaf = null, userInteractingUntil = 0, driftBaseScroll = 0, driftStartTime = 0, isProgrammaticDrift = false;
@@ -22,7 +23,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   syncProfileEverywhere();
   // Render the last saved configuration immediately when available. On a first visit,
   // wait for the remote configuration so starter slides are never downloaded first.
-  if (appData) applyAppData(appData);
+  if (cachedAppData) applyAppData(cachedAppData);
 
   session().then((sbSess) => setSupabaseAdminActive(Boolean(sbSess))).catch(() => {});
   try {
