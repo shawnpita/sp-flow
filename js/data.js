@@ -3,6 +3,7 @@
 import { normalizeToolPageConfig } from "./tool-showcase.js";
 
 export const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
+export const DEFAULT_FALLBACK_IMAGE = "/images/DESIGN _.jpg";
 
 /* =========================================================
    ASSET PATH RESOLUTION
