@@ -650,3 +650,46 @@ input:checked + .hmpg-slider:before { transform: translateX(26px); }
 /* Continue CTA: hover lift on keyboard focus too */
 .hmpg-continue-card:focus-visible,
 .hmpg-first-proj-card:focus-visible { outline: 2px solid rgba(59, 130, 246, 0.6); outline-offset: 3px; }
+
+/* SP-FLOW · visible install action in the main header */
+.hmpg-install-top-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  min-width: 92px;
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid rgba(252, 122, 0, 0.22);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fc7a00, #ffb347);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 5px 16px rgba(252, 122, 0, 0.2);
+}
+.hmpg-install-top-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(252, 122, 0, 0.28);
+}
+.hmpg-install-top-btn:focus-visible {
+  outline: 3px solid rgba(252, 122, 0, 0.35);
+  outline-offset: 3px;
+}
+.hmpg-dark-mode .hmpg-install-top-btn {
+  color: #fff;
+}
+@media screen and (max-width: 767px) {
+  .hmpg-install-top-btn {
+    min-width: 72px;
+    min-height: 34px;
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 11px;
+  }
+}

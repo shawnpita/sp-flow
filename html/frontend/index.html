@@ -44,6 +44,7 @@
         <button type="button" class="hmpg-hd-btn hmpg-hd-explore" data-action="explore" title="Explore Studio" aria-label="Explore Studio"><span class="hmpg-hd-label">Explore</span></button>
         <button type="button" class="hmpg-hd-btn hmpg-hd-pro" data-action="heavyduty" title="Open Studio Room" aria-label="Open Studio Room"><i class="fa-solid fa-cubes"></i><span class="hmpg-hd-label">Room</span></button>
         <button type="button" class="hmpg-hd-btn hmpg-hd-bag" data-action="bag" title="Create New Project" aria-label="Create New Project"><i class="fa-solid fa-folder-plus"></i></button>
+        <button type="button" class="install-btn hmpg-install-top-btn" id="install-btn" data-install-app aria-label="Install SP-Flow" title="Install SP-Flow"><i class="fa-solid fa-download" aria-hidden="true"></i><span>Install</span></button>
         <button type="button" class="hmpg-hd-btn hmpg-hd-menu" onclick="toggleMenu()" title="Open Menu" aria-label="Open Menu" aria-expanded="false" aria-controls="hmpg-menu">
           <i class="fas fa-bars hmpg-menu-icon"><span id="menu-badge" class="hmpg-badge" style="display:none">+</span></i>
         </button>
@@ -66,7 +67,7 @@
             </div>
           </div>
           <hr class="hmpg-divider" />
-          <button type="button" class="install-btn" id="install-btn" aria-label="Install SP-Flow"><i class="fa-solid fa-download"></i> Install App</button>
+          <button type="button" class="install-btn" id="install-menu-btn" data-install-app aria-label="Install SP-Flow"><i class="fa-solid fa-download" aria-hidden="true"></i> Install App</button>
           <div class="hmpg-theme-toggle-container">
             <span class="hmpg-theme-toggle-label">Light/Dark Mode</span>
             <label class="hmpg-switch"><input type="checkbox" id="hmpg-theme-toggle" onclick="toggleTheme()" /><span class="hmpg-slider"></span></label>
@@ -193,15 +194,29 @@
         navigator.serviceWorker.register(swUrl, { scope: swScope }).catch(console.error);
       }
       let deferredPrompt = null;
-      const installBtn = document.getElementById("install-btn");
+      const installButtons = Array.from(document.querySelectorAll("[data-install-app]"));
       const menuBadge = document.getElementById("menu-badge");
       const standaloneQuery = window.matchMedia("(display-mode: standalone)");
-      const isAlreadyInstalled = () => standaloneQuery.matches || window.navigator.standalone === true;
+      const supportsNavigatorInstall =
+        typeof Navigator !== "undefined" &&
+        typeof Navigator.prototype.install === "function";
+      const isAlreadyInstalled = () =>
+        standaloneQuery.matches || window.navigator.standalone === true;
 
       function syncInstallButton() {
-        if (!installBtn) return;
-        installBtn.style.display = isAlreadyInstalled() ? "none" : "block";
-        if (isAlreadyInstalled() && menuBadge) menuBadge.style.display = "none";
+        const installed = isAlreadyInstalled();
+        installButtons.forEach((button) => {
+          button.style.display = installed ? "none" : "";
+          button.disabled = false;
+        });
+        if (installed && menuBadge) menuBadge.style.display = "none";
+      }
+
+      function hideInstallButtons() {
+        installButtons.forEach((button) => {
+          button.style.display = "none";
+        });
+        if (menuBadge) menuBadge.style.display = "none";
       }
 
       function showManualInstallHelp() {
@@ -228,6 +243,7 @@
 
       syncInstallButton();
       standaloneQuery.addEventListener?.("change", syncInstallButton);
+      window.addEventListener("pageshow", syncInstallButton);
 
       window.addEventListener("beforeinstallprompt", (event) => {
         event.preventDefault();
@@ -236,32 +252,40 @@
         if (menuBadge && !isAlreadyInstalled()) menuBadge.style.display = "block";
       });
 
-      installBtn?.addEventListener("click", async () => {
-        if (isAlreadyInstalled()) return syncInstallButton();
-
-        if (deferredPrompt) {
-          const installEvent = deferredPrompt;
-          deferredPrompt = null;
-          try {
-            const choice = await installEvent.prompt();
-            if (choice?.outcome === "accepted") {
-              if (installBtn) installBtn.style.display = "none";
-              if (menuBadge) menuBadge.style.display = "none";
-            }
-          } catch (error) {
-            console.warn("Automatic installation prompt unavailable:", error);
-            showManualInstallHelp();
-          }
+      async function handleInstallClick() {
+        if (isAlreadyInstalled()) {
+          syncInstallButton();
           return;
         }
 
+        try {
+          if (supportsNavigatorInstall) {
+            await navigator.install();
+            return;
+          }
+
+          if (deferredPrompt) {
+            const installEvent = deferredPrompt;
+            deferredPrompt = null;
+            await installEvent.prompt();
+            const choice = await installEvent.userChoice;
+            if (choice?.outcome === "accepted") hideInstallButtons();
+            return;
+          }
+        } catch (error) {
+          console.warn("Automatic installation prompt unavailable:", error);
+        }
+
         showManualInstallHelp();
+      }
+
+      installButtons.forEach((button) => {
+        button.addEventListener("click", handleInstallClick);
       });
 
       window.addEventListener("appinstalled", () => {
         deferredPrompt = null;
-        if (installBtn) installBtn.style.display = "none";
-        if (menuBadge) menuBadge.style.display = "none";
+        hideInstallButtons();
       });
       function fltActionToggle() { document.querySelector("#flt-social-widget .flt-action")?.classList.toggle("flt-active"); }
       document.addEventListener("DOMContentLoaded", () => {

@@ -11,15 +11,15 @@
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "./images/icon.jpeg",
+      "src": "./images/icon.png",
       "sizes": "192x192",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./images/icon.jpeg",
+      "src": "./images/icon2.png",
       "sizes": "512x512",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
