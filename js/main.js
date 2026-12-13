@@ -59,9 +59,9 @@ function loadSlideshow(slidesData) {
   slidesData.forEach((slide, idx) => {
     const d = document.createElement("div");
     d.className = `hmpg-slides${idx === 0 ? " hmpg-active" : ""}`;
-    const safeSrc = esc(resolveAsset(slide.src || DEFAULT_FALLBACK_IMAGE));
+    const safeSrc = esc(resolveAsset(slide.src));
     const fallbackSrc = esc(DEFAULT_FALLBACK_IMAGE);
-    d.innerHTML = `<div class="hmpg-slide-media"><img src="${safeSrc}" alt="${esc(slide.alt || `Slide ${idx + 1}`)}" decoding="async" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}" /></div><div class="hmpg-slide-content">${(slide.cards || []).map((c) => `<div class="hmpg-content-card"><h3 class="hmpg-card-heading">${esc(c.heading)}</h3><p class="hmpg-card-text">${esc(c.text)}</p></div>`).join("")}</div>`;
+    d.innerHTML = `<div class="hmpg-slide-media"><img src="${safeSrc}" alt="${esc(slide.alt || `Slide ${idx + 1}`)}" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}" /></div><div class="hmpg-slide-content">${(slide.cards || []).map((c) => `<div class="hmpg-content-card"><h3 class="hmpg-card-heading">${esc(c.heading)}</h3><p class="hmpg-card-text">${esc(c.text)}</p></div>`).join("")}</div>`;
     container.appendChild(d);
     const dot = Object.assign(document.createElement("button"), { type: "button", className: `hmpg-dot${idx === 0 ? " hmpg-active-dot" : ""}` });
     dot.setAttribute("aria-label", `Go to slide ${idx + 1}`);
@@ -184,7 +184,7 @@ function loadCategories(categoriesData) {
     const fallbackSrc = esc(DEFAULT_FALLBACK_IMAGE);
     btn.innerHTML = cat.isAll
       ? `<span class="hmpg-cat-icon-badge"><i class="fa-solid fa-layer-group"></i></span><span class="hmpg-category-label">All Tools</span>`
-      : `<img class="hmpg-category-image" src="${catSrc}" alt="${esc(cat.label)}" loading="lazy" decoding="async" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}else{this.style.display='none';}" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span>`;
+      : `<img class="hmpg-category-image" src="${catSrc}" alt="${esc(cat.label)}" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}else{this.style.display='none';}" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span>`;
     btn.addEventListener("click", () => {
       if (container.dataset.dragging === "1") return;
       activeCategoryId = activeCategoryId === cat.id && cat.id !== "__all__" ? "__all__" : cat.id;
