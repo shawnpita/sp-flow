@@ -1,6 +1,6 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
-const CACHE_NAME = "sp-flow-v15";
+const CACHE_NAME = "sp-flow-v16";
 
 // Derive the GitHub Pages project root from this file's own URL.
 const BASE = new URL("./", self.location.href).href;
