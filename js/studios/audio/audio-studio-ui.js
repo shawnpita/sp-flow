@@ -47,7 +47,7 @@ const STYLE = "<style>" + [
 ".as-crossfade{display:grid;gap:4px;min-width:136px}.as-crossfade-row{display:flex;align-items:center;gap:7px}.as-crossfade input{width:84px;accent-color:#f97316}.as-crossfade output{min-width:30px;font-size:11px;color:var(--ink-secondary);font-variant-numeric:tabular-nums}",
 ".as-ai-toggle{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:10px;border:1px solid var(--as-hairline);background:var(--as-well);font-size:11.5px;font-weight:650;cursor:pointer;min-height:40px}.as-ai-toggle input{accent-color:#f97316;width:15px;height:15px;margin:0}",
 ".as-transport{display:flex;align-items:center;gap:7px;flex-wrap:wrap}",
-".as-editor{overflow:hidden;display:flex;flex-direction:column}.as-editor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;border-bottom:1px solid var(--as-hairline);flex-wrap:wrap}",
+".as-editor{overflow:hidden;display:flex;flex-direction:column;backdrop-filter:none;-webkit-backdrop-filter:none}.as-editor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;border-bottom:1px solid var(--as-hairline);flex-wrap:wrap}",
 ".as-editor-title{display:flex;align-items:center;gap:10px;min-width:0}.as-editor-title h2{font-size:14px;font-weight:800;letter-spacing:-.2px;margin:0}.as-editor-title p{font-size:11.5px;color:var(--ink-secondary);margin:3px 0 0}",
 ".as-editor-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
 ".as-tool-btn{min-height:36px;padding:6px 10px;border-radius:9px;border:1px solid var(--as-hairline);background:var(--as-well);color:var(--ink-primary);font:650 11.5px var(--apple-font);display:inline-flex;align-items:center;gap:5px;cursor:pointer}.as-tool-btn:hover:not(:disabled){border-color:rgba(249,115,22,.45)}.as-tool-btn.is-active{background:rgba(249,115,22,.14);border-color:rgba(249,115,22,.45);color:#ea580c}.hmpg-dark-mode .as-tool-btn.is-active{color:#fdba74}.as-tool-btn.is-danger:hover:not(:disabled){border-color:rgba(239,68,68,.5);color:#ef4444}.as-tool-btn:disabled{opacity:.38;cursor:not-allowed}",
@@ -352,7 +352,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       const startX = e.clientX;
       const origDelay = clip.delay;
       let moved = false;
-      clipBox.setPointerCapture?.(e.pointerId);
+      try { clipBox.setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ }
 
       const onMove = (ev) => {
         const dx = ev.clientX - startX;
@@ -849,9 +849,17 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     stopPlayback(false);
     status("Paused — cut segments, drag clips, or toggle stems, then press Play.");
   };
+  let mixing = false;
   const play = async () => {
+    if (mixing) return;
     if (!rendered || editsPendingPass2) {
-      const out = await buildMix();
+      mixing = true;
+      let out = null;
+      try {
+        out = await buildMix();
+      } finally {
+        mixing = false;
+      }
       if (!out || !rendered) return;
     }
     const ac = audio();

@@ -259,13 +259,15 @@ export function mountWorkspaceToolStack({
           if (rec?.blob && (/audio/i.test(rec.type || "") || /\.wav$/i.test(rec.name || ""))) {
             try {
               const ab = await rec.blob.arrayBuffer();
-              const view = new Float32Array(ab.slice(44, Math.min(ab.byteLength, 44 + 40000)));
-              peaks = view;
+              const pcmBytes = Math.max(0, Math.min(ab.byteLength - 44, 40000));
+              const alignedBytes = pcmBytes - (pcmBytes % 2);
+              if (alignedBytes > 0) peaks = new Int16Array(ab, 44, alignedBytes / 2);
             } catch { /* fallback */ }
           }
           const bars = 72;
           for (let i = 0; i < bars; i++) {
-            const val = peaks ? Math.abs(Math.sin(i * 0.4 + (peaks[i * 12 % peaks.length] || 0) * 6)) : (0.25 + 0.65 * Math.abs(Math.sin(i * 0.35 + a1 * 0.08)));
+            const sample = peaks ? (peaks[(i * 12) % peaks.length] || 0) / 32768 : 0;
+            const val = peaks ? Math.min(1, 0.2 + Math.abs(sample) * 1.15) : (0.25 + 0.65 * Math.abs(Math.sin(i * 0.35 + a1 * 0.08)));
             const bh = Math.max(12, val * (h * 0.68));
             const x = 36 + (i * (w - 72)) / bars;
             g.fillStyle = `hsla(${(a2 * 2.4 + i * 3) % 360}, 85%, 64%, 0.88)`;
@@ -276,7 +278,6 @@ export function mountWorkspaceToolStack({
         g.font = "600 13px sans-serif";
         g.fillText(`${tool.name}${rec?.name ? " · Input: " + rec.name : ""}`, 20, h - 18);
       };
-
       drawStage();
       p1.addEventListener("input", drawStage);
       p2.addEventListener("input", drawStage);
@@ -285,10 +286,15 @@ export function mountWorkspaceToolStack({
         await drawStage();
         canvas.toBlob(async (blob) => {
           if (!blob) return;
-          const outName = `${tool.id}-render-${Date.now().toString(36)}.png`;
-          const updated = await addFilesToProject(projectId, [new File([blob], outName, { type: "image/png" })], { silent: true });
-          recordSlotOutput(idx, updated.files[updated.files.length - 1]);
-          onToast(`Saved ${outName}`);
+          try {
+            const outName = `${tool.id}-render-${Date.now().toString(36)}.png`;
+            const updated = await addFilesToProject(projectId, [new File([blob], outName, { type: "image/png" })], { silent: true });
+            const savedMeta = updated?.files?.[updated.files.length - 1] || { id: outName, name: outName, type: "image/png", size: blob.size };
+            recordSlotOutput(idx, savedMeta);
+            onToast(`Saved ${outName}`);
+          } catch (err) {
+            onToast("Could not save PNG: " + err.message, "error");
+          }
         }, "image/png");
       });
       return;
