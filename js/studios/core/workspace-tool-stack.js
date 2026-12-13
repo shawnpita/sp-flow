@@ -1,0 +1,331 @@
+// Vertical Multi-Tool Studio Stack (max 3 tools per project) with direct output-to-next-tool handoff.
+import { mountAudioStudio } from "../audio/audio-studio-ui.js";
+import { encodeWav } from "../audio/audio-export.js";
+import { transformAudio } from "../audio/audio-pitch.js";
+import { applyPass2MasterGlue } from "../audio/audio-ai-blender.js";
+import { addFilesToProject, getProject, getProjectFileRecord, formatBytes, MAX_TOOLS_PER_PROJECT } from "../../store.js";
+
+const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function inferWorkbenchKind(tool) {
+  if (tool?.registryId === "sp-audio-remix") return "audio-studio";
+  const cats = (tool?.categories || []).map((c) => String(c).toUpperCase());
+  if (cats.includes("AUD")) return "audio-fx";
+  if (cats.includes("3D")) return "spatial-3d";
+  if (cats.includes("VFX") || cats.includes("IMG") || cats.includes("VID")) return "visual-canvas";
+  return "code-spec";
+}
+
+function renderFileOptions(files = [], preferredId = "") {
+  if (!files.length) return '<option value="">No project files yet — save output above or add files</option>';
+  return files.map((f) => `<option value="${esc(f.id)}"${f.id === preferredId ? " selected" : ""}>${esc(f.name)} (${formatBytes(f.size)})</option>`).join("");
+}
+
+/**
+ * Mounts stacked vertical tool panels inside `#pg-ws-stack`.
+ * Each tool below the first can receive outputs produced by the tool directly above it.
+ */
+export function mountWorkspaceToolStack({
+  host,
+  projectId,
+  usedTools = [],
+  onFilesUpdated = null,
+  onRemoveTool = null,
+  onOpenAudioFull = null,
+  onToast = () => {},
+}) {
+  if (!host) return () => {};
+  const toolsList = usedTools.slice(0, MAX_TOOLS_PER_PROJECT);
+  const slotOutputs = new Map(); // slotIndex -> fileMeta
+  const slotMountApis = new Map();
+  const cleanups = [];
+
+  const getProjFiles = () => getProject(projectId)?.files || [];
+
+  const refreshUpstreamDropdowns = (preferredSlotIdx = null) => {
+    const files = getProjFiles();
+    host.querySelectorAll("[data-ws-input-select]").forEach((sel) => {
+      const idx = Number(sel.dataset.wsInputSelect);
+      const prevOutput = slotOutputs.get(idx - 1)?.id || "";
+      const current = preferredSlotIdx === idx && prevOutput ? prevOutput : sel.value || prevOutput || files[files.length - 1]?.id || "";
+      sel.innerHTML = renderFileOptions(files, current);
+    });
+  };
+
+  const recordSlotOutput = (slotIdx, fileMeta) => {
+    slotOutputs.set(slotIdx, fileMeta);
+    const outLabel = host.querySelector(`[data-ws-out-badge="${slotIdx}"]`);
+    if (outLabel) outLabel.textContent = `Output ready: ${fileMeta.name}`;
+    const handoffBtn = host.querySelector(`[data-ws-handoff="${slotIdx}"]`);
+    if (handoffBtn) handoffBtn.disabled = false;
+    refreshUpstreamDropdowns(slotIdx + 1);
+    if (typeof onFilesUpdated === "function") onFilesUpdated(getProjFiles());
+  };
+
+  host.innerHTML = toolsList.map((tool, idx) => {
+    const kind = inferWorkbenchKind(tool);
+    const hasNext = idx < toolsList.length - 1;
+    const isFirst = idx === 0;
+    const files = getProjFiles();
+
+    return `
+      <div class="pg-ws-slot" data-ws-slot="${idx}" data-ws-tool-id="${esc(tool.id)}">
+        <div class="pg-card pg-ws-stack-card">
+          <div class="pg-ws-stack-head">
+            <div class="pg-ws-stack-id">
+              <span class="pg-ws-step-num">Tool ${idx + 1} / ${toolsList.length}</span>
+              <img src="${esc(tool.src)}" alt="" onerror="this.style.display='none'"/>
+              <div>
+                <strong>${esc(tool.name)}</strong>
+                <small>${esc((tool.categories || []).join(" · ") || "Studio")} · ${kind === "audio-studio" ? "Multitrack Stem Studio" : kind === "audio-fx" ? "Audio Mastering Chain" : kind === "visual-canvas" ? "Visual & Cover VFX Studio" : kind === "spatial-3d" ? "3D Stage Previewer" : "Code & Manifest Bench"}</small>
+              </div>
+            </div>
+            <div class="pg-ws-stack-actions">
+              <span class="pg-ws-out-note" data-ws-out-badge="${idx}">${isFirst ? "Step 1 workspace" : "Receives Step " + idx + " result"}</span>
+              ${kind === "audio-studio" ? `<button type="button" class="pg-pill-btn" data-ws-full-audio="${esc(projectId)}"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> Full View</button>` : ""}
+              <button type="button" class="pg-icon-mini is-danger" data-ws-rm-tool="${esc(tool.id)}" title="Remove tool from project" aria-label="Remove ${esc(tool.name)}"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+          </div>
+
+          ${!isFirst ? `
+            <div class="pg-ws-input-bar">
+              <label for="ws-inp-${idx}">Input asset</label>
+              <select id="ws-inp-${idx}" class="pg-input pg-select-sm" data-ws-input-select="${idx}">${renderFileOptions(files)}</select>
+            </div>` : ""}
+
+          <div class="pg-ws-tool-body" data-ws-body="${idx}" data-ws-kind="${kind}"></div>
+        </div>
+
+        ${hasNext ? `
+          <div class="pg-ws-connector">
+            <div class="pg-ws-connector-line"></div>
+            <button type="button" class="pg-pill-btn pg-ws-handoff-btn" data-ws-handoff="${idx}">
+              <i class="fa-solid fa-arrow-down"></i> Send Result to Tool ${idx + 2} (${esc(toolsList[idx + 1].name)})
+            </button>
+          </div>` : ""}
+      </div>`;
+  }).join("");
+
+  // Bind header controls
+  host.querySelectorAll("[data-ws-full-audio]").forEach((btn) => btn.addEventListener("click", () => {
+    if (typeof onOpenAudioFull === "function") onOpenAudioFull(btn);
+  }));
+  host.querySelectorAll("[data-ws-rm-tool]").forEach((btn) => btn.addEventListener("click", () => {
+    if (typeof onRemoveTool === "function") onRemoveTool(btn.dataset.wsRmTool);
+  }));
+  host.querySelectorAll("[data-ws-handoff]").forEach((btn) => btn.addEventListener("click", () => {
+    const idx = Number(btn.dataset.wsHandoff);
+    const out = slotOutputs.get(idx);
+    const nextSel = host.querySelector(`[data-ws-input-select="${idx + 1}"]`);
+    const nextSlot = host.querySelector(`[data-ws-slot="${idx + 1}"]`);
+    if (!out) {
+      onToast("Generate or save an output in Tool " + (idx + 1) + " first", "error");
+      return;
+    }
+    if (nextSel) {
+      refreshUpstreamDropdowns(idx + 1);
+      nextSel.value = out.id;
+      nextSel.dispatchEvent(new Event("change"));
+    }
+    nextSlot?.scrollIntoView({ behavior: "smooth", block: "start" });
+    onToast(`Passed ${out.name} into ${toolsList[idx + 1].name}`);
+  }));
+
+  // Mount each tool body cleanly
+  toolsList.forEach((tool, idx) => {
+    const body = host.querySelector(`[data-ws-body="${idx}"]`);
+    if (!body) return;
+    const kind = body.dataset.wsKind;
+    const getSelectedFileId = () => host.querySelector(`[data-ws-input-select="${idx}"]`)?.value || getProjFiles()[getProjFiles().length - 1]?.id || "";
+
+    if (kind === "audio-studio") {
+      const api = mountAudioStudio(body, {
+        projectId,
+        embedded: true,
+        onMixSaved: (meta) => {
+          recordSlotOutput(idx, meta);
+          onToast(`${meta.name} saved — ready to pass to next tool!`);
+        },
+      });
+      if (api) cleanups.push(() => api.destroy());
+      return;
+    }
+
+    if (kind === "audio-fx") {
+      body.innerHTML = `
+        <div class="pg-ws-mini-grid">
+          <label class="pg-ws-mini-ctrl"><span>Pitch Shift (st)</span><input type="range" min="-12" max="12" step="1" value="0" data-fx-pitch><b data-fx-pitch-val>0 st</b></label>
+          <label class="pg-ws-mini-ctrl"><span>Tempo Scale</span><input type="range" min="0.75" max="1.25" step="0.05" value="1" data-fx-tempo><b data-fx-tempo-val>1.00×</b></label>
+          <label class="pg-ws-mini-ctrl"><span>Master Warmth</span><input type="checkbox" checked data-fx-glue> Apply Studio Bus Glue</label>
+        </div>
+        <div class="pg-ws-mini-actions">
+          <button type="button" class="pg-primary-btn" data-fx-run><i class="fa-solid fa-wand-magic-sparkles"></i> Process &amp; Save WAV</button>
+          <audio controls style="display:none;max-width:260px" data-fx-preview></audio>
+        </div>`;
+      const pInp = body.querySelector("[data-fx-pitch]"), tInp = body.querySelector("[data-fx-tempo]");
+      pInp.addEventListener("input", () => { body.querySelector("[data-fx-pitch-val]").textContent = `${pInp.value} st`; });
+      tInp.addEventListener("input", () => { body.querySelector("[data-fx-tempo-val]").textContent = `${Number(tInp.value).toFixed(2)}×`; });
+      body.querySelector("[data-fx-run]").addEventListener("click", async () => {
+        const fid = getSelectedFileId();
+        if (!fid) return onToast("No audio file available yet", "error");
+        const rec = await getProjectFileRecord(fid);
+        if (!rec?.blob) return onToast("Selected file missing", "error");
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          const ac = new AC();
+          const buf = await ac.decodeAudioData(await rec.blob.arrayBuffer());
+          let ch = Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, i) => buf.getChannelData(i).slice());
+          ch = transformAudio(ch, { tempo: Number(tInp.value), semitones: Number(pInp.value) });
+          if (body.querySelector("[data-fx-glue]").checked) ch = applyPass2MasterGlue(ch, buf.sampleRate).channels;
+          const wav = encodeWav(ch, buf.sampleRate);
+          const outName = `${tool.id}-master-${Date.now().toString(36)}.wav`;
+          const updated = await addFilesToProject(projectId, [new File([wav], outName, { type: "audio/wav" })], { silent: true });
+          const meta = updated.files[updated.files.length - 1];
+          const prevEl = body.querySelector("[data-fx-preview]");
+          prevEl.src = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+          prevEl.style.display = "inline-block";
+          recordSlotOutput(idx, meta);
+          onToast(`Saved ${outName}`);
+        } catch (err) {
+          onToast("Audio FX requires an audio file: " + err.message, "error");
+        }
+      });
+      return;
+    }
+
+    if (kind === "visual-canvas" || kind === "spatial-3d") {
+      const is3D = kind === "spatial-3d";
+      body.innerHTML = `
+        <div class="pg-ws-canvas-wrap">
+          <canvas width="760" height="300" class="pg-ws-canvas" data-vis-canvas></canvas>
+        </div>
+        <div class="pg-ws-mini-grid">
+          <label class="pg-ws-mini-ctrl"><span>${is3D ? "Orbit Angle" : "Glow & Contrast"}</span><input type="range" min="0" max="100" value="45" data-vis-param1></label>
+          <label class="pg-ws-mini-ctrl"><span>${is3D ? "Mesh Density" : "Color Shift"}</span><input type="range" min="10" max="100" value="60" data-vis-param2></label>
+        </div>
+        <div class="pg-ws-mini-actions">
+          <button type="button" class="pg-pill-btn" data-vis-render><i class="fa-solid fa-arrows-rotate"></i> Render from Input</button>
+          <button type="button" class="pg-primary-btn" data-vis-save><i class="fa-solid fa-floppy-disk"></i> Save PNG Output</button>
+        </div>`;
+      const canvas = body.querySelector("[data-vis-canvas]");
+      const p1 = body.querySelector("[data-vis-param1]"), p2 = body.querySelector("[data-vis-param2]");
+
+      const drawStage = async () => {
+        const g = canvas.getContext("2d");
+        const w = canvas.width, h = canvas.height;
+        const a1 = Number(p1.value), a2 = Number(p2.value);
+        g.clearRect(0, 0, w, h);
+        const grad = g.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, `hsl(${(a2 * 3.2) % 360}, 62%, 14%)`);
+        grad.addColorStop(1, `hsl(${(a2 * 3.2 + 52) % 360}, 58%, 22%)`);
+        g.fillStyle = grad;
+        g.fillRect(0, 0, w, h);
+
+        const fid = getSelectedFileId();
+        let rec = fid ? await getProjectFileRecord(fid) : null;
+        if (rec?.blob && (rec.type || "").startsWith("image/")) {
+          const url = URL.createObjectURL(rec.blob);
+          await new Promise((res) => {
+            const img = new Image();
+            img.onload = () => {
+              g.save();
+              g.filter = `contrast(${80 + a1 * 0.7}%) hue-rotate(${a2 * 2}deg)`;
+              const scale = Math.min(w / img.width, h / img.height);
+              const dw = img.width * scale, dh = img.height * scale;
+              g.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+              g.restore();
+              URL.revokeObjectURL(url);
+              res();
+            };
+            img.onerror = () => { URL.revokeObjectURL(url); res(); };
+            img.src = url;
+          });
+        } else if (is3D) {
+          // Draw crisp parametric 3D wireframe torus/ribbon reactive to input file size/angle
+          g.strokeStyle = "rgba(249,115,22,0.85)";
+          g.lineWidth = 1.6;
+          const rings = Math.max(8, Math.round(a2 / 3));
+          const rot = (a1 / 100) * Math.PI * 2;
+          for (let i = 0; i < rings; i++) {
+            const t = (i / rings) * Math.PI * 2 + rot;
+            const rx = 140 * Math.cos(t), ry = 55 * Math.sin(t);
+            g.beginPath();
+            g.ellipse(w / 2 + rx * 0.45, h / 2 + ry * 0.35, 92 + 24 * Math.sin(t), 48 + 18 * Math.cos(t), t * 0.35, 0, Math.PI * 2);
+            g.stroke();
+          }
+        } else {
+          // Audio-reactive waveform / frequency art poster if WAV or generic asset
+          let peaks = null;
+          if (rec?.blob && (/audio/i.test(rec.type || "") || /\.wav$/i.test(rec.name || ""))) {
+            try {
+              const ab = await rec.blob.arrayBuffer();
+              const view = new Float32Array(ab.slice(44, Math.min(ab.byteLength, 44 + 40000)));
+              peaks = view;
+            } catch { /* fallback */ }
+          }
+          const bars = 72;
+          for (let i = 0; i < bars; i++) {
+            const val = peaks ? Math.abs(Math.sin(i * 0.4 + (peaks[i * 12 % peaks.length] || 0) * 6)) : (0.25 + 0.65 * Math.abs(Math.sin(i * 0.35 + a1 * 0.08)));
+            const bh = Math.max(12, val * (h * 0.68));
+            const x = 36 + (i * (w - 72)) / bars;
+            g.fillStyle = `hsla(${(a2 * 2.4 + i * 3) % 360}, 85%, 64%, 0.88)`;
+            g.fillRect(x, (h - bh) / 2, (w - 96) / bars, bh);
+          }
+        }
+        g.fillStyle = "rgba(255,255,255,0.86)";
+        g.font = "600 13px sans-serif";
+        g.fillText(`${tool.name}${rec?.name ? " · Input: " + rec.name : ""}`, 20, h - 18);
+      };
+
+      drawStage();
+      p1.addEventListener("input", drawStage);
+      p2.addEventListener("input", drawStage);
+      body.querySelector("[data-vis-render]").addEventListener("click", drawStage);
+      body.querySelector("[data-vis-save]").addEventListener("click", async () => {
+        await drawStage();
+        canvas.toBlob(async (blob) => {
+          if (!blob) return;
+          const outName = `${tool.id}-render-${Date.now().toString(36)}.png`;
+          const updated = await addFilesToProject(projectId, [new File([blob], outName, { type: "image/png" })], { silent: true });
+          recordSlotOutput(idx, updated.files[updated.files.length - 1]);
+          onToast(`Saved ${outName}`);
+        }, "image/png");
+      });
+      return;
+    }
+
+    // Default code/spec/deploy transformer
+    body.innerHTML = `
+      <textarea class="pg-input pg-textarea" rows="5" data-code-area placeholder="Inspect or generate JSON / script / deploy bundle from upstream assets..."></textarea>
+      <div class="pg-ws-mini-actions" style="margin-top:8px">
+        <button type="button" class="pg-pill-btn" data-code-load><i class="fa-solid fa-file-import"></i> Sync from Input</button>
+        <button type="button" class="pg-primary-btn" data-code-save><i class="fa-solid fa-floppy-disk"></i> Save Spec JSON</button>
+      </div>`;
+    const area = body.querySelector("[data-code-area]");
+    const populateCode = async () => {
+      const fid = getSelectedFileId();
+      const rec = fid ? await getProjectFileRecord(fid) : null;
+      const proj = getProject(projectId);
+      const summary = {
+        tool: tool.name,
+        project: proj?.name || projectId,
+        inputAsset: rec ? { name: rec.name, type: rec.type, size: rec.size } : null,
+        pipelineStep: idx + 1,
+        generatedAt: new Date().toISOString(),
+      };
+      area.value = JSON.stringify(summary, null, 2);
+    };
+    populateCode();
+    body.querySelector("[data-code-load]").addEventListener("click", populateCode);
+    body.querySelector("[data-code-save]").addEventListener("click", async () => {
+      const outName = `${tool.id}-bundle-${Date.now().toString(36)}.json`;
+      const f = new File([area.value || "{}"], outName, { type: "application/json" });
+      const updated = await addFilesToProject(projectId, [f], { silent: true });
+      recordSlotOutput(idx, updated.files[updated.files.length - 1]);
+      onToast(`Saved ${outName}`);
+    });
+  });
+
+  slotMountApis.set("refresh", refreshUpstreamDropdowns);
+  return () => { cleanups.forEach((fn) => fn()); };
+}

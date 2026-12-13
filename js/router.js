@@ -167,9 +167,9 @@ if (initial.name !== "home") {
 }
 
 ["sp:data-changed", "sp:projects-changed", "sp:profile-changed", "sp:pouches-changed", "sp:saved-changed"].forEach((evt) => {
-  window.addEventListener(evt, () => {
+  window.addEventListener(evt, (e) => {
     if (currentRoute === "home") return;
-    if (evt === "sp:projects-changed" && currentRoute === "audio-studio") return;
+    if (evt === "sp:projects-changed" && (currentRoute === "audio-studio" || e?.detail?.silent)) return;
     if (evt === "sp:saved-changed" && currentRoute !== "explore/saved") return;
     const tag = document.activeElement?.tagName;
     if (evt === "sp:data-changed" && currentRoute === "profile/admin-home") return;

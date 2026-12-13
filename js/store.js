@@ -285,8 +285,10 @@ export function recordToolUsage(toolIds = []) {
   writeJSON(KEY_USAGE, usage);
 }
 
+export const MAX_TOOLS_PER_PROJECT = 3;
+
 export async function createProject({ name, notes = "", toolIds = [], files = [] }) {
-  const uniqueTools = [...new Set(toolIds.filter(Boolean))];
+  const uniqueTools = [...new Set(toolIds.filter(Boolean))].slice(0, MAX_TOOLS_PER_PROJECT);
   const projectId = uid("proj"), now = Date.now(), fileMeta = [];
   for (const item of files) {
     const f = item?.file instanceof File || item?.blob instanceof Blob ? (item.file || item.blob) : item;
@@ -303,7 +305,7 @@ export async function createProject({ name, notes = "", toolIds = [], files = []
   return project;
 }
 
-export async function addFilesToProject(projectId, files = []) {
+export async function addFilesToProject(projectId, files = [], { silent = false } = {}) {
   const list = getProjects(), project = list.find((p) => p.id === projectId);
   if (!project) return null;
   const now = Date.now(); project.files = project.files || [];
@@ -316,7 +318,8 @@ export async function addFilesToProject(projectId, files = []) {
     project.files.push({ id: fileId, name: fileName, folderPath, size: f.size, type: f.type || "application/octet-stream", addedAt: now });
   }
   project.updatedAt = now; writeJSON(KEY_PROJECTS, list);
-  window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project } }));
+  window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project, silent } }));
+  window.dispatchEvent(new CustomEvent("sp:project-files-changed", { detail: { project } }));
   return project;
 }
 
@@ -334,8 +337,22 @@ export async function deleteProjectFile(projectId, fileId) {
 export function attachToolToProject(projectId, toolId) {
   const list = getProjects(), p = list.find((x) => x.id === projectId);
   if (!p || !toolId) return null;
-  p.toolIds = [...new Set([...(p.toolIds || []), toolId])]; p.updatedAt = Date.now();
+  const current = [...new Set(p.toolIds || [])];
+  if (current.includes(toolId)) return p;
+  if (current.length >= MAX_TOOLS_PER_PROJECT) return p;
+  p.toolIds = [...current, toolId];
+  p.updatedAt = Date.now();
   writeJSON(KEY_PROJECTS, list); recordToolUsage([toolId]);
+  window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project: p } }));
+  return p;
+}
+
+export function removeToolFromProject(projectId, toolId) {
+  const list = getProjects(), p = list.find((x) => x.id === projectId);
+  if (!p || !toolId) return null;
+  p.toolIds = (p.toolIds || []).filter((id) => id !== toolId);
+  p.updatedAt = Date.now();
+  writeJSON(KEY_PROJECTS, list);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project: p } }));
   return p;
 }

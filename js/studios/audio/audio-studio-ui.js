@@ -1,15 +1,16 @@
-import { createProject as createAudioProject, clipDuration } from "./audio-project.js";
+import { createProject as createAudioProject, clipDuration, MAX_SONGS } from "./audio-project.js";
 import { registerAudioEngine } from "./audio-engine.js";
 import { createHistory } from "./audio-history.js";
-import { drawWaveform } from "./audio-waveform.js";
+import { computePeaks, drawWaveform } from "./audio-waveform.js";
+import { STEM_KEYS, STEM_META, mixSelectedStems, activeStemCount, createDefaultStemMask } from "./audio-stems.js";
 import { adapters, tools } from "../core/tool-registry.js";
 import { createScheduler } from "../core/task-scheduler.js";
 import { addFilesToProject, createProject as createStoredProject, getProject, getProjectFileRecord } from "../../store.js";
 
 const TOOL = "sp-audio-remix";
 const AUDIO_FILE_RE = /\.(wav|mp3|flac|ogg|m4a|aac|webm)$/i;
-const PX_PER_SECOND = 76;
-const TRACK_GUTTER = 284;
+const TRACK_ACCENTS = ["#f97316", "#0ea5e9", "#a855f7", "#10b981", "#f43f5e", "#eab308"];
+
 const htmlEscape = (value = "") => String(value)
   .replace(/&/g, "&amp;")
   .replace(/</g, "&lt;")
@@ -17,280 +18,1034 @@ const htmlEscape = (value = "") => String(value)
   .replace(/"/g, "&quot;");
 
 const STYLE = "<style>" + [
-".as-studio-shell{width:100%;max-width:1480px;margin:0 auto;padding:8px 0 38px;display:grid;gap:15px;color:var(--ink-primary);font-family:var(--apple-font)}",
-".as-panel,.as-topbar{background:var(--glass-surface);border:1px solid var(--glass-border);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-highlight),var(--glass-shadow);border-radius:23px}",
-".as-topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 18px;flex-wrap:wrap}.as-top-left{display:flex;align-items:center;gap:13px;min-width:0}",
-".as-back{width:40px;height:40px;flex:0 0 40px;border:1px solid var(--glass-border);border-radius:50%;background:var(--glass-bg);color:inherit;display:grid;place-items:center;cursor:pointer}",
-".as-brand-icon{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(252,122,0,.19),rgba(56,189,248,.15));border:1px solid rgba(252,122,0,.22);color:#e87920;font-size:17px}",
-".as-heading{min-width:0}.as-heading h1{font-size:clamp(19px,2.2vw,25px);font-weight:800;letter-spacing:-.65px;line-height:1.1;margin:0 0 5px}.as-heading p{font-size:12px;color:var(--ink-secondary);margin:0;overflow-wrap:anywhere}",
+".as-studio-shell{width:100%;max-width:1480px;margin:0 auto;padding:6px 0 42px;display:grid;gap:14px;color:var(--ink-primary);font-family:var(--apple-font);--as-surface:rgba(255,255,255,0.82);--as-well:rgba(241,245,249,0.88);--as-hairline:rgba(15,23,42,0.09);--as-lane-bg:#f8fafc;--as-grid-line:rgba(15,23,42,0.06)}",
+".hmpg-dark-mode .as-studio-shell{--as-surface:rgba(17,24,39,0.82);--as-well:rgba(9,13,22,0.92);--as-hairline:rgba(255,255,255,0.1);--as-lane-bg:#0a0f1a;--as-grid-line:rgba(255,255,255,0.06)}",
+".as-studio-shell.is-embedded{padding:0;gap:12px}",
+".as-panel,.as-topbar{background:var(--as-surface);border:1px solid var(--as-hairline);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-highlight),0 14px 34px rgba(15,23,42,0.08);border-radius:20px}",
+".hmpg-dark-mode .as-panel,.hmpg-dark-mode .as-topbar{box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 18px 40px rgba(0,0,0,0.42)}",
+".as-topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;flex-wrap:wrap}",
+".as-top-left{display:flex;align-items:center;gap:13px;min-width:0}",
+".as-back{width:40px;height:40px;flex:0 0 40px;border:1px solid var(--as-hairline);border-radius:12px;background:var(--as-well);color:inherit;display:grid;place-items:center;cursor:pointer;transition:transform .18s ease,border-color .18s ease}.as-back:hover{transform:translateY(-1px);border-color:rgba(249,115,22,.45)}",
+".as-brand-icon{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(249,115,22,.18),rgba(14,165,233,.14));border:1px solid rgba(249,115,22,.28);color:#f97316;font-size:17px}",
+".as-heading{min-width:0}.as-heading h1{font-size:clamp(18px,2.1vw,23px);font-weight:800;letter-spacing:-.55px;line-height:1.12;margin:0 0 3px}.as-heading p{font-size:12px;color:var(--ink-secondary);margin:0;overflow-wrap:anywhere}",
 ".as-top-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}",
-".as-btn{min-height:38px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 13px;border-radius:999px;border:1px solid var(--glass-border);background:var(--glass-bg);color:var(--ink-primary);font:600 12px var(--apple-font);cursor:pointer;transition:transform .2s var(--apple-spring),box-shadow .2s ease;white-space:nowrap}.as-btn:hover{transform:translateY(-1px);box-shadow:0 5px 15px rgba(15,23,42,.09)}.as-btn:disabled{opacity:.45;cursor:not-allowed;transform:none}",
-".as-btn-primary{background:linear-gradient(135deg,#fc7a00,#ffad45);border-color:rgba(255,255,255,.34);color:#fff;box-shadow:0 6px 18px rgba(252,122,0,.2)}.as-btn-dark{background:linear-gradient(135deg,#172033,#34445e);border-color:rgba(255,255,255,.12);color:#fff}.hmpg-dark-mode .as-btn-dark{background:linear-gradient(135deg,#f97316,#ea580c)}.as-btn-icon{width:36px;min-width:36px;padding:0}.as-file-input{display:none}",
-".as-session-name{width:160px;max-width:42vw;border:1px solid var(--glass-border);border-radius:999px;padding:8px 11px;background:var(--glass-bg);color:var(--ink-primary);font:600 11px var(--apple-font);outline:0}.as-session-name:focus{border-color:rgba(252,122,0,.55)}",
-".as-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.as-metric{min-width:0;padding:14px 16px;border-radius:18px;background:var(--glass-surface);border:1px solid var(--glass-border);box-shadow:var(--glass-highlight)}",
-".as-metric-label{display:flex;align-items:center;gap:7px;font-size:10px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--ink-secondary)}.as-metric-value{display:block;margin-top:7px;font-size:21px;font-weight:800;letter-spacing:-.6px;line-height:1.1;font-variant-numeric:tabular-nums}.as-metric-note{display:block;margin-top:4px;color:var(--ink-secondary);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-".as-workbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;flex-wrap:wrap}.as-arrange{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.as-control-label{display:block;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-secondary);margin-bottom:5px}",
-".as-mode-switch{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--glass-border);border-radius:999px;background:rgba(148,163,184,.1)}.as-mode{border:0;border-radius:999px;background:transparent;color:var(--ink-secondary);padding:8px 12px;font:650 11.5px var(--apple-font);cursor:pointer}.as-mode.is-active{background:var(--glass-surface);color:var(--ink-primary);box-shadow:0 2px 7px rgba(15,23,42,.12)}",
-".as-crossfade{display:grid;gap:4px;min-width:150px}.as-crossfade-row{display:flex;align-items:center;gap:7px}.as-crossfade input{width:88px;accent-color:#fc7a00}.as-crossfade output{min-width:30px;font-size:11px;color:var(--ink-secondary);font-variant-numeric:tabular-nums}.as-transport{display:flex;align-items:center;gap:7px;flex-wrap:wrap}",
-".as-editor{overflow:hidden}.as-editor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;border-bottom:1px solid rgba(148,163,184,.17);flex-wrap:wrap}.as-editor-title{display:flex;align-items:center;gap:10px}.as-editor-title h2{font-size:14px;font-weight:800;letter-spacing:-.2px;margin:0}.as-editor-title p{font-size:11px;color:var(--ink-secondary);margin:3px 0 0}",
-".as-live-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;border:1px solid rgba(16,185,129,.2);background:rgba(16,185,129,.08);color:#059669;font-size:10px;font-weight:750}.hmpg-dark-mode .as-live-pill{color:#6ee7b7}.as-dot{width:6px;height:6px;border-radius:50%;background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.12)}",
-".as-timeline-scroll{overflow:auto;max-width:100%;scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.5) transparent}.as-timeline-content{position:relative;min-width:100%;width:max-content}.as-timeline-head,.as-track-row{display:grid;grid-template-columns:var(--as-gutter,284px) var(--as-lane-width,760px)}.as-timeline-head{position:sticky;top:0;z-index:4;background:var(--glass-surface)}",
-".as-track-head-label{display:flex;align-items:center;padding:0 14px;min-height:43px;border-right:1px solid rgba(148,163,184,.16);font-size:9px;font-weight:800;letter-spacing:.12em;color:var(--ink-secondary)}.as-ruler{position:relative;height:43px;border-bottom:1px solid rgba(148,163,184,.2);background:repeating-linear-gradient(to right,rgba(148,163,184,.09) 0,rgba(148,163,184,.09) 1px,transparent 1px,transparent 76px)}",
-".as-ruler-tick{position:absolute;top:0;height:100%;border-left:1px solid rgba(148,163,184,.3);padding:7px 0 0 6px;color:var(--ink-secondary);font-size:10px;font-variant-numeric:tabular-nums}.as-ruler-tick:after{content:'';position:absolute;left:0;bottom:0;height:7px;border-left:1px solid rgba(148,163,184,.3)}",
-".as-track-row{min-height:126px;border-bottom:1px solid rgba(148,163,184,.15)}.as-track-panel{padding:11px 12px;border-right:1px solid rgba(148,163,184,.16);background:rgba(148,163,184,.035);display:grid;align-content:start;gap:8px;min-width:0}",
-".as-track-top{display:flex;align-items:center;gap:8px;min-width:0}.as-track-number{width:25px;height:25px;flex:0 0 25px;display:grid;place-items:center;border-radius:8px;background:rgba(148,163,184,.15);font-size:10px;font-weight:800;color:var(--ink-secondary)}.as-track-name{width:100%;min-width:0;border:0;border-bottom:1px solid transparent;outline:0;background:transparent;color:var(--ink-primary);font:700 12px var(--apple-font);padding:4px 2px}.as-track-name:focus{border-color:#fc7a00}.as-track-meta{font-size:10px;color:var(--ink-secondary);padding-left:33px;margin-top:-7px}",
-".as-track-buttons{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.as-mini-btn{height:25px;min-width:28px;padding:0 7px;border:1px solid var(--glass-border);border-radius:7px;background:var(--glass-bg);color:var(--ink-secondary);font:750 9px var(--apple-font);cursor:pointer}.as-mini-btn.is-active{background:rgba(252,122,0,.13);border-color:rgba(252,122,0,.38);color:#d96800}.hmpg-dark-mode .as-mini-btn.is-active{color:#ffb56b}.as-mini-btn:disabled{opacity:.3;cursor:not-allowed}",
-".as-basic-controls{display:grid;grid-template-columns:1fr 1fr;gap:7px}.as-control{display:grid;gap:4px;min-width:0}.as-control-caption{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:9px;color:var(--ink-secondary)}.as-control-caption b{font-size:9px;color:var(--ink-primary);font-variant-numeric:tabular-nums}.as-control input[type=range]{width:100%;height:12px;margin:0;accent-color:#fc7a00;cursor:pointer}",
-".as-advanced{border-top:1px solid rgba(148,163,184,.15);padding-top:5px}.as-advanced summary{font-size:10px;font-weight:700;color:var(--ink-secondary);cursor:pointer;list-style:none}.as-advanced summary::-webkit-details-marker{display:none}.as-advanced summary:after{content:'＋';float:right}.as-advanced[open] summary:after{content:'−'}.as-advanced-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px}",
-".as-track-lane{position:relative;min-height:126px;overflow:hidden;background-color:rgba(148,163,184,.025);background-image:repeating-linear-gradient(to right,rgba(148,163,184,.08) 0,rgba(148,163,184,.08) 1px,transparent 1px,transparent 76px)}.as-clip{position:absolute;top:14px;bottom:14px;min-width:110px;overflow:hidden;border:1px solid rgba(252,122,0,.38);border-radius:12px;background:linear-gradient(130deg,rgba(252,122,0,.14),rgba(56,189,248,.12));box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}.as-clip:before{content:'';position:absolute;inset:0 0 auto;height:20px;background:linear-gradient(90deg,rgba(252,122,0,.12),rgba(56,189,248,.07));pointer-events:none}",
-".as-wave{position:absolute;left:8px;right:8px;top:20px;width:calc(100% - 16px);height:58px;color:#e87920;opacity:.9}.hmpg-dark-mode .as-wave{color:#ffb66d}.as-clip-name{position:absolute;left:9px;top:5px;right:8px;z-index:1;font-size:9px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-primary)}",
-".as-playhead{position:absolute;z-index:3;top:43px;bottom:0;width:2px;left:284px;background:#fc7a00;box-shadow:0 0 9px rgba(252,122,0,.6);pointer-events:none}.as-playhead:before{content:'';position:absolute;top:-1px;left:-4px;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid #fc7a00}",
-".as-empty{min-height:245px;display:grid;place-items:center;text-align:center;padding:28px 18px;gap:8px;color:var(--ink-secondary)}.as-empty-icon{width:52px;height:52px;border-radius:17px;display:grid;place-items:center;background:rgba(252,122,0,.1);color:#e87920;font-size:20px;margin:0 auto 5px}.as-empty h3{font-size:15px;color:var(--ink-primary);margin:0}.as-empty p{font-size:12px;max-width:390px;line-height:1.55;margin:0}.as-empty button{margin-top:8px}",
-".as-bottom{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 15px}.as-status{display:flex;align-items:center;gap:8px;min-height:20px;color:var(--ink-secondary);font-size:11px}.as-status-dot{width:7px;height:7px;border-radius:50%;background:#94a3b8;flex:0 0 7px}.as-status-dot.is-working{background:#f59e0b;box-shadow:0 0 0 4px rgba(245,158,11,.13)}.as-status-dot.is-good{background:#10b981}",
-".as-master{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--ink-secondary)}.as-meter{width:92px;height:6px;border-radius:999px;background:rgba(148,163,184,.2);overflow:hidden}.as-meter-fill{height:100%;width:0;background:linear-gradient(90deg,#10b981,#f59e0b,#ef4444);transition:width .2s ease}",
-"@media(max-width:900px){.as-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.as-track-head-label,.as-track-panel{width:250px}.as-timeline-head,.as-track-row{grid-template-columns:250px var(--as-lane-width,760px)}.as-playhead{left:250px}}",
-"@media(max-width:620px){.as-studio-shell{gap:11px;padding-top:4px}.as-topbar{padding:12px;border-radius:18px}.as-brand-icon{width:36px;height:36px}.as-heading h1{font-size:18px}.as-top-actions{width:100%;justify-content:stretch}.as-top-actions .as-btn{flex:1}.as-summary{gap:7px}.as-metric{padding:11px}.as-metric-value{font-size:18px}.as-workbar{align-items:flex-start}.as-arrange{width:100%}.as-transport{width:100%}.as-transport .as-btn{flex:1}.as-editor-head{padding:12px}.as-playhead{left:250px}}",
-"</style>"
-].join("\n");
+".as-btn{min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 14px;border-radius:11px;border:1px solid var(--as-hairline);background:var(--as-well);color:var(--ink-primary);font:650 12px var(--apple-font);cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease,background .16s ease;white-space:nowrap}.as-btn:hover:not(:disabled){transform:translateY(-1px);border-color:rgba(249,115,22,.42);box-shadow:0 6px 16px rgba(15,23,42,.08)}.as-btn:disabled{opacity:.42;cursor:not-allowed;transform:none}",
+".as-btn-primary{background:linear-gradient(135deg,#f97316,#ea580c);border-color:rgba(255,255,255,.22);color:#fff;box-shadow:0 8px 20px rgba(249,115,22,.24)}.as-btn-primary:hover:not(:disabled){border-color:rgba(255,255,255,.45);box-shadow:0 10px 24px rgba(249,115,22,.32)}",
+".as-btn-dark{background:#0f172a;border-color:rgba(255,255,255,.12);color:#f8fafc}.hmpg-dark-mode .as-btn-dark{background:#f8fafc;color:#0f172a}",
+".as-btn-record{border-color:rgba(244,63,94,.35);color:#e11d48;background:rgba(244,63,94,.08)}.hmpg-dark-mode .as-btn-record{color:#fda4af}.as-btn-record.is-recording{background:#e11d48;color:#fff;border-color:#fb7185;animation:asRecPulse 1.2s ease-in-out infinite}",
+"@keyframes asRecPulse{0%,100%{box-shadow:0 0 0 0 rgba(225,29,72,.35)}50%{box-shadow:0 0 0 8px rgba(225,29,72,0)}}",
+".as-btn-icon{width:40px;min-width:40px;padding:0}.as-file-input{display:none}",
+".as-session-name{width:170px;max-width:42vw;min-height:40px;border:1px solid var(--as-hairline);border-radius:11px;padding:8px 11px;background:var(--as-well);color:var(--ink-primary);font:600 12px var(--apple-font);outline:0}.as-session-name:focus{border-color:#f97316}",
+".as-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}",
+".as-metric{min-width:0;padding:13px 15px;border-radius:16px;background:var(--as-surface);border:1px solid var(--as-hairline);box-shadow:var(--glass-highlight)}",
+".as-metric-label{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-secondary)}",
+".as-metric-value{display:block;margin-top:6px;font-size:20px;font-weight:800;letter-spacing:-.5px;line-height:1.1;font-variant-numeric:tabular-nums}",
+".as-metric-note{display:block;margin-top:4px;color:var(--ink-secondary);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+".as-workbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;flex-wrap:wrap}",
+".as-arrange{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.as-control-label{display:block;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-secondary);margin-bottom:5px}",
+".as-mode-switch{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--as-hairline);border-radius:10px;background:var(--as-well)}.as-mode{border:0;border-radius:8px;background:transparent;color:var(--ink-secondary);padding:7px 11px;font:650 11.5px var(--apple-font);cursor:pointer;min-height:34px}.as-mode.is-active{background:var(--as-surface);color:var(--ink-primary);box-shadow:0 2px 6px rgba(15,23,42,.1)}",
+".as-crossfade{display:grid;gap:4px;min-width:136px}.as-crossfade-row{display:flex;align-items:center;gap:7px}.as-crossfade input{width:84px;accent-color:#f97316}.as-crossfade output{min-width:30px;font-size:11px;color:var(--ink-secondary);font-variant-numeric:tabular-nums}",
+".as-ai-toggle{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:10px;border:1px solid var(--as-hairline);background:var(--as-well);font-size:11.5px;font-weight:650;cursor:pointer;min-height:40px}.as-ai-toggle input{accent-color:#f97316;width:15px;height:15px;margin:0}",
+".as-transport{display:flex;align-items:center;gap:7px;flex-wrap:wrap}",
+".as-editor{overflow:hidden;display:flex;flex-direction:column}.as-editor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;border-bottom:1px solid var(--as-hairline);flex-wrap:wrap}",
+".as-editor-title{display:flex;align-items:center;gap:10px;min-width:0}.as-editor-title h2{font-size:14px;font-weight:800;letter-spacing:-.2px;margin:0}.as-editor-title p{font-size:11.5px;color:var(--ink-secondary);margin:3px 0 0}",
+".as-editor-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
+".as-tool-btn{min-height:36px;padding:6px 10px;border-radius:9px;border:1px solid var(--as-hairline);background:var(--as-well);color:var(--ink-primary);font:650 11.5px var(--apple-font);display:inline-flex;align-items:center;gap:5px;cursor:pointer}.as-tool-btn:hover:not(:disabled){border-color:rgba(249,115,22,.45)}.as-tool-btn.is-active{background:rgba(249,115,22,.14);border-color:rgba(249,115,22,.45);color:#ea580c}.hmpg-dark-mode .as-tool-btn.is-active{color:#fdba74}.as-tool-btn.is-danger:hover:not(:disabled){border-color:rgba(239,68,68,.5);color:#ef4444}.as-tool-btn:disabled{opacity:.38;cursor:not-allowed}",
+".as-zoom-group{display:inline-flex;align-items:center;border:1px solid var(--as-hairline);border-radius:9px;background:var(--as-well);overflow:hidden}.as-zoom-group button{border:0;background:transparent;color:inherit;width:32px;height:34px;cursor:pointer;font-weight:700}.as-zoom-group span{padding:0 7px;font-size:11px;font-variant-numeric:tabular-nums;color:var(--ink-secondary)}",
+".as-timeline-scroll{overflow:auto;max-width:100%;flex:1;background:var(--as-lane-bg);scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.45) transparent}",
+".as-timeline-content{position:relative;min-width:100%;width:max-content}",
+".as-timeline-head,.as-track-row{display:grid;grid-template-columns:var(--as-gutter,304px) var(--as-lane-width,780px)}",
+".as-timeline-head{position:sticky;top:0;z-index:5;background:var(--as-surface);border-bottom:1px solid var(--as-hairline)}",
+".as-track-head-label{display:flex;align-items:center;justify-content:space-between;padding:0 12px;min-height:40px;border-right:1px solid var(--as-hairline);font-size:9.5px;font-weight:800;letter-spacing:.11em;color:var(--ink-secondary);position:sticky;left:0;z-index:6;background:var(--as-surface)}",
+".as-ruler{position:relative;height:40px;cursor:pointer;background:repeating-linear-gradient(to right,var(--as-grid-line) 0,var(--as-grid-line) 1px,transparent 1px,transparent var(--as-px-sec,76px))}",
+".as-ruler-tick{position:absolute;top:0;height:100%;border-left:1px solid rgba(148,163,184,.36);padding:6px 0 0 6px;color:var(--ink-secondary);font-size:10px;font-variant-numeric:tabular-nums;pointer-events:none}",
+".as-track-row{min-height:152px;border-bottom:1px solid var(--as-hairline)}",
+".as-track-panel{position:sticky;left:0;z-index:4;padding:10px 11px;border-right:1px solid var(--as-hairline);background:var(--as-surface);display:grid;align-content:start;gap:7px;min-width:0}",
+".as-track-top{display:flex;align-items:center;gap:7px;min-width:0}",
+".as-track-swatch{width:4px;height:22px;border-radius:3px;background:var(--as-accent,#f97316);flex-shrink:0}",
+".as-track-number{width:24px;height:24px;flex:0 0 24px;display:grid;place-items:center;border-radius:7px;background:var(--as-well);font-size:10px;font-weight:800;color:var(--ink-secondary)}",
+".as-track-name{width:100%;min-width:0;border:0;border-bottom:1px solid transparent;outline:0;background:transparent;color:var(--ink-primary);font:700 12.5px var(--apple-font);padding:3px 2px}.as-track-name:focus{border-color:#f97316}",
+".as-track-meta{font-size:10.5px;color:var(--ink-secondary);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+".as-stem-box{border:1px solid var(--as-hairline);border-radius:10px;padding:6px 7px;background:var(--as-well);display:grid;gap:5px}",
+".as-stem-head{display:flex;align-items:center;justify-content:space-between;font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-secondary)}",
+".as-stem-quick{display:flex;gap:4px}.as-stem-quick button{border:0;background:transparent;color:var(--ink-secondary);font:700 9.5px var(--apple-font);cursor:pointer;padding:1px 4px;border-radius:4px}.as-stem-quick button:hover{color:#f97316}",
+".as-stem-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}",
+".as-stem-btn{min-height:26px;padding:3px 6px;border-radius:7px;border:1px solid var(--as-hairline);background:var(--as-surface);color:var(--ink-secondary);font:650 10px var(--apple-font);display:flex;align-items:center;gap:5px;cursor:pointer;text-align:left;overflow:hidden}.as-stem-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.as-stem-led{width:6px;height:6px;border-radius:50%;background:rgba(148,163,184,.4);flex-shrink:0}",
+".as-stem-btn.is-on{color:var(--ink-primary);border-color:var(--stem-color,#f97316);background:rgba(249,115,22,.08)}.as-stem-btn.is-on .as-stem-led{background:var(--stem-color,#f97316);box-shadow:0 0 6px var(--stem-color,#f97316)}",
+".as-track-buttons{display:flex;align-items:center;gap:4px;flex-wrap:wrap}",
+".as-mini-btn{height:27px;min-width:29px;padding:0 7px;border:1px solid var(--as-hairline);border-radius:7px;background:var(--as-well);color:var(--ink-secondary);font:750 9.5px var(--apple-font);cursor:pointer}.as-mini-btn.is-active{background:rgba(249,115,22,.14);border-color:rgba(249,115,22,.45);color:#ea580c}.hmpg-dark-mode .as-mini-btn.is-active{color:#fdba74}.as-mini-btn:disabled{opacity:.3;cursor:not-allowed}",
+".as-basic-controls{display:grid;grid-template-columns:1fr 1fr;gap:7px}",
+".as-control{display:grid;gap:3px;min-width:0}.as-control-caption{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:9.5px;color:var(--ink-secondary)}.as-control-caption b{font-size:9.5px;color:var(--ink-primary);font-variant-numeric:tabular-nums}.as-control input[type=range]{width:100%;height:12px;margin:0;accent-color:#f97316;cursor:pointer}",
+".as-advanced{border-top:1px solid var(--as-hairline);padding-top:4px}.as-advanced summary{font-size:10px;font-weight:700;color:var(--ink-secondary);cursor:pointer;list-style:none}.as-advanced summary::-webkit-details-marker{display:none}.as-advanced summary:after{content:'+';float:right}.as-advanced[open] summary:after{content:'−'}.as-advanced-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding-top:6px}",
+".as-track-lane{position:relative;min-height:152px;overflow:hidden;background-image:repeating-linear-gradient(to right,var(--as-grid-line) 0,var(--as-grid-line) 1px,transparent 1px,transparent var(--as-px-sec,76px))}",
+".as-clip{position:absolute;top:14px;bottom:14px;min-width:36px;overflow:hidden;border:1.5px solid var(--as-accent,#f97316);border-radius:11px;background:linear-gradient(155deg,color-mix(in srgb,var(--as-accent,#f97316) 16%,transparent),color-mix(in srgb,var(--as-accent,#f97316) 5%,transparent));box-shadow:0 4px 12px rgba(15,23,42,.08);cursor:grab;user-select:none;touch-action:none;transition:box-shadow .12s ease,border-color .12s ease}",
+".as-clip:hover{box-shadow:0 6px 18px rgba(15,23,42,.14)}.as-clip.is-selected{border-width:2px;box-shadow:0 0 0 3px color-mix(in srgb,var(--as-accent,#f97316) 34%,transparent),0 8px 20px rgba(15,23,42,.18)}.as-clip.is-dragging{cursor:grabbing;opacity:.92;z-index:3}",
+".as-clip-head{position:absolute;left:0;right:0;top:0;height:21px;padding:0 8px;display:flex;align-items:center;justify-content:space-between;gap:6px;background:rgba(15,23,42,.07);border-bottom:1px solid rgba(148,163,184,.16);font-size:9.5px;font-weight:750;pointer-events:none}.hmpg-dark-mode .as-clip-head{background:rgba(255,255,255,.06)}",
+".as-clip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-primary)}.as-clip-time{font-variant-numeric:tabular-nums;color:var(--ink-secondary);flex-shrink:0}",
+".as-wave{position:absolute;left:4px;right:4px;top:24px;width:calc(100% - 8px);height:calc(100% - 28px);color:var(--as-accent,#f97316);opacity:.92;pointer-events:none}",
+".as-playhead{position:absolute;z-index:4;top:40px;bottom:0;width:2px;left:var(--as-gutter,304px);transform:translate3d(0,0,0);will-change:transform;background:#f97316;box-shadow:0 0 10px rgba(249,115,22,.65);pointer-events:none}",
+".as-playhead:before{content:'';position:absolute;top:-1px;left:-5px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #f97316}",
+".as-empty{min-height:240px;display:grid;place-items:center;text-align:center;padding:28px 18px;gap:8px;color:var(--ink-secondary)}.as-empty-icon{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:rgba(249,115,22,.12);color:#f97316;font-size:20px;margin:0 auto 5px}.as-empty h3{font-size:15px;color:var(--ink-primary);margin:0}.as-empty p{font-size:12.5px;max-width:410px;line-height:1.5;margin:0}.as-empty-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}",
+".as-bottom{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 15px}",
+".as-status{display:flex;align-items:center;gap:8px;min-height:20px;color:var(--ink-secondary);font-size:12px}.as-status-dot{width:7px;height:7px;border-radius:50%;background:#94a3b8;flex:0 0 7px}.as-status-dot.is-working{background:#f59e0b;box-shadow:0 0 0 4px rgba(245,158,11,.14)}.as-status-dot.is-good{background:#10b981}",
+".as-master{display:flex;align-items:center;gap:9px;font-size:11px;color:var(--ink-secondary);font-variant-numeric:tabular-nums}.as-meter{width:96px;height:6px;border-radius:999px;background:rgba(148,163,184,.22);overflow:hidden}.as-meter-fill{height:100%;width:0;background:linear-gradient(90deg,#10b981,#f59e0b,#ef4444);transition:width .18s ease}",
+".as-editor.is-fullscreen{position:fixed;inset:0;z-index:2200;border-radius:0;background:var(--page-bg);border:0;height:100dvh;width:100vw}",
+".as-fs-bar{display:none;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--as-hairline);background:var(--as-surface);flex-wrap:wrap}",
+".as-editor.is-fullscreen .as-fs-bar{display:flex}",
+".as-fs-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
+"@media(max-width:900px){.as-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}",
+"@media(max-width:640px){.as-topbar{padding:12px;border-radius:16px}.as-top-actions{width:100%}.as-top-actions .as-btn{flex:1}.as-metric{padding:11px}.as-metric-value{font-size:18px}.as-workbar{padding:11px 12px}.as-arrange{width:100%}.as-transport{width:100%}.as-transport .as-btn{flex:1;min-height:44px}.as-editor-head{padding:11px 12px}.as-editor-tools{width:100%;justify-content:space-between}.as-tool-btn{min-height:40px}}"
+].join("\n") + "</style>";
 
-async function runSteps(steps){
-  if(!tools.has(TOOL))registerAudioEngine(adapters,tools);
-  const result=await createScheduler(tools).run({id:"audio-studio",steps});
-  const failed=Object.values(result.steps).find(s=>s.status==="failed");
-  if(failed)throw new Error(failed.error);
+async function runSteps(steps) {
+  if (!tools.has(TOOL)) registerAudioEngine(adapters, tools);
+  const result = await createScheduler(tools).run({ id: "audio-studio", steps });
+  const failed = Object.values(result.steps).find((s) => s.status === "failed");
+  if (failed) throw new Error(failed.error);
   return result.steps;
 }
 
-export const audioStudioRoute={
-  parentTab:"room",
-  render:({params})=>{
-    const projectId=params?.project||"", saved=projectId?getProject(projectId):null;
-    return STYLE+
-      '<main class="as-studio-shell"><header class="as-topbar"><div class="as-top-left">'+
-      '<button type="button" class="as-back" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></button>'+
-      '<div class="as-brand-icon"><i class="fa-solid fa-wave-square"></i></div>'+
-      '<div class="as-heading"><h1>Audio Remix Studio</h1><p>'+(saved?htmlEscape(saved.name):"Standalone remix session")+'</p></div></div>'+
-      '<div class="as-top-actions">'+
-      (saved?'<span class="as-live-pill"><i class="as-dot"></i> SAVED IN PROJECT</span>':'<input class="as-session-name" type="text" maxlength="70" value="Audio Remix Session" aria-label="New project name"><button type="button" class="as-btn as-save-session"><i class="fa-solid fa-folder-plus"></i> Save as project</button>')+
-      '<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button><input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></header>'+
-      '<section class="as-summary">'+
-      '<div class="as-metric"><span class="as-metric-label"><i class="fa-solid fa-layer-group"></i> Tracks</span><strong class="as-metric-value as-track-count">0</strong><small class="as-metric-note">Songs in this session</small></div>'+
-      '<div class="as-metric"><span class="as-metric-label"><i class="fa-regular fa-clock"></i> Arrangement length</span><strong class="as-metric-value as-duration">00:00</strong><small class="as-metric-note as-mode-note">Layered mix</small></div>'+
-      '<div class="as-metric"><span class="as-metric-label"><i class="fa-solid fa-wave-square"></i> Sample rate</span><strong class="as-metric-value as-sample-rate">44.1 kHz</strong><small class="as-metric-note">Stereo master output</small></div>'+
-      '<div class="as-metric"><span class="as-metric-label"><i class="fa-solid fa-volume-high"></i> Master peak</span><strong class="as-metric-value as-peak">— dB</strong><small class="as-metric-note">After mix rendering</small></div></section>'+
-      '<section class="as-panel as-workbar"><div class="as-arrange"><div><span class="as-control-label">Arrangement</span><div class="as-mode-switch"><button type="button" class="as-mode is-active" data-mode="layer">Layered mix</button><button type="button" class="as-mode" data-mode="sequence">Song sequence</button></div></div>'+
-      '<label class="as-crossfade"><span class="as-control-label">Crossfade</span><span class="as-crossfade-row"><input class="as-crossfade-input" type="range" min="0" max="20" step="0.5" value="4"><output class="as-crossfade-value">4s</output></span></label></div>'+
-      '<div class="as-transport"><button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button><button type="button" class="as-btn as-btn-icon as-redo" title="Redo" aria-label="Redo"><i class="fa-solid fa-rotate-right"></i></button>'+
-      '<button type="button" class="as-btn as-btn-dark as-play"><i class="fa-solid fa-play"></i> Play mix</button><button type="button" class="as-btn as-stop"><i class="fa-solid fa-stop"></i> Stop</button><button type="button" class="as-btn as-btn-primary as-export"><i class="fa-solid fa-download"></i> Export WAV</button></div></section>'+
-      '<section class="as-panel as-editor"><div class="as-editor-head"><div class="as-editor-title"><i class="fa-solid fa-sliders"></i><div><h2>Multitrack arrangement</h2><p>Shape every song independently, then preview the complete mix.</p></div></div><span class="as-live-pill"><i class="as-dot"></i> EDITOR READY</span></div>'+
-      '<div class="as-timeline-scroll"><div class="as-timeline-content"><div class="as-timeline-head"><div class="as-track-head-label">TRACK / MIX CONTROLS</div><div class="as-ruler"></div></div><div class="as-playhead"></div>'+
-      '<div class="as-track-rows"><div class="as-empty"><div><div class="as-empty-icon"><i class="fa-solid fa-music"></i></div><h3>Your session is empty</h3><p>Add songs to build a layered remix or sequence them one after another.</p><button type="button" class="as-btn as-btn-primary as-empty-add">Import first song</button></div></div></div></div></div></section>'+
-      '<footer class="as-panel as-bottom"><div class="as-status" role="status"><i class="as-status-dot"></i><span class="as-status-text">Ready. Add songs to start editing.</span></div><div class="as-master"><span class="as-play-time">00:00</span><div class="as-meter"><div class="as-meter-fill"></div></div><span>MASTER</span></div></footer></main>';
-  },
-  mount(page,{params,navigate}){
-    const root=page.querySelector(".as-studio-shell");if(!root)return;
-    const $=s=>root.querySelector(s), projectId=params?.project||"", project=createAudioProject(), history=createHistory(project);
-    const sessionFiles=[],loaded=new Set(),projectAudioIds=new Set(),excluded=new Set(),settingsKey=projectId?"sp-audio-mix:"+projectId:"";
-    let ctx=null,source=null,rendered=null,playing=false,startedAt=0,offset=0,raf=0,dragging=false,mode="layer",duration=0;
-    const status=(msg,state)=>{
-      const dot=$(".as-status-dot");dot.className="as-status-dot"+(state==="working"?" is-working":state==="good"?" is-good":"");
-      $(".as-status-text").textContent=msg;
+export function mountAudioStudio(hostEl, { projectId = "", embedded = false, navigate = null, onMixSaved = null } = {}) {
+  if (!hostEl) return null;
+  const saved = projectId ? getProject(projectId) : null;
+
+  hostEl.innerHTML = STYLE +
+    `<main class="as-studio-shell${embedded ? " is-embedded" : ""}" data-testid="audio-studio-shell">` +
+    (embedded ? "" :
+      `<header class="as-topbar"><div class="as-top-left">` +
+      `<button type="button" class="as-back" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></button>` +
+      `<div class="as-brand-icon"><i class="fa-solid fa-wave-square"></i></div>` +
+      `<div class="as-heading"><h1>Audio Remix Studio</h1><p>${saved ? htmlEscape(saved.name) : "Up to 5 songs · Pre-split stems · 2-Pass AI blend"}</p></div></div>` +
+      `<div class="as-top-actions">` +
+      (saved
+        ? `<span class="as-metric-note" style="font-weight:700">Project: ${htmlEscape(saved.name)}</span>`
+        : `<input class="as-session-name" type="text" maxlength="70" value="Audio Remix Session" aria-label="New project name"><button type="button" class="as-btn as-save-session"><i class="fa-solid fa-folder-plus"></i> Save as project</button>`) +
+      `<button type="button" class="as-btn as-btn-record as-rec-btn"><i class="fa-solid fa-microphone"></i> <span>Record voice</span></button>` +
+      `<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button>` +
+      `<input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></header>`) +
+    (embedded ?
+      `<div class="as-topbar" style="padding:11px 14px"><div class="as-top-left"><div class="as-brand-icon" style="width:34px;height:34px;font-size:14px"><i class="fa-solid fa-wave-square"></i></div><div class="as-heading"><h1 style="font-size:16px">Audio Remix Studio</h1><p>Max 5 songs · Stem split · Cut &amp; drag · 2-Pass AI blend</p></div></div><div class="as-top-actions">` +
+      `<button type="button" class="as-btn as-btn-record as-rec-btn"><i class="fa-solid fa-microphone"></i> <span>Record voice</span></button>` +
+      `<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button>` +
+      `<input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></div>` : "") +
+    `<section class="as-summary">` +
+      `<div class="as-metric"><span class="as-metric-label"><i class="fa-solid fa-layer-group"></i> Songs</span><strong class="as-metric-value as-track-count">0 / 5</strong><small class="as-metric-note as-rec-count">0 voice recordings</small></div>` +
+      `<div class="as-metric"><span class="as-metric-label"><i class="fa-regular fa-clock"></i> Timeline</span><strong class="as-metric-value as-duration">00:00</strong><small class="as-metric-note as-mode-note">Layered mix</small></div>` +
+      `<div class="as-metric"><span class="as-metric-label"><i class="fa-solid fa-wand-magic-sparkles"></i> AI Engine</span><strong class="as-metric-value as-ai-stage">Standby</strong><small class="as-metric-note as-ai-note">Pass 1 on Play · Pass 2 after edit</small></div>` +
+      `<div class="as-metric"><span class="as-metric-label"><i class="fa-solid fa-volume-high"></i> Master peak</span><strong class="as-metric-value as-peak">— dB</strong><small class="as-metric-note as-sample-rate">44.1 kHz stereo</small></div>` +
+    `</section>` +
+    `<section class="as-panel as-workbar"><div class="as-arrange"><div><span class="as-control-label">Arrangement</span><div class="as-mode-switch"><button type="button" class="as-mode is-active" data-mode="layer">Layered mix</button><button type="button" class="as-mode" data-mode="sequence">Song sequence</button></div></div>` +
+      `<label class="as-crossfade"><span class="as-control-label">Crossfade</span><span class="as-crossfade-row"><input class="as-crossfade-input" type="range" min="0" max="20" step="0.5" value="4"><output class="as-crossfade-value">4s</output></span></label>` +
+      `<label class="as-ai-toggle" title="Auto-align tempo & polish edited seams on Play"><input type="checkbox" class="as-ai-check" checked><span>2-Pass AI Blend</span></label></div>` +
+      `<div class="as-transport">` +
+      `<button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>` +
+      `<button type="button" class="as-btn as-btn-icon as-redo" title="Redo" aria-label="Redo"><i class="fa-solid fa-rotate-right"></i></button>` +
+      `<button type="button" class="as-btn as-btn-dark as-play"><i class="fa-solid fa-play"></i> Play mix</button>` +
+      `<button type="button" class="as-btn as-stop"><i class="fa-solid fa-stop"></i> Stop</button>` +
+      (projectId ? `<button type="button" class="as-btn as-save-mix-proj"><i class="fa-solid fa-cloud-arrow-up"></i> Save to Project</button>` : "") +
+      `<button type="button" class="as-btn as-btn-primary as-export"><i class="fa-solid fa-download"></i> Export WAV</button></div></section>` +
+    `<section class="as-panel as-editor" data-testid="audio-editor">` +
+      `<div class="as-fs-bar">` +
+        `<div class="as-fs-group"><button type="button" class="as-tool-btn as-fs-exit"><i class="fa-solid fa-compress"></i> Exit Fullscreen</button><button type="button" class="as-btn as-btn-dark as-fs-play" style="min-height:36px;padding:6px 12px"><i class="fa-solid fa-play"></i> Play</button><button type="button" class="as-btn as-btn-record as-fs-rec" style="min-height:36px;padding:6px 12px"><i class="fa-solid fa-microphone"></i> Rec</button></div>` +
+        `<div class="as-fs-group"><button type="button" class="as-tool-btn as-fs-cut"><i class="fa-solid fa-scissors"></i> Cut</button><button type="button" class="as-tool-btn is-danger as-fs-del"><i class="fa-solid fa-eraser"></i> Remove</button><button type="button" class="as-tool-btn as-fs-zout">−</button><button type="button" class="as-tool-btn as-fs-zin">+</button></div>` +
+      `</div>` +
+      `<div class="as-editor-head"><div class="as-editor-title"><i class="fa-solid fa-sliders"></i><div><h2>Multitrack stem &amp; cut timeline</h2><p>Pick stems per song on the left · Tap ruler to place playhead · Cut, remove gaps &amp; drag segments.</p></div></div>` +
+      `<div class="as-editor-tools">` +
+        `<button type="button" class="as-tool-btn as-cut-btn" title="Split clip at playhead"><i class="fa-solid fa-scissors"></i> Cut at Playhead</button>` +
+        `<button type="button" class="as-tool-btn is-danger as-del-clip-btn" title="Delete selected segment and leave a silence gap" disabled><i class="fa-solid fa-eraser"></i> Delete Segment</button>` +
+        `<button type="button" class="as-tool-btn as-snap-btn is-active" title="Snap dragged segments to 0.25s grid"><i class="fa-solid fa-magnet"></i> Snap</button>` +
+        `<div class="as-zoom-group" aria-label="Timeline zoom"><button type="button" class="as-zoom-out" aria-label="Zoom out">−</button><span class="as-zoom-val">76px/s</span><button type="button" class="as-zoom-in" aria-label="Zoom in">+</button></div>` +
+        `<button type="button" class="as-tool-btn as-fullscreen-btn" title="Expand timeline to fullscreen focus"><i class="fa-solid fa-expand"></i> Fullscreen</button>` +
+      `</div></div>` +
+      `<div class="as-timeline-scroll" data-testid="timeline-scroll"><div class="as-timeline-content"><div class="as-timeline-head"><div class="as-track-head-label"><span>SONG STEMS &amp; MIX</span><span class="as-gutter-count">0/5</span></div><div class="as-ruler"></div></div><div class="as-playhead"></div>` +
+      `<div class="as-track-rows"><div class="as-empty"><div><div class="as-empty-icon"><i class="fa-solid fa-music"></i></div><h3>Ready for multi-song remixing</h3><p>Add up to 5 songs (auto-split into Lead, Backing, Guitar/Keys, Bass &amp; Drums) or record live vocals straight onto the timeline.</p><div class="as-empty-actions"><button type="button" class="as-btn as-btn-primary as-empty-add"><i class="fa-solid fa-plus"></i> Import first song</button><button type="button" class="as-btn as-btn-record as-empty-rec"><i class="fa-solid fa-microphone"></i> Record voice</button></div></div></div></div></div></div></section>` +
+    `<footer class="as-panel as-bottom"><div class="as-status" role="status"><i class="as-status-dot"></i><span class="as-status-text">Ready. Import up to 5 songs or record voice.</span></div><div class="as-master"><span class="as-play-time">00:00</span><div class="as-meter"><div class="as-meter-fill"></div></div><span>MASTER</span></div></footer></main>`;
+
+  const root = hostEl.querySelector(".as-studio-shell");
+  if (!root) return null;
+  const $ = (s) => root.querySelector(s);
+  const project = createAudioProject();
+  const history = createHistory(project);
+  const sessionFiles = [], loaded = new Set(), projectAudioIds = new Set(), excluded = new Set();
+  const settingsKey = projectId ? `sp-audio-mix:${projectId}` : "";
+
+  let ctx = null, source = null, rendered = null, playing = false, startedAt = 0, offset = 0, raf = 0;
+  let sliderDragging = false, mode = "layer", duration = 0;
+  let pxPerSec = 76, snapEnabled = true, isFullscreen = false;
+  let selectedClip = null; // { trackId, clipId }
+  let aiEnabled = true, hasPlayedPass1 = false, editsPendingPass2 = false, lastAiPass = 0, detectedAnchorBpm = null;
+
+  // Voice recording runtime state
+  let micRecording = false, micStream = null, micNode = null, micSource = null, micChunks = [], micRecTimer = 0, micRecStartMs = 0;
+
+  const getTrackGutter = () => {
+    if (isFullscreen && window.innerWidth <= 700) return 220;
+    if (window.innerWidth <= 680) return 246;
+    return 304;
+  };
+
+  const status = (msg, state) => {
+    const dot = $(".as-status-dot");
+    dot.className = "as-status-dot" + (state === "working" ? " is-working" : state === "good" ? " is-good" : "");
+    $(".as-status-text").textContent = msg;
+  };
+
+  const audio = () => {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error("This browser does not support Web Audio.");
+    ctx = ctx || new AC();
+    if (ctx.state === "suspended") ctx.resume();
+    return ctx;
+  };
+
+  const time = (s) => {
+    const n = Math.max(0, Number(s) || 0);
+    const m = Math.floor(n / 60), sec = Math.floor(n % 60);
+    return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+  };
+  const fineTime = (s) => `${Math.max(0, Number(s) || 0).toFixed(1)}s`;
+
+  const read = () => { try { return JSON.parse(localStorage.getItem(settingsKey) || "null"); } catch { return null; } };
+  const persist = () => {
+    if (!settingsKey) return;
+    const data = {
+      mode,
+      aiEnabled,
+      crossfade: Number($(".as-crossfade-input").value) || 0,
+      excluded: Array.from(excluded),
+      tracks: project.tracks.map((t) => ({
+        sourceId: t.sourceId || "",
+        name: t.name,
+        role: t.role || "song",
+        gain: t.gain,
+        pan: t.pan,
+        mute: t.mute,
+        solo: t.solo,
+        enabledStems: t.enabledStems,
+        clip: t.clips[0] ? { tempo: t.clips[0].tempo, semitones: t.clips[0].semitones, delay: t.clips[0].delay } : null,
+      })),
     };
-    const audio=()=>{
-      const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error("This browser does not support Web Audio.");
-      ctx=ctx||new AC();if(ctx.state==="suspended")ctx.resume();return ctx;
-    };
-    const time=s=>{const n=Math.max(0,Math.floor(Number(s)||0)),m=Math.floor(n/60),sec=n%60;return String(m).padStart(2,"0")+":"+String(sec).padStart(2,"0");};
-    const read=()=>{try{return JSON.parse(localStorage.getItem(settingsKey)||"null");}catch{return null;}};
-    const persist=()=>{
-      if(!settingsKey)return;
-      const data={mode,crossfade:Number($(".as-crossfade-input").value)||0,excluded:Array.from(excluded),
-        tracks:project.tracks.map(t=>({sourceId:t.sourceId||"",name:t.name,gain:t.gain,pan:t.pan,mute:t.mute,solo:t.solo,
-          clip:{tempo:t.clips[0].tempo,semitones:t.clips[0].semitones,delay:t.clips[0].delay}}))};
-      try{localStorage.setItem(settingsKey,JSON.stringify(data));}catch{status("Mix settings could not be saved.");}
-    };
-    const edited=()=>{rendered=null;$(".as-peak").textContent="— dB";$(".as-meter-fill").style.width="0%";status("Edits changed. Play the mix to hear the update.");};
-    const syncExcluded=()=>{
-      const active=new Set(project.tracks.map(t=>t.sourceId).filter(Boolean));
-      for(const id of projectAudioIds){if(active.has(id))excluded.delete(id);else excluded.add(id);}
-    };
-    const restore=()=>{
-      const saved=read();if(!saved)return;
-      mode=saved.mode==="sequence"?"sequence":"layer";$(".as-crossfade-input").value=String(Number(saved.crossfade??4));
-      (saved.excluded||[]).forEach(id=>excluded.add(id));
-      for(const [i,t] of project.tracks.entries()){
-        const item=(saved.tracks||[]).find(x=>x.sourceId&&x.sourceId===t.sourceId)||(saved.tracks||[]).find(x=>!x.sourceId&&x.name===t.name)||(saved.tracks||[])[i];
-        if(!item)continue;
-        if(item.name)t.name=item.name;
-        Object.assign(t,{gain:Number(item.gain??1),pan:Number(item.pan??0),mute:!!item.mute,solo:!!item.solo});
-        if(item.clip)Object.assign(t.clips[0],{tempo:Number(item.clip.tempo??1),semitones:Number(item.clip.semitones??0),delay:Number(item.clip.delay??0)});
+    try { localStorage.setItem(settingsKey, JSON.stringify(data)); } catch { /* quota */ }
+  };
+
+  const updateAiCard = () => {
+    const stageEl = $(".as-ai-stage"), noteEl = $(".as-ai-note");
+    if (!aiEnabled) {
+      stageEl.textContent = "Raw Mix";
+      noteEl.textContent = "AI tempo & seam blend bypassed";
+      return;
+    }
+    if (editsPendingPass2) {
+      stageEl.textContent = "Pass 2 Queued";
+      noteEl.textContent = "Edits made · Press Play to seamless-blend";
+    } else if (lastAiPass >= 2) {
+      stageEl.textContent = detectedAnchorBpm ? `${Math.round(detectedAnchorBpm)} BPM · Pass 2` : "Pass 2 Polished";
+      noteEl.textContent = "Vocal glue, splice fades & groove locked";
+    } else if (lastAiPass === 1) {
+      stageEl.textContent = detectedAnchorBpm ? `${Math.round(detectedAnchorBpm)} BPM · Pass 1` : "Pass 1 Synced";
+      noteEl.textContent = "Tempo matched · Pause & edit to refine";
+    } else {
+      stageEl.textContent = "Ready";
+      noteEl.textContent = "Pass 1 on Play · Pass 2 after pause/edit";
+    }
+  };
+
+  const edited = (reason = "Edits changed.") => {
+    rendered = null;
+    if (hasPlayedPass1) editsPendingPass2 = true;
+    $(".as-peak").textContent = "— dB";
+    $(".as-meter-fill").style.width = "0%";
+    updateAiCard();
+    status(hasPlayedPass1 ? `${reason} Press Play for Pass 2 AI seamless blend.` : `${reason} Press Play to auto-sync & mix.`);
+  };
+
+  const syncExcluded = () => {
+    const active = new Set(project.tracks.map((t) => t.sourceId).filter(Boolean));
+    for (const id of projectAudioIds) {
+      if (active.has(id)) excluded.delete(id);
+      else excluded.add(id);
+    }
+  };
+
+  const restore = () => {
+    const savedCfg = read();
+    if (!savedCfg) return;
+    mode = savedCfg.mode === "sequence" ? "sequence" : "layer";
+    if (typeof savedCfg.aiEnabled === "boolean") {
+      aiEnabled = savedCfg.aiEnabled;
+      $(".as-ai-check").checked = aiEnabled;
+    }
+    $(".as-crossfade-input").value = String(Number(savedCfg.crossfade ?? 4));
+    (savedCfg.excluded || []).forEach((id) => excluded.add(id));
+    for (const [i, t] of project.tracks.entries()) {
+      const item = (savedCfg.tracks || []).find((x) => x.sourceId && x.sourceId === t.sourceId)
+        || (savedCfg.tracks || []).find((x) => !x.sourceId && x.name === t.name)
+        || (savedCfg.tracks || [])[i];
+      if (!item) continue;
+      if (item.name) t.name = item.name;
+      Object.assign(t, { gain: Number(item.gain ?? 1), pan: Number(item.pan ?? 0), mute: !!item.mute, solo: !!item.solo });
+      if (item.enabledStems) t.enabledStems = { ...createDefaultStemMask(true), ...item.enabledStems };
+      if (item.clip && t.clips[0]) {
+        Object.assign(t.clips[0], { tempo: Number(item.clip.tempo ?? 1), semitones: Number(item.clip.semitones ?? 0), delay: Number(item.clip.delay ?? 0) });
       }
-    };
-    const slider=(label,min,max,step,value,set,layout,suffix)=>{
-      const wrap=document.createElement("label"),cap=document.createElement("span"),left=document.createElement("span"),right=document.createElement("b"),input=document.createElement("input");
-      wrap.className="as-control";cap.className="as-control-caption";input.type="range";input.min=min;input.max=max;input.step=step;input.value=value;left.textContent=label;
-      const show=()=>{right.textContent=Number(input.value).toFixed(step<1?2:0)+(suffix||"");};
-      input.addEventListener("input",()=>{if(!dragging){history.commit();dragging=true;}set(Number(input.value));show();edited();});
-      input.addEventListener("change",()=>{dragging=false;persist();if(layout)redrawTimeline();});
-      cap.append(left,right);wrap.append(cap,input);show();return wrap;
-    };
-    const toggle=(label,active,handler)=>{
-      const b=document.createElement("button");b.type="button";b.className="as-mini-btn"+(active?" is-active":"");b.textContent=label;
-      b.addEventListener("click",handler);return b;
-    };
-    const wave=clip=>{
-      const c=document.createElement("canvas");c.className="as-wave";c.width=720;c.height=58;c.setAttribute("role","img");c.setAttribute("aria-label","Audio waveform");
-      if(clip.peaks)drawWaveform(c,clip.peaks);return c;
-    };
-    const redrawTracks=()=>{
-      const rows=project.tracks.map((t,index)=>{
-        const clip=t.clips[0],row=document.createElement("div"),panel=document.createElement("div"),top=document.createElement("div");
-        row.className="as-track-row";panel.className="as-track-panel";top.className="as-track-top";
-        const no=document.createElement("span");no.className="as-track-number";no.textContent=String(index+1).padStart(2,"0");
-        const name=document.createElement("input");name.className="as-track-name";name.value=t.name;name.setAttribute("aria-label","Track name");
-        name.addEventListener("change",()=>{t.name=name.value.trim()||"Untitled track";edited();persist();const label=row.querySelector(".as-clip-name");if(label)label.textContent=t.name;});
-        top.append(no,name);
-        const meta=document.createElement("div");meta.className="as-track-meta";meta.textContent=time(clipDuration(clip))+" · "+Math.round(clip.sampleRate/1000)+" kHz";
-        const actions=document.createElement("div");actions.className="as-track-buttons";
-        const up=toggle("↑",false,()=>{if(index<1)return;history.commit();[project.tracks[index-1],project.tracks[index]]=[project.tracks[index],project.tracks[index-1]];edited();persist();redrawTimeline();});
-        const down=toggle("↓",false,()=>{if(index>=project.tracks.length-1)return;history.commit();[project.tracks[index+1],project.tracks[index]]=[project.tracks[index],project.tracks[index+1]];edited();persist();redrawTimeline();});
-        up.disabled=index===0;down.disabled=index===project.tracks.length-1;
-        actions.append(toggle("MUTE",t.mute,()=>{history.commit();t.mute=!t.mute;edited();persist();redrawTimeline();}),
-          toggle("SOLO",t.solo,()=>{history.commit();t.solo=!t.solo;edited();persist();redrawTimeline();}),up,down,
-          toggle("REMOVE",false,()=>{history.commit();if(t.sourceId)excluded.add(t.sourceId);project.removeTrack(t.id);edited();persist();redrawTimeline();}));
-        const basic=document.createElement("div");basic.className="as-basic-controls";
-        basic.append(slider("Volume",0,2,.05,t.gain,v=>t.gain=v,false,"×"),slider("Pan",-1,1,.05,t.pan,v=>t.pan=v,false,""));
-        const details=document.createElement("details"),summary=document.createElement("summary"),advanced=document.createElement("div");
-        details.className="as-advanced";summary.textContent="Tempo, pitch and timing";advanced.className="as-advanced-grid";
-        advanced.append(slider("Tempo",50,200,1,Math.round(clip.tempo*100),v=>clip.tempo=v/100,true,"%"),
-          slider("Pitch",-12,12,1,clip.semitones,v=>clip.semitones=v,false," st"),
-          slider("Start offset",0,120,1,clip.delay,v=>clip.delay=v,true,"s"));
-        details.append(summary,advanced);panel.append(top,meta,actions,basic,details);
-        const lane=document.createElement("div");lane.className="as-track-lane";
-        const clipBox=document.createElement("div");clipBox.className="as-clip";
-        clipBox.style.left=Math.max(0,clip.start)*PX_PER_SECOND+"px";clipBox.style.width=Math.max(112,clipDuration(clip)*PX_PER_SECOND)+"px";
-        const clipName=document.createElement("span");clipName.className="as-clip-name";clipName.textContent=t.name;clipBox.append(clipName,wave(clip));lane.appendChild(clipBox);
-        row.append(panel,lane);return row;
+    }
+  };
+
+  const refreshTrackWaveforms = (track) => {
+    for (const c of track.clips) {
+      const displayCh = track.role === "recording" || !c.stems
+        ? c.channels
+        : mixSelectedStems(c.channels, c.stems, track.enabledStems);
+      c.peaks = computePeaks(displayCh, 360);
+    }
+  };
+
+  const slider = (label, min, max, step, value, set, layout, suffix) => {
+    const wrap = document.createElement("label"), cap = document.createElement("span"), left = document.createElement("span"), right = document.createElement("b"), input = document.createElement("input");
+    wrap.className = "as-control"; cap.className = "as-control-caption"; input.type = "range"; input.min = min; input.max = max; input.step = step; input.value = value; left.textContent = label;
+    const show = () => { right.textContent = Number(input.value).toFixed(step < 1 ? 2 : 0) + (suffix || ""); };
+    input.addEventListener("input", () => { if (!sliderDragging) { history.commit(); sliderDragging = true; } set(Number(input.value)); show(); edited("Track mix adjusted."); });
+    input.addEventListener("change", () => { sliderDragging = false; persist(); if (layout) redrawTimeline(); });
+    cap.append(left, right); wrap.append(cap, input); show(); return wrap;
+  };
+
+  const toggle = (label, active, handler) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "as-mini-btn" + (active ? " is-active" : ""); b.textContent = label;
+    b.addEventListener("click", handler); return b;
+  };
+
+  const wave = (clip, accent) => {
+    const c = document.createElement("canvas"); c.className = "as-wave"; c.width = 360; c.height = 68;
+    c.style.color = accent; c.setAttribute("role", "img"); c.setAttribute("aria-label", "Audio waveform");
+    if (clip.peaks) requestAnimationFrame(() => drawWaveform(c, clip.peaks));
+    return c;
+  };
+
+  const updateToolbarStates = () => {
+    const delBtn = $(".as-del-clip-btn"), fsDelBtn = $(".as-fs-del");
+    const hasSel = Boolean(selectedClip && project.tracks.some((t) => t.id === selectedClip.trackId && t.clips.some((c) => c.id === selectedClip.clipId)));
+    if (delBtn) delBtn.disabled = !hasSel;
+    if (fsDelBtn) fsDelBtn.disabled = !hasSel;
+    const cutBtn = $(".as-cut-btn"), fsCutBtn = $(".as-fs-cut");
+    if (cutBtn) cutBtn.disabled = !project.tracks.length;
+    if (fsCutBtn) fsCutBtn.disabled = !project.tracks.length;
+
+    const songs = project.songCount();
+    const importBtns = root.querySelectorAll(".as-import");
+    importBtns.forEach((b) => {
+      b.disabled = songs >= MAX_SONGS;
+      b.innerHTML = songs >= MAX_SONGS
+        ? '<i class="fa-solid fa-check"></i> 5/5 Songs Max'
+        : `<i class="fa-solid fa-plus"></i> Add songs (${songs}/${MAX_SONGS})`;
+    });
+  };
+
+  const bindClipDrag = (clipBox, track, clip) => {
+    clipBox.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.stopPropagation();
+      selectedClip = { trackId: track.id, clipId: clip.id };
+      root.querySelectorAll(".as-clip").forEach((el) => el.classList.toggle("is-selected", el.dataset.clipId === clip.id));
+      updateToolbarStates();
+      if (mode === "sequence") return; // Sequence mode auto-chains clips; Layer mode allows full horizontal drag
+
+      const startX = e.clientX;
+      const origDelay = clip.delay;
+      let moved = false;
+      clipBox.setPointerCapture?.(e.pointerId);
+
+      const onMove = (ev) => {
+        const dx = ev.clientX - startX;
+        if (!moved && Math.abs(dx) < 4) return;
+        if (!moved) {
+          moved = true;
+          history.commit();
+          clipBox.classList.add("is-dragging");
+        }
+        let nextSec = Math.max(0, origDelay + dx / pxPerSec);
+        if (snapEnabled) nextSec = Math.round(nextSec * 4) / 4;
+        clipBox.style.left = (nextSec * pxPerSec) + "px";
+        const timeEl = clipBox.querySelector(".as-clip-time");
+        if (timeEl) timeEl.textContent = `${fineTime(nextSec)} · ${fineTime(clipDuration(clip))}`;
+        clipBox.dataset.pendingDelay = String(nextSec);
+      };
+
+      const onEnd = () => {
+        clipBox.removeEventListener("pointermove", onMove);
+        clipBox.removeEventListener("pointerup", onEnd);
+        clipBox.removeEventListener("pointercancel", onEnd);
+        clipBox.classList.remove("is-dragging");
+        if (moved) {
+          const finalSec = Number(clipBox.dataset.pendingDelay ?? origDelay);
+          project.moveClip(track.id, clip.id, finalSec);
+          edited(`Moved segment to ${fineTime(clip.delay)}.`);
+          persist();
+          redrawTimeline();
+        }
+      };
+
+      clipBox.addEventListener("pointermove", onMove);
+      clipBox.addEventListener("pointerup", onEnd);
+      clipBox.addEventListener("pointercancel", onEnd);
+    });
+  };
+
+  const redrawTracks = () => {
+    const rows = project.tracks.map((t, index) => {
+      const accent = t.role === "recording" ? "#f43f5e" : TRACK_ACCENTS[index % TRACK_ACCENTS.length];
+      const primaryClip = t.clips[0];
+      const row = document.createElement("div"), panel = document.createElement("div"), top = document.createElement("div");
+      row.className = "as-track-row";
+      row.style.setProperty("--as-accent", accent);
+      panel.className = "as-track-panel";
+      top.className = "as-track-top";
+
+      const swatch = document.createElement("span"); swatch.className = "as-track-swatch";
+      const no = document.createElement("span"); no.className = "as-track-number"; no.textContent = t.role === "recording" ? "REC" : String(index + 1).padStart(2, "0");
+      const name = document.createElement("input"); name.className = "as-track-name"; name.value = t.name; name.setAttribute("aria-label", "Track name");
+      name.addEventListener("change", () => {
+        t.name = name.value.trim() || "Untitled track";
+        t.clips.forEach((c) => { c.label = t.name; });
+        edited("Renamed track.");
+        persist();
+        redrawTimeline();
       });
-      if(!rows.length){
-        const empty=document.createElement("div");empty.className="as-empty";
-        empty.innerHTML='<div><div class="as-empty-icon"><i class="fa-solid fa-music"></i></div><h3>Your session is empty</h3><p>Add songs to build a layered remix or sequence them one after another.</p><button type="button" class="as-btn as-btn-primary as-empty-add">Import first song</button></div>';
-        $(".as-track-rows").replaceChildren(empty);$(".as-empty-add")?.addEventListener("click",()=>$(".as-file-input").click());
-      }else $(".as-track-rows").replaceChildren(...rows);
-    };
-    const redrawTimeline=()=>{
-      project.arrange(mode,Number($(".as-crossfade-input").value)||0);
-      const ends=project.tracks.flatMap(t=>t.clips.map(c=>Math.max(0,c.start)+clipDuration(c)));
-      duration=ends.length?Math.max.apply(null,ends):0;
-      const display=Math.max(20,duration),width=Math.max(760,display*PX_PER_SECOND),content=$(".as-timeline-content");
-      content.style.setProperty("--as-gutter",TRACK_GUTTER+"px");content.style.setProperty("--as-lane-width",width+"px");content.style.width=(TRACK_GUTTER+width)+"px";
-      const ruler=$(".as-ruler");ruler.style.width=width+"px";ruler.replaceChildren();
-      const tickStep=display<=45?5:display<=180?10:30;
-      for(let t=0;t<=display;t+=tickStep){const tick=document.createElement("span");tick.className="as-ruler-tick";tick.style.left=t*PX_PER_SECOND+"px";tick.textContent=time(t);ruler.appendChild(tick);}
-      redrawTracks();
-      $(".as-track-count").textContent=String(project.tracks.length);$(".as-duration").textContent=time(duration);$(".as-sample-rate").textContent=(project.sampleRate/1000).toFixed(1)+" kHz";
-      $(".as-mode-note").textContent=mode==="sequence"?"Songs play one after another":"Songs play together";$(".as-crossfade-value").textContent=Number($(".as-crossfade-input").value)+"s";
-      root.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("is-active",b.dataset.mode===mode));
-      updatePlayhead();
-    };
-    const updatePlayhead=()=>{$(".as-playhead").style.left=(TRACK_GUTTER+offset*PX_PER_SECOND)+"px";$(".as-play-time").textContent=time(offset);};
-    const addAudio=async(file,id)=>{
-      const buffer=await audio().decodeAudioData(await file.arrayBuffer());
-      if(!project.tracks.length)project.sampleRate=buffer.sampleRate;
-      const channels=Array.from({length:Math.min(2,buffer.numberOfChannels)},(_,i)=>buffer.getChannelData(i).slice());
-      history.commit();const track=project.addTrack(file.name.replace(/\.[^.]+$/,""));track.sourceId=id||"";
-      const clip=project.addClip(track,{channels,sampleRate:buffer.sampleRate});
-      try{clip.peaks=(await runSteps([{id:"wave",tool:TOOL,capability:"audio.waveform",input:{channels,buckets:720}}])).wave.output.peaks;}
-      catch(e){status("Song loaded; waveform could not be generated: "+e.message);}
-    };
-    const loadProjectAudio=async()=>{
-      if(!projectId)return;
-      const saved=getProject(projectId);if(!saved){status("Project not found. Return to Room.");return;}
-      const previous=read();(previous?.excluded||[]).forEach(id=>excluded.add(id));
-      const files=(saved.files||[]).filter(f=>String(f.type||"").startsWith("audio/")||AUDIO_FILE_RE.test(f.name||""));
-      for(const meta of files){
-        projectAudioIds.add(meta.id);if(loaded.has(meta.id)||excluded.has(meta.id))continue;
-        try{
-          const record=await getProjectFileRecord(meta.id);if(!record?.blob)throw new Error("Saved file record missing.");
-          const file=new File([record.blob],meta.name||record.name||"audio-file",{type:meta.type||record.type||record.blob.type||"application/octet-stream"});
-          await addAudio(file,meta.id);loaded.add(meta.id);
-        }catch(e){status("Could not load "+meta.name+": "+e.message);}
+      top.append(swatch, no, name);
+
+      const bpmText = t.aiFeatures?.bpm ? ` · ${Math.round(t.aiFeatures.bpm)} BPM` : "";
+      const stemSummary = t.role === "recording" ? "Voice Mic" : `${activeStemCount(t.enabledStems)}/5 stems`;
+      const meta = document.createElement("div"); meta.className = "as-track-meta";
+      meta.textContent = `${t.clips.length} seg · ${stemSummary}${bpmText}`;
+
+      panel.append(top, meta);
+
+      // Left-side pre-edit Stem Selector Box for songs
+      if (t.role !== "recording") {
+        const stemBox = document.createElement("div"); stemBox.className = "as-stem-box";
+        const stemHead = document.createElement("div"); stemHead.className = "as-stem-head";
+        const stemLabel = document.createElement("span"); stemLabel.textContent = "Active Stems";
+        const stemQuick = document.createElement("div"); stemQuick.className = "as-stem-quick";
+
+        const applyStemMask = (mask, desc) => {
+          history.commit();
+          t.enabledStems = { ...mask };
+          refreshTrackWaveforms(t);
+          edited(desc);
+          persist();
+          redrawTimeline();
+        };
+
+        const btnAll = document.createElement("button"); btnAll.type = "button"; btnAll.textContent = "All";
+        btnAll.addEventListener("click", () => applyStemMask(createDefaultStemMask(true), `${t.name}: all stems active.`));
+        const btnInst = document.createElement("button"); btnInst.type = "button"; btnInst.textContent = "Inst";
+        btnInst.title = "Guitar/Keys + Bass + Drums only (remove vocals)";
+        btnInst.addEventListener("click", () => applyStemMask({ mainVoice: false, backingVoice: false, guitarKeys: true, bass: true, drums: true }, `${t.name}: instrumental stems selected.`));
+        stemQuick.append(btnAll, btnInst);
+        stemHead.append(stemLabel, stemQuick);
+
+        const stemGrid = document.createElement("div"); stemGrid.className = "as-stem-grid";
+        for (const key of STEM_KEYS) {
+          const info = STEM_META[key];
+          const isOn = t.enabledStems?.[key] !== false;
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "as-stem-btn" + (isOn ? " is-on" : "");
+          b.style.setProperty("--stem-color", info.color);
+          b.dataset.stemKey = key;
+          b.dataset.trackId = t.id;
+          b.setAttribute("aria-pressed", isOn ? "true" : "false");
+          b.title = `Toggle ${info.label} stem on ${t.name}`;
+          b.innerHTML = `<i class="as-stem-led"></i><span>${info.label}</span>`;
+          b.addEventListener("click", () => {
+            history.commit();
+            t.enabledStems[key] = !(t.enabledStems[key] !== false);
+            refreshTrackWaveforms(t);
+            edited(`${t.name} ${info.label} ${t.enabledStems[key] ? "enabled" : "muted"}.`);
+            persist();
+            redrawTimeline();
+          });
+          stemGrid.appendChild(b);
+        }
+        stemBox.append(stemHead, stemGrid);
+        panel.appendChild(stemBox);
       }
-      restore();redrawTimeline();persist();status(files.length?project.tracks.length+" song(s) loaded from project "+saved.name+".":"Project ready. Add audio files to begin.");
-    };
-    const importStandalone=async(files)=>{
-      for(const file of files){try{await addAudio(file,"");sessionFiles.push(file);}catch(e){status("Could not read "+file.name+": "+e.message);}}
-      redrawTimeline();status(project.tracks.length+" song(s) ready in this session.");
-    };
-    const buildMix=async()=>{
-      if(!project.tracks.length){status("Add at least one audio file first.");return null;}
-      project.arrange(mode,Number($(".as-crossfade-input").value)||0);redrawTimeline();persist();status("Rendering your arrangement…","working");
-      await new Promise(r=>setTimeout(r,25));
-      try{
-        const out=await runSteps([{id:"mix",tool:TOOL,capability:"audio.mix",input:{project}}]),mix=out.mix.output;
-        const buffer=audio().createBuffer(2,mix.length,mix.sampleRate);buffer.copyToChannel(mix.channels[0],0);buffer.copyToChannel(mix.channels[1],1);rendered=buffer;
-        const peak=Math.max(0,Number(mix.peak)||0),db=peak?20*Math.log10(peak):-Infinity;
-        $(".as-peak").textContent=Number.isFinite(db)?db.toFixed(1)+" dB":"−∞ dB";$(".as-meter-fill").style.width=Math.min(100,peak*100)+"%";
-        status("Mix rendered. Ready to play.","good");return out;
-      }catch(e){status("Could not render this mix: "+e.message);return null;}
-    };
-    const stopSource=()=>{const old=source;source=null;if(old){old.onended=null;try{old.stop();}catch{}try{old.disconnect();}catch{}}};
-    const setPlayLabel=()=>{$(".as-play").innerHTML=playing?'<i class="fa-solid fa-pause"></i> Pause mix':'<i class="fa-solid fa-play"></i> Play mix';};
-    const stopPlayback=reset=>{playing=false;if(raf)cancelAnimationFrame(raf);raf=0;stopSource();if(reset)offset=0;setPlayLabel();updatePlayhead();};
-    const pause=()=>{if(!playing||!ctx)return;offset=Math.min(rendered?.duration||0,Math.max(0,ctx.currentTime-startedAt));stopPlayback(false);};
-    const play=async()=>{
-      if(!rendered){const out=await buildMix();if(!out||!rendered)return;}
-      const ac=audio();if(offset>=rendered.duration)offset=0;stopSource();
-      const next=ac.createBufferSource();next.buffer=rendered;next.connect(ac.destination);source=next;playing=true;startedAt=ac.currentTime-offset;setPlayLabel();
-      next.onended=()=>{if(source!==next)return;source=null;playing=false;offset=0;if(raf)cancelAnimationFrame(raf);raf=0;setPlayLabel();updatePlayhead();status("Playback finished.","good");};
-      next.start(0,offset);
-      const tick=()=>{if(!playing)return;offset=Math.min(rendered.duration,Math.max(0,ac.currentTime-startedAt));updatePlayhead();if(playing)raf=requestAnimationFrame(tick);};
-      raf=requestAnimationFrame(tick);status("Playing your mix.","good");
-    };
-    const saveSession=async()=>{
-      const btn=$(".as-save-session");btn.disabled=true;status("Saving session and source songs to a new project…","working");
-      try{const saved=await createStoredProject({name:$(".as-session-name").value.trim()||"Audio Remix Session",notes:"Created in Audio Remix Studio.",toolIds:[TOOL],files:sessionFiles});navigate("audio-studio",{project:saved.id});}
-      catch(e){btn.disabled=false;status("Could not create project: "+e.message);}
-    };
-    const importFiles=async(files)=>{
-      if(!files.length)return;stopPlayback(true);
-      if(projectId){status("Adding songs to project storage…","working");try{await addFilesToProject(projectId,files);await loadProjectAudio();}catch(e){status("Could not save songs: "+e.message);}}
-      else{status("Reading audio files…","working");await importStandalone(files);}
-    };
-    $(".as-back").addEventListener("click",()=>{if(projectId)navigate("room/workspace",{project:projectId});else navigate("room");});
-    $(".as-import").addEventListener("click",()=>$(".as-file-input").click());
-    $(".as-file-input").addEventListener("change",async e=>{const files=Array.from(e.target.files||[]);e.target.value="";await importFiles(files);});
-    $(".as-save-session")?.addEventListener("click",saveSession);
-    root.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{mode=b.dataset.mode==="sequence"?"sequence":"layer";edited();redrawTimeline();persist();}));
-    $(".as-crossfade-input").addEventListener("input",()=>{$(".as-crossfade-value").textContent=Number($(".as-crossfade-input").value)+"s";edited();});
-    $(".as-crossfade-input").addEventListener("change",()=>{redrawTimeline();persist();});
-    $(".as-undo").addEventListener("click",()=>{if(history.undo()){syncExcluded();edited();redrawTimeline();persist();}});
-    $(".as-redo").addEventListener("click",()=>{if(history.redo()){syncExcluded();edited();redrawTimeline();persist();}});
-    $(".as-play").addEventListener("click",()=>{if(playing)pause();else play().catch(e=>status("Playback failed: "+e.message));});
-    $(".as-stop").addEventListener("click",()=>stopPlayback(true));
-    $(".as-export").addEventListener("click",async()=>{
-      if(!project.tracks.length){status("Add at least one audio file before exporting.");return;}
-      const btn=$(".as-export");btn.disabled=true;stopPlayback(true);
-      try{
-        project.arrange(mode,Number($(".as-crossfade-input").value)||0);redrawTimeline();persist();status("Preparing WAV export…","working");
-        const out=await runSteps([{id:"mix",tool:TOOL,capability:"audio.mix",input:{project}},{id:"wav",tool:TOOL,capability:"audio.export",after:["mix"]}]);
-        const url=URL.createObjectURL(new Blob([out.wav.output.wav],{type:"audio/wav"}));
-        const base=(getProject(projectId)?.name||$(".as-session-name")?.value||"sp-flow-remix").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-        const a=Object.assign(document.createElement("a"),{href:url,download:base+"-mix.wav"});document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
-        status("WAV exported successfully.","good");
-      }catch(e){status("WAV export failed: "+e.message);}finally{btn.disabled=false;}
+
+      const actions = document.createElement("div"); actions.className = "as-track-buttons";
+      const up = toggle("↑", false, () => { if (index < 1) return; history.commit(); [project.tracks[index - 1], project.tracks[index]] = [project.tracks[index], project.tracks[index - 1]]; edited("Reordered track."); persist(); redrawTimeline(); });
+      const down = toggle("↓", false, () => { if (index >= project.tracks.length - 1) return; history.commit(); [project.tracks[index + 1], project.tracks[index]] = [project.tracks[index], project.tracks[index + 1]]; edited("Reordered track."); persist(); redrawTimeline(); });
+      up.disabled = index === 0; down.disabled = index === project.tracks.length - 1;
+      actions.append(
+        toggle("MUTE", t.mute, () => { history.commit(); t.mute = !t.mute; edited(t.mute ? `Muted ${t.name}.` : `Unmuted ${t.name}.`); persist(); redrawTimeline(); }),
+        toggle("SOLO", t.solo, () => { history.commit(); t.solo = !t.solo; edited(`Updated solo for ${t.name}.`); persist(); redrawTimeline(); }),
+        up, down,
+        toggle("REMOVE", false, () => {
+          history.commit();
+          if (t.sourceId) excluded.add(t.sourceId);
+          project.removeTrack(t.id);
+          if (selectedClip?.trackId === t.id) {
+            const firstT = project.tracks.find((tr) => tr.clips.length);
+            selectedClip = firstT ? { trackId: firstT.id, clipId: firstT.clips[0].id } : null;
+          }
+          edited(`Removed ${t.name}.`);
+          persist();
+          redrawTimeline();
+        })
+      );
+
+      const basic = document.createElement("div"); basic.className = "as-basic-controls";
+      basic.append(
+        slider("Volume", 0, 2, .05, t.gain, (v) => { t.gain = v; t.manualGainLocked = true; }, false, "×"),
+        slider("Pan", -1, 1, .05, t.pan, (v) => { t.pan = v; t.manualPanLocked = true; }, false, "")
+      );
+      panel.append(actions, basic);
+
+      if (primaryClip) {
+        const details = document.createElement("details"), summary = document.createElement("summary"), advanced = document.createElement("div");
+        details.className = "as-advanced"; summary.textContent = "Tempo, pitch & start"; advanced.className = "as-advanced-grid";
+        advanced.append(
+          slider("Tempo", 60, 180, 1, Math.round(primaryClip.tempo * 100), (v) => { t.manualTempoLocked = true; t.clips.forEach((c) => { c.tempo = v / 100; }); }, true, "%"),
+          slider("Pitch", -12, 12, 1, primaryClip.semitones, (v) => { t.clips.forEach((c) => { c.semitones = v; }); }, false, " st")
+        );
+        details.append(summary, advanced);
+        panel.appendChild(details);
+      }
+
+      const lane = document.createElement("div"); lane.className = "as-track-lane"; lane.dataset.trackId = t.id;
+      for (const clip of t.clips) {
+        const clipBox = document.createElement("div");
+        const isSel = selectedClip && selectedClip.trackId === t.id && selectedClip.clipId === clip.id;
+        clipBox.className = "as-clip" + (isSel ? " is-selected" : "");
+        clipBox.dataset.clipId = clip.id;
+        clipBox.dataset.trackId = t.id;
+        clipBox.style.left = Math.max(0, clip.start * pxPerSec) + "px";
+        clipBox.style.width = Math.max(40, clipDuration(clip) * pxPerSec) + "px";
+
+        const cHead = document.createElement("div"); cHead.className = "as-clip-head";
+        const cName = document.createElement("span"); cName.className = "as-clip-name"; cName.textContent = clip.label || t.name;
+        const cTime = document.createElement("span"); cTime.className = "as-clip-time"; cTime.textContent = `${fineTime(clip.start)} · ${fineTime(clipDuration(clip))}`;
+        cHead.append(cName, cTime);
+        clipBox.append(cHead, wave(clip, accent));
+        bindClipDrag(clipBox, t, clip);
+        lane.appendChild(clipBox);
+      }
+
+      row.append(panel, lane);
+      return row;
     });
-    $(".as-timeline-scroll").addEventListener("click",e=>{
-      if(e.target.closest(".as-track-panel"))return;
-      const rect=$(".as-timeline-content").getBoundingClientRect(),seconds=Math.max(0,(e.clientX-rect.left-TRACK_GUTTER)/PX_PER_SECOND),wasPlaying=playing;
-      if(wasPlaying)pause();offset=Math.min(duration,seconds);updatePlayhead();if(wasPlaying)play().catch(err=>status("Could not seek: "+err.message));
-    });
-    const timeline=$(".as-timeline-scroll");
-    timeline.addEventListener("dragover",e=>{e.preventDefault();timeline.classList.add("is-dragging");});
-    timeline.addEventListener("dragleave",()=>timeline.classList.remove("is-dragging"));
-    timeline.addEventListener("drop",async e=>{e.preventDefault();timeline.classList.remove("is-dragging");await importFiles(Array.from(e.dataTransfer?.files||[]).filter(f=>String(f.type||"").startsWith("audio/")||AUDIO_FILE_RE.test(f.name||"")));});
+
+    if (!rows.length) {
+      const empty = document.createElement("div"); empty.className = "as-empty";
+      empty.innerHTML = '<div><div class="as-empty-icon"><i class="fa-solid fa-music"></i></div><h3>Ready for multi-song remixing</h3><p>Add up to 5 songs (auto-split into Lead, Backing, Guitar/Keys, Bass &amp; Drums) or record live vocals straight onto the timeline.</p><div class="as-empty-actions"><button type="button" class="as-btn as-btn-primary as-empty-add"><i class="fa-solid fa-plus"></i> Import first song</button><button type="button" class="as-btn as-btn-record as-empty-rec"><i class="fa-solid fa-microphone"></i> Record voice</button></div></div>';
+      $(".as-track-rows").replaceChildren(empty);
+      $(".as-empty-add")?.addEventListener("click", () => $(".as-file-input").click());
+      $(".as-empty-rec")?.addEventListener("click", () => toggleMicRecord());
+    } else {
+      $(".as-track-rows").replaceChildren(...rows);
+    }
+  };
+
+  const updatePlayhead = () => {
+    const gutter = getTrackGutter();
+    const head = $(".as-playhead");
+    head.style.left = gutter + "px";
+    head.style.transform = `translate3d(${Math.round(offset * pxPerSec)}px, 0, 0)`;
+    $(".as-play-time").textContent = time(offset);
+  };
+
+  const redrawTimeline = () => {
+    const gutter = getTrackGutter();
+    project.arrange(mode, Number($(".as-crossfade-input").value) || 0);
+    const ends = project.tracks.flatMap((t) => t.clips.map((c) => Math.max(0, c.start) + clipDuration(c)));
+    duration = ends.length ? Math.max.apply(null, ends) : 0;
+    const display = Math.max(18, Math.ceil(duration + 4));
+    const width = Math.max(680, display * pxPerSec);
+    const content = $(".as-timeline-content");
+    content.style.setProperty("--as-gutter", gutter + "px");
+    content.style.setProperty("--as-lane-width", width + "px");
+    content.style.setProperty("--as-px-sec", pxPerSec + "px");
+    content.style.width = (gutter + width) + "px";
+
+    const ruler = $(".as-ruler"); ruler.style.width = width + "px"; ruler.replaceChildren();
+    const tickStep = pxPerSec >= 110 ? 2 : display <= 40 ? 5 : display <= 150 ? 10 : 30;
+    for (let t = 0; t <= display; t += tickStep) {
+      const tick = document.createElement("span"); tick.className = "as-ruler-tick"; tick.style.left = (t * pxPerSec) + "px"; tick.textContent = time(t);
+      ruler.appendChild(tick);
+    }
+
+    redrawTracks();
+    const songs = project.songCount();
+    const recs = project.tracks.filter((t) => t.role === "recording").length;
+    $(".as-track-count").textContent = `${songs} / ${MAX_SONGS}`;
+    $(".as-gutter-count").textContent = `${songs}/${MAX_SONGS}`;
+    $(".as-rec-count").textContent = `${recs} voice recording${recs === 1 ? "" : "s"}`;
+    $(".as-duration").textContent = time(duration);
+    $(".as-sample-rate").textContent = (project.sampleRate / 1000).toFixed(1) + " kHz stereo";
+    $(".as-mode-note").textContent = mode === "sequence" ? "Clips play end-to-end" : "Cut & drag tracks together";
+    $(".as-crossfade-value").textContent = Number($(".as-crossfade-input").value) + "s";
+    $(".as-zoom-val").textContent = `${pxPerSec}px/s`;
+    root.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("is-active", b.dataset.mode === mode));
+    updateToolbarStates();
+    updateAiCard();
+    updatePlayhead();
+  };
+
+  const addAudio = async (file, id, { role = "song" } = {}) => {
+    if (role !== "recording" && !project.canAddSong()) {
+      status(`5-song limit reached. Remove a song or record a voice layer instead.`);
+      return null;
+    }
+    const buffer = await audio().decodeAudioData(await file.arrayBuffer());
+    if (!project.tracks.length) project.sampleRate = buffer.sampleRate;
+    const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i).slice());
+    history.commit();
+    const track = project.addTrack(file.name.replace(/\.[^.]+$/, ""), { role });
+    track.sourceId = id || "";
+    const clip = project.addClip(track, { channels, sampleRate: buffer.sampleRate, delay: role === "recording" ? offset : 0 });
+
+    if (role !== "recording") {
+      try {
+        status(`Analyzing & separating stems for ${track.name}…`, "working");
+        const out = await runSteps([{
+          id: "stems",
+          tool: TOOL,
+          capability: "audio.stems",
+          input: { channels, sampleRate: buffer.sampleRate, enabledStems: track.enabledStems, buckets: 360 },
+        }]);
+        clip.stems = out.stems.output.stems;
+        clip.peaks = out.stems.output.peaks;
+        track.aiFeatures = out.stems.output.features;
+      } catch (e) {
+        clip.peaks = computePeaks(channels, 360);
+        status(`Song loaded; stem split fallback active (${e.message}).`);
+      }
+    } else {
+      clip.peaks = computePeaks(channels, 360);
+    }
+    selectedClip = { trackId: track.id, clipId: clip.id };
+    return track;
+  };
+
+  const loadProjectAudio = async () => {
+    if (!projectId) return;
+    const savedProj = getProject(projectId);
+    if (!savedProj) { status("Project not found. Return to Room."); return; }
+    const previous = read();
+    (previous?.excluded || []).forEach((id) => excluded.add(id));
+    const files = (savedProj.files || []).filter((f) => String(f.type || "").startsWith("audio/") || AUDIO_FILE_RE.test(f.name || ""));
+    for (const meta of files) {
+      if (!project.canAddSong()) break;
+      projectAudioIds.add(meta.id);
+      if (loaded.has(meta.id) || excluded.has(meta.id)) continue;
+      try {
+        const record = await getProjectFileRecord(meta.id);
+        if (!record?.blob) throw new Error("Saved file record missing.");
+        const file = new File([record.blob], meta.name || record.name || "audio-file", { type: meta.type || record.type || record.blob.type || "application/octet-stream" });
+        await addAudio(file, meta.id);
+        loaded.add(meta.id);
+      } catch (e) {
+        status("Could not load " + meta.name + ": " + e.message);
+      }
+    }
+    restore();
+    project.tracks.forEach(refreshTrackWaveforms);
     redrawTimeline();
-    if(projectId)loadProjectAudio().catch(e=>status("Studio could not load: "+e.message));
-    else status("Standalone session. Import songs, then save them into a project when ready.");
-  }
+    persist();
+    status(files.length ? `${project.songCount()} song(s) separated into stems and ready.` : "Project ready. Import up to 5 songs or record voice.");
+  };
+
+  const importStandalone = async (files) => {
+    let added = 0;
+    for (const file of files) {
+      if (!project.canAddSong()) {
+        status(`Loaded ${added} file(s). Maximum ${MAX_SONGS} songs per mix reached.`);
+        break;
+      }
+      try {
+        const tr = await addAudio(file, "");
+        if (tr) { sessionFiles.push(file); added++; }
+      } catch (e) {
+        status("Could not read " + file.name + ": " + e.message);
+      }
+    }
+    redrawTimeline();
+    if (added) status(`${project.songCount()} song(s) stem-split & ready. Press Play for AI Blend.`, "good");
+  };
+
+  const cutAtPlayhead = () => {
+    if (!project.tracks.length) return;
+    let didSplit = false;
+    history.commit();
+    const targetTrack = selectedClip ? project.tracks.find((t) => t.id === selectedClip.trackId) : null;
+    const targetClip = targetTrack?.clips.find((c) => c.id === selectedClip?.clipId);
+    if (targetClip && offset > targetClip.start + 0.08 && offset < targetClip.start + clipDuration(targetClip) - 0.08) {
+      const split = project.splitClipAt(targetTrack.id, targetClip.id, offset);
+      if (split) { selectedClip = { trackId: targetTrack.id, clipId: split[1].id }; didSplit = true; }
+    }
+    if (!didSplit) {
+      for (const t of project.tracks) {
+        for (const c of [...t.clips]) {
+          if (offset > c.start + 0.08 && offset < c.start + clipDuration(c) - 0.08) {
+            const split = project.splitClipAt(t.id, c.id, offset);
+            if (split && !selectedClip) selectedClip = { trackId: t.id, clipId: split[1].id };
+            if (split) {
+              selectedClip = { trackId: t.id, clipId: split[1].id };
+              didSplit = true;
+            }
+          }
+        }
+      }
+    }
+    if (!didSplit) {
+      status("Place the playhead inside a segment before cutting.");
+      return;
+    }
+    edited(`Cut segment at ${fineTime(offset)}.`);
+    persist();
+    redrawTimeline();
+  };
+
+  const deleteSelectedSegment = () => {
+    if (!selectedClip) return;
+    history.commit();
+    const tid = selectedClip.trackId;
+    const ok = project.removeClip(tid, selectedClip.clipId);
+    if (!ok) return;
+    const remTrack = project.tracks.find((t) => t.id === tid && t.clips.length) || project.tracks.find((t) => t.clips.length);
+    selectedClip = remTrack ? { trackId: remTrack.id, clipId: remTrack.clips[0].id } : null;
+    edited("Removed cut segment — silent gap preserved on timeline.");
+    persist();
+    redrawTimeline();
+  };
+
+  const toggleMicRecord = async () => {
+    const btns = root.querySelectorAll(".as-rec-btn, .as-fs-rec");
+    if (micRecording) {
+      micRecording = false;
+      clearInterval(micRecTimer);
+      try { micNode?.disconnect(); } catch {}
+      try { micSource?.disconnect(); } catch {}
+      try { micStream?.getTracks().forEach((tr) => tr.stop()); } catch {}
+      micNode = null; micSource = null; micStream = null;
+      btns.forEach((b) => { b.classList.remove("is-recording"); b.innerHTML = '<i class="fa-solid fa-microphone"></i> <span>Record voice</span>'; });
+
+      const totalLen = micChunks.reduce((s, a) => s + a.length, 0);
+      if (totalLen > 128) {
+        const ac = audio();
+        const merged = new Float32Array(totalLen);
+        let p = 0;
+        for (const chunk of micChunks) { merged.set(chunk, p); p += chunk.length; }
+        micChunks = [];
+        history.commit();
+        const recNum = project.tracks.filter((t) => t.role === "recording").length + 1;
+        const track = project.addTrack(`Voice Take ${recNum}`, { role: "recording" });
+        const clip = project.addClip(track, {
+          channels: [merged, merged.slice()],
+          sampleRate: ac.sampleRate,
+          delay: offset,
+        });
+        clip.peaks = computePeaks(clip.channels, 360);
+        selectedClip = { trackId: track.id, clipId: clip.id };
+        edited(`Recorded voice take (${fineTime(totalLen / ac.sampleRate)}) placed at ${fineTime(offset)}.`);
+        persist();
+        redrawTimeline();
+      } else {
+        micChunks = [];
+        status("Voice capture was too short.");
+      }
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      status("Microphone capture is unavailable in this browser context.");
+      return;
+    }
+    try {
+      stopPlayback(false);
+      const ac = audio();
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      micSource = ac.createMediaStreamSource(micStream);
+      micChunks = [];
+      micNode = ac.createScriptProcessor(2048, 1, 1);
+      micNode.onaudioprocess = (ev) => {
+        if (!micRecording) return;
+        micChunks.push(ev.inputBuffer.getChannelData(0).slice());
+      };
+      micSource.connect(micNode);
+      micNode.connect(ac.destination);
+      micRecording = true;
+      micRecStartMs = Date.now();
+      btns.forEach((b) => { b.classList.add("is-recording"); b.innerHTML = '<i class="fa-solid fa-stop"></i> <span>Stop 0.0s</span>'; });
+      micRecTimer = setInterval(() => {
+        const sec = ((Date.now() - micRecStartMs) / 1000).toFixed(1);
+        btns.forEach((b) => { const sp = b.querySelector("span"); if (sp) sp.textContent = `Stop ${sec}s`; });
+      }, 150);
+      status(`Recording voice onto timeline at ${fineTime(offset)}…`, "working");
+    } catch (e) {
+      status(`Microphone access unavailable: ${e.message}`);
+    }
+  };
+
+  const buildMix = async ({ forcePass = null } = {}) => {
+    if (!project.tracks.length) { status("Add at least one song or voice recording first."); return null; }
+    const pass = forcePass || (hasPlayedPass1 && editsPendingPass2 ? 2 : 1);
+    project.aiBlendEnabled = aiEnabled;
+    project.aiPass = pass;
+    project.arrange(mode, Number($(".as-crossfade-input").value) || 0);
+    status(aiEnabled ? (pass >= 2 ? "Running Pass 2 AI seamless splice & vocal blend…" : "Running Pass 1 AI tempo & groove blend…") : "Rendering raw multitrack mix…", "working");
+    await new Promise((r) => setTimeout(r, 25));
+
+    try {
+      const cap = aiEnabled ? "audio.ai_blend" : "audio.mix";
+      const out = await runSteps([{ id: "mix", tool: TOOL, capability: cap, input: { project, pass } }]);
+      const mix = out.mix.output;
+      if (!mix.length) { status("All segments are muted or empty."); return null; }
+      const buffer = audio().createBuffer(2, mix.length, mix.sampleRate);
+      buffer.copyToChannel(mix.channels[0], 0);
+      buffer.copyToChannel(mix.channels[1] || mix.channels[0], 1);
+      rendered = buffer;
+
+      if (aiEnabled) {
+        hasPlayedPass1 = true;
+        editsPendingPass2 = false;
+        lastAiPass = pass;
+        if (mix.plan?.anchorBpm) detectedAnchorBpm = mix.plan.anchorBpm;
+      }
+
+      const peak = Math.max(0, Number(mix.peak) || 0), db = peak ? 20 * Math.log10(peak) : -Infinity;
+      $(".as-peak").textContent = Number.isFinite(db) ? db.toFixed(1) + " dB" : "−∞ dB";
+      $(".as-meter-fill").style.width = Math.min(100, peak * 100) + "%";
+      redrawTimeline();
+      persist();
+      status(aiEnabled ? (pass >= 2 ? "Pass 2 AI blend complete — seams & vocals tuned." : `Pass 1 groove sync ready (${Math.round(detectedAnchorBpm || 120)} BPM). Pause & edit to refine.`) : "Mix rendered.", "good");
+      return out;
+    } catch (e) {
+      status("Could not render mix: " + e.message);
+      return null;
+    }
+  };
+
+  const stopSource = () => {
+    const old = source; source = null;
+    if (old) { old.onended = null; try { old.stop(); } catch {} try { old.disconnect(); } catch {} }
+  };
+  const setPlayLabel = () => {
+    const html = playing ? '<i class="fa-solid fa-pause"></i> Pause' : '<i class="fa-solid fa-play"></i> Play mix';
+    $(".as-play").innerHTML = html;
+    const fsP = $(".as-fs-play");
+    if (fsP) fsP.innerHTML = playing ? '<i class="fa-solid fa-pause"></i> Pause' : '<i class="fa-solid fa-play"></i> Play';
+  };
+  const stopPlayback = (reset) => {
+    playing = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0; stopSource();
+    if (ctx && ctx.state === "running") ctx.suspend().catch(() => {});
+    if (reset) offset = 0;
+    setPlayLabel();
+    updatePlayhead();
+  };
+  const pause = () => {
+    if (!playing || !ctx) return;
+    offset = Math.min(rendered?.duration || 0, Math.max(0, ctx.currentTime - startedAt));
+    stopPlayback(false);
+    status("Paused — cut segments, drag clips, or toggle stems, then press Play.");
+  };
+  const play = async () => {
+    if (!rendered || editsPendingPass2) {
+      const out = await buildMix();
+      if (!out || !rendered) return;
+    }
+    const ac = audio();
+    if (offset >= rendered.duration) offset = 0;
+    stopSource();
+    const next = ac.createBufferSource();
+    next.buffer = rendered;
+    next.connect(ac.destination);
+    source = next; playing = true; startedAt = ac.currentTime - offset;
+    setPlayLabel();
+    next.onended = () => {
+      if (source !== next) return;
+      source = null; playing = false; offset = 0;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0; setPlayLabel(); updatePlayhead();
+      status("Playback finished.", "good");
+    };
+    next.start(0, offset);
+    const tick = () => {
+      if (!playing) return;
+      offset = Math.min(rendered.duration, Math.max(0, ac.currentTime - startedAt));
+      updatePlayhead();
+      if (playing) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    status(lastAiPass >= 2 ? "Playing Pass 2 AI-blended master." : "Playing Pass 1 synced mix.", "good");
+  };
+
+  const renderWavBuffer = async () => {
+    const pass = aiEnabled ? (hasPlayedPass1 || project.tracks.some((t) => t.role === "recording" || t.clips.length > 1) ? 2 : 1) : 0;
+    project.aiBlendEnabled = aiEnabled;
+    project.aiPass = pass;
+    project.arrange(mode, Number($(".as-crossfade-input").value) || 0);
+    const out = await runSteps([
+      { id: "mix", tool: TOOL, capability: aiEnabled ? "audio.ai_blend" : "audio.mix", input: { project, pass } },
+      { id: "wav", tool: TOOL, capability: "audio.export", after: ["mix"] },
+    ]);
+    return out.wav.output.wav;
+  };
+
+  const saveSession = async () => {
+    const btn = $(".as-save-session"); btn.disabled = true;
+    status("Saving session and source songs to a new project…", "working");
+    try {
+      const savedProj = await createStoredProject({
+        name: $(".as-session-name").value.trim() || "Audio Remix Session",
+        notes: "Created in Audio Remix Studio.",
+        toolIds: [TOOL],
+        files: sessionFiles,
+      });
+      if (navigate) navigate("audio-studio", { project: savedProj.id });
+    } catch (e) {
+      btn.disabled = false;
+      status("Could not create project: " + e.message);
+    }
+  };
+
+  const importFiles = async (files) => {
+    if (!files.length) return;
+    stopPlayback(true);
+    if (projectId) {
+      status("Adding songs to project storage…", "working");
+      try {
+        await addFilesToProject(projectId, files, { silent: embedded });
+        await loadProjectAudio();
+      } catch (e) {
+        status("Could not save songs: " + e.message);
+      }
+    } else {
+      status("Importing and separating stems…", "working");
+      await importStandalone(files);
+    }
+  };
+
+  const setFullscreen = (on) => {
+    isFullscreen = Boolean(on);
+    $(".as-editor").classList.toggle("is-fullscreen", isFullscreen);
+    const fsBtn = $(".as-fullscreen-btn");
+    if (fsBtn) fsBtn.innerHTML = isFullscreen ? '<i class="fa-solid fa-compress"></i> Exit' : '<i class="fa-solid fa-expand"></i> Fullscreen';
+    redrawTimeline();
+  };
+
+  $(".as-back")?.addEventListener("click", () => {
+    stopPlayback(true);
+    if (navigate) navigate(projectId ? "room/workspace" : "room", projectId ? { project: projectId } : {});
+  });
+  root.querySelectorAll(".as-import").forEach((b) => b.addEventListener("click", () => $(".as-file-input").click()));
+  $(".as-file-input").addEventListener("change", async (e) => { const files = Array.from(e.target.files || []); e.target.value = ""; await importFiles(files); });
+  root.querySelectorAll(".as-rec-btn, .as-fs-rec").forEach((b) => b.addEventListener("click", () => toggleMicRecord()));
+  $(".as-save-session")?.addEventListener("click", saveSession);
+  root.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+    mode = b.dataset.mode === "sequence" ? "sequence" : "layer";
+    edited(`Switched to ${mode} mode.`);
+    redrawTimeline();
+    persist();
+  }));
+  $(".as-crossfade-input").addEventListener("input", () => { $(".as-crossfade-value").textContent = Number($(".as-crossfade-input").value) + "s"; edited("Crossfade updated."); });
+  $(".as-crossfade-input").addEventListener("change", () => { redrawTimeline(); persist(); });
+  $(".as-ai-check").addEventListener("change", (e) => { aiEnabled = Boolean(e.target.checked); edited(aiEnabled ? "2-Pass AI Blend enabled." : "AI Blend bypassed."); persist(); });
+  $(".as-undo").addEventListener("click", () => { if (history.undo()) { syncExcluded(); project.tracks.forEach(refreshTrackWaveforms); edited("Undid edit."); redrawTimeline(); persist(); } });
+  $(".as-redo").addEventListener("click", () => { if (history.redo()) { syncExcluded(); project.tracks.forEach(refreshTrackWaveforms); edited("Redid edit."); redrawTimeline(); persist(); } });
+  root.querySelectorAll(".as-play, .as-fs-play").forEach((b) => b.addEventListener("click", () => {
+    if (playing) pause();
+    else play().catch((e) => status("Playback failed: " + e.message));
+  }));
+  $(".as-stop").addEventListener("click", () => stopPlayback(true));
+  root.querySelectorAll(".as-cut-btn, .as-fs-cut").forEach((b) => b.addEventListener("click", cutAtPlayhead));
+  root.querySelectorAll(".as-del-clip-btn, .as-fs-del").forEach((b) => b.addEventListener("click", deleteSelectedSegment));
+  $(".as-snap-btn").addEventListener("click", (e) => { snapEnabled = !snapEnabled; e.currentTarget.classList.toggle("is-active", snapEnabled); });
+  root.querySelectorAll(".as-zoom-in, .as-fs-zin").forEach((b) => b.addEventListener("click", () => { pxPerSec = Math.min(160, pxPerSec + 16); redrawTimeline(); }));
+  root.querySelectorAll(".as-zoom-out, .as-fs-zout").forEach((b) => b.addEventListener("click", () => { pxPerSec = Math.max(28, pxPerSec - 16); redrawTimeline(); }));
+  $(".as-fullscreen-btn").addEventListener("click", () => setFullscreen(!isFullscreen));
+  $(".as-fs-exit").addEventListener("click", () => setFullscreen(false));
+
+  $(".as-export").addEventListener("click", async () => {
+    if (!project.tracks.length) { status("Add at least one audio file before exporting."); return; }
+    const btn = $(".as-export"); btn.disabled = true; stopPlayback(true);
+    try {
+      status("Mastering final WAV with AI blend…", "working");
+      const wav = await renderWavBuffer();
+      const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+      const base = (getProject(projectId)?.name || $(".as-session-name")?.value || "sp-flow-remix").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const a = Object.assign(document.createElement("a"), { href: url, download: `${base}-mix.wav` });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      status("WAV exported cleanly.", "good");
+    } catch (e) {
+      status("WAV export failed: " + e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $(".as-save-mix-proj")?.addEventListener("click", async () => {
+    if (!projectId || !project.tracks.length) { status("Add at least one track before saving mix."); return; }
+    const btn = $(".as-save-mix-proj"); btn.disabled = true; stopPlayback(false);
+    try {
+      status("Rendering & saving master WAV into Project Files…", "working");
+      const wav = await renderWavBuffer();
+      const fileName = `sp-mix-${new Date().toISOString().slice(11, 19).replace(/:/g, "")}.wav`;
+      const wavFile = new File([wav], fileName, { type: "audio/wav" });
+      const updated = await addFilesToProject(projectId, [wavFile], { silent: embedded });
+      const latestMeta = updated?.files?.[updated.files.length - 1] || { name: fileName, type: "audio/wav", size: wav.byteLength };
+      status(`Saved ${fileName} to Project Files.`, "good");
+      if (typeof onMixSaved === "function") onMixSaved(latestMeta, updated);
+    } catch (e) {
+      status("Could not save mix: " + e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $(".as-timeline-scroll").addEventListener("click", (e) => {
+    if (e.target.closest(".as-track-panel") || e.target.closest(".as-clip")) return;
+    const gutter = getTrackGutter();
+    const rect = $(".as-timeline-content").getBoundingClientRect();
+    const seconds = Math.max(0, (e.clientX - rect.left - gutter) / pxPerSec);
+    const wasPlaying = playing;
+    if (wasPlaying) pause();
+    offset = Math.min(Math.max(duration, 18), seconds);
+    updatePlayhead();
+    if (wasPlaying) play().catch((err) => status("Could not seek: " + err.message));
+  });
+
+  const timeline = $(".as-timeline-scroll");
+  timeline.addEventListener("dragover", (e) => { e.preventDefault(); timeline.classList.add("is-dragging"); });
+  timeline.addEventListener("dragleave", () => timeline.classList.remove("is-dragging"));
+  timeline.addEventListener("drop", async (e) => {
+    e.preventDefault(); timeline.classList.remove("is-dragging");
+    await importFiles(Array.from(e.dataTransfer?.files || []).filter((f) => String(f.type || "").startsWith("audio/") || AUDIO_FILE_RE.test(f.name || "")));
+  });
+
+  redrawTimeline();
+  if (projectId) loadProjectAudio().catch((e) => status("Studio could not load: " + e.message));
+  else status("Standalone session. Import up to 5 songs or record voice.");
+
+  return {
+    project,
+    importFiles,
+    redrawTimeline,
+    setFullscreen,
+    destroy() {
+      stopPlayback(true);
+      if (micRecording) toggleMicRecord();
+    },
+  };
+}
+
+export const audioStudioRoute = {
+  parentTab: "room",
+  render: () => '<div class="as-route-host"></div>',
+  mount(page, { params, navigate }) {
+    const host = page.querySelector(".as-route-host");
+    if (!host) return;
+    mountAudioStudio(host, { projectId: params?.project || "", embedded: false, navigate });
+  },
 };

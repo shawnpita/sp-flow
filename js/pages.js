@@ -9,11 +9,12 @@ import { readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, ses
 import {
   getProfile, updateProfile, processAvatarFile, isAdminProfile, setAdminLocal, setSupabaseAdminActive,
   getProjects, getProject, createProject, addFilesToProject, getProjectFileRecord, deleteProjectFile,
-  attachToolToProject, updateProjectInfo, deleteProject, getSuggestedRoomTools,
+  attachToolToProject, removeToolFromProject, MAX_TOOLS_PER_PROJECT, updateProjectInfo, deleteProject, getSuggestedRoomTools,
   getPouches, createPouch, deletePouch, addPouchNote, addPouchFiles, getPouchFileRecord,
   setPouchFileCloudUrl, deletePouchItem, formatBytes, formatRelativeTime,
   getSavedItems, getSavedTotalCount, isItemSaved, toggleSavedItem, clearSavedItems,
 } from "./store.js";
+import { mountWorkspaceToolStack } from "./studios/core/workspace-tool-stack.js";
 import { toolPageRoute } from "./tool-page-ui.js";
 import {
   PREVIEW_PRESETS, LAYOUT_VARIANTS, FEATURE_ICON_KEYS,
@@ -220,8 +221,8 @@ const roomCreateRoute = {
     return head("Create Project", { backBtn: true }) + `
       <form id="pg-create-project-form" class="pg-form-stack">
         <div class="pg-card pg-form-card">
-          <label class="pg-label">1. Select Tool(s) for this Project</label>
-          <p class="pg-hint">Uploaded files stay bound locally inside this project for any linked tool.</p>
+          <label class="pg-label">1. Select Tool(s) for this Project <small style="font-weight:600;color:var(--ink-secondary)">(up to ${MAX_TOOLS_PER_PROJECT} stacked in order)</small></label>
+          <p class="pg-hint">Tools run top-to-bottom so results from Tool 1 flow cleanly into Tool 2 and Tool 3.</p>
           <div class="pg-tool-selector">${data.tools.map((t) => `<button type="button" class="pg-tool-chip-select ${t.id === pre ? "is-selected" : ""}" data-select-tool="${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"/><span>${esc(t.name)}</span><em class="pg-chip-code">${esc((t.categories || [])[0] || "GEN")}</em></button>`).join("")}</div>
         </div>
         <div class="pg-card pg-form-card">
@@ -251,7 +252,7 @@ const roomCreateRoute = {
       const active = data.tools.filter((t) => selected.has(t.id)), exts = new Set(), hints = [];
       active.forEach((t) => { const i = getAcceptedFilesInfo(t, data.taxonomy); i.extensions.forEach((e) => exts.add(e)); hints.push(`${t.name}: ${i.hintText}`); });
       const list = Array.from(exts);
-      gTxt.textContent = active.length ? hints.join(" • ") : "Select a tool above for recommended file formats, or attach any files.";
+      gTxt.textContent = active.length ? hints.join(" • ") : "Select up to 3 tools above, or attach any files.";
       extLbl.textContent = list.length ? `Recommended: ${list.join("  ")}` : "Any file type supported";
       fileInp.accept = list.length ? list.join(",") : "*";
     };
@@ -263,7 +264,15 @@ const roomCreateRoute = {
 
     page.querySelectorAll("[data-select-tool]").forEach((b) => b.addEventListener("click", () => {
       const id = b.dataset.selectTool;
-      selected.has(id) ? selected.delete(id) : selected.add(id);
+      if (selected.has(id)) {
+        selected.delete(id);
+      } else {
+        if (selected.size >= MAX_TOOLS_PER_PROJECT) {
+          showToast(`Maximum ${MAX_TOOLS_PER_PROJECT} tools per project`, "error");
+          return;
+        }
+        selected.add(id);
+      }
       b.classList.toggle("is-selected", selected.has(id)); refreshGuidance();
     }));
     fileInp.addEventListener("change", () => { addFiles(fileInp.files); fileInp.value = ""; });
@@ -288,68 +297,115 @@ const roomCreateRoute = {
   },
 };
 
-// 3. ROOM WORKSPACE SHELL
+const renderWorkspaceFilesList = (files = []) => files.length
+  ? files.map((f) => `
+      <div class="pg-row"><span class="pg-ico"><i class="fa-regular fa-file"></i></span><span class="pg-grow"><b>${esc(f.name)}</b><small>${formatBytes(f.size)} • ${esc(f.type || "file")}</small></span>
+        <div class="pg-row-actions">
+          <button type="button" class="pg-icon-mini" data-preview-file="${esc(f.id)}"><i class="fa-regular fa-eye"></i></button>
+          <button type="button" class="pg-icon-mini" data-download-file="${esc(f.id)}"><i class="fa-solid fa-download"></i></button>
+          <button type="button" class="pg-icon-mini is-danger" data-del-file="${esc(f.id)}"><i class="fa-regular fa-trash-can"></i></button>
+        </div></div>`).join("")
+  : `<div class="pg-empty-mini">No files yet. Tap <b>Add Files</b> above to upload assets.</div>`;
+
 const roomWorkspaceRoute = {
   parentTab: "room",
   render: ({ params }) => {
     const project = getProject(params?.project), data = getAppData();
     if (!project) return head("Workspace", { backBtn: true }) + `<div class="pg-card pg-empty-state"><h3>Project not found</h3><p>This project may have been removed from local storage.</p><button type="button" class="pg-primary-btn" data-go="room">Back to Room</button></div>`;
-    const used = (project.toolIds || []).map((id) => data.tools.find((t) => t.id === id)).filter(Boolean);
-    const avail = data.tools.filter((t) => !(project.toolIds || []).includes(t.id));
+    const used = (project.toolIds || []).slice(0, MAX_TOOLS_PER_PROJECT).map((id) => data.tools.find((t) => t.id === id)).filter(Boolean);
+    const avail = data.tools.filter((t) => !used.some((u) => u.id === t.id));
+    const atLimit = used.length >= MAX_TOOLS_PER_PROJECT;
     return head(project.name, { backBtn: true }) + `
       <section class="pg-card pg-ws-hero">
-        <div class="pg-ws-meta"><span class="pg-status-dot"></span><span>Local Workspace • Updated ${formatRelativeTime(project.updatedAt)}</span></div>
+        <div class="pg-ws-meta"><span class="pg-status-dot"></span><span>Local Workspace · ${used.length}/${MAX_TOOLS_PER_PROJECT} tools stacked · Updated ${formatRelativeTime(project.updatedAt)}</span></div>
         <div class="pg-ws-title-row"><input id="pg-ws-name" class="pg-ws-title-input" value="${esc(project.name)}" /><button type="button" id="pg-ws-save-meta" class="pg-pill-btn">Save Info</button></div>
         <textarea id="pg-ws-notes" class="pg-input pg-textarea" rows="2" placeholder="Project notes...">${esc(project.notes || "")}</textarea>
       </section>
       <section class="pg-section">
-        <div class="pg-sec-head"><div><h2 class="pg-h2">Project Files</h2><p class="pg-sub">Stored offline inside IndexedDB</p></div>
+        <div class="pg-sec-head"><div><h2 class="pg-h2">Project Files</h2><p class="pg-sub">Shared across stacked tools &amp; stored offline in IndexedDB</p></div>
           <label class="pg-pill-btn"><i class="fa-solid fa-plus"></i> Add Files<input type="file" id="pg-ws-add-files" multiple hidden /></label></div>
-        <div class="pg-card pg-list">${project.files?.length ? project.files.map((f) => `
-          <div class="pg-row"><span class="pg-ico"><i class="fa-regular fa-file"></i></span><span class="pg-grow"><b>${esc(f.name)}</b><small>${formatBytes(f.size)} • ${esc(f.type || "file")}</small></span>
-            <div class="pg-row-actions">
-              <button type="button" class="pg-icon-mini" data-preview-file="${esc(f.id)}"><i class="fa-regular fa-eye"></i></button>
-              <button type="button" class="pg-icon-mini" data-download-file="${esc(f.id)}"><i class="fa-solid fa-download"></i></button>
-              <button type="button" class="pg-icon-mini is-danger" data-del-file="${esc(f.id)}"><i class="fa-regular fa-trash-can"></i></button>
-            </div></div>`).join("") : `<div class="pg-empty-mini">No files yet. Tap <b>Add Files</b> above to upload assets.</div>`}</div>
+        <div class="pg-card pg-list" id="pg-ws-files-list">${renderWorkspaceFilesList(project.files || [])}</div>
         <div id="pg-ws-preview-box" class="pg-card pg-preview-box" style="display:none"></div>
       </section>
       <section class="pg-section">
-        <div class="pg-sec-head"><div><h2 class="pg-h2">Tools in this project</h2><p class="pg-sub">Launch connected studios using files in this workspace. Other tool processors are still being connected.</p></div></div>
-        <div class="pg-ws-tools-deck">${used.map((t) => `<div class="pg-card pg-ws-tool-module"><div class="pg-ws-mod-head"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"/><div><strong>${esc(t.name)}</strong>${renderToolPillsHTML(t, data.taxonomy)}</div></div>
-          <div class="pg-ws-mod-stage"><span><i class="fa-solid fa-folder-open"></i> Project files ready for <b>${esc(t.name)}</b></span>${t.registryId === "sp-audio-remix" ? `<button type="button" class="pg-primary-btn" data-launch-audio="${esc(project.id)}"><i class="fa-solid fa-wave-square"></i> Open Audio Remix Studio</button>` : `<em class="pg-chip">Studio pending</em>`}</div></div>`).join("")}</div>
-        ${avail.length ? `<div class="pg-attach-bar"><span>Attach another tool:</span><select id="pg-ws-attach-select" class="pg-input pg-select-sm"><option value="">Choose tool...</option>${avail.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select><button type="button" id="pg-ws-attach-btn" class="pg-pill-btn">Attach</button></div>` : ""}
+        <div class="pg-sec-head">
+          <div><h2 class="pg-h2">Tool Stack (${used.length} / ${MAX_TOOLS_PER_PROJECT})</h2><p class="pg-sub">Each added tool stacks directly below the previous one so outputs pass cleanly down the chain.</p></div>
+        </div>
+        <div id="pg-ws-stack" class="pg-ws-stack">${used.length ? "" : '<div class="pg-card pg-empty-mini">Add a tool below to start building your 3-step studio chain.</div>'}</div>
+        ${avail.length ? `
+          <div class="pg-card pg-attach-bar" style="padding:12px 14px;margin-top:14px">
+            <span>${atLimit ? `Limit reached (${MAX_TOOLS_PER_PROJECT}/${MAX_TOOLS_PER_PROJECT} tools max — remove one above to swap):` : "Add next tool below:"}</span>
+            <select id="pg-ws-attach-select" class="pg-input pg-select-sm" ${atLimit ? "disabled" : ""}><option value="">Choose tool...</option>${avail.map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${esc((t.categories || []).join("/") || "TOOL")})</option>`).join("")}</select>
+            <button type="button" id="pg-ws-attach-btn" class="pg-primary-btn" ${atLimit ? "disabled" : ""}><i class="fa-solid fa-plus"></i> Add Tool Below</button>
+          </div>` : ""}
       </section>`;
   },
   mount: (page, { params, back, rerender, navigate }) => {
     bindBack(page, back);
     const pid = params?.project;
     if (!pid) return;
-    page.querySelectorAll("[data-launch-audio]").forEach((button) => button.addEventListener("click", () =>
-      navigate("audio-studio", { project: pid }, { triggerEl: button })));
+    const project = getProject(pid), data = getAppData();
+    if (!project) return;
+
+    const bindFileRowActions = () => {
+      page.querySelectorAll("[data-del-file]").forEach((b) => b.addEventListener("click", async () => { await deleteProjectFile(pid, b.dataset.delFile); showToast("File removed"); rerender(); }));
+      page.querySelectorAll("[data-download-file]").forEach((b) => b.addEventListener("click", async () => {
+        const rec = await getProjectFileRecord(b.dataset.downloadFile);
+        if (!rec?.blob) return showToast("Unavailable", "error");
+        const url = URL.createObjectURL(rec.blob), a = Object.assign(document.createElement("a"), { href: url, download: rec.name || "file" });
+        a.click(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }));
+      page.querySelectorAll("[data-preview-file]").forEach((b) => b.addEventListener("click", async () => {
+        const box = page.querySelector("#pg-ws-preview-box"), rec = await getProjectFileRecord(b.dataset.previewFile);
+        if (!rec?.blob) return showToast("Cannot preview", "error");
+        const url = URL.createObjectURL(rec.blob), t = rec.type || "";
+        let body = `<p>Preview unavailable for <b>${esc(rec.name)}</b>.</p>`;
+        if (t.startsWith("image/")) body = `<img src="${url}" class="pg-preview-media" />`;
+        else if (t.startsWith("audio/")) body = `<audio controls src="${url}" style="width:100%"></audio>`;
+        else if (t.startsWith("video/")) body = `<video controls src="${url}" class="pg-preview-media"></video>`;
+        else if (t.startsWith("text/") || /\.(json|js|ts|css|html|md|txt|svg)$/i.test(rec.name)) body = `<pre class="pg-preview-code">${esc((await rec.blob.text()).slice(0, 6000))}</pre>`;
+        box.innerHTML = `<div class="pg-preview-head"><b>${esc(rec.name)}</b><button type="button" class="pg-icon-mini" id="pg-close-pv"><i class="fa-solid fa-xmark"></i></button></div>${body}`;
+        box.style.display = "block";
+        box.querySelector("#pg-close-pv").addEventListener("click", () => { box.style.display = "none"; URL.revokeObjectURL(url); });
+      }));
+    };
+
+    bindFileRowActions();
+
+    const stackHost = page.querySelector("#pg-ws-stack");
+    const used = (project.toolIds || []).slice(0, MAX_TOOLS_PER_PROJECT).map((id) => data.tools.find((t) => t.id === id)).filter(Boolean);
+    if (stackHost && used.length) {
+      mountWorkspaceToolStack({
+        host: stackHost,
+        projectId: pid,
+        usedTools: used,
+        onFilesUpdated: (files) => {
+          const listEl = page.querySelector("#pg-ws-files-list");
+          if (listEl) {
+            listEl.innerHTML = renderWorkspaceFilesList(files);
+            bindFileRowActions();
+          }
+        },
+        onRemoveTool: (toolId) => {
+          removeToolFromProject(pid, toolId);
+          showToast("Tool removed from stack");
+          rerender();
+        },
+        onOpenAudioFull: (btn) => navigate("audio-studio", { project: pid }, { triggerEl: btn }),
+        onToast: (msg, type) => showToast(msg, type),
+      });
+    }
+
     page.querySelector("#pg-ws-save-meta")?.addEventListener("click", () => { updateProjectInfo(pid, { name: page.querySelector("#pg-ws-name").value, notes: page.querySelector("#pg-ws-notes").value }); showToast("Project info saved"); });
     page.querySelector("#pg-ws-add-files")?.addEventListener("change", async (e) => { const f = Array.from(e.target.files || []); if (f.length) { await addFilesToProject(pid, f); showToast(`Added ${f.length} file(s)`); rerender(); } });
-    page.querySelector("#pg-ws-attach-btn")?.addEventListener("click", () => { const v = page.querySelector("#pg-ws-attach-select")?.value; if (v) { attachToolToProject(pid, v); showToast("Tool attached"); rerender(); } });
-    page.querySelectorAll("[data-del-file]").forEach((b) => b.addEventListener("click", async () => { await deleteProjectFile(pid, b.dataset.delFile); showToast("File removed"); rerender(); }));
-    page.querySelectorAll("[data-download-file]").forEach((b) => b.addEventListener("click", async () => {
-      const rec = await getProjectFileRecord(b.dataset.downloadFile);
-      if (!rec?.blob) return showToast("Unavailable", "error");
-      const url = URL.createObjectURL(rec.blob), a = Object.assign(document.createElement("a"), { href: url, download: rec.name || "file" });
-      a.click(); setTimeout(() => URL.revokeObjectURL(url), 1500);
-    }));
-    page.querySelectorAll("[data-preview-file]").forEach((b) => b.addEventListener("click", async () => {
-      const box = page.querySelector("#pg-ws-preview-box"), rec = await getProjectFileRecord(b.dataset.previewFile);
-      if (!rec?.blob) return showToast("Cannot preview", "error");
-      const url = URL.createObjectURL(rec.blob), t = rec.type || "";
-      let body = `<p>Preview unavailable for <b>${esc(rec.name)}</b>.</p>`;
-      if (t.startsWith("image/")) body = `<img src="${url}" class="pg-preview-media" />`;
-      else if (t.startsWith("audio/")) body = `<audio controls src="${url}" style="width:100%"></audio>`;
-      else if (t.startsWith("video/")) body = `<video controls src="${url}" class="pg-preview-media"></video>`;
-      else if (t.startsWith("text/") || /\.(json|js|ts|css|html|md|txt|svg)$/i.test(rec.name)) body = `<pre class="pg-preview-code">${esc((await rec.blob.text()).slice(0, 6000))}</pre>`;
-      box.innerHTML = `<div class="pg-preview-head"><b>${esc(rec.name)}</b><button type="button" class="pg-icon-mini" id="pg-close-pv"><i class="fa-solid fa-xmark"></i></button></div>${body}`;
-      box.style.display = "block";
-      box.querySelector("#pg-close-pv").addEventListener("click", () => { box.style.display = "none"; URL.revokeObjectURL(url); });
-    }));
+    page.querySelector("#pg-ws-attach-btn")?.addEventListener("click", () => {
+      const v = page.querySelector("#pg-ws-attach-select")?.value;
+      if (!v) return;
+      if ((getProject(pid)?.toolIds?.length || 0) >= MAX_TOOLS_PER_PROJECT) return showToast(`Maximum ${MAX_TOOLS_PER_PROJECT} tools per project`, "error");
+      attachToolToProject(pid, v);
+      showToast("Tool added below");
+      rerender();
+    });
   },
 };
 
