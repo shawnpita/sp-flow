@@ -208,18 +208,18 @@
         const ua = navigator.userAgent || "";
         const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
         const isAndroid = /Android/i.test(ua);
-        const isEdge = /Edg\\//i.test(ua);
-        const isChrome = /Chrome\\//i.test(ua) && !isEdge;
+        const isEdge = ua.includes("Edg/");
+        const isChrome = ua.includes("Chrome/") && !isEdge;
 
         let instructions;
         if (isIOS) {
-          instructions = "To install SP-Flow on iPhone or iPad:\\n\\n1. Open this page in Safari.\\n2. Tap the Share button.\\n3. Choose Add to Home Screen.\\n4. Tap Add.";
+          instructions = "To install SP-Flow on iPhone or iPad:\n\n1. Open this page in Safari.\n2. Tap the Share button.\n3. Choose Add to Home Screen.\n4. Tap Add.";
         } else if (isAndroid) {
-          instructions = "To install SP-Flow on Android:\\n\\n1. Open this page in Chrome.\\n2. Tap the three-dot menu.\\n3. Choose Install app, or Add to Home screen.\\n4. Confirm Install/Add.";
+          instructions = "To install SP-Flow on Android:\n\n1. Open this page in Chrome.\n2. Tap the three-dot menu.\n3. Choose Install app, or Add to Home screen.\n4. Confirm Install/Add.";
         } else if (isEdge) {
-          instructions = "To install SP-Flow in Microsoft Edge:\\n\\n1. Open the three-dot menu.\\n2. Choose Apps.\\n3. Select Install this site as an app.\\n4. Confirm Install.";
+          instructions = "To install SP-Flow in Microsoft Edge:\n\n1. Open the three-dot menu.\n2. Choose Apps.\n3. Select Install this site as an app.\n4. Confirm Install.";
         } else if (isChrome) {
-          instructions = "To install SP-Flow in Chrome:\\n\\n1. Open the three-dot menu.\\n2. Choose Cast, save, and share.\\n3. Select Install page as app (or use the install icon in the address bar).\\n4. Confirm Install.";
+          instructions = "To install SP-Flow in Chrome:\n\n1. Open the three-dot menu.\n2. Choose Cast, save, and share.\n3. Select Install page as app (or use the install icon in the address bar).\n4. Confirm Install.";
         } else {
           instructions = "Open your browser menu and look for Install app or Add to Home Screen. On Safari for Mac, use File > Add to Dock.";
         }
