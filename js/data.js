@@ -3,7 +3,9 @@
 import { normalizeToolPageConfig } from "./tool-showcase.js";
 
 export const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
-export const DEFAULT_FALLBACK_IMAGE = "/images/DESIGN _.jpg";
+const PLACEHOLDER_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 400\"><defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop stop-color=\"#111827\"/><stop offset=\"1\" stop-color=\"#26384d\"/></linearGradient></defs><rect width=\"640\" height=\"400\" fill=\"url(#g)\"/><rect x=\"34\" y=\"34\" width=\"572\" height=\"332\" rx=\"22\" fill=\"none\" stroke=\"#94a3b8\" stroke-opacity=\".22\" stroke-width=\"2\"/><g fill=\"none\" stroke=\"#cbd5e1\" stroke-opacity=\".62\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"282\" y=\"145\" width=\"76\" height=\"62\" rx=\"10\"/><circle cx=\"320\" cy=\"176\" r=\"11\" fill=\"#cbd5e1\" stroke=\"none\"/><path d=\"m295 222 25-24 25 24\"/></g></svg>";
+export const DEFAULT_IMAGE_PLACEHOLDER = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(PLACEHOLDER_SVG)}`;
+export const DEFAULT_FALLBACK_IMAGE = DEFAULT_IMAGE_PLACEHOLDER;
 
 /* =========================================================
    ASSET PATH RESOLUTION
@@ -26,7 +28,7 @@ const APP_ROOT = (() => {
 
 export function resolveAsset(src) {
   if (!src || typeof src !== "string") {
-    return new URL("images/icon.jpeg", APP_ROOT).href;
+    return DEFAULT_IMAGE_PLACEHOLDER;
   }
 
   const value = src.trim();
@@ -301,11 +303,11 @@ export const DEFAULT_EXPLORE_CONFIG = {
    ========================================================= */
 
 export const defaultData = {
-  pinnedImage: "/images/DESIGN _.jpg",
+  pinnedImage: "",
   exploreConfig: { ...DEFAULT_EXPLORE_CONFIG },
   slideshow: [
     {
-      src: "/images/pexels-mizunokozuki-13929967.jpg",
+      src: "",
       alt: "Creative Studio Hub",
       cards: [
         {
@@ -319,7 +321,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/images/Screenshot (11).png",
+      src: "",
       alt: "Audio & Mixing",
       cards: [
         {
@@ -333,7 +335,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/images/Screenshot (12).png",
+      src: "",
       alt: "Visual Pipeline",
       cards: [
         {
@@ -347,7 +349,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/images/Jersey idea.jpeg",
+      src: "",
       alt: "Design Systems",
       cards: [
         {
@@ -361,7 +363,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/images/NZMU 97 Athletic Jersey PREORDER.jpeg",
+      src: "",
       alt: "3D & Spatial",
       cards: [
         {
@@ -375,7 +377,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/images/y.jpg",
+      src: "",
       alt: "Image Retouching",
       cards: [
         {
@@ -389,7 +391,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/images/th.png",
+      src: "",
       alt: "Developer Bench",
       cards: [
         {
@@ -403,7 +405,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/images/Big Kids' Air Jordan 11 Retro Low Shoes.jpeg",
+      src: "",
       alt: "Asset Vault",
       cards: [
         {
@@ -417,7 +419,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/images/Celtic-Cross-Pendant-600x600.jpeg",
+      src: "",
       alt: "Cloud Sync",
       cards: [
         {
@@ -431,7 +433,7 @@ export const defaultData = {
       ]
     },
     {
-      src: "/images/db006e8776b9eed4ca5ef87b115f8bca.jpg",
+      src: "",
       alt: "Next Gen Tools",
       cards: [
         {
@@ -453,56 +455,56 @@ export const defaultData = {
       id: "cat-aud",
       code: "AUD",
       label: "Sound",
-      src: "/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg",
+      src: "",
       aliases: ["audio", "sound", "music"]
     },
     {
       id: "cat-vfx",
       code: "VFX",
       label: "VFX",
-      src: "/images/Adobe_Premiere_Pro_CC_icon.svg.png",
+      src: "",
       aliases: ["vfx", "graphics", "motion"]
     },
     {
       id: "cat-img",
       code: "IMG",
       label: "Image",
-      src: "/images/Adobe software icon _ Premium Vector.jpg",
+      src: "",
       aliases: ["image", "photo"]
     },
     {
       id: "cat-3d",
       code: "3D",
       label: "3D",
-      src: "/images/Blender 3d Logo - Blender Sticker.jpg",
+      src: "",
       aliases: ["3d", "blender", "spatial"]
     },
     {
       id: "cat-vid",
       code: "VID",
       label: "Video",
-      src: "/images/Adobe_Premiere_Pro_CC_icon.svg.png",
+      src: "",
       aliases: ["video", "film"]
     },
     {
       id: "cat-dev",
       code: "DEV",
       label: "Code",
-      src: "/images/Coding Icon Wallpaper for Android and iPhone.jpg",
+      src: "",
       aliases: ["code", "dev", "script"]
     },
     {
       id: "cat-dsn",
       code: "DSN",
       label: "Design",
-      src: "/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg",
+      src: "",
       aliases: ["design", "ui", "figma"]
     },
     {
       id: "cat-cld",
       code: "CLD",
       label: "Cloud",
-      src: "/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg",
+      src: "",
       aliases: ["cloud", "aws", "deploy"]
     }
   ],
@@ -511,7 +513,7 @@ export const defaultData = {
     {
       id: "science-sim-lab",
       name: "Sim Physics Lab",
-      src: "/images/Recursos de Física y Química _ FisiQuímicamente.jpg",
+      src: "",
       categories: ["DEV", "3D"],
       pageLink: "#room/create?tool=science-sim-lab",
       acceptedFiles: ".json,.js,.glb,.obj,.csv",
@@ -521,7 +523,7 @@ export const defaultData = {
     {
       id: "creative-suite",
       name: "Creative Suite",
-      src: "/images/Adobe software icon _ Premium Vector.jpg",
+      src: "",
       categories: ["IMG", "VFX", "DSN"],
       pageLink: "#room/create?tool=creative-suite",
       acceptedFiles: ".png,.jpg,.psd,.svg,.mp4,.aep",
@@ -531,7 +533,7 @@ export const defaultData = {
     {
       id: "glass-ui-forge",
       name: "Glass UI Forge",
-      src: "/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg",
+      src: "",
       categories: ["DSN", "IMG"],
       pageLink: "#room/create?tool=glass-ui-forge",
       acceptedFiles: ".fig,.svg,.png,.webp,.css",
@@ -541,7 +543,7 @@ export const defaultData = {
     {
       id: "fl-sound-engine",
       name: "FL Sound Engine",
-      src: "/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg",
+      src: "",
       categories: ["AUD"],
       pageLink: "#room/create?tool=fl-sound-engine",
       acceptedFiles: ".wav,.mp3,.flac,.mid,.flp",
@@ -551,7 +553,7 @@ export const defaultData = {
     {
       id: "blender-3d-studio",
       name: "Blender 3D",
-      src: "/images/Blender 3d Logo - Blender Sticker.jpg",
+      src: "",
       categories: ["3D", "VFX"],
       pageLink: "#room/create?tool=blender-3d-studio",
       acceptedFiles: ".blend,.glb,.gltf,.obj,.fbx",
@@ -561,7 +563,7 @@ export const defaultData = {
     {
       id: "synth-keys-deck",
       name: "Synth Keys Deck",
-      src: "/images/Piano Black Buttons _ Figma.jpg",
+      src: "",
       categories: ["AUD", "VID"],
       pageLink: "#room/create?tool=synth-keys-deck",
       acceptedFiles: ".wav,.mid,.ogg,.mp3",
@@ -571,7 +573,7 @@ export const defaultData = {
     {
       id: "aws-cloud-studio",
       name: "Cloud Deploy",
-      src: "/images/AWS Cloud Practitioner Cheat Sheets_ Cloud Concepts_ _ AWSBoy.jpg",
+      src: "",
       categories: ["CLD", "DEV"],
       pageLink: "#room/create?tool=aws-cloud-studio",
       acceptedFiles: ".json,.yaml,.yml,.zip,.env",
@@ -581,7 +583,7 @@ export const defaultData = {
     {
       id: "code-workbench",
       name: "Code Bench",
-      src: "/images/Coding Icon Wallpaper for Android and iPhone.jpg",
+      src: "",
       categories: ["DEV"],
       pageLink: "#room/create?tool=code-workbench",
       acceptedFiles: ".js,.ts,.html,.css,.json,.zip",
@@ -596,7 +598,7 @@ export const defaultData = {
       label: "Social Media",
       badge: "Social",
       icon: "fa-solid fa-share-nodes",
-      image: "/images/Glassmorphism icon - Glass Chat _ Messages icon.jpg",
+      image: "",
       accent: "#ec4899",
       glow: "rgba(236,72,153,0.24)",
       tagline: "Reels, social cuts, thumbnails & creator campaigns",
@@ -609,7 +611,7 @@ export const defaultData = {
       label: "Dev",
       badge: "Code",
       icon: "fa-solid fa-terminal",
-      image: "/images/Coding Icon Wallpaper for Android and iPhone.jpg",
+      image: "",
       accent: "#10b981",
       glow: "rgba(16,185,129,0.24)",
       tagline: "Code benches, cloud pipelines, APIs & simulation",
@@ -622,7 +624,7 @@ export const defaultData = {
       label: "Playground",
       badge: "Sandbox",
       icon: "fa-solid fa-wand-magic-sparkles",
-      image: "/images/Recursos de Física y Química _ FisiQuímicamente.jpg",
+      image: "",
       accent: "#f59e0b",
       glow: "rgba(245,158,11,0.24)",
       tagline: "Interactive 3D experiments, physics labs & motion FX",
@@ -635,7 +637,7 @@ export const defaultData = {
       label: "Music",
       badge: "Audio",
       icon: "fa-solid fa-music",
-      image: "/images/FL Studio Keyboard - Slimline Wired_Wireless.jpg",
+      image: "",
       accent: "#fb7185",
       glow: "rgba(251,113,133,0.24)",
       tagline: "Beats, stems, synths, keys & studio mixing",
@@ -648,7 +650,7 @@ export const defaultData = {
       label: "Design",
       badge: "Visual",
       icon: "fa-solid fa-pen-nib",
-      image: "/images/DESIGN AVAILABLE FOR SALE.jpeg",
+      image: "",
       accent: "#38bdf8",
       glow: "rgba(56,189,248,0.24)",
       tagline: "Glass UI systems, brand kits, mockups & vector specs",
@@ -661,7 +663,7 @@ export const defaultData = {
       label: "Film & 3D",
       badge: "Studio",
       icon: "fa-solid fa-clapperboard",
-      image: "/images/Blender 3d Modelling and Animation.jpg",
+      image: "",
       accent: "#a855f7",
       glow: "rgba(168,85,247,0.24)",
       tagline: "3D worlds, VFX compositing, renders & video cuts",
@@ -678,7 +680,7 @@ export const defaultData = {
 
 function inferTool(prod, idx, taxonomy = DEFAULT_TAXONOMY) {
   const src = resolveAsset(
-    prod?.src || "/images/icon.jpeg"
+    prod?.src || DEFAULT_IMAGE_PLACEHOLDER
   );
 
   const lower = src.toLowerCase();
@@ -785,23 +787,21 @@ export function normalizeAppData(raw) {
   const taxonomy = Array.from(taxMap.values());
 
   // Normalize slideshow image paths.
-  const slideshowSource =
-    Array.isArray(base.slideshow) && base.slideshow.length
-      ? base.slideshow
-      : defaultData.slideshow;
+  const slideshowSource = Array.isArray(base.slideshow)
+    ? base.slideshow
+    : defaultData.slideshow;
 
   const slideshow = slideshowSource.map((s, i) => ({
     ...s,
-    src: resolveAsset(s.src || "/images/icon.jpeg"),
+    src: resolveAsset(s.src || DEFAULT_IMAGE_PLACEHOLDER),
     alt: s.alt || `Slide ${i + 1}`,
     cards: Array.isArray(s.cards) ? s.cards : []
   }));
 
   // Normalize category image paths.
-  const categorySource =
-    Array.isArray(base.categories) && base.categories.length
-      ? base.categories
-      : defaultData.categories;
+  const categorySource = Array.isArray(base.categories)
+    ? base.categories
+    : defaultData.categories;
 
   const categories = categorySource.map((c, idx) => {
     const label = c.label || `Category ${idx + 1}`;
@@ -826,7 +826,7 @@ export function normalizeAppData(raw) {
       id: c.id || `cat-${slugify(label)}-${idx}`,
       code,
       label,
-      src: resolveAsset(c.src || "/images/icon.jpeg"),
+      src: resolveAsset(c.src || DEFAULT_IMAGE_PLACEHOLDER),
       aliases: Array.isArray(c.aliases)
         ? c.aliases
         : [lower, code.toLowerCase()]
@@ -834,12 +834,11 @@ export function normalizeAppData(raw) {
   });
 
   // Normalize tool image paths, including Supabase-saved paths.
-  const srcTools =
-    Array.isArray(base.tools) && base.tools.length
-      ? base.tools
-      : Array.isArray(base.products) && base.products.length
-        ? base.products
-        : defaultData.tools;
+  const srcTools = Array.isArray(base.tools)
+    ? base.tools
+    : Array.isArray(base.products)
+      ? base.products
+      : defaultData.tools;
 
   const tools = srcTools.map((t, idx) => inferTool(t, idx, taxonomy));
   if (!tools.some((t) => t.registryId === "sp-audio-remix")) {
@@ -847,7 +846,7 @@ export function normalizeAppData(raw) {
       id: "sp-audio-remix",
       registryId: "sp-audio-remix",
       name: "Audio Remix Studio",
-      src: "/images/ba9f7fe44dd953e899712911364ca16e (1).jpg",
+      src: DEFAULT_IMAGE_PLACEHOLDER,
       categories: ["AUD"],
       pageLink: "#audio-studio",
       acceptedFiles: "audio/*",
@@ -856,7 +855,7 @@ export function normalizeAppData(raw) {
   }
 
   const pinnedImage = resolveAsset(
-    base.pinnedImage || defaultData.pinnedImage || "/images/DESIGN _.jpg"
+    base.pinnedImage || DEFAULT_IMAGE_PLACEHOLDER
   );
 
   const interestSource = Array.isArray(base.interests)
@@ -878,7 +877,7 @@ export function normalizeAppData(raw) {
       label,
       badge: item?.badge || "Explore",
       icon: item?.icon || "fa-solid fa-sparkles",
-      image: resolveAsset(item?.image || def?.image || "/images/icon.jpeg"),
+      image: resolveAsset(item?.image || def?.image || DEFAULT_IMAGE_PLACEHOLDER),
       accent: baseAccent,
       glow: item?.glow || hexToGlow(baseAccent, 0.24),
       tagline: item?.tagline || `${label} tools and workflows`,
@@ -934,7 +933,7 @@ export function normalizeAppData(raw) {
         categoryCode: String(sec?.categoryCode || "ALL").toUpperCase(),
         toolIds: Array.isArray(sec?.toolIds) ? sec.toolIds : [],
         layout: sec?.layout === "row" ? "row" : "grid",
-        image: sec?.image ? resolveAsset(sec.image) : resolveAsset("/images/DESIGN _.jpg"),
+        image: sec?.image ? resolveAsset(sec.image) : DEFAULT_IMAGE_PLACEHOLDER,
         ctaLabel: String(sec?.ctaLabel || "Open Studio"),
         ctaLink: String(sec?.ctaLink || "#room/create"),
         items: Array.isArray(sec?.items) ? sec.items.map((it) => ({
