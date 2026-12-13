@@ -186,6 +186,67 @@ export function createProject({ sampleRate = 44100 } = {}) {
       track.clips.sort((a, b) => a.delay - b.delay);
       return true;
     },
+    duplicateClip(trackId, clipId) {
+      const track = project.tracks.find((t) => t.id === trackId);
+      if (!track) return null;
+      const clip = track.clips.find((c) => c.id === clipId);
+      if (!clip) return null;
+      const dur = clipDuration(clip);
+      const newDelay = Number((clip.delay + dur + 0.1).toFixed(3));
+      const cloned = {
+        ...clip,
+        id: `clip-${++uid}`,
+        delay: newDelay,
+        start: newDelay,
+        channels: clip.channels.map((ch) => ch.slice()),
+        stems: clip.stems ? Object.fromEntries(Object.entries(clip.stems).map(([k, pair]) => [k, pair.map((ch) => ch.slice())])) : null,
+        peaks: clip.peaks ? clip.peaks.slice() : null,
+      };
+      track.clips.push(cloned);
+      track.clips.sort((a, b) => a.delay - b.delay);
+      return cloned;
+    },
+    setClipFade(trackId, clipId, fadeIn, fadeOut) {
+      const track = project.tracks.find((t) => t.id === trackId);
+      if (!track) return false;
+      const clip = track.clips.find((c) => c.id === clipId);
+      if (!clip) return false;
+      if (fadeIn !== undefined) clip.fadeIn = Math.max(0, Number(fadeIn) || 0);
+      if (fadeOut !== undefined) clip.fadeOut = Math.max(0, Number(fadeOut) || 0);
+      return true;
+    },
+    trimClip(trackId, clipId, trimStartSec, trimEndSec) {
+      const track = project.tracks.find((t) => t.id === trackId);
+      if (!track) return null;
+      const clip = track.clips.find((c) => c.id === clipId);
+      if (!clip) return null;
+      const sr = clip.sampleRate;
+      const totalDur = clip.channels[0].length / sr;
+      const tStart = Math.max(0, Number(trimStartSec) || 0);
+      const tEnd = Math.min(totalDur, Number(trimEndSec) || totalDur);
+      if (tEnd - tStart < 0.1) return null;
+
+      const startSamp = Math.round(tStart * sr);
+      const endSamp = Math.round(tEnd * sr);
+      const trimmedChannels = sliceChannels(clip.channels, startSamp, endSamp);
+      let trimmedStems = null;
+      if (clip.stems) {
+        trimmedStems = {};
+        for (const k of STEM_KEYS) {
+          if (clip.stems[k]) {
+            trimmedStems[k] = sliceChannels(clip.stems[k], startSamp, endSamp);
+          }
+        }
+      }
+      const displayCh = track.role === "recording" || !trimmedStems ? trimmedChannels : mixSelectedStems(trimmedChannels, trimmedStems, track.enabledStems);
+      clip.channels = trimmedChannels;
+      clip.stems = trimmedStems;
+      clip.peaks = computePeaks(displayCh, 360);
+      clip.delay = Number((clip.delay + tStart).toFixed(3));
+      clip.start = clip.delay;
+      clip.sourceOffsetSec = (clip.sourceOffsetSec || 0) + tStart;
+      return clip;
+    },
     // "layer": every song starts at its placed delay/offset (mixing). "sequence": clips play one after another with an equal-power crossfade.
     arrange(mode = "layer", crossfade = 0) {
       const clips = project.tracks.flatMap((t) => [...t.clips].sort((a, b) => a.delay - b.delay));

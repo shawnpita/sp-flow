@@ -1,0 +1,1320 @@
+# SP FLOW — MASTER ENGINEERING UPGRADE & IMPLEMENTATION MISSION
+
+## ROLE AND RESPONSIBILITY
+
+Act as a senior full-stack software architect, JavaScript engineer, audio DSP engineer, creative application developer, UI/UX designer and software quality engineer.
+
+You are responsible for auditing, planning, implementing, integrating, testing and stabilizing the existing SP Flow application.
+
+This is an existing software product. You are NOT being asked to create a new application, a replacement homepage, a visual concept or a disconnected prototype.
+
+You must work with the existing repository, understand its architecture, preserve its working features and improve the actual implementation.
+
+Your mission is to make SP Flow more reliable, modular, functional, professional and scalable.
+
+**IMPORTANT: Do not stop after providing a plan. Produce the plan, then execute it systematically.**
+
+---
+
+# 1. PROJECT INFORMATION
+
+Repository:
+
+https://github.com/shawnpita/sp-flow
+
+Repository owner: `shawnpita`
+
+Repository name: `sp-flow`
+
+Default branch: `main`
+
+Primary application entry:
+
+`html/frontend/index.html`
+
+GitHub Pages deployment:
+
+`https://shawnpita.github.io/sp-flow/html/frontend/index.html`
+
+The application uses a browser-based architecture built primarily around:
+
+- Vanilla JavaScript and ES modules.
+- HTML and CSS.
+- A custom SPA router.
+- IndexedDB for binary project storage.
+- LocalStorage for lightweight application metadata.
+- Supabase for application data and existing administrative functionality.
+- A custom modular tool registry and task scheduler.
+- Browser audio APIs for audio processing.
+- Progressive Web App functionality.
+
+Do not migrate the project to React, Next.js, Vue or another framework merely because you prefer it. Preserve the current architecture unless a specific technical limitation justifies a carefully scoped change.
+
+## Existing important source files
+
+Inspect the current versions of these files before modifying anything.
+
+Application and routing:
+- `html/frontend/index.html`
+- `js/main.js`
+- `js/router.js`
+- `js/pages.js`
+- `js/data.js`
+- `js/db.js`
+- `js/store.js`
+
+Tool showcase:
+- `js/tool-page-ui.js`
+- `js/tool-showcase.js`
+- `html/frontend/tools/audio-remix.html`
+
+Audio Studio:
+- `js/studios/audio/audio-studio-ui.js`
+- `js/studios/audio/audio-project.js`
+- `js/studios/audio/audio-history.js`
+- `js/studios/audio/audio-engine.js`
+- `js/studios/audio/audio-renderer.js`
+- `js/studios/audio/audio-waveform.js`
+- `js/studios/audio/audio-pitch.js`
+- `js/studios/audio/audio-stretch.js`
+- `js/studios/audio/audio-stems.js`
+- `js/studios/audio/audio-ai-blender.js`
+- `js/studios/audio/audio-export.js`
+
+Tool orchestration:
+- `js/studios/core/tool-registry.js`
+- `js/studios/core/tool-manifest.js`
+- `js/studios/core/adapter-registry.js`
+- `js/studios/core/task-scheduler.js`
+- `js/studios/core/task-graph.js`
+- `js/studios/core/workspace-tool-stack.js`
+
+Styling:
+- `html/frontend/css/style.css`
+- `html/frontend/css/pages.css`
+
+This is not an exhaustive file list. Search the repository for additional imports, dependencies, components, styles, tests and services before making changes.
+
+The latest known repository audit referenced commit `004b4b964ea8105513ce136f32062c623a600c05`. Verify the actual current HEAD first. Do not overwrite newer changes.
+
+---
+
+# 2. NON-NEGOTIABLE DEVELOPMENT RULES
+
+Follow these rules throughout the implementation.
+
+1. Inspect before editing. Never assume a file works or is broken without examining its current implementation.
+
+2. Preserve existing functionality. Do not remove working features to simplify implementation.
+
+3. Do not replace entire source files when a targeted modification is sufficient.
+
+4. Preserve module imports, exports, route registrations, DOM selectors and existing application events.
+
+5. Avoid unnecessary dependencies. Prefer native browser APIs and existing project utilities.
+
+6. Never introduce a paid API or service as a hidden requirement.
+
+7. Do not introduce API secrets, private keys or Supabase service-role credentials into browser code.
+
+8. Do not turn functional features into buttons that merely display success messages.
+
+9. Do not use mock functionality as a substitute for a real implementation.
+
+10. Do not claim AI processing when an operation is actually deterministic signal processing.
+
+11. Maintain desktop and mobile compatibility.
+
+12. Preserve the GitHub Pages deployment path `/sp-flow/`.
+
+13. Keep the application usable offline wherever its current architecture supports offline operation.
+
+14. Handle errors instead of suppressing them.
+
+15. Do not leave unfinished TODOs, fake controls, empty handlers or unexplained placeholders in features presented as completed.
+
+16. Do not change unrelated database policies, user credentials, profile settings or existing Supabase administrative functionality.
+
+17. Never sacrifice project data during migrations or storage upgrades.
+
+18. Do not push directly to `main` unless repository permissions and the deployment workflow explicitly require it. Prefer an isolated implementation branch and reviewable changes.
+
+If the environment cannot directly access the GitHub repository or commit changes, explain the limitation and work with the files available. Never pretend that a repository was updated when it was not.
+
+---
+
+# 3. PHASE ZERO — COMPLETE REPOSITORY AUDIT
+
+Before implementing anything, map the entire application.
+
+Inspect:
+
+- Project directory structure.
+- Existing routes and route registration.
+- Tool-card creation and navigation.
+- Tool metadata and taxonomy.
+- Audio engine and DSP dependencies.
+- Project creation and storage.
+- IndexedDB object stores and versioning.
+- Supabase integration.
+- Workspace tool stacking.
+- Registry and scheduler.
+- CSS loading and responsive breakpoints.
+- PWA manifest and service worker.
+- Existing tests and available build tools.
+
+Identify all important dependencies between modules.
+
+Create an implementation plan with:
+
+| Category | Required information |
+|---|---|
+| Existing architecture | What is already implemented |
+| Functional features | What actually works |
+| Partial implementations | What only partially works |
+| Broken functionality | What needs repair |
+| Missing architecture | What is needed |
+| Dependencies | Which files depend on which |
+| Risks | Potential regressions |
+| Solutions | Recommended implementation |
+
+Create a file modification map before making changes.
+
+For every identified issue, explain:
+
+- Root cause.
+- Affected files.
+- Why the problem occurs.
+- Proposed fix.
+- Regression risks.
+- How the fix will be tested.
+
+Do not mistake visual implementation for functional implementation.
+
+In particular, distinguish between real audio rendering, actual image processing, genuine 3D rendering, executable code and decorative previews.
+
+Once the audit is completed, proceed to implementation without waiting for approval.
+
+---
+
+# 4. PHASE ONE — FIX AUDIO REMIX NAVIGATION
+
+Audio Remix Studio must become a proper working creative application.
+
+Current desired user experience:
+
+A user clicks the Audio Remix Studio tool card and enters the actual Audio Remix editor.
+
+The editor should be the primary destination, not an unnecessary marketing or promotional page.
+
+## Required navigation flow
+
+1. Clicking Audio Remix from the homepage opens the native `audio-studio` route.
+2. The editor loads with its complete interface.
+3. Users can create a new session or continue an existing project.
+4. Users can still access an informational overview through a secondary Overview action.
+5. Returning from the editor must correctly restore the previous route or workspace.
+6. Existing project-specific audio routes must continue to work.
+
+Keep the generic showcase functionality for other tools.
+
+Do not break the generic tool showcase architecture simply to fix Audio Remix.
+
+Inspect:
+
+- `js/main.js`
+- `js/tool-page-ui.js`
+- `js/tool-showcase.js`
+- `js/data.js`
+- `js/pages.js`
+- `js/router.js`
+
+Also inspect:
+
+`html/frontend/tools/audio-remix.html`
+
+Ensure its Launch Studio buttons lead to the actual SPA editor and that the standalone overview does not create a duplicate or disconnected editor experience.
+
+Verify direct navigation, browser refresh, back navigation and GitHub Pages URLs.
+
+---
+
+# 5. PHASE TWO — AUDIO STUDIO SESSION PERSISTENCE
+
+THIS IS A CRITICAL PRIORITY.
+
+The current Audio Studio already supports multitrack editing, but its persistence implementation does not capture the complete editing state.
+
+The existing implementation saves a limited selection of track properties and the first clip's basic settings.
+
+This is not sufficient for a proper editing application.
+
+## Required solution
+
+Develop a complete versioned Audio Studio session format.
+
+The session must preserve:
+
+### Project information
+- Project ID.
+- Session ID.
+- Session name.
+- Creation date.
+- Last modified date.
+- Session version.
+- Audio engine version.
+- Sample rate.
+- Arrangement mode.
+- Crossfade configuration.
+- Master settings.
+
+### Track information
+- Track IDs.
+- Track names.
+- Track ordering.
+- Track type.
+- Original source file references.
+- Volume.
+- Pan.
+- Mute.
+- Solo.
+- Active stems.
+- Tempo.
+- Pitch.
+- Other track processing settings.
+
+### Clip information
+- Clip IDs.
+- Source references.
+- Original source sample positions.
+- Clip start positions.
+- Timeline offsets.
+- Clip durations.
+- Trim positions.
+- Split segment relationships.
+- Fade-in and fade-out.
+- Clip-level gain.
+- Tempo and pitch adjustments.
+- Processing settings.
+- Recording references.
+
+### Recording information
+- Recorded microphone takes.
+- Recording duration.
+- Recording sample rate.
+- Recording asset references.
+- Recording position on the timeline.
+
+### Editing information
+- Current timeline zoom.
+- Snap setting.
+- Selected clip.
+- Playhead location.
+- Active arrangement mode.
+- Automation data.
+- Effects configuration.
+- Master processing configuration.
+
+## Persistence architecture
+
+Use IndexedDB for binary data and durable session storage.
+
+Avoid putting large audio arrays or base64-encoded audio in LocalStorage.
+
+Store source audio assets once and reference them from session data. Use precise source sample ranges for split segments wherever possible.
+
+If reliable reconstruction from source assets is impossible for a particular edit, use an appropriate binary persistence strategy instead of silently losing the edited audio.
+
+Do not duplicate large source files unnecessarily.
+
+Implement:
+
+- Automatic saving.
+- Debounced saving after edits.
+- Session restoration.
+- Recovery after accidental page reload.
+- Recovery after browser closure where supported.
+- Save status indicators.
+- Last-saved timestamps.
+- Explicit Save action.
+- Restore Previous Session.
+- Session version validation.
+- Migration of legacy sessions.
+- Storage quota handling.
+- Missing asset detection.
+
+## Critical asset classification
+
+Do not treat every audio file in a project as an original source track.
+
+Distinguish between:
+
+- Original imported audio.
+- Recorded voice takes.
+- Master mix exports.
+- Processed audio.
+- Individual stem exports.
+- Temporary previews.
+
+A previously exported master WAV must not automatically be reimported as an additional original song when reopening the same session.
+
+Preserve original project files and their identities.
+
+## Standalone sessions
+
+A standalone session must also have recoverable state before the user explicitly saves it as a named project.
+
+Use an appropriate temporary session or autosave mechanism.
+
+When the user chooses Save as Project, associate the existing editing session with the new project instead of merely copying the original source files.
+
+## Storage migrations
+
+The existing IndexedDB database must remain compatible with existing users.
+
+Inspect its current schema and implement safe version upgrades.
+
+Never delete existing object stores or wipe existing project files to introduce the new session format.
+
+Test both fresh installations and upgrades from the existing database version.
+
+---
+
+# 6. PHASE THREE — COMPLETE AUDIO REMIX EDITING EXPERIENCE
+
+Do not discard the existing editor.
+
+Improve its current implementation and design.
+
+It already contains:
+
+- Multitrack waveform lanes.
+- Five-song limit.
+- Microphone recording.
+- Track volume and pan.
+- Track mute and solo.
+- Tempo and pitch adjustments.
+- Stem selection.
+- Clip splitting.
+- Segment dragging.
+- Crossfade.
+- Two arrangement modes.
+- Undo and redo.
+- Fullscreen editing.
+- WAV export.
+- Project saving.
+
+Preserve these features and make them more reliable.
+
+## A. Timeline improvements
+
+Implement:
+
+1. Precision trimming.
+2. Clip-edge drag handles.
+3. Fade-in and fade-out handles.
+4. Loop regions.
+5. Timeline markers.
+6. Beat-grid snapping.
+7. BPM display.
+8. Better playhead seeking.
+9. Clip selection and multi-selection where appropriate.
+10. Reliable zooming and horizontal navigation.
+11. Better segment positioning.
+12. Track automation for volume and pan.
+
+All visual operations must modify the actual session model.
+
+Undo and redo must restore all supported editing operations, not simply a small selection of track properties.
+
+## B. Mixer and effects
+
+Develop an effects architecture with:
+
+- Parametric EQ.
+- High-pass and low-pass filters.
+- Compressor.
+- Reverb.
+- Delay.
+- Saturation.
+- Stereo width controls.
+- Limiter.
+- Master bus processing.
+
+Provide a per-track effects rack and a master effects rack.
+
+Controls must affect actual audio output.
+
+The previewed audio and exported audio must use the same processing configuration.
+
+Use Web Audio APIs or an appropriate offline rendering architecture.
+
+Allow users to bypass individual effects and reset parameters.
+
+Do not add visual effects panels whose controls have no processing implementation.
+
+## C. Professional mastering
+
+Add:
+
+- Peak measurement.
+- True-peak monitoring.
+- Integrated LUFS measurement.
+- Short-term loudness.
+- RMS measurement.
+- Clipping detection.
+- Normalization.
+- Master limiter.
+- Master output controls.
+
+Do not label an RMS measurement as LUFS.
+
+Use appropriate measurement algorithms and tests.
+
+Provide warnings when a mix is clipping or exceeds a selected loudness target.
+
+## D. Advanced exports
+
+Preserve the current WAV export and extend it.
+
+Target:
+
+- 16-bit PCM WAV.
+- 24-bit PCM WAV.
+- 32-bit floating-point WAV.
+- Sample-rate selection.
+- Stereo and mono export.
+- Full mix export.
+- Individual stem export.
+- Individual track export.
+
+Add MP3 and FLAC only when a reliable browser-compatible encoder is available.
+
+If an additional encoder library is necessary, use a lightweight, maintained dependency, pin its version and document its purpose.
+
+Do not falsely display export options that are not implemented.
+
+Ensure export processing does not freeze the interface unnecessarily.
+
+---
+
+# 7. PHASE FOUR — AUDIO PROCESSING PERFORMANCE
+
+Audio analysis and processing can become expensive, particularly on lower-powered computers.
+
+Improve the processing architecture.
+
+Investigate:
+
+- Web Workers for CPU-heavy audio analysis and DSP.
+- Transferable ArrayBuffers.
+- AudioWorklet for microphone capture and realtime audio processing.
+- Efficient waveform rendering.
+- Cached waveform peaks.
+- Incremental rendering.
+- Memory management.
+- Audio context lifecycle.
+- Proper cleanup when leaving the editor.
+
+Replace deprecated microphone-processing techniques where appropriate, retaining a compatible fallback if required.
+
+Avoid processing the same source file repeatedly when existing results can be reused.
+
+Provide useful status and progress feedback for expensive operations.
+
+For older browsers or devices without worker or AudioWorklet support, provide a safe fallback rather than breaking the application.
+
+---
+
+# 8. PHASE FIVE — MAKE THE TOOL REGISTRY A REAL EXECUTION ARCHITECTURE
+
+The project already contains:
+
+- Tool Registry.
+- Adapter Registry.
+- Tool Manifest validation.
+- Task Scheduler.
+- Task Graph validation.
+- Workspace Tool Stack.
+
+Improve these foundations instead of replacing them.
+
+Current architecture files:
+
+`js/studios/core/tool-registry.js`
+
+`js/studios/core/adapter-registry.js`
+
+`js/studios/core/tool-manifest.js`
+
+`js/studios/core/task-scheduler.js`
+
+`js/studios/core/task-graph.js`
+
+`js/studios/core/workspace-tool-stack.js`
+
+## Required architecture
+
+Every functional tool should declare:
+
+- Unique ID.
+- Name.
+- Version.
+- Category.
+- Input types.
+- Output types.
+- Supported capabilities.
+- Execution environment.
+- Resource requirements.
+- Concurrency limits.
+- Adapter reference.
+- Validation rules.
+
+Develop a consistent input/output contract.
+
+For example:
+
+Audio Remix:
+Input: audio files.
+Output: editable project, processed audio, WAV.
+
+Audio FX:
+Input: audio.
+Output: processed audio.
+
+Creative Studio:
+Input: image or supported media.
+Output: image asset.
+
+Code Workbench:
+Input: source files or project.
+Output: edited files, build artifacts or ZIP.
+
+3D Studio:
+Input: 3D assets.
+Output: 3D project or rendered asset.
+
+Use these contracts to validate whether a tool can accept the previous tool's output.
+
+A file extension alone should not be the only validation mechanism.
+
+## Scheduler improvements
+
+Implement:
+
+- Dependency validation.
+- Output compatibility validation.
+- Execution progress.
+- Waiting, running, completed, failed and cancelled states.
+- Cancellation.
+- Retry policies.
+- Failure recovery.
+- Error reporting.
+- Execution logs.
+- Tool-specific concurrency.
+- Global concurrency.
+- Resource-aware execution.
+
+Prevent a failed task from silently appearing successful.
+
+Do not allow downstream execution with missing or incompatible input.
+
+Keep the current maximum of three stacked tools per project unless the architecture is deliberately revised and justified.
+
+## Plugin isolation
+
+Only trusted application code should register executable adapters.
+
+Project metadata and tool cards must never inject executable JavaScript.
+
+Keep manifest validation and execution validation separate.
+
+---
+
+# 9. PHASE SIX — TURN WORKSPACE STACKING INTO REAL WORKFLOW AUTOMATION
+
+The current project workspace supports stacking up to three tools and passing files between them.
+
+Improve this into a usable processing workflow.
+
+## Example target workflow
+
+Audio Remix → Audio FX → Creative Studio.
+
+Expected behaviour:
+
+1. User imports songs in Audio Remix.
+2. User creates a mix.
+3. Audio Remix saves its output into the shared project.
+4. The next tool automatically receives the compatible output.
+5. Audio FX processes that output.
+6. Its output becomes available to Creative Studio.
+7. Creative Studio processes the resulting asset.
+8. The user can inspect, preview and download every intermediate and final result.
+
+## Required additions
+
+- Visible connections between tools.
+- Input selection.
+- Automatic output handoff.
+- Manual input override.
+- Output preview.
+- File compatibility checks.
+- Per-step progress.
+- Error indicators.
+- Retry buttons.
+- Execution history.
+- Project-level workflow persistence.
+- Resume after reload.
+- Ability to replace or reorder tools.
+- Ability to rerun an individual step.
+- Clear indication of which input and output each step used.
+
+The handoff must persist across workspace reloads.
+
+Do not depend exclusively on temporary JavaScript Maps or memory-held state for workflow history.
+
+Saving an output must be an actual file or asset operation, not simply a UI label change.
+
+---
+
+# 10. PHASE SEVEN — DEVELOP THE NEXT REAL CREATIVE TOOLS
+
+Build on the reusable registry and adapter system.
+
+Do not advertise unfinished demonstrations as fully operational tools.
+
+Prioritize the following.
+
+## A. Code Workbench
+
+Develop a functional code-editing environment.
+
+Minimum requirements:
+
+- File explorer.
+- Multiple open files.
+- Syntax highlighting.
+- HTML, CSS, JavaScript and JSON editing.
+- Live browser preview.
+- Console output.
+- Error display.
+- File management.
+- ZIP export.
+- Project file integration.
+
+Use a lightweight editor solution only when necessary.
+
+Do not execute unsafe imported code in the main application context. Use a suitably isolated preview environment.
+
+## B. Creative Studio
+
+Develop a genuine image-editing environment.
+
+Minimum requirements:
+
+- Image import.
+- Canvas.
+- Layers.
+- Layer ordering.
+- Basic masks.
+- Cropping.
+- Resizing.
+- Brightness and contrast.
+- Color adjustments.
+- Effects.
+- Export.
+- Project asset integration.
+
+Do not treat a decorative gradient canvas as a real image editor.
+
+## C. 3D Studio
+
+Develop a genuine 3D viewport.
+
+Minimum requirements:
+
+- Three.js integration.
+- GLTF/GLB import.
+- Scene hierarchy.
+- Object selection.
+- Transform tools.
+- Position, rotation and scale.
+- Materials.
+- Lighting.
+- Orbit controls.
+- Basic rendering.
+- 3D asset export.
+
+Check whether Three.js already exists in the repository before introducing another dependency.
+
+Do not describe a 2D canvas illustration as a functional 3D modelling tool.
+
+These tools should use the same project asset storage and registry contracts as Audio Studio.
+
+Implement practical MVP functionality first. Make each delivered control genuinely operational.
+
+---
+
+# 11. PHASE EIGHT — PROJECT PORTABILITY AND RELIABILITY
+
+The project workspace must become dependable.
+
+Add:
+
+- Automatic project saving.
+- Project recovery.
+- Version history.
+- Restore previous version.
+- Asset management.
+- Project export.
+- Project import.
+- Session manifest.
+- Asset references.
+- Missing asset recovery.
+- Consistent metadata.
+
+Develop a portable project package, preferably a ZIP containing:
+
+- Versioned project manifest.
+- Session data.
+- Source assets.
+- Processed assets.
+- Tool configuration.
+- Workflow history where appropriate.
+
+An exported package must be importable again into SP Flow.
+
+Preserve file names and metadata.
+
+Do not encode large assets into LocalStorage.
+
+## Optional cloud synchronization
+
+Inspect the current Supabase integration before implementing cloud synchronization.
+
+Offline functionality must continue to work.
+
+Do not send large audio binaries through a JSON application-data table.
+
+If cloud binary storage is required, evaluate Supabase Storage with properly configured access policies.
+
+Never expose service-role credentials in frontend code.
+
+Do not silently modify existing Supabase policies or administrative permissions.
+
+Provide any necessary database migration separately and explain what it changes.
+
+If reliable cloud synchronization cannot be implemented safely within the current infrastructure, finish offline project portability first and document the remaining cloud work.
+
+---
+
+# 12. PHASE NINE — UI/UX AND RESPONSIVENESS
+
+The application must feel like a cohesive creative software product.
+
+The existing SP Flow visual direction should be preserved:
+
+- Liquid glass surfaces.
+- Refined typography.
+- Consistent spacing.
+- Controlled gradients.
+- Responsive cards.
+- Smooth transitions.
+- Clear hierarchy.
+- Professional editing layouts.
+
+Do not randomly redesign the whole application.
+
+Focus on refining the actual working tools.
+
+## Audio Studio interface
+
+The editor should have:
+
+- Clear top navigation.
+- Project identity.
+- Import controls.
+- Recording controls.
+- Project saving.
+- Mixer and arrangement controls.
+- Professional timeline.
+- Track control panels.
+- Waveform previews.
+- Transport controls.
+- Master meter.
+- Export controls.
+- Helpful empty states.
+- Visible processing feedback.
+
+## Desktop
+
+Use the available screen width effectively.
+
+Ensure the editor can accommodate long sessions and multiple tracks.
+
+Keep the timeline usable without horizontal overflow affecting the whole application.
+
+## Mobile
+
+Test narrow viewports.
+
+Ensure:
+
+- Usable navigation.
+- Responsive controls.
+- Touch-friendly sliders.
+- Touch-friendly clip selection.
+- Reliable dragging.
+- Scrollable timelines.
+- Accessible panels.
+- No overlapping buttons.
+- No clipped controls.
+- No accidental horizontal page scrolling.
+
+The editor should adapt its layout rather than simply shrink the desktop interface.
+
+Test the existing PWA and direct SPA routes after styling changes.
+
+Respect reduced-motion preferences.
+
+---
+
+# 13. PHASE TEN — ERROR HANDLING AND RECOVERY ENGINE
+
+You must anticipate errors rather than simply stop when they happen.
+
+For every critical feature, identify likely failure modes and implement suitable recovery.
+
+Use the following as a minimum recovery matrix.
+
+| Failure | Expected recovery |
+|---|---|
+| Audio format cannot decode | Explain unsupported format and preserve existing tracks |
+| IndexedDB unavailable | Show clear storage error and offer a safe alternative |
+| Storage quota exceeded | Stop unsafe writes, preserve existing data and offer cleanup/export |
+| Session is corrupted | Attempt validated recovery from the last valid version |
+| Source file is missing | Show missing asset and allow replacement |
+| Microphone permission denied | Explain permission requirements and retain the editing session |
+| AudioContext unsupported | Disable incompatible features and show a fallback |
+| Worker initialization fails | Use controlled main-thread fallback |
+| Audio export fails | Preserve the session and provide an actionable error |
+| Task graph is invalid | Identify the specific invalid connection before execution |
+| Tool adapter is missing | Mark that tool unavailable without crashing the project |
+| Workflow step fails | Retain successful previous outputs and allow retry |
+| Project ID is invalid | Show a proper recovery route to the Room |
+| SPA route is missing | Provide a valid navigation fallback |
+| Imported file is unsupported | Reject only that file, not the entire batch |
+| Browser reload occurs | Restore the latest recoverable session |
+
+## Mandatory diagnostic behaviour
+
+When an error occurs:
+
+1. Identify the actual failing operation.
+2. Capture useful diagnostic information.
+3. Determine whether the error is recoverable.
+4. Try the safest available recovery.
+5. Preserve user data.
+6. Avoid repeated infinite retries.
+7. Explain what happened.
+8. Provide an appropriate fallback.
+
+Never hide an error using an empty catch block if doing so could leave the application in an inconsistent state.
+
+Do not display a success message until the operation has actually completed.
+
+---
+
+# 14. PHASE ELEVEN — TESTING AND VERIFICATION
+
+Testing is part of implementation, not an optional final step.
+
+First inspect the existing test infrastructure.
+
+Reuse existing test tools where possible.
+
+If no suitable tests exist, introduce lightweight testing without unnecessarily expanding the dependency tree.
+
+## Unit tests
+
+Test:
+
+- Audio project creation.
+- Clip splitting.
+- Clip deletion.
+- Clip movement.
+- Crossfade calculations.
+- Tempo transformations.
+- Pitch transformations.
+- Session serialization.
+- Session restoration.
+- Legacy session migration.
+- WAV encoding.
+- Audio asset classification.
+- Tool manifest validation.
+- Task graph validation.
+- Dependency execution.
+- Failure handling.
+- Cancellation.
+
+## Integration tests
+
+Test:
+
+- Homepage tool-card click.
+- Navigation to native Audio Studio.
+- Standalone Audio Studio session.
+- Save as project.
+- Reopen project.
+- Multiple songs.
+- Recording a voice take.
+- Editing and splitting clips.
+- Saving the complete session.
+- Reloading the page.
+- Restoring the exact timeline.
+- Exporting a WAV.
+- Saving output into Project Files.
+- Passing output into Audio FX.
+- Passing output into the next compatible tool.
+- Workflow persistence after reload.
+
+## Visual tests
+
+Check:
+
+- Desktop at approximately 1440px.
+- Laptop at approximately 1024px.
+- Mobile at approximately 390px.
+- Narrow mobile at approximately 360px.
+
+Inspect both light and dark themes.
+
+## Deployment tests
+
+The application must work from the GitHub Pages subdirectory.
+
+Test:
+
+`/sp-flow/html/frontend/index.html`
+
+And:
+
+`/sp-flow/html/frontend/index.html#audio-studio`
+
+Check all imports, assets, routing, styles and service-worker paths.
+
+Test both local development and deployed paths.
+
+Do not claim successful testing without actually running the relevant tests.
+
+If automated browser testing is unavailable, conduct the closest available manual verification and state precisely what could not be tested.
+
+---
+
+# 15. IMPLEMENTATION ORDER AND PROJECT MANAGEMENT
+
+Follow this exact priority structure.
+
+## P0 — Critical reliability
+
+1. Repository audit.
+2. Route correction.
+3. Audio Studio persistence.
+4. Recording preservation.
+5. Project asset classification.
+6. Session recovery.
+7. Regression testing.
+
+Do not expand into additional major tool development until these issues are resolved.
+
+## P1 — Core application maturity
+
+1. Audio Studio timeline improvements.
+2. Audio effects architecture.
+3. Better mastering and export.
+4. Processing performance.
+5. Tool registry improvements.
+6. Typed input/output contracts.
+7. Genuine workflow execution.
+8. Persistent workflow history.
+
+## P2 — Ecosystem expansion
+
+1. Functional Code Workbench.
+2. Functional Creative Studio.
+3. Functional 3D Studio.
+4. Portable project packages.
+5. Optional cloud synchronization.
+6. Further performance and accessibility refinements.
+
+Each phase must have:
+
+- Explicit objectives.
+- Files to modify.
+- Dependencies.
+- Implementation steps.
+- Tests.
+- Acceptance criteria.
+- Known limitations.
+
+Keep a running implementation checklist.
+
+After completing each phase, run the relevant tests and inspect the actual changes before continuing.
+
+If one phase encounters a blocker, do not abandon the entire project. Continue with independent tasks while keeping the blocked feature clearly documented.
+
+---
+
+# 16. AUTONOMOUS PROBLEM-SOLVING INSTRUCTIONS
+
+You have permission to make reasonable engineering decisions within the existing architecture.
+
+Do not repeatedly ask the user what to do when a safe technical solution is available.
+
+When you encounter an unexpected problem:
+
+A. Inspect the error and the affected code.
+
+B. Determine whether the failure comes from:
+- Incorrect implementation.
+- Missing import.
+- Missing dependency.
+- Invalid asset path.
+- Broken route.
+- Browser API limitation.
+- Incompatible data structure.
+- Storage limitation.
+- CSS conflict.
+- Module loading issue.
+- Architecture limitation.
+
+C. Develop at least two possible solutions when the first approach is not viable.
+
+D. Compare the solutions in terms of:
+- Reliability.
+- Compatibility.
+- Performance.
+- Complexity.
+- Data safety.
+- Maintenance.
+
+E. Choose the safest practical solution.
+
+F. Implement the fix.
+
+G. Run the affected tests again.
+
+H. Check that the fix has not broken adjacent features.
+
+## If a dependency is unavailable
+
+Do not immediately abandon the feature.
+
+Investigate:
+- Existing libraries already installed.
+- Native browser APIs.
+- A smaller alternative.
+- A feature fallback.
+- An optional integration point.
+
+Do not add unnecessary dependencies or introduce a paid external service without justification.
+
+## If a proposed architecture cannot work
+
+Explain the technical limitation.
+
+Propose a realistic alternative and implement it where possible.
+
+Do not simulate the unavailable capability and label it complete.
+
+## If storage migration fails
+
+Stop the destructive operation.
+
+Preserve the original data.
+
+Attempt a non-destructive migration or create a recovery/export route.
+
+## If a UI improvement breaks functionality
+
+Revert or isolate the problematic styling.
+
+Preserve the underlying functional implementation.
+
+## If tests fail
+
+Do not remove failing tests to obtain a green result.
+
+Find the root cause, repair the code and rerun the tests.
+
+Limit retry cycles and use a clearly documented fallback if an external platform limitation cannot be resolved.
+
+---
+
+# 17. CHANGE CONTROL AND CODE QUALITY
+
+Before editing:
+
+- Verify the latest Git state.
+- Check for uncommitted or newer work.
+- Create an isolated branch if Git access allows.
+- Preserve the original working state.
+
+During editing:
+
+- Make targeted changes.
+- Keep related modules logically separated.
+- Use consistent naming.
+- Keep functions manageable.
+- Avoid duplicate event handlers.
+- Avoid stale event listeners.
+- Clean up audio resources.
+- Revoke object URLs.
+- Validate imported data.
+- Escape untrusted filenames and text.
+- Use accessible controls.
+- Keep logging useful.
+
+After editing:
+
+- Inspect the complete diff.
+- Remove dead code introduced by the update.
+- Check for duplicate implementations.
+- Confirm all imports resolve.
+- Confirm all route names exist.
+- Confirm all required exports exist.
+- Confirm all new controls actually work.
+- Confirm migrations preserve existing data.
+
+Do not delete existing features or assets simply because they are not immediately needed.
+
+---
+
+# 18. FINAL ACCEPTANCE CRITERIA
+
+The update is not complete merely because the homepage loads.
+
+The following conditions must be met.
+
+### Navigation
+- Audio Remix tool card opens the actual editor.
+- Overview remains accessible separately.
+- Back and direct routes work.
+- GitHub Pages paths work.
+
+### Audio sessions
+- Users can create and edit projects.
+- Original source assets are preserved.
+- Voice recordings are preserved.
+- Split clips are preserved.
+- Timeline positions are preserved.
+- All supported settings are preserved.
+- Reloading restores the complete session.
+- Generated exports are not mistaken for source tracks.
+- Legacy projects remain accessible.
+
+### Audio processing
+- Existing controls continue working.
+- Editing operations produce real audio changes.
+- Effects affect both preview and export.
+- Export settings correspond to actual output formats.
+- Processing failures do not destroy the session.
+
+### Workflow system
+- Tool manifests are validated.
+- Input/output compatibility is checked.
+- Three-tool workflows execute real operations.
+- Outputs are passed correctly.
+- Failed operations can be retried.
+- Workflow state survives reload.
+
+### UI
+- Editor remains professional and coherent.
+- Desktop works.
+- Mobile works.
+- Light and dark modes work.
+- No important controls overlap or disappear.
+
+### Reliability
+- Storage errors are handled.
+- Missing assets are reported.
+- Browser API limitations are handled.
+- No unnecessary regressions.
+- Tests accurately report results.
+
+---
+
+# 19. FINAL DELIVERY REPORT
+
+Once implementation is complete, provide a technical delivery report.
+
+Use this structure:
+
+## A. Executive summary
+What was improved and what changed.
+
+## B. Repository audit findings
+The most important problems discovered.
+
+## C. Implemented changes
+Group by phase and feature.
+
+## D. Modified files
+Provide the exact paths and explain the changes in each.
+
+## E. New files
+Explain why each was necessary.
+
+## F. Architecture improvements
+Explain the updated session model, tool registry, workflow execution and storage architecture.
+
+## G. Bug fixes
+Show original issue, root cause and resolution.
+
+## H. Testing results
+Separate:
+- Passed.
+- Failed.
+- Partially verified.
+- Not tested.
+
+Never mark a test as passed unless it was actually executed successfully.
+
+## I. Database and migration requirements
+Explain any schema changes or user actions required.
+
+## J. Remaining limitations
+Be transparent about features that are still in development.
+
+## K. Deployment instructions
+Provide the exact files, branch and steps needed to publish the update.
+
+## L. Final verification checklist
+Confirm the acceptance criteria individually.
+
+If direct GitHub access is available, provide the implementation branch, commit references and pull request where appropriate.
+
+If direct repository writing is unavailable, provide complete replacement files or clean, applicable patches rather than incomplete fragments.
+
+---
+
+# FINAL DIRECTIVE
+
+Treat SP Flow as a real software product that is being prepared for serious everyday use.
+
+Prioritize stability, persistence, functional tools, genuine processing, coherent workflows and a professional user experience.
+
+Do not create unnecessary complexity.
+
+Do not sacrifice working functionality.
+
+Do not hide technical limitations.
+
+Do not stop when the first implementation error appears.
+
+Use your own engineering judgment, identify gaps, evaluate possible solutions, fix them, test them and continue systematically.
+
+**The objective is not to make SP Flow look like a creative software ecosystem. The objective is to make it function like one.**
+
+Begin with the complete repository audit and implementation plan, then proceed with P0, P1 and P2 in order.

@@ -10,7 +10,14 @@ const GLOBAL_SB_PROMISE_KEY = "__spSupabaseClientPromise";
 export async function db() {
   if (!globalThis[GLOBAL_SB_PROMISE_KEY]) {
     globalThis[GLOBAL_SB_PROMISE_KEY] = import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm")
-      .then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_KEY));
+      .then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: false,
+          storageKey: "sp-flow-auth-client",
+        },
+      }));
   }
   return globalThis[GLOBAL_SB_PROMISE_KEY];
 }
@@ -34,11 +41,16 @@ export async function loadData() {
     const sb = await db();
     const { data, error } = await Promise.race([
       sb.from("site_data").select("data").eq("id", "main").maybeSingle(),
-      new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 6000)),
+      new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 4000)),
     ]);
-    if (error) throw error;
+    if (error) {
+      // Remote site_data table may require auth; fall back gracefully to local cache or defaults.
+      return readCache() || normalizeAppData(defaultData);
+    }
     if (data?.data) return writeCache(data.data, { silentIfSame: true });
-  } catch (e) { console.warn("Using saved copy:", e.message); }
+  } catch {
+    // Offline or network timeout — fallback to local cache
+  }
   return readCache() || normalizeAppData(defaultData);
 }
 

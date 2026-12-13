@@ -155,4 +155,13 @@ test("resolveAsset repairs stale origin/subpath /images/ URLs while preserving S
 
   const supabaseStorage = "https://xyzcompany.supabase.co/storage/v1/object/public/images/custom-cover.jpg";
   assert.equal(resolveAsset(supabaseStorage), supabaseStorage);
+
+  const fixedRelativeUpTwo = resolveAsset("../../images/icon.jpeg");
+  assert.equal(fixedRelativeUpTwo, "https://shawnpita.github.io/sp-flow/images/icon.jpeg");
+
+  const fixedRelativeUpOne = resolveAsset("../images/icon.png");
+  assert.equal(fixedRelativeUpOne, "https://shawnpita.github.io/sp-flow/images/icon.png");
+
+  const fixedBareRelative = resolveAsset("images/th.png");
+  assert.equal(fixedBareRelative, "https://shawnpita.github.io/sp-flow/images/th.png");
 });

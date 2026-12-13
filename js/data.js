@@ -19,7 +19,7 @@ const APP_ROOT = (() => {
     }
     return new URL("./", u.href);
   } catch (e) {
-    return new URL("../../", import.meta.url);
+    return new URL("https://shawnpita.github.io/sp-flow/");
   }
 })();
 
@@ -79,17 +79,27 @@ export function resolveAsset(src) {
     ? ""
     : value.slice(suffixIndex);
 
-  // Remove leading slashes.
-  let clean = pathname.replace(/^\/+/, "");
-
-  // Prevent duplicated GitHub repository prefixes.
-  const rootPath = APP_ROOT.pathname.replace(/^\/+/, "");
-
-  if (rootPath && clean.startsWith(rootPath)) {
-    clean = clean.slice(rootPath.length);
+  // If path contains images/ anywhere (e.g. "../../images/...", "/images/...", "sp-flow/images/..."),
+  // strip all traversal/leading directories and anchor cleanly onto images/ under APP_ROOT.
+  const imgIdx = pathname.toLowerCase().indexOf("images/");
+  let clean;
+  if (imgIdx !== -1) {
+    clean = pathname.slice(imgIdx);
+  } else {
+    clean = pathname.replace(/^\/+/, "");
+    const rootPath = APP_ROOT.pathname.replace(/^\/+/, "");
+    if (rootPath && clean.startsWith(rootPath)) {
+      clean = clean.slice(rootPath.length);
+    }
+    if (clean.startsWith("sp-flow/")) {
+      clean = clean.slice("sp-flow/".length);
+    }
   }
-  if (clean.startsWith("sp-flow/")) {
-    clean = clean.slice("sp-flow/".length);
+
+  try {
+    clean = decodeURIComponent(clean);
+  } catch {
+    /* keep raw */
   }
 
   // Resolve everything from the repository root.
