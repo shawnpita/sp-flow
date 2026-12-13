@@ -11,8 +11,14 @@
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "./images/icon-from-jpeg.svg",
-      "sizes": "any",
+      "src": "./images/icon-from-jpeg-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./images/icon-from-jpeg-512.svg",
+      "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any"
     },
@@ -20,18 +26,6 @@
       "src": "./images/icon.jpeg",
       "sizes": "736x736",
       "type": "image/jpeg",
-      "purpose": "any"
-    },
-    {
-      "src": "./images/icon.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "./images/icon2.png",
-      "sizes": "512x512",
-      "type": "image/png",
       "purpose": "any"
     }
   ]
