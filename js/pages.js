@@ -189,6 +189,8 @@ const roomRoute = {
   mount: (page, { navigate, rerender }) => {
     page.querySelectorAll(".pg-room-tool-card").forEach((c) => c.addEventListener("click", (e) => {
       if (e.target.closest("[data-save-tool]")) return;
+      const selectedTool = getAppData().tools.find((item) => item.id === c.dataset.toolId);
+      if (selectedTool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
       navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
     }));
     page.querySelectorAll(".pg-project-card").forEach((c) => c.addEventListener("click", (e) => {
@@ -312,14 +314,16 @@ const roomWorkspaceRoute = {
       <section class="pg-section">
         <div class="pg-sec-head"><div><h2 class="pg-h2">Tool Execution Dock</h2><p class="pg-sub">Processing interface ready for future studio execution modules</p></div></div>
         <div class="pg-ws-tools-deck">${used.map((t) => `<div class="pg-card pg-ws-tool-module"><div class="pg-ws-mod-head"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"/><div><strong>${esc(t.name)}</strong>${renderToolPillsHTML(t, data.taxonomy)}</div></div>
-          <div class="pg-ws-mod-stage"><span><i class="fa-solid fa-wave-square"></i> Studio engine slot ready for <b>${esc(t.name)}</b></span><em class="pg-chip">Ready</em></div></div>`).join("")}</div>
+          <div class="pg-ws-mod-stage"><span><i class="fa-solid fa-folder-open"></i> Project files ready for <b>${esc(t.name)}</b></span>${t.registryId === "sp-audio-remix" ? `<button type="button" class="pg-primary-btn" data-launch-audio="${esc(project.id)}"><i class="fa-solid fa-wave-square"></i> Open Audio Remix Studio</button>` : `<em class="pg-chip">Studio pending</em>`}</div></div>`).join("")}</div>
         ${avail.length ? `<div class="pg-attach-bar"><span>Attach another tool:</span><select id="pg-ws-attach-select" class="pg-input pg-select-sm"><option value="">Choose tool...</option>${avail.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select><button type="button" id="pg-ws-attach-btn" class="pg-pill-btn">Attach</button></div>` : ""}
       </section>`;
   },
-  mount: (page, { params, back, rerender }) => {
+  mount: (page, { params, back, rerender, navigate }) => {
     bindBack(page, back);
     const pid = params?.project;
     if (!pid) return;
+    page.querySelectorAll("[data-launch-audio]").forEach((button) => button.addEventListener("click", () =>
+      navigate("audio-studio", { project: pid }, { triggerEl: button })));
     page.querySelector("#pg-ws-save-meta")?.addEventListener("click", () => { updateProjectInfo(pid, { name: page.querySelector("#pg-ws-name").value, notes: page.querySelector("#pg-ws-notes").value }); showToast("Project info saved"); });
     page.querySelector("#pg-ws-add-files")?.addEventListener("change", async (e) => { const f = Array.from(e.target.files || []); if (f.length) { await addFilesToProject(pid, f); showToast(`Added ${f.length} file(s)`); rerender(); } });
     page.querySelector("#pg-ws-attach-btn")?.addEventListener("click", () => { const v = page.querySelector("#pg-ws-attach-select")?.value; if (v) { attachToolToProject(pid, v); showToast("Tool attached"); rerender(); } });
@@ -2103,6 +2107,7 @@ const exploreRoute = {
       const open = (e) => {
         if (e?.target?.closest?.("[data-save-tool]")) return;
         const tool = (data.tools || []).find((t) => t.id === c.dataset.toolId);
+        if (tool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
         if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { navigate(tool.pageLink.slice(1), {}, { triggerEl: c }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
         navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
       };
@@ -2115,6 +2120,8 @@ const exploreRoute = {
 
     const openCard = (card, toolBtn) => {
       if (toolBtn?.dataset?.openTool) {
+        const selectedTool = getAppData().tools.find((item) => item.id === toolBtn.dataset.openTool);
+        if (selectedTool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
         navigate("room/create", { tool: toolBtn.dataset.openTool }, { triggerEl: toolBtn });
         return;
       }
@@ -2218,6 +2225,7 @@ const exploreInterestRoute = {
       const open = (e) => {
         if (e?.target?.closest?.("[data-save-tool]")) return;
         const tool = data.tools.find((t) => t.id === c.dataset.toolId);
+        if (tool?.registryId === "sp-audio-remix") { window.location.assign("tools/audio-remix.html"); return; }
         if (tool?.registryId && /^#[\w/-]+$/.test(tool.pageLink || "")) { navigate(tool.pageLink.slice(1), {}, { triggerEl: c }); return; } if (tool?.pageLink && /^https?:\/\//i.test(tool.pageLink)) { window.open(tool.pageLink, "_blank", "noopener"); return; }
         navigate("room/create", { tool: c.dataset.toolId }, { triggerEl: c });
       };
