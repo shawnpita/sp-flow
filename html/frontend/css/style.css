@@ -201,9 +201,9 @@ input:checked + .hmpg-slider:before { transform: translateX(26px); }
 .hmpg-content-card:first-child:not(:only-child) {
   padding: 12px 14px 18px 20px;
   background: linear-gradient(112deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.66) 36%, rgba(248,250,252,0.8) 76%, rgba(248,250,252,0.44) 100%);
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgba(0,0,0,0.64) 88%, rgba(0,0,0,0.06) 100%), linear-gradient(90deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.58) 14%, #000 32%, #000 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgba(0,0,0,0.64) 88%, rgba(0,0,0,0.06) 100%), linear-gradient(90deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.58) 14%, #000 32%, #000 100%), radial-gradient(circle at 100% 0%, transparent 0%, transparent 10%, black 32%);
   -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgba(0,0,0,0.64) 88%, rgba(0,0,0,0.06) 100%), linear-gradient(90deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.58) 14%, #000 32%, #000 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgba(0,0,0,0.64) 88%, rgba(0,0,0,0.06) 100%), linear-gradient(90deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.58) 14%, #000 32%, #000 100%), radial-gradient(circle at 100% 0%, transparent 0%, transparent 10%, black 32%);
   mask-composite: intersect;
 }
 .hmpg-content-card:first-child:not(:only-child)::before {
@@ -212,9 +212,9 @@ input:checked + .hmpg-slider:before { transform: translateX(26px); }
 .hmpg-content-card:last-child:not(:only-child) {
   padding: 12px 20px 18px 14px;
   background: linear-gradient(248deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.66) 36%, rgba(248,250,252,0.8) 76%, rgba(248,250,252,0.44) 100%);
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgba(0,0,0,0.64) 88%, rgba(0,0,0,0.06) 100%), linear-gradient(270deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.58) 14%, #000 32%, #000 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgba(0,0,0,0.64) 88%, rgba(0,0,0,0.06) 100%), linear-gradient(270deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.58) 14%, #000 32%, #000 100%), radial-gradient(circle at 0% 0%, transparent 0%, transparent 10%, black 32%);
   -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgba(0,0,0,0.64) 88%, rgba(0,0,0,0.06) 100%), linear-gradient(270deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.58) 14%, #000 32%, #000 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgba(0,0,0,0.64) 88%, rgba(0,0,0,0.06) 100%), linear-gradient(270deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.58) 14%, #000 32%, #000 100%), radial-gradient(circle at 0% 0%, transparent 0%, transparent 10%, black 32%);
   mask-composite: intersect;
 }
 .hmpg-content-card:last-child:not(:only-child)::before {
@@ -513,7 +513,7 @@ input:checked + .hmpg-slider:before { transform: translateX(26px); }
   .hmpg-slideshow-section, .hmpg-categories-section, .hmpg-project-cta-section { margin-bottom: 44px; }
   .hmpg-tools-section { margin-bottom: 48px; }
   .hmpg-slideshow-container { height: clamp(320px, 42vh, 420px); clip-path: url(#hmpg-lagoon-clip); -webkit-clip-path: url(#hmpg-lagoon-clip); }
-  .hmpg-slide-content { bottom: 26px; width: 723.406px; max-width: 92%; justify-content: center; gap: 52px; }
+  .hmpg-slide-content { bottom: 26px; width: 780px; max-width: 92%; justify-content: center; gap: 96px; }
   .hmpg-content-card { width: 240px; padding: 16px 18px 20px; }
   .hmpg-content-card:only-child { margin: 0 auto; }
   .hmpg-content-card:first-child:not(:only-child) { padding: 16px 18px 20px 24px; }
