@@ -66,7 +66,7 @@
             </div>
           </div>
           <hr class="hmpg-divider" />
-          <button class="install-btn" id="install-btn" style="display:none"><i class="fa-solid fa-download"></i> Install App</button>
+          <button type="button" class="install-btn" id="install-btn" aria-label="Install SP-Flow"><i class="fa-solid fa-download"></i> Install App</button>
           <div class="hmpg-theme-toggle-container">
             <span class="hmpg-theme-toggle-label">Light/Dark Mode</span>
             <label class="hmpg-switch"><input type="checkbox" id="hmpg-theme-toggle" onclick="toggleTheme()" /><span class="hmpg-slider"></span></label>
@@ -192,17 +192,78 @@
         const swScope = new URL("../../", window.location.href).href;
         navigator.serviceWorker.register(swUrl, { scope: swScope }).catch(console.error);
       }
-      let deferredPrompt;
-      const installBtn = document.getElementById("install-btn"), menuBadge = document.getElementById("menu-badge");
-      window.addEventListener("beforeinstallprompt", (e) => {
-        e.preventDefault(); deferredPrompt = e; installBtn.style.display = "block"; menuBadge.style.display = "block";
-        installBtn.addEventListener("click", () => {
-          deferredPrompt.prompt();
-          deferredPrompt.userChoice.then((r) => { if (r.outcome === "accepted") { installBtn.style.display = "block"; menuBadge.style.display = "none"; } deferredPrompt = null; });
-        });
+      let deferredPrompt = null;
+      const installBtn = document.getElementById("install-btn");
+      const menuBadge = document.getElementById("menu-badge");
+      const standaloneQuery = window.matchMedia("(display-mode: standalone)");
+      const isAlreadyInstalled = () => standaloneQuery.matches || window.navigator.standalone === true;
+
+      function syncInstallButton() {
+        if (!installBtn) return;
+        installBtn.style.display = isAlreadyInstalled() ? "none" : "block";
+        if (isAlreadyInstalled() && menuBadge) menuBadge.style.display = "none";
+      }
+
+      function showManualInstallHelp() {
+        const ua = navigator.userAgent || "";
+        const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        const isAndroid = /Android/i.test(ua);
+        const isEdge = /Edg\\//i.test(ua);
+        const isChrome = /Chrome\\//i.test(ua) && !isEdge;
+
+        let instructions;
+        if (isIOS) {
+          instructions = "To install SP-Flow on iPhone or iPad:\\n\\n1. Open this page in Safari.\\n2. Tap the Share button.\\n3. Choose Add to Home Screen.\\n4. Tap Add.";
+        } else if (isAndroid) {
+          instructions = "To install SP-Flow on Android:\\n\\n1. Open this page in Chrome.\\n2. Tap the three-dot menu.\\n3. Choose Install app, or Add to Home screen.\\n4. Confirm Install/Add.";
+        } else if (isEdge) {
+          instructions = "To install SP-Flow in Microsoft Edge:\\n\\n1. Open the three-dot menu.\\n2. Choose Apps.\\n3. Select Install this site as an app.\\n4. Confirm Install.";
+        } else if (isChrome) {
+          instructions = "To install SP-Flow in Chrome:\\n\\n1. Open the three-dot menu.\\n2. Choose Cast, save, and share.\\n3. Select Install page as app (or use the install icon in the address bar).\\n4. Confirm Install.";
+        } else {
+          instructions = "Open your browser menu and look for Install app or Add to Home Screen. On Safari for Mac, use File > Add to Dock.";
+        }
+        window.alert(instructions);
+      }
+
+      syncInstallButton();
+      standaloneQuery.addEventListener?.("change", syncInstallButton);
+
+      window.addEventListener("beforeinstallprompt", (event) => {
+        event.preventDefault();
+        deferredPrompt = event;
+        syncInstallButton();
+        if (menuBadge && !isAlreadyInstalled()) menuBadge.style.display = "block";
       });
-      window.addEventListener("appinstalled", () => { installBtn.style.display = "none"; menuBadge.style.display = "none"; });
-      if (window.matchMedia("(display-mode: standalone)").matches) { installBtn.style.display = "none"; menuBadge.style.display = "none"; }
+
+      installBtn?.addEventListener("click", async () => {
+        if (isAlreadyInstalled()) return syncInstallButton();
+
+        if (deferredPrompt) {
+          const installEvent = deferredPrompt;
+          deferredPrompt = null;
+          try {
+            installEvent.prompt();
+            const choice = await installEvent.userChoice;
+            if (choice?.outcome === "accepted") {
+              syncInstallButton();
+              if (menuBadge) menuBadge.style.display = "none";
+            }
+          } catch (error) {
+            console.warn("Automatic installation prompt unavailable:", error);
+            showManualInstallHelp();
+          }
+          return;
+        }
+
+        showManualInstallHelp();
+      });
+
+      window.addEventListener("appinstalled", () => {
+        deferredPrompt = null;
+        syncInstallButton();
+        if (menuBadge) menuBadge.style.display = "none";
+      });
       function fltActionToggle() { document.querySelector("#flt-social-widget .flt-action")?.classList.toggle("flt-active"); }
       document.addEventListener("DOMContentLoaded", () => {
         const w = document.getElementById("flt-social-widget");
