@@ -277,7 +277,7 @@ export const adminNotificationsRoute = {
     }).catch(() => { authLabel.textContent = "A Supabase-authenticated admin account is required."; syncSend(); });
     api("config").then((value) => {
       configured = Boolean(value.configured && value.publicKey);
-      configLabel.textContent = configured ? "Push delivery is configured." : "Push delivery is not configured. Follow the Supabase setup guide first.";
+      configLabel.textContent = configured ? "Push delivery is configured." : "Push delivery is not configured: " + ({ missing_vapid_keys: "SP_FLOW_VAPID_KEYS is missing.", missing_vapid_subject: "SP_FLOW_VAPID_SUBJECT must begin with mailto:.", invalid_vapid_json: "SP_FLOW_VAPID_KEYS is not valid JSON.", invalid_vapid_key: "The VAPID key data could not be imported. Check that it was generated with the SP-Flow generator." }[value.reason] || "Unknown VAPID configuration error (" + String(value.reason || "no diagnostic returned") + ").");
       configLabel.className = configured ? "sp-push-muted is-ready" : "sp-push-muted is-warning";
       syncSend();
     }).catch((error) => {
