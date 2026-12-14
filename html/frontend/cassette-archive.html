@@ -140,8 +140,6 @@ let current=0,target=0,selected=-1,lastTime=0,drag=null,lastWheel=0;
 let activeAudio=null,playingIndex=-1,flipSoundContext=null;
 const tapeObjects=[];
 const audioPlayers=new Map();
-const textureLoader = new THREE.TextureLoader();
-textureLoader.setCrossOrigin("anonymous");
 
 if(!window.THREE){showError("The 3D engine could not be loaded. Check your connection and reload.");return;}
 try{
