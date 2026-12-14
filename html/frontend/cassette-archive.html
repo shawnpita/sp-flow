@@ -45,7 +45,7 @@ body.ca-archive-body{position:relative;overflow:hidden;background:var(--ca-bg);c
 .ca-archive-control:focus-visible,.ca-archive-index-btn:focus-visible{outline:2px solid var(--ca-fg);outline-offset:3px}
 .ca-archive-loading{position:absolute;inset:0;z-index:10;display:grid;place-items:center;background:var(--ca-bg);color:var(--ca-dim);font-size:12px;letter-spacing:.08em;transition:opacity .45s}
 .ca-archive-loading.is-hidden{opacity:0;pointer-events:none}
-.ca-archive-error{position:absolute;left:50%;top:50%;z-index:8;transform:translate(-50%,-50%);max-width:320px;padding:16px 20px;border:1px solid var(--ca-line);border-radius:16px;background:color-mix(in srgb,var(--ca-bg) 88%,transparent);text-align:center;color:var(--ca-dim)}
+.ca-archive-error{position:absolute;left:50%;top:50%;z-index:12;transform:translate(-50%,-50%);max-width:320px;padding:16px 20px;border:1px solid var(--ca-line);border-radius:16px;background:color-mix(in srgb,var(--ca-bg) 88%,transparent);text-align:center;color:var(--ca-dim)}
 @media(max-width:760px){
  .ca-archive-info{width:min(280px,67vw);padding:20px 0 0 18px}
  .ca-archive-eyebrow{font-size:9px;margin-bottom:8px}
@@ -428,7 +428,7 @@ function audioFor(index){
   if(audioPlayers.has(index))return audioPlayers.get(index);
   const song=songs[index],src=asset(song.audio || "");
   if(!src)return null;
-  const audio=new Audio(src);audio.preload="none";audio.loop=false;audio.volume=.8;
+  const audio=new Audio(src);audio.preload="none";audio.loop=true;audio.volume=.8;
   audio.addEventListener("ended",()=>{if(playingIndex===index)stopAudio(index);});
   audio.addEventListener("error",()=>{const hud=$("ca-archive-hud");if(hud)hud.textContent="Audio file unavailable for this cassette. Update its source in Admin.";});
   audioPlayers.set(index,audio);return audio;
@@ -515,6 +515,10 @@ function updateScene(now){
     const activeIndex=cl(Math.round(current),0,songs.length-1);
     if(activeIndex!==selected){selected=activeIndex;updateDetails(activeIndex);}
   }
+  if(playingIndex>=0 && Math.abs(playingIndex-current)>1.6){
+    stopAudio(playingIndex);
+    $("ca-archive-hud").textContent="Playback paused as the cassette moved out of view.";
+  }
   renderer.render(scene,camera);
   requestAnimationFrame(updateScene);
 }
@@ -527,6 +531,7 @@ function resize(){
   root.position.set(wide?1.1:0,0,0);
 }
 function showError(message){
+  if(loading)loading.classList.add("is-hidden");
   const el=document.createElement("div");el.className="ca-archive-error";el.textContent=message;document.body.appendChild(el);
 }
 function go(step){target=cl(Math.round(target)+step,0,songs.length-1);}
