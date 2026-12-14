@@ -958,6 +958,7 @@ export function normalizeAppData(raw) {
     interestsTitle: String(rawExp.interestsTitle || DEFAULT_EXPLORE_CONFIG.interestsTitle),
     interestsHint: String(rawExp.interestsHint ?? DEFAULT_EXPLORE_CONFIG.interestsHint),
     sectionOrder: rawExp.sectionOrder === "interests-first" ? "interests-first" : "categories-first",
+    cassetteArchiveDisabled: rawExp.cassetteArchiveDisabled === true,
     sectionsBelow: orderedBelow.map((sec, idx) => {
       const type = ["tools", "spotlight", "resources", "saved", "cassette"].includes(sec?.type) ? sec.type : "tools";
       const sLight = sec?.themeColors?.light || {};
@@ -966,7 +967,7 @@ export function normalizeAppData(raw) {
         id: sec?.id || `sec-${type}-${idx + 1}`,
         type,
         visible: sec?.visible !== false,
-        title: String(sec?.title || (type === "tools" ? "Featured Tools" : type === "spotlight" ? "Studio Spotlight" : type === "resources" ? "Quick Workflows" : "Saved Picks")),
+        title: String(sec?.title || (type === "cassette" ? "Cassette Archive" : type === "tools" ? "Featured Tools" : type === "spotlight" ? "Studio Spotlight" : type === "resources" ? "Quick Workflows" : "Saved Picks")),
         subtitle: String(sec?.subtitle || ""),
         categoryCode: String(sec?.categoryCode || "ALL").toUpperCase(),
         toolIds: Array.isArray(sec?.toolIds) ? sec.toolIds : [],
