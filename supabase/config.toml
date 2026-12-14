@@ -1,0 +1,4 @@
+project_id = "wburofbjvlexogtyleto"
+
+[functions.sp-push]
+verify_jwt = true

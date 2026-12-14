@@ -1,0 +1,7 @@
+# Local secrets and generated credentials
+.env
+.env.*
+!.env.example
+vapid-keys.json
+supabase/functions/.env
+supabase/functions/.env.*
