@@ -29,7 +29,17 @@ function setBadge(count) {
 async function api(action, payload = {}) {
   const client = await db();
   const { data, error } = await client.functions.invoke("sp-push", { body: { action, ...payload } });
-  if (error) throw new Error(data?.error || error.message || "Push service unavailable.");
+  if (error) {
+    let detail = data?.error;
+    const response = error.context;
+    if (!detail && response && typeof response.clone === "function") {
+      try {
+        const payload = await response.clone().json();
+        detail = payload?.error || payload?.message;
+      } catch { /* Keep the SDK error when the response body is unavailable. */ }
+    }
+    throw new Error(detail || error.message || "Push service unavailable.");
+  }
   if (data?.ok === false) throw new Error(data.error || "Push request failed.");
   return data || {};
 }
