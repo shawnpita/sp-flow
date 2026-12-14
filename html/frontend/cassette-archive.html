@@ -108,14 +108,21 @@ function asset(value){
   if(/^(https?:|data:|blob:|\/\/)/i.test(v)) return v;
   return new URL(v.replace(/^\/+/,""),APP_ROOT).href;
 }
-function readArchive(){
+function readArchiveSection(){
   try{
     const stored = JSON.parse(localStorage.getItem("appData") || "{}");
-    const section = stored?.exploreConfig?.sectionsBelow?.find((item) => item?.id === sectionId && item?.type === "cassette");
-    return section?.cassette || DEFAULT_CASSETTE_CONFIG;
-  }catch(e){ return DEFAULT_CASSETTE_CONFIG; }
+    return stored?.exploreConfig?.sectionsBelow?.find((item) => item?.id === sectionId && item?.type === "cassette") || null;
+  }catch(e){ return null; }
 }
-const archive = readArchive();
+const archiveSection = readArchiveSection();
+const archive = archiveSection?.cassette || DEFAULT_CASSETTE_CONFIG;
+let darkTheme = false;
+try{ darkTheme = !!(window.parent && window.parent.document.documentElement.classList.contains("hmpg-dark-mode")); }catch(e){}
+const theme = archiveSection?.themeColors?.[darkTheme ? "dark" : "light"] || {};
+document.documentElement.style.setProperty("--ca-bg",darkTheme ? "#1a1a1c" : "#dcdad3");
+document.documentElement.style.setProperty("--ca-fg",theme.title || (darkTheme ? "#ecebe6" : "#17171a"));
+document.documentElement.style.setProperty("--ca-dim",theme.text || (darkTheme ? "#ecebe699" : "#17171a99"));
+document.documentElement.style.setProperty("--ca-line",darkTheme ? "#ecebe630" : "#17171a2e");
 const sourceSongs = Array.isArray(archive.songs) && archive.songs.length ? archive.songs : DEFAULT_CASSETTE_SONGS;
 const songs = sourceSongs.slice(0,40).map((item,index) => Object.assign({},DEFAULT_CASSETTE_SONGS[index % DEFAULT_CASSETTE_SONGS.length],item || {}));
 if(songs.length < 2) songs.push(Object.assign({},DEFAULT_CASSETTE_SONGS[1]));
@@ -359,6 +366,8 @@ function makeCassette(song,index){
   group.userData.gears=[gear1,gear2];
   group.userData.song=song;
   group.userData.playing=false;
+  group.userData.flipTarget=0;
+  group.userData.flipAngle=0;
   group.userData.animTime=0;
   return group;
 }
@@ -449,7 +458,8 @@ function updateScene(now){
     tape.position.set(0,-6.4*Math.sin(phase),-6.2*(1-Math.cos(phase))+e*.85);
     tape.scale.setScalar(.72+.30*e);
     const flipTarget=tape.userData.flipTarget || 0;
-    tape.rotation.set(-phase*.72,flipTarget+clamp(d,-1,1)*-.28,clamp(d,-2,2)*.025);
+    tape.userData.flipAngle+=(flipTarget-tape.userData.flipAngle)*(1-Math.exp(-dt*5.2));
+    tape.rotation.set(-phase*.72,tape.userData.flipAngle+clamp(d,-1,1)*-.28,clamp(d,-2,2)*.025);
     tape.userData.animTime+=dt;
     const playing=!!tape.userData.playing;
     const spin=playing?3.2:0;
