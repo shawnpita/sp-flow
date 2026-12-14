@@ -10,10 +10,12 @@ import {
   getProfile, updateProfile, processAvatarFile, isAdminProfile, setAdminLocal, setSupabaseAdminActive,
   getProjects, getProject, createProject, addFilesToProject, getProjectFileRecord, deleteProjectFile,
   attachToolToProject, removeToolFromProject, MAX_TOOLS_PER_PROJECT, updateProjectInfo, deleteProject, getSuggestedRoomTools,
+  getActiveProjectId, setActiveProjectId, loadWorkspaceSession, saveWorkspaceSession,
   getPouches, createPouch, deletePouch, addPouchNote, addPouchFiles, getPouchFileRecord,
   setPouchFileCloudUrl, deletePouchItem, formatBytes, formatRelativeTime,
   getSavedItems, getSavedTotalCount, isItemSaved, toggleSavedItem, clearSavedItems,
 } from "./store.js";
+import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
 import { mountWorkspaceToolStack } from "./studios/core/workspace-tool-stack.js";
 import { toolPageRoute } from "./tool-page-ui.js";
 import { notificationCenterRoute, adminNotificationsRoute } from "./notifications.js";
@@ -104,6 +106,9 @@ export function showToast(msg, type = "info") {
   requestAnimationFrame(() => t.classList.add("is-visible"));
   setTimeout(() => { t.classList.remove("is-visible"); setTimeout(() => t.remove(), 300); }, 2800);
 }
+window.addEventListener("sp:toast", (e) => {
+  if (e?.detail?.message) showToast(e.detail.message, e.detail.type || "info");
+});
 
 function fileToCompressedDataUrl(file, maxDim = 960) {
   return new Promise((resolve, reject) => {
@@ -216,10 +221,36 @@ const roomRoute = {
 // 2. ROOM CREATE PROJECT
 const roomCreateRoute = {
   parentTab: "room",
+  cacheable: false,
   render: ({ params }) => {
     const data = getAppData(), pre = params?.tool || "", sel = data.tools.find((t) => t.id === pre) || null;
     const info = getAcceptedFilesInfo(sel || data.tools[0], data.taxonomy);
+    const projects = getProjects();
+    const activePid = getActiveProjectId();
+    const isGated = Boolean(params?.redirect || params?.reason);
+    const gateMsg = params?.reason === "missing-project"
+      ? "That project could not be found locally. Create a new project below or pick an existing project."
+      : `A project workspace is required before opening ${sel ? sel.name : (params?.redirect === "audio-studio" ? "Audio Remix Studio" : "a studio tool")}.`;
+
     return head("Create Project", { backBtn: true }) + `
+      ${isGated ? `
+        <div class="pg-card pg-gate-banner" role="status">
+          <i class="fa-solid fa-folder-tree"></i>
+          <div>
+            <strong>Project Required</strong>
+            <p>${esc(gateMsg)}</p>
+          </div>
+        </div>` : ""}
+      ${projects.length && (isGated || pre) ? `
+        <div class="pg-card pg-form-card pg-existing-project-row">
+          <label class="pg-label" for="pg-existing-proj-select">Or Open in an Existing Project</label>
+          <div class="pg-ws-attach-row">
+            <select id="pg-existing-proj-select" class="pg-input pg-select-sm">
+              ${projects.map((p) => `<option value="${esc(p.id)}"${p.id === activePid ? " selected" : ""}>${esc(p.name)} (${p.files?.length || 0} files)</option>`).join("")}
+            </select>
+            <button type="button" id="pg-open-existing-proj" class="pg-pill-btn"><i class="fa-solid fa-arrow-right"></i> Open Existing</button>
+          </div>
+        </div>` : ""}
       <form id="pg-create-project-form" class="pg-form-stack">
         <div class="pg-card pg-form-card">
           <label class="pg-label">1. Select Tool(s) for this Project <small style="font-weight:600;color:var(--ink-secondary)">(up to ${MAX_TOOLS_PER_PROJECT} stacked in order)</small></label>
@@ -248,6 +279,23 @@ const roomCreateRoute = {
     bindBack(page, back);
     const data = getAppData(), selected = new Set(params?.tool ? [params.tool] : []), staged = [];
     const gTxt = page.querySelector("#pg-guidance-text"), extLbl = page.querySelector("#pg-accept-ext-label"), fileInp = page.querySelector("#pg-proj-files"), dz = page.querySelector("#pg-dropzone"), stagedEl = page.querySelector("#pg-staged-files");
+
+    page.querySelector("#pg-open-existing-proj")?.addEventListener("click", () => {
+      const pid = page.querySelector("#pg-existing-proj-select")?.value;
+      const proj = pid ? getProject(pid) : null;
+      if (!proj) return;
+      if (params?.tool) {
+        const beforeHas = (proj.toolIds || []).includes(params.tool);
+        const updated = attachToolToProject(pid, params.tool);
+        const afterHas = (updated?.toolIds || []).includes(params.tool);
+        if (!beforeHas && !afterHas) {
+          showToast(`Project already has ${MAX_TOOLS_PER_PROJECT} tools — opening existing stack`, "error");
+        }
+      }
+      setActiveProjectId(pid);
+      const dest = params?.redirect === "audio-studio" ? "audio-studio" : "room/workspace";
+      navigate(dest, { project: pid }, { evictPrev: true });
+    });
 
     const refreshGuidance = () => {
       const active = data.tools.filter((t) => selected.has(t.id)), exts = new Set(), hints = [];
@@ -288,9 +336,14 @@ const roomCreateRoute = {
       if (!name) return showToast("Please enter a project name", "error");
       const btn = page.querySelector("#pg-submit-project"); btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving locally...';
       try {
-        const proj = await createProject({ name, notes, toolIds: Array.from(selected), files: staged });
+        const toolIds = Array.from(selected);
+        if (params?.redirect === "audio-studio" && params?.tool && !toolIds.includes(params.tool) && toolIds.length < MAX_TOOLS_PER_PROJECT) {
+          toolIds.unshift(params.tool);
+        }
+        const proj = await createProject({ name, notes, toolIds, files: staged });
         showToast(`Project "${proj.name}" saved locally`);
-        navigate("room/workspace", { project: proj.id });
+        const dest = params?.redirect === "audio-studio" ? "audio-studio" : "room/workspace";
+        navigate(dest, { project: proj.id }, { evictPrev: true });
       } catch (err) {
         showToast("Failed: " + err.message, "error"); btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-rocket"></i> Create &amp; Open in Room';
       }
@@ -318,7 +371,11 @@ const roomWorkspaceRoute = {
     const atLimit = used.length >= MAX_TOOLS_PER_PROJECT;
     return head(project.name, { backBtn: true }) + `
       <section class="pg-card pg-ws-hero">
-        <div class="pg-ws-meta"><span class="pg-status-dot"></span><span>Local Workspace · ${used.length}/${MAX_TOOLS_PER_PROJECT} tools stacked · Updated ${formatRelativeTime(project.updatedAt)}</span></div>
+        <div class="pg-ws-meta">
+          <span class="pg-status-dot"></span>
+          <span>Local Workspace · ${used.length}/${MAX_TOOLS_PER_PROJECT} tools stacked · Updated ${formatRelativeTime(project.updatedAt)}</span>
+          <span class="pg-ws-save-pill is-saved" data-ws-save-status><i class="fa-solid fa-check"></i><span>Saved</span></span>
+        </div>
         <div class="pg-ws-title-row"><input id="pg-ws-name" class="pg-ws-title-input" value="${esc(project.name)}" /><button type="button" id="pg-ws-save-meta" class="pg-pill-btn">Save Info</button></div>
         <textarea id="pg-ws-notes" class="pg-input pg-textarea" rows="2" placeholder="Project notes...">${esc(project.notes || "")}</textarea>
       </section>
@@ -347,9 +404,64 @@ const roomWorkspaceRoute = {
     if (!pid) return;
     const project = getProject(pid), data = getAppData();
     if (!project) return;
+    setActiveProjectId(pid);
+
+    const nameInp = page.querySelector("#pg-ws-name");
+    const notesInp = page.querySelector("#pg-ws-notes");
+    const savePill = page.querySelector("[data-ws-save-status]");
+    const stackHost = page.querySelector("#pg-ws-stack");
+    const used = (project.toolIds || []).slice(0, MAX_TOOLS_PER_PROJECT).map((id) => data.tools.find((t) => t.id === id)).filter(Boolean);
+    const mountedToolSignature = used.map((t) => t.id).join(",");
+
+    let stackApi = null;
+    let draftTimer = 0;
+    let userEditedDraft = false;
+    let destroyed = false;
+
+    const setSaveStatus = (state) => {
+      if (!savePill) return;
+      savePill.className = `pg-ws-save-pill is-${state}`;
+      savePill.innerHTML = state === "saving"
+        ? '<i class="fa-solid fa-circle-notch fa-spin"></i><span>Saving…</span>'
+        : state === "error"
+          ? '<i class="fa-solid fa-triangle-exclamation"></i><span>Save error</span>'
+          : '<i class="fa-solid fa-check"></i><span>Saved</span>';
+    };
+
+    const flushWorkspaceDraft = async () => {
+      if (draftTimer) {
+        clearTimeout(draftTimer);
+        draftTimer = 0;
+      }
+      if (stackApi?.flush) await stackApi.flush();
+      try {
+        const current = (await loadWorkspaceSession(pid)) || normalizeWorkspaceSession(null, pid);
+        await saveWorkspaceSession(pid, {
+          ...current,
+          draftName: nameInp ? nameInp.value : current.draftName,
+          draftNotes: notesInp ? notesInp.value : current.draftNotes,
+          pageScrollTop: page.scrollTop || 0,
+        });
+        setSaveStatus("saved");
+      } catch {
+        setSaveStatus("error");
+      }
+    };
+
+    const scheduleDraftSave = () => {
+      userEditedDraft = true;
+      setSaveStatus("saving");
+      if (draftTimer) clearTimeout(draftTimer);
+      draftTimer = setTimeout(() => {
+        flushWorkspaceDraft().catch(() => {});
+      }, 350);
+    };
 
     const bindFileRowActions = () => {
-      page.querySelectorAll("[data-del-file]").forEach((b) => b.addEventListener("click", async () => { await deleteProjectFile(pid, b.dataset.delFile); showToast("File removed"); rerender(); }));
+      page.querySelectorAll("[data-del-file]").forEach((b) => b.addEventListener("click", async () => {
+        await deleteProjectFile(pid, b.dataset.delFile);
+        showToast("File removed");
+      }));
       page.querySelectorAll("[data-download-file]").forEach((b) => b.addEventListener("click", async () => {
         const rec = await getProjectFileRecord(b.dataset.downloadFile);
         if (!rec?.blob) return showToast("Unavailable", "error");
@@ -371,22 +483,57 @@ const roomWorkspaceRoute = {
       }));
     };
 
+    const refreshFilesUI = (files = getProject(pid)?.files || []) => {
+      const listEl = page.querySelector("#pg-ws-files-list");
+      if (listEl) {
+        listEl.innerHTML = renderWorkspaceFilesList(files);
+        bindFileRowActions();
+      }
+    };
+
     bindFileRowActions();
 
-    const stackHost = page.querySelector("#pg-ws-stack");
-    const used = (project.toolIds || []).slice(0, MAX_TOOLS_PER_PROJECT).map((id) => data.tools.find((t) => t.id === id)).filter(Boolean);
-    if (stackHost && used.length) {
-      mountWorkspaceToolStack({
+    // Hydrate workspace drafts + stacked tool parameters from IndexedDB session
+    loadWorkspaceSession(pid).then((savedSession) => {
+      if (destroyed) return;
+      if (savedSession && !userEditedDraft) {
+        if (typeof savedSession.draftName === "string" && nameInp && savedSession.draftName !== nameInp.value) {
+          nameInp.value = savedSession.draftName;
+        }
+        if (typeof savedSession.draftNotes === "string" && notesInp && savedSession.draftNotes !== notesInp.value) {
+          notesInp.value = savedSession.draftNotes;
+        }
+      }
+      if (stackHost && used.length) {
+        stackApi = mountWorkspaceToolStack({
+          host: stackHost,
+          projectId: pid,
+          usedTools: used,
+          initialSession: savedSession,
+          onFilesUpdated: (files) => refreshFilesUI(files),
+          onSaveStatus: setSaveStatus,
+          onRemoveTool: (toolId) => {
+            removeToolFromProject(pid, toolId);
+            showToast("Tool removed from stack");
+            rerender();
+          },
+          onOpenAudioFull: (btn) => navigate("audio-studio", { project: pid }, { triggerEl: btn }),
+          onToast: (msg, type) => showToast(msg, type),
+        });
+      }
+      if (savedSession?.pageScrollTop && page.scrollTop === 0) {
+        requestAnimationFrame(() => {
+          if (!destroyed) page.scrollTop = savedSession.pageScrollTop;
+        });
+      }
+    }).catch(() => {
+      if (destroyed || !stackHost || !used.length) return;
+      stackApi = mountWorkspaceToolStack({
         host: stackHost,
         projectId: pid,
         usedTools: used,
-        onFilesUpdated: (files) => {
-          const listEl = page.querySelector("#pg-ws-files-list");
-          if (listEl) {
-            listEl.innerHTML = renderWorkspaceFilesList(files);
-            bindFileRowActions();
-          }
-        },
+        onFilesUpdated: (files) => refreshFilesUI(files),
+        onSaveStatus: setSaveStatus,
         onRemoveTool: (toolId) => {
           removeToolFromProject(pid, toolId);
           showToast("Tool removed from stack");
@@ -395,18 +542,93 @@ const roomWorkspaceRoute = {
         onOpenAudioFull: (btn) => navigate("audio-studio", { project: pid }, { triggerEl: btn }),
         onToast: (msg, type) => showToast(msg, type),
       });
-    }
+    });
 
-    page.querySelector("#pg-ws-save-meta")?.addEventListener("click", () => { updateProjectInfo(pid, { name: page.querySelector("#pg-ws-name").value, notes: page.querySelector("#pg-ws-notes").value }); showToast("Project info saved"); });
-    page.querySelector("#pg-ws-add-files")?.addEventListener("change", async (e) => { const f = Array.from(e.target.files || []); if (f.length) { await addFilesToProject(pid, f); showToast(`Added ${f.length} file(s)`); rerender(); } });
-    page.querySelector("#pg-ws-attach-btn")?.addEventListener("click", () => {
+    let scrollTimer = 0;
+    const onPageScroll = () => {
+      if (scrollTimer) clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(async () => {
+        if (destroyed) return;
+        try {
+          const current = (await loadWorkspaceSession(pid)) || normalizeWorkspaceSession(null, pid);
+          await saveWorkspaceSession(pid, {
+            ...current,
+            pageScrollTop: page.scrollTop || 0,
+          });
+        } catch { /* ignore */ }
+      }, 420);
+    };
+    page.addEventListener("scroll", onPageScroll, { passive: true });
+
+    nameInp?.addEventListener("input", scheduleDraftSave);
+    notesInp?.addEventListener("input", scheduleDraftSave);
+
+    page.querySelector("#pg-ws-save-meta")?.addEventListener("click", async () => {
+      updateProjectInfo(pid, { name: nameInp?.value || "", notes: notesInp?.value || "" });
+      const titleEl = page.querySelector(".pg-head .pg-title");
+      if (titleEl && nameInp?.value?.trim()) titleEl.textContent = nameInp.value.trim();
+      await flushWorkspaceDraft();
+      showToast("Project info saved");
+    });
+
+    page.querySelector("#pg-ws-add-files")?.addEventListener("change", async (e) => {
+      const f = Array.from(e.target.files || []);
+      e.target.value = "";
+      if (f.length) {
+        await addFilesToProject(pid, f);
+        showToast(`Added ${f.length} file(s)`);
+      }
+    });
+
+    page.querySelector("#pg-ws-attach-btn")?.addEventListener("click", async () => {
       const v = page.querySelector("#pg-ws-attach-select")?.value;
       if (!v) return;
       if ((getProject(pid)?.toolIds?.length || 0) >= MAX_TOOLS_PER_PROJECT) return showToast(`Maximum ${MAX_TOOLS_PER_PROJECT} tools per project`, "error");
+      await flushWorkspaceDraft();
       attachToolToProject(pid, v);
       showToast("Tool added below");
       rerender();
     });
+
+    page._spLifecycle = {
+      flush: () => flushWorkspaceDraft(),
+      suspend: () => {
+        flushWorkspaceDraft().catch(() => {});
+        stackApi?.suspend?.();
+      },
+      resume: () => {
+        setActiveProjectId(pid);
+        refreshFilesUI();
+        stackApi?.resume?.();
+      },
+      onProjectsChanged: () => {
+        const latestProj = getProject(pid);
+        if (!latestProj) {
+          navigate("room", {}, { direction: "back", evictPrev: true });
+          return;
+        }
+        const latestTools = (latestProj.toolIds || []).slice(0, MAX_TOOLS_PER_PROJECT).join(",");
+        if (latestTools !== mountedToolSignature) {
+          rerender();
+          return;
+        }
+        refreshFilesUI(latestProj.files || []);
+        stackApi?.refreshFiles?.();
+      },
+      destroy: () => {
+        destroyed = true;
+        if (draftTimer) {
+          clearTimeout(draftTimer);
+          draftTimer = 0;
+        }
+        if (scrollTimer) {
+          clearTimeout(scrollTimer);
+          scrollTimer = 0;
+        }
+        page.removeEventListener("scroll", onPageScroll);
+        stackApi?.destroy?.();
+      },
+    };
   },
 };
 

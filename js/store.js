@@ -1,17 +1,21 @@
-// js/store.js — Local IndexedDB binary storage, Saved Items, Pending Room Demo, & Physical Folder Exporter.
-const DB_NAME = "sp_flow_db", STORE_PROJECT_FILES = "project_files", STORE_POUCH_FILES = "pouch_files";
+// js/store.js — Local IndexedDB binary storage, Workspace Sessions, Saved Items, Pending Room Demo, & Physical Folder Exporter.
+import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
+
+const DB_NAME = "sp_flow_db", DB_VERSION = 2;
+const STORE_PROJECT_FILES = "project_files", STORE_POUCH_FILES = "pouch_files", STORE_WORKSPACE_SESSIONS = "workspace_sessions";
 const KEY_PROJECTS = "sp_projects_meta", KEY_USAGE = "sp_tool_usage", KEY_PROFILE = "sp_profile", KEY_POUCHES = "sp_pouches_meta";
-const KEY_SAVED = "sp_saved_items", KEY_PENDING_DEMO = "sp_pending_room_demo";
+const KEY_SAVED = "sp_saved_items", KEY_PENDING_DEMO = "sp_pending_room_demo", KEY_ACTIVE_PROJECT = "sp_active_project_id";
 let dbPromise = null, supabaseAdminActive = false;
 
 function openDB() {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (e) => {
       const idb = e.target.result;
       if (!idb.objectStoreNames.contains(STORE_PROJECT_FILES)) idb.createObjectStore(STORE_PROJECT_FILES, { keyPath: "id" });
       if (!idb.objectStoreNames.contains(STORE_POUCH_FILES)) idb.createObjectStore(STORE_POUCH_FILES, { keyPath: "id" });
+      if (!idb.objectStoreNames.contains(STORE_WORKSPACE_SESSIONS)) idb.createObjectStore(STORE_WORKSPACE_SESSIONS, { keyPath: "projectId" });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -277,7 +281,48 @@ export function getProjects() {
 }
 export const getProject = (id) => getProjects().find((p) => p.id === id) || null;
 export const getLastProject = () => getProjects()[0] || null;
+export const getActiveProjectId = () => {
+  try { return sessionStorage.getItem(KEY_ACTIVE_PROJECT) || localStorage.getItem(KEY_ACTIVE_PROJECT) || ""; } catch { return ""; }
+};
+export function setActiveProjectId(projectId) {
+  const pid = String(projectId || "").trim();
+  try {
+    if (pid) {
+      sessionStorage.setItem(KEY_ACTIVE_PROJECT, pid);
+      localStorage.setItem(KEY_ACTIVE_PROJECT, pid);
+    } else {
+      sessionStorage.removeItem(KEY_ACTIVE_PROJECT);
+      localStorage.removeItem(KEY_ACTIVE_PROJECT);
+    }
+  } catch { /* ignore */ }
+  return pid;
+}
 export const getToolUsage = () => readJSON(KEY_USAGE, {});
+
+export async function loadWorkspaceSession(projectId) {
+  const pid = String(projectId || "").trim();
+  if (!pid) return null;
+  try {
+    const row = await idbGet(STORE_WORKSPACE_SESSIONS, pid);
+    return row ? normalizeWorkspaceSession(row, pid) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveWorkspaceSession(projectId, sessionData = {}) {
+  const pid = String(projectId || "").trim();
+  if (!pid) return null;
+  const normalized = normalizeWorkspaceSession({ ...sessionData, projectId: pid, updatedAt: Date.now() }, pid);
+  await idbPut(STORE_WORKSPACE_SESSIONS, normalized);
+  return normalized;
+}
+
+export async function deleteWorkspaceSession(projectId) {
+  const pid = String(projectId || "").trim();
+  if (!pid) return;
+  try { await idbDelete(STORE_WORKSPACE_SESSIONS, pid); } catch { /* ignore */ }
+}
 
 export function recordToolUsage(toolIds = []) {
   const usage = getToolUsage(), now = Date.now();
@@ -294,12 +339,14 @@ export async function createProject({ name, notes = "", toolIds = [], files = []
     const f = item?.file instanceof File || item?.blob instanceof Blob ? (item.file || item.blob) : item;
     const fileName = item?.name || f.name || "file.txt";
     const folderPath = item?.folderPath || fileName;
+    const role = item?.role || "";
     const fileId = uid("pf");
-    await idbPut(STORE_PROJECT_FILES, { id: fileId, projectId, name: fileName, folderPath, size: f.size, type: f.type || "application/octet-stream", blob: f, addedAt: now });
-    fileMeta.push({ id: fileId, name: fileName, folderPath, size: f.size, type: f.type || "application/octet-stream", addedAt: now });
+    await idbPut(STORE_PROJECT_FILES, { id: fileId, projectId, name: fileName, folderPath, role, size: f.size, type: f.type || "application/octet-stream", blob: f, addedAt: now });
+    fileMeta.push({ id: fileId, name: fileName, folderPath, role, size: f.size, type: f.type || "application/octet-stream", addedAt: now });
   }
   const project = { id: projectId, name: String(name || "").trim() || "Untitled Project", notes: String(notes || "").trim(), toolIds: uniqueTools, primaryToolId: uniqueTools[0] || null, files: fileMeta, createdAt: now, updatedAt: now };
   const list = getProjects(); list.unshift(project); writeJSON(KEY_PROJECTS, list);
+  setActiveProjectId(project.id);
   recordToolUsage(uniqueTools);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project } }));
   return project;
@@ -313,9 +360,10 @@ export async function addFilesToProject(projectId, files = [], { silent = false 
     const f = item?.file instanceof File || item?.blob instanceof Blob ? (item.file || item.blob) : item;
     const fileName = item?.name || f.name || "file.txt";
     const folderPath = item?.folderPath || fileName;
+    const role = item?.role || "";
     const fileId = uid("pf");
-    await idbPut(STORE_PROJECT_FILES, { id: fileId, projectId, name: fileName, folderPath, size: f.size, type: f.type || "application/octet-stream", blob: f, addedAt: now });
-    project.files.push({ id: fileId, name: fileName, folderPath, size: f.size, type: f.type || "application/octet-stream", addedAt: now });
+    await idbPut(STORE_PROJECT_FILES, { id: fileId, projectId, name: fileName, folderPath, role, size: f.size, type: f.type || "application/octet-stream", blob: f, addedAt: now });
+    project.files.push({ id: fileId, name: fileName, folderPath, role, size: f.size, type: f.type || "application/octet-stream", addedAt: now });
   }
   project.updatedAt = now; writeJSON(KEY_PROJECTS, list);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project, silent } }));
@@ -370,6 +418,8 @@ export function updateProjectInfo(projectId, patch = {}) {
 export async function deleteProject(projectId) {
   const list = getProjects(), target = list.find((p) => p.id === projectId);
   for (const f of target?.files || []) await idbDelete(STORE_PROJECT_FILES, f.id);
+  await deleteWorkspaceSession(projectId);
+  if (getActiveProjectId() === projectId) setActiveProjectId("");
   const next = list.filter((p) => p.id !== projectId); writeJSON(KEY_PROJECTS, next);
   window.dispatchEvent(new CustomEvent("sp:projects-changed"));
   return next;

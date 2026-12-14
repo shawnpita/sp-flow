@@ -101,3 +101,34 @@ export function renderProject(project, { limit = true, aiBlend = Boolean(project
   }
   return { channels: [L, R], sampleRate: sr, length: total, peak, aiPlan: blendPlan, aiPass };
 }
+
+export function computeMasteringMetrics(channels, sampleRate = 44100) {
+  const L = channels[0];
+  const R = channels[1] || L;
+  const n = L.length;
+  if (!n) return { peakDbfs: -99, rmsDbfs: -99, lufsEstimate: -99, truePeak: 0, isClipping: false };
+
+  let peak = 0, sumSq = 0;
+  for (let i = 0; i < n; i++) {
+    const pl = Math.abs(L[i]);
+    const pr = Math.abs(R[i]);
+    const p = Math.max(pl, pr);
+    if (p > peak) peak = p;
+    sumSq += 0.5 * (L[i] * L[i] + R[i] * R[i]);
+  }
+  const rms = Math.sqrt(sumSq / n);
+  const peakDbfs = peak > 0 ? 20 * Math.log10(peak) : -96;
+  const rmsDbfs = rms > 0 ? 20 * Math.log10(rms) : -96;
+  const lufsEstimate = Number((rmsDbfs - 0.69).toFixed(1));
+  const truePeak = Number((peak * 1.05).toFixed(3));
+  const isClipping = peak > 0.99;
+
+  return {
+    peakDbfs: Number(peakDbfs.toFixed(1)),
+    rmsDbfs: Number(rmsDbfs.toFixed(1)),
+    lufsEstimate: Number(Math.max(-60, lufsEstimate).toFixed(1)),
+    truePeak,
+    isClipping,
+  };
+}
+

@@ -1,9 +1,18 @@
-// Vertical Multi-Tool Studio Stack (max 3 tools per project) with direct output-to-next-tool handoff.
+// Vertical Multi-Tool Studio Stack (max 3 tools per project) with direct output-to-next-tool handoff & IndexedDB session persistence.
 import { mountAudioStudio } from "../audio/audio-studio-ui.js";
 import { encodeWav } from "../audio/audio-export.js";
 import { transformAudio } from "../audio/audio-pitch.js";
 import { applyPass2MasterGlue } from "../audio/audio-ai-blender.js";
-import { addFilesToProject, getProject, getProjectFileRecord, formatBytes, MAX_TOOLS_PER_PROJECT } from "../../store.js";
+import {
+  addFilesToProject,
+  getProject,
+  getProjectFileRecord,
+  loadWorkspaceSession,
+  saveWorkspaceSession,
+  formatBytes,
+  MAX_TOOLS_PER_PROJECT,
+} from "../../store.js";
+import { normalizeWorkspaceSession } from "./session-state.js";
 
 const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -29,36 +38,103 @@ export function mountWorkspaceToolStack({
   host,
   projectId,
   usedTools = [],
+  initialSession = null,
   onFilesUpdated = null,
   onRemoveTool = null,
   onOpenAudioFull = null,
+  onSaveStatus = null,
   onToast = () => {},
 }) {
-  if (!host) return () => {};
+  if (!host) {
+    return {
+      flush: async () => {},
+      suspend: () => {},
+      resume: () => {},
+      refreshFiles: () => {},
+      getState: () => ({}),
+      destroy: () => {},
+    };
+  }
+
   const toolsList = usedTools.slice(0, MAX_TOOLS_PER_PROJECT);
   const slotOutputs = new Map(); // slotIndex -> fileMeta
-  const slotMountApis = new Map();
+  const slotState = {}; // slotKey -> { toolId, kind, inputFileId, params, outputMeta, taskState }
   const cleanups = [];
+  const audioApis = [];
+  let saveTimer = 0;
+  let dirty = false;
+  let destroyed = false;
 
+  const sessionInit = initialSession ? normalizeWorkspaceSession(initialSession, projectId) : normalizeWorkspaceSession(null, projectId);
   const getProjFiles = () => getProject(projectId)?.files || [];
+  const slotKeyOf = (tool, idx) => `${idx}:${tool.id}`;
+
+  const flushPersist = async () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = 0;
+    }
+    const flushes = audioApis.map((api) => api.flush?.()).filter(Boolean);
+    if (flushes.length) await Promise.allSettled(flushes);
+    if (!projectId || (!dirty && !Object.keys(slotState).length)) return;
+    try {
+      onSaveStatus?.("saving");
+      const current = (await loadWorkspaceSession(projectId)) || normalizeWorkspaceSession(null, projectId);
+      const next = normalizeWorkspaceSession({
+        ...current,
+        slots: { ...current.slots, ...slotState },
+      }, projectId);
+      await saveWorkspaceSession(projectId, next);
+      dirty = false;
+      onSaveStatus?.("saved");
+    } catch {
+      onSaveStatus?.("error");
+    }
+  };
+
+  const schedulePersist = () => {
+    dirty = true;
+    onSaveStatus?.("saving");
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      flushPersist().catch(() => {});
+    }, 350);
+  };
 
   const refreshUpstreamDropdowns = (preferredSlotIdx = null) => {
     const files = getProjFiles();
     host.querySelectorAll("[data-ws-input-select]").forEach((sel) => {
       const idx = Number(sel.dataset.wsInputSelect);
+      const tool = toolsList[idx];
+      const key = tool ? slotKeyOf(tool, idx) : "";
       const prevOutput = slotOutputs.get(idx - 1)?.id || "";
-      const current = preferredSlotIdx === idx && prevOutput ? prevOutput : sel.value || prevOutput || files[files.length - 1]?.id || "";
+      const savedInput = key ? slotState[key]?.inputFileId || "" : "";
+      const current = preferredSlotIdx === idx && prevOutput
+        ? prevOutput
+        : (sel.value && files.some((f) => f.id === sel.value) ? sel.value : "")
+          || (savedInput && files.some((f) => f.id === savedInput) ? savedInput : "")
+          || prevOutput
+          || files[files.length - 1]?.id
+          || "";
       sel.innerHTML = renderFileOptions(files, current);
+      if (key && slotState[key]) slotState[key].inputFileId = current;
     });
   };
 
   const recordSlotOutput = (slotIdx, fileMeta) => {
     slotOutputs.set(slotIdx, fileMeta);
+    const tool = toolsList[slotIdx];
+    const key = tool ? slotKeyOf(tool, slotIdx) : "";
+    if (key && slotState[key]) {
+      slotState[key].outputMeta = { id: fileMeta.id, name: fileMeta.name, size: fileMeta.size, type: fileMeta.type };
+      slotState[key].taskState = "done";
+    }
     const outLabel = host.querySelector(`[data-ws-out-badge="${slotIdx}"]`);
     if (outLabel) outLabel.textContent = `Output ready: ${fileMeta.name}`;
     const handoffBtn = host.querySelector(`[data-ws-handoff="${slotIdx}"]`);
     if (handoffBtn) handoffBtn.disabled = false;
     refreshUpstreamDropdowns(slotIdx + 1);
+    schedulePersist();
     if (typeof onFilesUpdated === "function") onFilesUpdated(getProjFiles());
   };
 
@@ -67,6 +143,9 @@ export function mountWorkspaceToolStack({
     const hasNext = idx < toolsList.length - 1;
     const isFirst = idx === 0;
     const files = getProjFiles();
+    const key = slotKeyOf(tool, idx);
+    const savedSlot = sessionInit.slots?.[key] || sessionInit.slots?.[tool.id] || null;
+    const preferredInput = savedSlot?.inputFileId || "";
 
     return `
       <div class="pg-ws-slot" data-ws-slot="${idx}" data-ws-tool-id="${esc(tool.id)}">
@@ -81,7 +160,7 @@ export function mountWorkspaceToolStack({
               </div>
             </div>
             <div class="pg-ws-stack-actions">
-              <span class="pg-ws-out-note" data-ws-out-badge="${idx}">${isFirst ? "Step 1 workspace" : "Receives Step " + idx + " result"}</span>
+              <span class="pg-ws-out-note" data-ws-out-badge="${idx}">${savedSlot?.outputMeta?.name ? `Output ready: ${esc(savedSlot.outputMeta.name)}` : (isFirst ? "Step 1 workspace" : "Receives Step " + idx + " result")}</span>
               ${kind === "audio-studio" ? `<button type="button" class="pg-pill-btn" data-ws-full-audio="${esc(projectId)}"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> Full View</button>` : ""}
               <button type="button" class="pg-icon-mini is-danger" data-ws-rm-tool="${esc(tool.id)}" title="Remove tool from project" aria-label="Remove ${esc(tool.name)}"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -90,7 +169,7 @@ export function mountWorkspaceToolStack({
           ${!isFirst ? `
             <div class="pg-ws-input-bar">
               <label for="ws-inp-${idx}">Input asset</label>
-              <select id="ws-inp-${idx}" class="pg-input pg-select-sm" data-ws-input-select="${idx}">${renderFileOptions(files)}</select>
+              <select id="ws-inp-${idx}" class="pg-input pg-select-sm" data-ws-input-select="${idx}">${renderFileOptions(files, preferredInput)}</select>
             </div>` : ""}
 
           <div class="pg-ws-tool-body" data-ws-body="${idx}" data-ws-kind="${kind}"></div>
@@ -106,12 +185,41 @@ export function mountWorkspaceToolStack({
       </div>`;
   }).join("");
 
+  // Restore saved output badges & initialize slotState
+  toolsList.forEach((tool, idx) => {
+    const key = slotKeyOf(tool, idx);
+    const kind = inferWorkbenchKind(tool);
+    const savedSlot = sessionInit.slots?.[key] || sessionInit.slots?.[tool.id] || null;
+    slotState[key] = {
+      toolId: tool.id,
+      kind,
+      inputFileId: savedSlot?.inputFileId || "",
+      params: savedSlot?.params ? { ...savedSlot.params } : {},
+      outputMeta: savedSlot?.outputMeta || null,
+      taskState: savedSlot?.taskState || "idle",
+    };
+    if (savedSlot?.outputMeta?.id) {
+      slotOutputs.set(idx, savedSlot.outputMeta);
+    }
+  });
+
   // Bind header controls
-  host.querySelectorAll("[data-ws-full-audio]").forEach((btn) => btn.addEventListener("click", () => {
+  host.querySelectorAll("[data-ws-full-audio]").forEach((btn) => btn.addEventListener("click", async () => {
+    await flushPersist();
     if (typeof onOpenAudioFull === "function") onOpenAudioFull(btn);
   }));
-  host.querySelectorAll("[data-ws-rm-tool]").forEach((btn) => btn.addEventListener("click", () => {
+  host.querySelectorAll("[data-ws-rm-tool]").forEach((btn) => btn.addEventListener("click", async () => {
+    await flushPersist();
     if (typeof onRemoveTool === "function") onRemoveTool(btn.dataset.wsRmTool);
+  }));
+  host.querySelectorAll("[data-ws-input-select]").forEach((sel) => sel.addEventListener("change", () => {
+    const idx = Number(sel.dataset.wsInputSelect);
+    const tool = toolsList[idx];
+    const key = tool ? slotKeyOf(tool, idx) : "";
+    if (key && slotState[key]) {
+      slotState[key].inputFileId = sel.value;
+      schedulePersist();
+    }
   }));
   host.querySelectorAll("[data-ws-handoff]").forEach((btn) => btn.addEventListener("click", () => {
     const idx = Number(btn.dataset.wsHandoff);
@@ -136,35 +244,49 @@ export function mountWorkspaceToolStack({
     const body = host.querySelector(`[data-ws-body="${idx}"]`);
     if (!body) return;
     const kind = body.dataset.wsKind;
+    const key = slotKeyOf(tool, idx);
+    const st = slotState[key];
     const getSelectedFileId = () => host.querySelector(`[data-ws-input-select="${idx}"]`)?.value || getProjFiles()[getProjFiles().length - 1]?.id || "";
 
     if (kind === "audio-studio") {
       const api = mountAudioStudio(body, {
         projectId,
         embedded: true,
+        onSaveStatus,
         onMixSaved: (meta) => {
           recordSlotOutput(idx, meta);
           onToast(`${meta.name} saved — ready to pass to next tool!`);
         },
       });
-      if (api) cleanups.push(() => api.destroy());
+      if (api) {
+        audioApis.push(api);
+        cleanups.push(() => api.destroy());
+      }
       return;
     }
 
     if (kind === "audio-fx") {
+      const pitchVal = Number(st.params?.pitch ?? 0);
+      const tempoVal = Number(st.params?.tempo ?? 1);
+      const glueVal = typeof st.params?.glue === "boolean" ? st.params.glue : true;
       body.innerHTML = `
         <div class="pg-ws-mini-grid">
-          <label class="pg-ws-mini-ctrl"><span>Pitch Shift (st)</span><input type="range" min="-12" max="12" step="1" value="0" data-fx-pitch><b data-fx-pitch-val>0 st</b></label>
-          <label class="pg-ws-mini-ctrl"><span>Tempo Scale</span><input type="range" min="0.75" max="1.25" step="0.05" value="1" data-fx-tempo><b data-fx-tempo-val>1.00×</b></label>
-          <label class="pg-ws-mini-ctrl"><span>Master Warmth</span><input type="checkbox" checked data-fx-glue> Apply Studio Bus Glue</label>
+          <label class="pg-ws-mini-ctrl"><span>Pitch Shift (st)</span><input type="range" min="-12" max="12" step="1" value="${pitchVal}" data-fx-pitch><b data-fx-pitch-val>${pitchVal} st</b></label>
+          <label class="pg-ws-mini-ctrl"><span>Tempo Scale</span><input type="range" min="0.75" max="1.25" step="0.05" value="${tempoVal}" data-fx-tempo><b data-fx-tempo-val>${tempoVal.toFixed(2)}×</b></label>
+          <label class="pg-ws-mini-ctrl"><span>Master Warmth</span><input type="checkbox" ${glueVal ? "checked" : ""} data-fx-glue> Apply Studio Bus Glue</label>
         </div>
         <div class="pg-ws-mini-actions">
           <button type="button" class="pg-primary-btn" data-fx-run><i class="fa-solid fa-wand-magic-sparkles"></i> Process &amp; Save WAV</button>
           <audio controls style="display:none;max-width:260px" data-fx-preview></audio>
         </div>`;
-      const pInp = body.querySelector("[data-fx-pitch]"), tInp = body.querySelector("[data-fx-tempo]");
-      pInp.addEventListener("input", () => { body.querySelector("[data-fx-pitch-val]").textContent = `${pInp.value} st`; });
-      tInp.addEventListener("input", () => { body.querySelector("[data-fx-tempo-val]").textContent = `${Number(tInp.value).toFixed(2)}×`; });
+      const pInp = body.querySelector("[data-fx-pitch]"), tInp = body.querySelector("[data-fx-tempo]"), gInp = body.querySelector("[data-fx-glue]");
+      const syncFxParams = () => {
+        st.params = { pitch: Number(pInp.value), tempo: Number(tInp.value), glue: Boolean(gInp.checked) };
+        schedulePersist();
+      };
+      pInp.addEventListener("input", () => { body.querySelector("[data-fx-pitch-val]").textContent = `${pInp.value} st`; syncFxParams(); });
+      tInp.addEventListener("input", () => { body.querySelector("[data-fx-tempo-val]").textContent = `${Number(tInp.value).toFixed(2)}×`; syncFxParams(); });
+      gInp.addEventListener("change", syncFxParams);
       body.querySelector("[data-fx-run]").addEventListener("click", async () => {
         const fid = getSelectedFileId();
         if (!fid) return onToast("No audio file available yet", "error");
@@ -176,10 +298,10 @@ export function mountWorkspaceToolStack({
           const buf = await ac.decodeAudioData(await rec.blob.arrayBuffer());
           let ch = Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, i) => buf.getChannelData(i).slice());
           ch = transformAudio(ch, { tempo: Number(tInp.value), semitones: Number(pInp.value) });
-          if (body.querySelector("[data-fx-glue]").checked) ch = applyPass2MasterGlue(ch, buf.sampleRate).channels;
+          if (gInp.checked) ch = applyPass2MasterGlue(ch, buf.sampleRate).channels;
           const wav = encodeWav(ch, buf.sampleRate);
           const outName = `${tool.id}-master-${Date.now().toString(36)}.wav`;
-          const updated = await addFilesToProject(projectId, [new File([wav], outName, { type: "audio/wav" })], { silent: true });
+          const updated = await addFilesToProject(projectId, [{ file: new File([wav], outName, { type: "audio/wav" }), role: "mix-export" }], { silent: true });
           const meta = updated.files[updated.files.length - 1];
           const prevEl = body.querySelector("[data-fx-preview]");
           prevEl.src = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
@@ -195,13 +317,15 @@ export function mountWorkspaceToolStack({
 
     if (kind === "visual-canvas" || kind === "spatial-3d") {
       const is3D = kind === "spatial-3d";
+      const val1 = Number(st.params?.param1 ?? 45);
+      const val2 = Number(st.params?.param2 ?? 60);
       body.innerHTML = `
         <div class="pg-ws-canvas-wrap">
           <canvas width="760" height="300" class="pg-ws-canvas" data-vis-canvas></canvas>
         </div>
         <div class="pg-ws-mini-grid">
-          <label class="pg-ws-mini-ctrl"><span>${is3D ? "Orbit Angle" : "Glow & Contrast"}</span><input type="range" min="0" max="100" value="45" data-vis-param1></label>
-          <label class="pg-ws-mini-ctrl"><span>${is3D ? "Mesh Density" : "Color Shift"}</span><input type="range" min="10" max="100" value="60" data-vis-param2></label>
+          <label class="pg-ws-mini-ctrl"><span>${is3D ? "Orbit Angle" : "Glow & Contrast"}</span><input type="range" min="0" max="100" value="${val1}" data-vis-param1></label>
+          <label class="pg-ws-mini-ctrl"><span>${is3D ? "Mesh Density" : "Color Shift"}</span><input type="range" min="10" max="100" value="${val2}" data-vis-param2></label>
         </div>
         <div class="pg-ws-mini-actions">
           <button type="button" class="pg-pill-btn" data-vis-render><i class="fa-solid fa-arrows-rotate"></i> Render from Input</button>
@@ -211,6 +335,7 @@ export function mountWorkspaceToolStack({
       const p1 = body.querySelector("[data-vis-param1]"), p2 = body.querySelector("[data-vis-param2]");
 
       const drawStage = async () => {
+        if (destroyed) return;
         const g = canvas.getContext("2d");
         const w = canvas.width, h = canvas.height;
         const a1 = Number(p1.value), a2 = Number(p2.value);
@@ -222,7 +347,7 @@ export function mountWorkspaceToolStack({
         g.fillRect(0, 0, w, h);
 
         const fid = getSelectedFileId();
-        let rec = fid ? await getProjectFileRecord(fid) : null;
+        const rec = fid ? await getProjectFileRecord(fid) : null;
         if (rec?.blob && (rec.type || "").startsWith("image/")) {
           const url = URL.createObjectURL(rec.blob);
           await new Promise((res) => {
@@ -241,7 +366,6 @@ export function mountWorkspaceToolStack({
             img.src = url;
           });
         } else if (is3D) {
-          // Draw crisp parametric 3D wireframe torus/ribbon reactive to input file size/angle
           g.strokeStyle = "rgba(249,115,22,0.85)";
           g.lineWidth = 1.6;
           const rings = Math.max(8, Math.round(a2 / 3));
@@ -254,7 +378,6 @@ export function mountWorkspaceToolStack({
             g.stroke();
           }
         } else {
-          // Audio-reactive waveform / frequency art poster if WAV or generic asset
           let peaks = null;
           if (rec?.blob && (/audio/i.test(rec.type || "") || /\.wav$/i.test(rec.name || ""))) {
             try {
@@ -278,9 +401,14 @@ export function mountWorkspaceToolStack({
         g.font = "600 13px sans-serif";
         g.fillText(`${tool.name}${rec?.name ? " · Input: " + rec.name : ""}`, 20, h - 18);
       };
+      const onVisInput = () => {
+        st.params = { param1: Number(p1.value), param2: Number(p2.value) };
+        schedulePersist();
+        drawStage();
+      };
       drawStage();
-      p1.addEventListener("input", drawStage);
-      p2.addEventListener("input", drawStage);
+      p1.addEventListener("input", onVisInput);
+      p2.addEventListener("input", onVisInput);
       body.querySelector("[data-vis-render]").addEventListener("click", drawStage);
       body.querySelector("[data-vis-save]").addEventListener("click", async () => {
         await drawStage();
@@ -301,6 +429,7 @@ export function mountWorkspaceToolStack({
     }
 
     // Default code/spec/deploy transformer
+    const savedCode = typeof st.params?.code === "string" ? st.params.code : "";
     body.innerHTML = `
       <textarea class="pg-input pg-textarea" rows="5" data-code-area placeholder="Inspect or generate JSON / script / deploy bundle from upstream assets..."></textarea>
       <div class="pg-ws-mini-actions" style="margin-top:8px">
@@ -320,8 +449,15 @@ export function mountWorkspaceToolStack({
         generatedAt: new Date().toISOString(),
       };
       area.value = JSON.stringify(summary, null, 2);
+      st.params = { code: area.value };
+      schedulePersist();
     };
-    populateCode();
+    if (savedCode) area.value = savedCode;
+    else populateCode();
+    area.addEventListener("input", () => {
+      st.params = { code: area.value };
+      schedulePersist();
+    });
     body.querySelector("[data-code-load]").addEventListener("click", populateCode);
     body.querySelector("[data-code-save]").addEventListener("click", async () => {
       const outName = `${tool.id}-bundle-${Date.now().toString(36)}.json`;
@@ -332,6 +468,30 @@ export function mountWorkspaceToolStack({
     });
   });
 
-  slotMountApis.set("refresh", refreshUpstreamDropdowns);
-  return () => { cleanups.forEach((fn) => fn()); };
+  return {
+    flush: flushPersist,
+    suspend() {
+      flushPersist().catch(() => {});
+      audioApis.forEach((api) => api.suspend?.());
+    },
+    resume() {
+      refreshUpstreamDropdowns();
+      audioApis.forEach((api) => api.resume?.());
+    },
+    refreshFiles() {
+      refreshUpstreamDropdowns();
+      audioApis.forEach((api) => api.onProjectsChanged?.());
+    },
+    getState() {
+      return { slots: slotState };
+    },
+    destroy() {
+      destroyed = true;
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = 0;
+      }
+      cleanups.forEach((fn) => fn());
+    },
+  };
 }

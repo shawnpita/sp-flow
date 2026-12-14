@@ -1,5 +1,7 @@
 // js/tool-showcase.js — Headless tool showcase page generator, presets & schema normalizer.
 
+import { isProjectRequiredRoute } from "./studios/core/session-state.js";
+
 export const PREVIEW_PRESETS = [
   { id: "audio-daw", label: "Multitrack Waveform DAW", heroStripType: "waveform", summary: "Animated multi-track audio lanes with sweeping playhead" },
   { id: "synth-keys", label: "Synth Keyboard & Step Grid", heroStripType: "waveform", summary: "Illuminated synth keys, harmonic scope, and live step pads" },
@@ -814,10 +816,18 @@ export function normalizeToolPageConfig(tool = {}, taxonomy = []) {
   };
 }
 
-export function resolveToolLaunchTarget(tool = {}) {
+export function resolveToolLaunchTarget(tool = {}, { projectId = "" } = {}) {
   const link = String(tool?.pageLink || "").trim();
+  const pid = String(projectId || "").trim();
   if (tool?.registryId === "sp-audio-remix") {
-    return { mode: "route", route: "audio-studio", params: {} };
+    if (pid) {
+      return { mode: "route", route: "audio-studio", params: { project: pid } };
+    }
+    return {
+      mode: "route",
+      route: "room/create",
+      params: { tool: tool.id || "sp-audio-remix", redirect: "audio-studio", reason: "project-required" },
+    };
   }
   if (/^https?:\/\//i.test(link)) {
     return { mode: "external", url: link };
@@ -826,12 +836,29 @@ export function resolveToolLaunchTarget(tool = {}) {
     const clean = link.slice(1);
     const [route, qs = ""] = clean.split("?");
     if (route && route !== "tool") {
+      const parsed = qs ? Object.fromEntries(new URLSearchParams(qs).entries()) : {};
+      if (route === "room/create") {
+        if (pid) {
+          return { mode: "route", route: "room/workspace", params: { project: pid } };
+        }
+        return { mode: "route", route: "room/create", params: { ...parsed, ...(tool?.id && !parsed.tool ? { tool: tool.id } : {}) } };
+      }
+      if (isProjectRequiredRoute(route) && !parsed.project && !pid) {
+        return {
+          mode: "route",
+          route: "room/create",
+          params: { ...(tool?.id ? { tool: tool.id } : {}), redirect: route, reason: "project-required" },
+        };
+      }
       return {
         mode: "route",
         route,
-        params: qs ? Object.fromEntries(new URLSearchParams(qs).entries()) : {},
+        params: pid && !parsed.project ? { ...parsed, project: pid } : parsed,
       };
     }
+  }
+  if (pid) {
+    return { mode: "route", route: "room/workspace", params: { project: pid } };
   }
   return { mode: "route", route: "room/create", params: tool?.id ? { tool: tool.id } : {} };
 }

@@ -3,7 +3,15 @@ import {
   defaultData, normalizeAppData, resolveAsset, isToolNew
 } from "./data.js";
 import { readCache } from "./db.js";
-import { isAdminProfile, isItemSaved } from "./store.js";
+import {
+  attachToolToProject,
+  getActiveProjectId,
+  getProject,
+  isAdminProfile,
+  isItemSaved,
+  MAX_TOOLS_PER_PROJECT,
+  setActiveProjectId,
+} from "./store.js";
 import { normalizeToolPageConfig, resolveToolLaunchTarget } from "./tool-showcase.js";
 
 const esc = (s = "") => String(s)
@@ -266,7 +274,9 @@ export const toolPageRoute = {
     const cfg = normalizeToolPageConfig(tool, data.taxonomy);
     const coverSrc = resolveAsset(tool.src);
     const saved = isItemSaved("tools", tool.id);
-    const launch = resolveToolLaunchTarget(tool);
+    const explicitProj = params?.project ? getProject(params.project) : null;
+    const activeProj = !explicitProj ? getProject(getActiveProjectId()) : null;
+    const launch = resolveToolLaunchTarget(tool, { projectId: explicitProj?.id || "" });
     const isNew = isToolNew(tool);
     const adminOn = isAdminProfile();
     const seed = tool.id.split("").reduce((a, ch) => a + ch.charCodeAt(0), 0);
@@ -351,9 +361,14 @@ export const toolPageRoute = {
         <p data-tl-reveal>${esc(cfg.finalSubtitle)}</p>
         <div class="tl-cta-row tl-cta-center" data-tl-reveal>
           <button type="button" class="tl-btn tl-btn-primary" data-tl-launch="${esc(tool.id)}">
-            <span>${esc(cfg.ctaLabel)}</span>
+            <span>${esc(explicitProj ? `Open in ${explicitProj.name}` : cfg.ctaLabel)}</span>
             <i class="fa-solid fa-arrow-right"></i>
           </button>
+          ${activeProj ? `
+            <button type="button" class="tl-btn tl-btn-ghost" data-tl-launch-active="${esc(activeProj.id)}">
+              <span>Use in ${esc(activeProj.name)}</span>
+              <i class="fa-solid fa-folder-open"></i>
+            </button>` : ""}
           <button type="button" class="tl-btn tl-btn-ghost" data-go="room">Browse Studio Room</button>
         </div>
       </section>` : "";
@@ -393,9 +408,14 @@ export const toolPageRoute = {
             <p class="tl-lede">${esc(cfg.lede)}</p>
             <div class="tl-cta-row">
               <button type="button" class="tl-btn tl-btn-primary" data-tl-launch="${esc(tool.id)}">
-                <span>${esc(cfg.ctaLabel)}</span>
+                <span>${esc(explicitProj ? `Open in ${explicitProj.name}` : cfg.ctaLabel)}</span>
                 <i class="fa-solid fa-arrow-right"></i>
               </button>
+              ${activeProj ? `
+                <button type="button" class="tl-btn tl-btn-ghost" data-tl-launch-active="${esc(activeProj.id)}">
+                  <span>Use in ${esc(activeProj.name)}</span>
+                  <i class="fa-solid fa-folder-open"></i>
+                </button>` : ""}
               ${cfg.sections.workflow !== false ? `
                 <button type="button" class="tl-btn tl-btn-ghost" id="tl-jump-workflow">
                   <span>See workflow</span>
@@ -423,13 +443,43 @@ export const toolPageRoute = {
     const tool = (data.tools || []).find((t) => t.id === params?.id) || data.tools?.[0];
     if (!tool) return;
 
-    const launch = resolveToolLaunchTarget(tool);
+    const explicitProj = params?.project ? getProject(params.project) : null;
+    const launch = resolveToolLaunchTarget(tool, { projectId: explicitProj?.id || "" });
+
+    const launchWithProject = (pid, triggerEl) => {
+      const proj = getProject(pid);
+      if (!proj) return;
+      const beforeHas = (proj.toolIds || []).includes(tool.id);
+      const updated = attachToolToProject(proj.id, tool.id);
+      const afterHas = (updated?.toolIds || []).includes(tool.id);
+      if (!beforeHas && !afterHas && launch.route !== "audio-studio") {
+        window.dispatchEvent(new CustomEvent("sp:toast", {
+          detail: { message: `Project already has ${MAX_TOOLS_PER_PROJECT} stacked tools — opening existing workspace`, type: "error" },
+        }));
+      }
+      setActiveProjectId(proj.id);
+      const projLaunch = resolveToolLaunchTarget(tool, { projectId: proj.id });
+      if (projLaunch.mode === "external" && projLaunch.url) {
+        window.open(projLaunch.url, "_blank", "noopener");
+      } else {
+        navigate(projLaunch.route || "room/workspace", projLaunch.params || { project: proj.id }, { triggerEl });
+      }
+    };
+
     page.querySelectorAll("[data-tl-launch]").forEach((btn) => btn.addEventListener("click", () => {
+      if (explicitProj) {
+        launchWithProject(explicitProj.id, btn);
+        return;
+      }
       if (launch.mode === "external" && launch.url) {
         window.open(launch.url, "_blank", "noopener");
       } else {
         navigate(launch.route || "room/create", launch.params || { tool: tool.id }, { triggerEl: btn });
       }
+    }));
+
+    page.querySelectorAll("[data-tl-launch-active]").forEach((btn) => btn.addEventListener("click", () => {
+      launchWithProject(btn.dataset.tlLaunchActive, btn);
     }));
 
     page.querySelector("#tl-jump-workflow")?.addEventListener("click", () => {

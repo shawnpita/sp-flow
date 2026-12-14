@@ -105,14 +105,26 @@ test("normalizeToolPageConfig preserves admin customizations and sanitizes inval
   assert.ok(PREVIEW_PRESETS.some((p) => p.id === fallback.previewPreset));
 });
 
-test("resolveToolLaunchTarget directs sp-audio-remix to audio-studio and others to Room or external", () => {
+test("resolveToolLaunchTarget enforces project gating when projectId is missing and launches audio-studio when projectId is provided", () => {
   assert.deepEqual(
     resolveToolLaunchTarget({ id: "tool-aud-remix", registryId: "sp-audio-remix", pageLink: "#audio-studio" }),
-    { mode: "route", route: "audio-studio", params: {} }
+    { mode: "route", route: "room/create", params: { tool: "tool-aud-remix", redirect: "audio-studio", reason: "project-required" } }
+  );
+  assert.deepEqual(
+    resolveToolLaunchTarget({ id: "tool-aud-remix", registryId: "sp-audio-remix", pageLink: "#audio-studio" }, { projectId: "proj_123" }),
+    { mode: "route", route: "audio-studio", params: { project: "proj_123" } }
   );
   assert.deepEqual(
     resolveToolLaunchTarget({ id: "blender-3d-studio", pageLink: "#room/create?tool=blender-3d-studio" }),
     { mode: "route", route: "room/create", params: { tool: "blender-3d-studio" } }
+  );
+  assert.deepEqual(
+    resolveToolLaunchTarget({ id: "blender-3d-studio", pageLink: "#room/create?tool=blender-3d-studio" }, { projectId: "proj_123" }),
+    { mode: "route", route: "room/workspace", params: { project: "proj_123" } }
+  );
+  assert.deepEqual(
+    resolveToolLaunchTarget({ id: "custom-tool" }, { projectId: "proj_123" }),
+    { mode: "route", route: "room/workspace", params: { project: "proj_123" } }
   );
   assert.deepEqual(
     resolveToolLaunchTarget({ id: "ext-tool", pageLink: "https://example.com/studio" }),

@@ -3,9 +3,19 @@ import { registerAudioEngine } from "./audio-engine.js";
 import { createHistory } from "./audio-history.js";
 import { computePeaks, drawWaveform } from "./audio-waveform.js";
 import { STEM_KEYS, STEM_META, mixSelectedStems, activeStemCount, createDefaultStemMask } from "./audio-stems.js";
+import { encodeWav } from "./audio-export.js";
+import { computeMasteringMetrics } from "./audio-renderer.js";
 import { adapters, tools } from "../core/tool-registry.js";
 import { createScheduler } from "../core/task-scheduler.js";
-import { addFilesToProject, createProject as createStoredProject, getProject, getProjectFileRecord } from "../../store.js";
+import { normalizeAudioSessionState, migrateLegacyAudioSettings, normalizeWorkspaceSession } from "../core/session-state.js";
+import {
+  addFilesToProject,
+  getProject,
+  getProjectFileRecord,
+  loadWorkspaceSession,
+  saveWorkspaceSession,
+  setActiveProjectId,
+} from "../../store.js";
 
 const TOOL = "sp-audio-remix";
 const AUDIO_FILE_RE = /\.(wav|mp3|flac|ogg|m4a|aac|webm)$/i;
@@ -18,8 +28,8 @@ const htmlEscape = (value = "") => String(value)
   .replace(/"/g, "&quot;");
 
 const STYLE = "<style>" + [
-".as-studio-shell{width:100%;max-width:1480px;margin:0 auto;padding:6px 0 42px;display:grid;gap:14px;color:var(--ink-primary);font-family:var(--apple-font);--as-surface:rgba(255,255,255,0.82);--as-well:rgba(241,245,249,0.88);--as-hairline:rgba(15,23,42,0.09);--as-lane-bg:#f8fafc;--as-grid-line:rgba(15,23,42,0.06)}",
-".hmpg-dark-mode .as-studio-shell{--as-surface:rgba(17,24,39,0.82);--as-well:rgba(9,13,22,0.92);--as-hairline:rgba(255,255,255,0.1);--as-lane-bg:#0a0f1a;--as-grid-line:rgba(255,255,255,0.06)}",
+".as-studio-shell{width:100%;max-width:1480px;margin:0 auto;padding:6px 0 42px;display:grid;gap:14px;color:var(--ink-primary);font-family:var(--apple-font);--as-surface:rgba(255,255,255,0.86);--as-panel-solid:#f8fafc;--as-well:rgba(241,245,249,0.88);--as-hairline:rgba(15,23,42,0.09);--as-lane-bg:#f8fafc;--as-grid-line:rgba(15,23,42,0.06)}",
+".hmpg-dark-mode .as-studio-shell{--as-surface:rgba(17,24,39,0.88);--as-panel-solid:#0f172a;--as-well:rgba(9,13,22,0.92);--as-hairline:rgba(255,255,255,0.1);--as-lane-bg:#0a0f1a;--as-grid-line:rgba(255,255,255,0.06)}",
 ".as-studio-shell.is-embedded{padding:0;gap:12px}",
 ".as-panel,.as-topbar{background:var(--as-surface);border:1px solid var(--as-hairline);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-highlight),0 14px 34px rgba(15,23,42,0.08);border-radius:20px}",
 ".hmpg-dark-mode .as-panel,.hmpg-dark-mode .as-topbar{box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 18px 40px rgba(0,0,0,0.42)}",
@@ -35,6 +45,8 @@ const STYLE = "<style>" + [
 ".as-btn-record{border-color:rgba(244,63,94,.35);color:#e11d48;background:rgba(244,63,94,.08)}.hmpg-dark-mode .as-btn-record{color:#fda4af}.as-btn-record.is-recording{background:#e11d48;color:#fff;border-color:#fb7185;animation:asRecPulse 1.2s ease-in-out infinite}",
 "@keyframes asRecPulse{0%,100%{box-shadow:0 0 0 0 rgba(225,29,72,.35)}50%{box-shadow:0 0 0 8px rgba(225,29,72,0)}}",
 ".as-btn-icon{width:40px;min-width:40px;padding:0}.as-file-input{display:none}",
+".as-btn-save-session{border-color:rgba(16,185,129,.35);color:#059669;background:rgba(16,185,129,.08)}.hmpg-dark-mode .as-btn-save-session{color:#6ee7b7;background:rgba(16,185,129,.14)}.as-btn-save-session:hover:not(:disabled){border-color:rgba(16,185,129,.55);box-shadow:0 6px 16px rgba(16,185,129,.2)}",
+".as-missing-banner{display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-radius:14px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:#b91c1c;margin-bottom:8px}.hmpg-dark-mode .as-missing-banner{color:#fca5a5;background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.4)}.as-missing-banner strong{display:block;font-size:13px;font-weight:700;margin-bottom:2px}.as-missing-banner p{margin:0;font-size:11.5px;line-height:1.4}.as-missing-dismiss{margin-left:auto;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:650 11px var(--apple-font);padding:4px 8px;cursor:pointer}",
 ".as-session-name{width:170px;max-width:42vw;min-height:40px;border:1px solid var(--as-hairline);border-radius:11px;padding:8px 11px;background:var(--as-well);color:var(--ink-primary);font:600 12px var(--apple-font);outline:0}.as-session-name:focus{border-color:#f97316}",
 ".as-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}",
 ".as-metric{min-width:0;padding:13px 15px;border-radius:16px;background:var(--as-surface);border:1px solid var(--as-hairline);box-shadow:var(--glass-highlight)}",
@@ -42,6 +54,11 @@ const STYLE = "<style>" + [
 ".as-metric-value{display:block;margin-top:6px;font-size:20px;font-weight:800;letter-spacing:-.5px;line-height:1.1;font-variant-numeric:tabular-nums}",
 ".as-metric-note{display:block;margin-top:4px;color:var(--ink-secondary);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 ".as-workbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;flex-wrap:wrap}",
+".as-master-rack{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:var(--as-well);border:1px solid var(--as-hairline);border-radius:16px;flex-wrap:wrap}",
+".as-rack-group{display:flex;align-items:center;gap:10px;flex-wrap:wrap}",
+".as-rack-label{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-secondary);display:flex;align-items:center;gap:6px}",
+".as-select{background:var(--as-surface);color:var(--ink-primary);border:1px solid var(--as-hairline);border-radius:9px;padding:6px 10px;font:650 11.5px var(--apple-font);outline:0;cursor:pointer}",
+".as-metric-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;background:var(--as-surface);border:1px solid var(--as-hairline);border-radius:10px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}",
 ".as-arrange{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.as-control-label{display:block;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-secondary);margin-bottom:5px}",
 ".as-mode-switch{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--as-hairline);border-radius:10px;background:var(--as-well)}.as-mode{border:0;border-radius:8px;background:transparent;color:var(--ink-secondary);padding:7px 11px;font:650 11.5px var(--apple-font);cursor:pointer;min-height:34px}.as-mode.is-active{background:var(--as-surface);color:var(--ink-primary);box-shadow:0 2px 6px rgba(15,23,42,.1)}",
 ".as-crossfade{display:grid;gap:4px;min-width:136px}.as-crossfade-row{display:flex;align-items:center;gap:7px}.as-crossfade input{width:84px;accent-color:#f97316}.as-crossfade output{min-width:30px;font-size:11px;color:var(--ink-secondary);font-variant-numeric:tabular-nums}",
@@ -55,12 +72,12 @@ const STYLE = "<style>" + [
 ".as-timeline-scroll{overflow:auto;max-width:100%;flex:1;background:var(--as-lane-bg);scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.45) transparent}",
 ".as-timeline-content{position:relative;min-width:100%;width:max-content}",
 ".as-timeline-head,.as-track-row{display:grid;grid-template-columns:var(--as-gutter,304px) var(--as-lane-width,780px)}",
-".as-timeline-head{position:sticky;top:0;z-index:5;background:var(--as-surface);border-bottom:1px solid var(--as-hairline)}",
-".as-track-head-label{display:flex;align-items:center;justify-content:space-between;padding:0 12px;min-height:40px;border-right:1px solid var(--as-hairline);font-size:9.5px;font-weight:800;letter-spacing:.11em;color:var(--ink-secondary);position:sticky;left:0;z-index:6;background:var(--as-surface)}",
+".as-timeline-head{position:sticky;top:0;z-index:6;background:var(--as-panel-solid);border-bottom:1px solid var(--as-hairline)}",
+".as-track-head-label{display:flex;align-items:center;justify-content:space-between;padding:0 12px;min-height:40px;border-right:1px solid var(--as-hairline);font-size:9.5px;font-weight:800;letter-spacing:.11em;color:var(--ink-secondary);position:sticky;left:0;z-index:7;background:var(--as-panel-solid)}",
 ".as-ruler{position:relative;height:40px;cursor:pointer;background:repeating-linear-gradient(to right,var(--as-grid-line) 0,var(--as-grid-line) 1px,transparent 1px,transparent var(--as-px-sec,76px))}",
 ".as-ruler-tick{position:absolute;top:0;height:100%;border-left:1px solid rgba(148,163,184,.36);padding:6px 0 0 6px;color:var(--ink-secondary);font-size:10px;font-variant-numeric:tabular-nums;pointer-events:none}",
 ".as-track-row{min-height:152px;border-bottom:1px solid var(--as-hairline)}",
-".as-track-panel{position:sticky;left:0;z-index:4;padding:10px 11px;border-right:1px solid var(--as-hairline);background:var(--as-surface);display:grid;align-content:start;gap:7px;min-width:0}",
+".as-track-panel{position:sticky;left:0;z-index:5;padding:10px 11px;border-right:1px solid var(--as-hairline);background:var(--as-panel-solid);display:grid;align-content:start;gap:7px;min-width:0}",
 ".as-track-top{display:flex;align-items:center;gap:7px;min-width:0}",
 ".as-track-swatch{width:4px;height:22px;border-radius:3px;background:var(--as-accent,#f97316);flex-shrink:0}",
 ".as-track-number{width:24px;height:24px;flex:0 0 24px;display:grid;place-items:center;border-radius:7px;background:var(--as-well);font-size:10px;font-weight:800;color:var(--ink-secondary)}",
@@ -93,8 +110,11 @@ const STYLE = "<style>" + [
 ".as-fs-bar{display:none;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--as-hairline);background:var(--as-surface);flex-wrap:wrap}",
 ".as-editor.is-fullscreen .as-fs-bar{display:flex}",
 ".as-fs-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
+".as-save-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font:700 11px var(--apple-font);border:1px solid var(--as-hairline);background:var(--as-well);color:var(--ink-secondary);white-space:nowrap}.as-save-pill.is-saving{color:#b45309;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.12)}.as-save-pill.is-saved{color:#047857;border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.12)}.as-save-pill.is-error{color:#be123c;border-color:rgba(244,63,94,.4);background:rgba(244,63,94,.12)}",
+".hmpg-dark-mode .as-save-pill.is-saving{color:#fcd34d}.hmpg-dark-mode .as-save-pill.is-saved{color:#6ee7b7}.hmpg-dark-mode .as-save-pill.is-error{color:#fda4af}",
 "@media(max-width:900px){.as-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}",
-"@media(max-width:640px){.as-topbar{padding:12px;border-radius:16px}.as-top-actions{width:100%}.as-top-actions .as-btn{flex:1}.as-metric{padding:11px}.as-metric-value{font-size:18px}.as-workbar{padding:11px 12px}.as-arrange{width:100%}.as-transport{width:100%}.as-transport .as-btn{flex:1;min-height:44px}.as-editor-head{padding:11px 12px}.as-editor-tools{width:100%;justify-content:space-between}.as-tool-btn{min-height:40px}}"
+"@media(max-width:640px){.as-topbar{padding:12px;border-radius:16px}.as-top-actions{width:100%}.as-top-actions .as-btn{flex:1}.as-metric{padding:11px}.as-metric-value{font-size:18px}.as-workbar{padding:11px 12px}.as-arrange{width:100%}.as-transport{width:100%}.as-transport .as-btn{flex:1;min-height:44px}.as-editor-head{padding:11px 12px}.as-editor-tools{width:100%;justify-content:space-between}.as-tool-btn{min-height:40px}}",
+"@media screen and (max-width:767px),(hover:none) and (pointer:coarse){.as-session-name,.as-track-name{font-size:max(16px,1rem)}}"
 ].join("\n") + "</style>";
 
 async function runSteps(steps) {
@@ -105,9 +125,34 @@ async function runSteps(steps) {
   return result.steps;
 }
 
-export function mountAudioStudio(hostEl, { projectId = "", embedded = false, navigate = null, onMixSaved = null } = {}) {
+export function mountAudioStudio(hostEl, { projectId = "", embedded = false, navigate = null, onMixSaved = null, onSaveStatus = null } = {}) {
   if (!hostEl) return null;
-  const saved = projectId ? getProject(projectId) : null;
+  const pid = String(projectId || "").trim();
+  const saved = pid ? getProject(pid) : null;
+  if (!saved) {
+    hostEl.innerHTML = STYLE +
+      `<div class="pg-card pg-empty-state" style="margin-top:16px" data-testid="audio-studio-gate">` +
+      `<div class="pg-empty-ico"><i class="fa-solid fa-folder-plus"></i></div>` +
+      `<h3>Select or Create a Project First</h3>` +
+      `<p>Audio Remix Studio requires a project workspace so imported audio, stems, and timeline cuts stay saved.</p>` +
+      `<button type="button" class="pg-primary-btn as-gate-create-btn">Create or Open Project</button>` +
+      `</div>`;
+    hostEl.querySelector(".as-gate-create-btn")?.addEventListener("click", () => {
+      const gateParams = { tool: TOOL, redirect: "audio-studio", reason: pid ? "missing-project" : "project-required" };
+      if (navigate) navigate("room/create", gateParams);
+      else if (window.spRouter?.navigate) window.spRouter.navigate("room/create", gateParams);
+    });
+    return {
+      project: null,
+      flush: async () => {},
+      suspend: () => {},
+      resume: () => {},
+      onProjectsChanged: () => {},
+      destroy: () => {},
+    };
+  }
+  projectId = pid;
+  setActiveProjectId(projectId);
 
   hostEl.innerHTML = STYLE +
     `<main class="as-studio-shell${embedded ? " is-embedded" : ""}" data-testid="audio-studio-shell">` +
@@ -115,16 +160,19 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       `<header class="as-topbar"><div class="as-top-left">` +
       `<button type="button" class="as-back" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></button>` +
       `<div class="as-brand-icon"><i class="fa-solid fa-wave-square"></i></div>` +
-      `<div class="as-heading"><h1>Audio Remix Studio</h1><p>${saved ? htmlEscape(saved.name) : "Up to 5 songs · Pre-split stems · 2-Pass AI blend"}</p></div></div>` +
+      `<div class="as-heading"><h1>Audio Remix Studio</h1><p>${htmlEscape(saved.name)}</p></div></div>` +
       `<div class="as-top-actions">` +
-      (saved
-        ? `<span class="as-metric-note" style="font-weight:700">Project: ${htmlEscape(saved.name)}</span>`
-        : `<input class="as-session-name" type="text" maxlength="70" value="Audio Remix Session" aria-label="New project name"><button type="button" class="as-btn as-save-session"><i class="fa-solid fa-folder-plus"></i> Save as project</button>`) +
+      `<span class="as-metric-note" style="font-weight:700">Project: ${htmlEscape(saved.name)}</span><span class="as-save-pill is-saved" data-as-save-status title="Session saved to local storage"><i class="fa-solid fa-check"></i><span>Saved</span></span>` +
+      `<button type="button" class="as-btn as-btn-save-session" title="Save session immediately"><i class="fa-solid fa-floppy-disk"></i> <span>Save</span></button>` +
+      `<button type="button" class="as-btn as-btn-icon as-restore-session" title="Restore last saved session" aria-label="Restore last saved session"><i class="fa-solid fa-clock-rotate-left"></i></button>` +
       `<button type="button" class="as-btn as-btn-record as-rec-btn"><i class="fa-solid fa-microphone"></i> <span>Record voice</span></button>` +
       `<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button>` +
       `<input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></header>`) +
     (embedded ?
       `<div class="as-topbar" style="padding:11px 14px"><div class="as-top-left"><div class="as-brand-icon" style="width:34px;height:34px;font-size:14px"><i class="fa-solid fa-wave-square"></i></div><div class="as-heading"><h1 style="font-size:16px">Audio Remix Studio</h1><p>Max 5 songs · Stem split · Cut &amp; drag · 2-Pass AI blend</p></div></div><div class="as-top-actions">` +
+      `<span class="as-save-pill is-saved" data-as-save-status title="Session saved to local storage"><i class="fa-solid fa-check"></i><span>Saved</span></span>` +
+      `<button type="button" class="as-btn as-btn-save-session" title="Save session immediately"><i class="fa-solid fa-floppy-disk"></i> <span>Save</span></button>` +
+      `<button type="button" class="as-btn as-btn-icon as-restore-session" title="Restore last saved session" aria-label="Restore last saved session"><i class="fa-solid fa-clock-rotate-left"></i></button>` +
       `<button type="button" class="as-btn as-btn-record as-rec-btn"><i class="fa-solid fa-microphone"></i> <span>Record voice</span></button>` +
       `<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button>` +
       `<input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></div>` : "") +
@@ -140,10 +188,12 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       `<div class="as-transport">` +
       `<button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>` +
       `<button type="button" class="as-btn as-btn-icon as-redo" title="Redo" aria-label="Redo"><i class="fa-solid fa-rotate-right"></i></button>` +
+      `<button type="button" class="as-btn as-btn-icon as-restore-session" title="Restore last saved session" aria-label="Restore last saved session"><i class="fa-solid fa-clock-rotate-left"></i></button>` +
       `<button type="button" class="as-btn as-btn-dark as-play"><i class="fa-solid fa-play"></i> Play mix</button>` +
       `<button type="button" class="as-btn as-stop"><i class="fa-solid fa-stop"></i> Stop</button>` +
-      (projectId ? `<button type="button" class="as-btn as-save-mix-proj"><i class="fa-solid fa-cloud-arrow-up"></i> Save to Project</button>` : "") +
+      `<button type="button" class="as-btn as-save-mix-proj"><i class="fa-solid fa-cloud-arrow-up"></i> Save to Project</button>` +
       `<button type="button" class="as-btn as-btn-primary as-export"><i class="fa-solid fa-download"></i> Export WAV</button></div></section>` +
+     `<section class="as-panel as-master-rack"><div class="as-rack-group"><span class="as-rack-label"><i class="fa-solid fa-sliders"></i> Mastering &amp; Effects</span><label class="as-rack-label" style="font-size:11px">EQ: <select class="as-select as-eq-select"><option value="flat">Flat Studio</option><option value="warm">Warm Analog Punch</option><option value="air">Vocal Air &amp; Presence</option><option value="club">Club Sub &amp; Air</option></select></label><label class="as-rack-label" style="font-size:11px">Comp: <input type="range" class="as-comp-input" min="0" max="1" step="0.05" value="0.5" style="width:72px"></label><label class="as-rack-label" style="font-size:11px">Space: <input type="range" class="as-reverb-input" min="0" max="1" step="0.05" value="0.2" style="width:72px"></label></div><div class="as-rack-group"><span class="as-metric-pill" title="Integrated Loudness (LUFS)"><i class="fa-solid fa-gauge-high"></i> <span class="as-lufs-val">— LUFS</span></span><span class="as-metric-pill" title="RMS loudness"><i class="fa-solid fa-wave-square"></i> <span class="as-rms-val">— dB RMS</span></span><span class="as-metric-pill" title="True Peak ceiling"><i class="fa-solid fa-bolt"></i> <span class="as-truepeak-val">— dB TP</span></span><button type="button" class="as-btn as-export-stems" title="Export individual stem tracks"><i class="fa-solid fa-folder-tree"></i> Export Stems</button><button type="button" class="as-btn as-export-json" title="Export session JSON backup"><i class="fa-solid fa-file-code"></i> Session JSON</button></div></section>` +
     `<section class="as-panel as-editor" data-testid="audio-editor">` +
       `<div class="as-fs-bar">` +
         `<div class="as-fs-group"><button type="button" class="as-tool-btn as-fs-exit"><i class="fa-solid fa-compress"></i> Exit Fullscreen</button><button type="button" class="as-btn as-btn-dark as-fs-play" style="min-height:36px;padding:6px 12px"><i class="fa-solid fa-play"></i> Play</button><button type="button" class="as-btn as-btn-record as-fs-rec" style="min-height:36px;padding:6px 12px"><i class="fa-solid fa-microphone"></i> Rec</button></div>` +
@@ -166,17 +216,40 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   const $ = (s) => root.querySelector(s);
   const project = createAudioProject();
   const history = createHistory(project);
-  const sessionFiles = [], loaded = new Set(), projectAudioIds = new Set(), excluded = new Set();
-  const settingsKey = projectId ? `sp-audio-mix:${projectId}` : "";
+  const loaded = new Set(), projectAudioIds = new Set(), excluded = new Set();
+  const sourceCache = new Map(); // sourceId -> { channels, stems, sampleRate, aiFeatures }
+  const settingsKey = `sp-audio-mix:${projectId}`;
 
   let ctx = null, source = null, rendered = null, playing = false, startedAt = 0, offset = 0, raf = 0;
   let sliderDragging = false, mode = "layer", duration = 0;
   let pxPerSec = 76, snapEnabled = true, isFullscreen = false;
   let selectedClip = null; // { trackId, clipId }
   let aiEnabled = true, hasPlayedPass1 = false, editsPendingPass2 = false, lastAiPass = 0, detectedAnchorBpm = null;
+  let saveTimer = 0, initialLoadDone = false, destroyed = false, lastSyncedSessionAt = 0;
+  let currentSessionId = `as_sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  let sessionCreatedAt = Date.now();
+  let lastSavedAtMs = 0;
+  const missingAssetsSet = new Set();
 
   // Voice recording runtime state
   let micRecording = false, micStream = null, micNode = null, micSource = null, micChunks = [], micRecTimer = 0, micRecStartMs = 0;
+
+  const setSaveStatus = (state) => {
+    const pill = root.querySelector("[data-as-save-status]");
+    if (pill) {
+      pill.className = `as-save-pill is-${state}`;
+      if (state === "saving") {
+        pill.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>Saving…</span>';
+      } else if (state === "error") {
+        pill.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>Save error</span>';
+      } else {
+        const timeStr = lastSavedAtMs ? new Date(lastSavedAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+        pill.innerHTML = '<i class="fa-solid fa-check"></i><span>Saved</span>';
+        if (timeStr) pill.setAttribute("title", `Last saved at ${timeStr}`);
+      }
+    }
+    onSaveStatus?.(state);
+  };
 
   const getTrackGutter = () => {
     if (isFullscreen && window.innerWidth <= 700) return 220;
@@ -186,8 +259,9 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
   const status = (msg, state) => {
     const dot = $(".as-status-dot");
-    dot.className = "as-status-dot" + (state === "working" ? " is-working" : state === "good" ? " is-good" : "");
-    $(".as-status-text").textContent = msg;
+    if (dot) dot.className = "as-status-dot" + (state === "working" ? " is-working" : state === "good" ? " is-good" : "");
+    const txt = $(".as-status-text");
+    if (txt) txt.textContent = msg;
   };
 
   const audio = () => {
@@ -205,15 +279,44 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   };
   const fineTime = (s) => `${Math.max(0, Number(s) || 0).toFixed(1)}s`;
 
-  const read = () => { try { return JSON.parse(localStorage.getItem(settingsKey) || "null"); } catch { return null; } };
-  const persist = () => {
-    if (!settingsKey) return;
-    const data = {
+  const readLegacy = () => {
+    if (!settingsKey) return null;
+    try { return migrateLegacyAudioSettings(localStorage.getItem(settingsKey) || ""); } catch { return null; }
+  };
+
+  const serializeAudioState = () => {
+    const tl = $(".as-timeline-scroll");
+    const selTrackIdx = selectedClip ? project.tracks.findIndex((t) => t.id === selectedClip.trackId) : -1;
+    const selClipIdx = selTrackIdx >= 0 ? project.tracks[selTrackIdx].clips.findIndex((c) => c.id === selectedClip.clipId) : -1;
+    return normalizeAudioSessionState({
+      sessionId: currentSessionId,
+      sessionName: saved?.name || "Audio Studio Session",
+      createdAt: sessionCreatedAt,
+      updatedAt: Date.now(),
+      audioEngineVersion: "2.1.0",
+      sampleRate: ctx?.sampleRate || 44100,
+      masterSettings: {
+        gain: 1,
+        limiter: true,
+        peakDbfs: null,
+      },
+      missingAssets: Array.from(missingAssetsSet),
       mode,
       aiEnabled,
-      crossfade: Number($(".as-crossfade-input").value) || 0,
+      crossfade: Number($(".as-crossfade-input")?.value ?? 4) || 0,
+      pxPerSec,
+      snapEnabled,
+      playheadSec: offset,
+      timelineScrollLeft: tl ? tl.scrollLeft || 0 : 0,
+      selectedClip: selectedClip ? {
+        trackId: selectedClip.trackId,
+        clipId: selectedClip.clipId,
+        trackIndex: Math.max(0, selTrackIdx),
+        clipIndex: Math.max(0, selClipIdx),
+      } : null,
       excluded: Array.from(excluded),
       tracks: project.tracks.map((t) => ({
+        id: t.id,
         sourceId: t.sourceId || "",
         name: t.name,
         role: t.role || "song",
@@ -221,11 +324,69 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         pan: t.pan,
         mute: t.mute,
         solo: t.solo,
-        enabledStems: t.enabledStems,
-        clip: t.clips[0] ? { tempo: t.clips[0].tempo, semitones: t.clips[0].semitones, delay: t.clips[0].delay } : null,
+        manualGainLocked: Boolean(t.manualGainLocked),
+        manualPanLocked: Boolean(t.manualPanLocked),
+        manualTempoLocked: Boolean(t.manualTempoLocked),
+        enabledStems: { ...t.enabledStems },
+        clips: t.clips.map((c) => ({
+          id: c.id,
+          label: c.label || t.name,
+          delay: c.delay,
+          start: c.start,
+          sourceOffsetSec: c.sourceOffsetSec || 0,
+          rawDurationSec: c.channels?.[0]?.length ? c.channels[0].length / c.sampleRate : 0,
+          gain: c.gain,
+          tempo: c.tempo,
+          aiTempoRatio: c.aiTempoRatio || 1,
+          semitones: c.semitones,
+          fadeIn: c.fadeIn || 0,
+          fadeOut: c.fadeOut || 0,
+        })),
       })),
-    };
-    try { localStorage.setItem(settingsKey, JSON.stringify(data)); } catch { /* quota */ }
+    });
+  };
+
+  const persistNow = async () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = 0;
+    }
+    if (!projectId || !initialLoadDone) return;
+    const audioState = serializeAudioState();
+    if (settingsKey) {
+      try { localStorage.setItem(settingsKey, JSON.stringify(audioState)); } catch { /* quota */ }
+    }
+    try {
+      setSaveStatus("saving");
+      const current = (await loadWorkspaceSession(projectId)) || normalizeWorkspaceSession(null, projectId);
+      const savedSession = await saveWorkspaceSession(projectId, {
+        ...current,
+        audioStudio: audioState,
+      });
+      lastSyncedSessionAt = savedSession?.updatedAt || Date.now();
+      lastSavedAtMs = Date.now();
+      setSaveStatus("saved");
+    } catch (e) {
+      setSaveStatus("error");
+      const isQuota = e?.name === "QuotaExceededError" || String(e?.message || "").toLowerCase().includes("quota");
+      if (isQuota) {
+        status("Storage quota exceeded. Free browser space or export mix.", "error");
+        window.dispatchEvent(new CustomEvent("sp:toast", { detail: { text: "Storage quota exceeded.", type: "error" } }));
+      }
+    }
+  };
+
+  const persist = (delayMs = 260) => {
+    if (!projectId || !initialLoadDone) return;
+    setSaveStatus("saving");
+    if (saveTimer) clearTimeout(saveTimer);
+    if (delayMs <= 0) {
+      persistNow().catch(() => {});
+      return;
+    }
+    saveTimer = setTimeout(() => {
+      persistNow().catch(() => {});
+    }, delayMs);
   };
 
   const updateAiCard = () => {
@@ -267,27 +428,109 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     }
   };
 
-  const restore = () => {
-    const savedCfg = read();
+  const restoreFromSession = (savedCfg) => {
     if (!savedCfg) return;
+    if (savedCfg.sessionId) currentSessionId = savedCfg.sessionId;
+    if (savedCfg.createdAt) sessionCreatedAt = savedCfg.createdAt;
+    if (savedCfg.updatedAt) lastSavedAtMs = savedCfg.updatedAt;
+    if (Array.isArray(savedCfg.missingAssets)) {
+      missingAssetsSet.clear();
+      savedCfg.missingAssets.forEach((id) => missingAssetsSet.add(id));
+    }
     mode = savedCfg.mode === "sequence" ? "sequence" : "layer";
     if (typeof savedCfg.aiEnabled === "boolean") {
       aiEnabled = savedCfg.aiEnabled;
-      $(".as-ai-check").checked = aiEnabled;
+      const aiChk = $(".as-ai-check");
+      if (aiChk) aiChk.checked = aiEnabled;
     }
-    $(".as-crossfade-input").value = String(Number(savedCfg.crossfade ?? 4));
+    const cfInp = $(".as-crossfade-input");
+    if (cfInp) cfInp.value = String(Number(savedCfg.crossfade ?? 4));
+    if (Number.isFinite(savedCfg.pxPerSec)) pxPerSec = Math.max(28, Math.min(160, savedCfg.pxPerSec));
+    if (typeof savedCfg.snapEnabled === "boolean") {
+      snapEnabled = savedCfg.snapEnabled;
+      $(".as-snap-btn")?.classList.toggle("is-active", snapEnabled);
+    }
+    if (Number.isFinite(savedCfg.playheadSec)) offset = Math.max(0, savedCfg.playheadSec);
     (savedCfg.excluded || []).forEach((id) => excluded.add(id));
+
     for (const [i, t] of project.tracks.entries()) {
       const item = (savedCfg.tracks || []).find((x) => x.sourceId && x.sourceId === t.sourceId)
         || (savedCfg.tracks || []).find((x) => !x.sourceId && x.name === t.name)
         || (savedCfg.tracks || [])[i];
       if (!item) continue;
       if (item.name) t.name = item.name;
-      Object.assign(t, { gain: Number(item.gain ?? 1), pan: Number(item.pan ?? 0), mute: !!item.mute, solo: !!item.solo });
+      Object.assign(t, {
+        gain: Number(item.gain ?? 1),
+        pan: Number(item.pan ?? 0),
+        mute: Boolean(item.mute),
+        solo: Boolean(item.solo),
+        manualGainLocked: Boolean(item.manualGainLocked),
+        manualPanLocked: Boolean(item.manualPanLocked),
+        manualTempoLocked: Boolean(item.manualTempoLocked),
+      });
       if (item.enabledStems) t.enabledStems = { ...createDefaultStemMask(true), ...item.enabledStems };
-      if (item.clip && t.clips[0]) {
-        Object.assign(t.clips[0], { tempo: Number(item.clip.tempo ?? 1), semitones: Number(item.clip.semitones ?? 0), delay: Number(item.clip.delay ?? 0) });
+
+      const srcAsset = t.sourceId ? sourceCache.get(t.sourceId) : null;
+      if (Array.isArray(item.clips) && srcAsset) {
+        const sr = srcAsset.sampleRate;
+        const totalSamp = srcAsset.channels[0].length;
+        const rebuiltClips = [];
+        for (const cMeta of item.clips) {
+          const rawDur = Number(cMeta.rawDurationSec || 0);
+          const startSamp = rawDur > 0
+            ? Math.max(0, Math.min(totalSamp - 1, Math.round((cMeta.sourceOffsetSec || 0) * sr)))
+            : 0;
+          const lenSamp = rawDur > 0
+            ? Math.max(1, Math.min(totalSamp - startSamp, Math.round(rawDur * sr)))
+            : totalSamp;
+          const endSamp = Math.min(totalSamp, startSamp + lenSamp);
+          const sliceCh = (pairs) => pairs.map((ch) => ch.slice(startSamp, endSamp));
+          const slicedChannels = sliceCh(srcAsset.channels);
+          let slicedStems = null;
+          if (srcAsset.stems) {
+            slicedStems = {};
+            for (const k of STEM_KEYS) {
+              if (srcAsset.stems[k]) slicedStems[k] = sliceCh(srcAsset.stems[k]);
+            }
+          }
+          const clipObj = project.addClip(t, {
+            channels: slicedChannels,
+            sampleRate: sr,
+            start: Number(cMeta.start ?? cMeta.delay ?? 0),
+            delay: Number(cMeta.delay ?? cMeta.start ?? 0),
+            gain: Number(cMeta.gain ?? 1),
+            tempo: Number(cMeta.tempo ?? 1),
+            semitones: Number(cMeta.semitones ?? 0),
+            fadeIn: Number(cMeta.fadeIn ?? 0),
+            fadeOut: Number(cMeta.fadeOut ?? 0),
+            stems: slicedStems,
+            sourceOffsetSec: Number(cMeta.sourceOffsetSec ?? 0),
+            label: cMeta.label || t.name,
+          });
+          if (cMeta.id) clipObj.id = cMeta.id;
+          if (Number.isFinite(cMeta.aiTempoRatio)) clipObj.aiTempoRatio = cMeta.aiTempoRatio;
+          // Replace the temporary original full-track clip later
+          rebuiltClips.push(clipObj);
+        }
+        // Keep only newly reconstructed clips (since project.addClip pushed onto t.clips)
+        t.clips = rebuiltClips;
+      } else if (Array.isArray(item.clips) && item.clips.length && t.clips[0]) {
+        const c0 = item.clips[0];
+        Object.assign(t.clips[0], {
+          tempo: Number(c0.tempo ?? 1),
+          semitones: Number(c0.semitones ?? 0),
+          delay: Number(c0.delay ?? 0),
+          start: Number(c0.start ?? c0.delay ?? 0),
+        });
       }
+    }
+
+    if (savedCfg.selectedClip) {
+      const st = project.tracks.find((t) => t.id === savedCfg.selectedClip.trackId)
+        || project.tracks[savedCfg.selectedClip.trackIndex ?? 0]
+        || project.tracks[0];
+      const sc = st ? (st.clips.find((c) => c.id === savedCfg.selectedClip.clipId) || st.clips[savedCfg.selectedClip.clipIndex ?? 0] || st.clips[0]) : null;
+      selectedClip = st && sc ? { trackId: st.id, clipId: sc.id } : null;
     }
   };
 
@@ -621,55 +864,152 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     } else {
       clip.peaks = computePeaks(channels, 360);
     }
+    if (id) {
+      sourceCache.set(id, {
+        channels: channels.map((ch) => ch.slice()),
+        stems: clip.stems ? Object.fromEntries(Object.entries(clip.stems).map(([k, p]) => [k, p.map((ch) => ch.slice())])) : null,
+        sampleRate: buffer.sampleRate,
+        aiFeatures: track.aiFeatures || null,
+      });
+    }
     selectedClip = { trackId: track.id, clipId: clip.id };
     return track;
   };
 
+  const applyScrollRestored = (scrollLeft = 0) => {
+    const tl = $(".as-timeline-scroll");
+    if (!tl || !Number.isFinite(scrollLeft)) return;
+    tl.scrollLeft = Math.max(0, scrollLeft);
+    requestAnimationFrame(() => {
+      if (!destroyed && tl) tl.scrollLeft = Math.max(0, scrollLeft);
+    });
+  };
+
+  const renderMissingBanner = (missingNames) => {
+    let banner = root.querySelector(".as-missing-banner");
+    if (!missingNames || !missingNames.length) {
+      banner?.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.className = "as-missing-banner";
+      const workbar = root.querySelector(".as-workbar");
+      if (workbar) workbar.parentNode.insertBefore(banner, workbar);
+      else root.appendChild(banner);
+    }
+    banner.innerHTML =
+      `<i class="fa-solid fa-triangle-exclamation" style="font-size:16px;margin-top:2px"></i>` +
+      `<div>` +
+      `<strong>Missing audio assets (${missingNames.length})</strong>` +
+      `<p>The following audio file(s) could not be retrieved from local project storage: <em>${missingNames.map(htmlEscape).join(", ")}</em>. You can re-import them or continue editing remaining tracks.</p>` +
+      `</div>` +
+      `<button type="button" class="as-missing-dismiss" aria-label="Dismiss warning">Dismiss</button>`;
+    banner.querySelector(".as-missing-dismiss")?.addEventListener("click", () => {
+      banner.remove();
+    });
+  };
+
   const loadProjectAudio = async () => {
-    if (!projectId) return;
+    if (!projectId) {
+      initialLoadDone = true;
+      return;
+    }
     const savedProj = getProject(projectId);
-    if (!savedProj) { status("Project not found. Return to Room."); return; }
-    const previous = read();
+    if (!savedProj) {
+      status("Project not found. Return to Room.");
+      initialLoadDone = true;
+      return;
+    }
+
+    const wsSession = await loadWorkspaceSession(projectId);
+    let previous = wsSession?.audioStudio || null;
+    if (!previous) {
+      previous = readLegacy();
+      if (previous) {
+        // Migrate legacy localStorage mix settings into IndexedDB cleanly
+        saveWorkspaceSession(projectId, {
+          ...(wsSession || normalizeWorkspaceSession(null, projectId)),
+          audioStudio: previous,
+        }).catch(() => {});
+      }
+    }
+    lastSyncedSessionAt = wsSession?.updatedAt || Date.now();
+
     (previous?.excluded || []).forEach((id) => excluded.add(id));
-    const files = (savedProj.files || []).filter((f) => String(f.type || "").startsWith("audio/") || AUDIO_FILE_RE.test(f.name || ""));
+    const files = (savedProj.files || []).filter(
+      (f) => f.role !== "mix-export" && (String(f.type || "").startsWith("audio/") || AUDIO_FILE_RE.test(f.name || ""))
+    );
+    const missingList = [];
     for (const meta of files) {
-      if (!project.canAddSong()) break;
+      const role = meta.role === "recording" ? "recording" : "song";
+      if (role !== "recording" && !project.canAddSong()) break;
       projectAudioIds.add(meta.id);
       if (loaded.has(meta.id) || excluded.has(meta.id)) continue;
       try {
         const record = await getProjectFileRecord(meta.id);
         if (!record?.blob) throw new Error("Saved file record missing.");
         const file = new File([record.blob], meta.name || record.name || "audio-file", { type: meta.type || record.type || record.blob.type || "application/octet-stream" });
-        await addAudio(file, meta.id);
+        await addAudio(file, meta.id, { role });
         loaded.add(meta.id);
+        missingAssetsSet.delete(meta.id);
       } catch (e) {
-        status("Could not load " + meta.name + ": " + e.message);
+        missingAssetsSet.add(meta.id);
+        missingList.push(meta.name || meta.id);
+        status("Could not load " + (meta.name || meta.id) + ": " + e.message);
       }
     }
-    restore();
+    renderMissingBanner(missingList);
+    restoreFromSession(previous);
     project.tracks.forEach(refreshTrackWaveforms);
     redrawTimeline();
-    persist();
+    if (previous?.timelineScrollLeft) applyScrollRestored(previous.timelineScrollLeft);
+    initialLoadDone = true;
+    await persistNow();
     status(files.length ? `${project.songCount()} song(s) separated into stems and ready.` : "Project ready. Import up to 5 songs or record voice.");
   };
 
-  const importStandalone = async (files) => {
-    let added = 0;
-    for (const file of files) {
-      if (!project.canAddSong()) {
-        status(`Loaded ${added} file(s). Maximum ${MAX_SONGS} songs per mix reached.`);
-        break;
-      }
+  const syncFromStorage = async () => {
+    if (!projectId || destroyed) return;
+    const wsSession = await loadWorkspaceSession(projectId);
+    if (!wsSession || (wsSession.updatedAt || 0) <= lastSyncedSessionAt) {
+      await loadProjectAudio();
+      return;
+    }
+    lastSyncedSessionAt = wsSession.updatedAt || Date.now();
+    // Ensure any newly added project files are loaded first
+    const savedProj = getProject(projectId);
+    const files = (savedProj?.files || []).filter(
+      (f) => f.role !== "mix-export" && (String(f.type || "").startsWith("audio/") || AUDIO_FILE_RE.test(f.name || ""))
+    );
+    const missingList = [];
+    for (const meta of files) {
+      const role = meta.role === "recording" ? "recording" : "song";
+      if (role !== "recording" && !project.canAddSong()) break;
+      projectAudioIds.add(meta.id);
+      if (loaded.has(meta.id) || excluded.has(meta.id)) continue;
       try {
-        const tr = await addAudio(file, "");
-        if (tr) { sessionFiles.push(file); added++; }
+        const record = await getProjectFileRecord(meta.id);
+        if (!record?.blob) throw new Error("Saved file record missing.");
+        const file = new File([record.blob], meta.name || record.name || "audio-file", { type: meta.type || record.type || record.blob.type || "application/octet-stream" });
+        await addAudio(file, meta.id, { role });
+        loaded.add(meta.id);
+        missingAssetsSet.delete(meta.id);
       } catch (e) {
-        status("Could not read " + file.name + ": " + e.message);
+        missingAssetsSet.add(meta.id);
+        missingList.push(meta.name || meta.id);
       }
     }
-    redrawTimeline();
-    if (added) status(`${project.songCount()} song(s) stem-split & ready. Press Play for AI Blend.`, "good");
+    if (missingList.length) renderMissingBanner(missingList);
+    if (wsSession.audioStudio) {
+      restoreFromSession(wsSession.audioStudio);
+      project.tracks.forEach(refreshTrackWaveforms);
+      redrawTimeline();
+      applyScrollRestored(wsSession.audioStudio.timelineScrollLeft || 0);
+    }
   };
+
+
 
   const cutAtPlayhead = () => {
     if (!project.tracks.length) return;
@@ -738,15 +1078,36 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         history.commit();
         const recNum = project.tracks.filter((t) => t.role === "recording").length + 1;
         const track = project.addTrack(`Voice Take ${recNum}`, { role: "recording" });
+        const channels = [merged, merged.slice()];
         const clip = project.addClip(track, {
-          channels: [merged, merged.slice()],
+          channels,
           sampleRate: ac.sampleRate,
           delay: offset,
         });
         clip.peaks = computePeaks(clip.channels, 360);
         selectedClip = { trackId: track.id, clipId: clip.id };
+        if (projectId) {
+          try {
+            const wav = encodeWav(channels, ac.sampleRate);
+            const recFileName = `voice-take-${recNum}-${Date.now().toString(36)}.wav`;
+            const recFile = new File([wav], recFileName, { type: "audio/wav" });
+            const updatedProj = await addFilesToProject(projectId, [{ file: recFile, role: "recording" }], { silent: true });
+            const savedMeta = updatedProj?.files?.[updatedProj.files.length - 1];
+            if (savedMeta?.id) {
+              track.sourceId = savedMeta.id;
+              projectAudioIds.add(savedMeta.id);
+              loaded.add(savedMeta.id);
+              sourceCache.set(savedMeta.id, {
+                channels: channels.map((c) => c.slice()),
+                stems: null,
+                sampleRate: ac.sampleRate,
+                aiFeatures: null,
+              });
+            }
+          } catch { /* fallback to in-memory take if quota reached */ }
+        }
         edited(`Recorded voice take (${fineTime(totalLen / ac.sampleRate)}) placed at ${fineTime(offset)}.`);
-        persist();
+        persist(0);
         redrawTimeline();
       } else {
         micChunks = [];
@@ -888,6 +1249,17 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     status(lastAiPass >= 2 ? "Playing Pass 2 AI-blended master." : "Playing Pass 1 synced mix.", "good");
   };
 
+  const updateMasteringDisplay = (channels, sr) => {
+    const metrics = computeMasteringMetrics(channels, sr);
+    const lufsEl = $(".as-lufs-val"), rmsEl = $(".as-rms-val"), tpEl = $(".as-truepeak-val");
+    if (lufsEl) lufsEl.textContent = `${metrics.lufsEstimate} LUFS`;
+    if (rmsEl) rmsEl.textContent = `${metrics.rmsDbfs} dB RMS`;
+    if (tpEl) {
+      tpEl.textContent = `${metrics.truePeak} dB TP${metrics.isClipping ? " (CLIP)" : ""}`;
+      tpEl.style.color = metrics.isClipping ? "#ef4444" : "inherit";
+    }
+  };
+
   const renderWavBuffer = async () => {
     const pass = aiEnabled ? (hasPlayedPass1 || project.tracks.some((t) => t.role === "recording" || t.clips.length > 1) ? 2 : 1) : 0;
     project.aiBlendEnabled = aiEnabled;
@@ -897,40 +1269,21 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       { id: "mix", tool: TOOL, capability: aiEnabled ? "audio.ai_blend" : "audio.mix", input: { project, pass } },
       { id: "wav", tool: TOOL, capability: "audio.export", after: ["mix"] },
     ]);
-    return out.wav.output.wav;
-  };
-
-  const saveSession = async () => {
-    const btn = $(".as-save-session"); btn.disabled = true;
-    status("Saving session and source songs to a new project…", "working");
-    try {
-      const savedProj = await createStoredProject({
-        name: $(".as-session-name").value.trim() || "Audio Remix Session",
-        notes: "Created in Audio Remix Studio.",
-        toolIds: [TOOL],
-        files: sessionFiles,
-      });
-      if (navigate) navigate("audio-studio", { project: savedProj.id });
-    } catch (e) {
-      btn.disabled = false;
-      status("Could not create project: " + e.message);
+    if (out.mix?.output?.channels) {
+      updateMasteringDisplay(out.mix.output.channels, project.sampleRate);
     }
+    return out.wav.output.wav;
   };
 
   const importFiles = async (files) => {
     if (!files.length) return;
     stopPlayback(true);
-    if (projectId) {
-      status("Adding songs to project storage…", "working");
-      try {
-        await addFilesToProject(projectId, files, { silent: embedded });
-        await loadProjectAudio();
-      } catch (e) {
-        status("Could not save songs: " + e.message);
-      }
-    } else {
-      status("Importing and separating stems…", "working");
-      await importStandalone(files);
+    status("Adding songs to project storage…", "working");
+    try {
+      await addFilesToProject(projectId, files, { silent: embedded });
+      await loadProjectAudio();
+    } catch (e) {
+      status("Could not save songs: " + e.message);
     }
   };
 
@@ -942,14 +1295,52 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     redrawTimeline();
   };
 
-  $(".as-back")?.addEventListener("click", () => {
+  $(".as-back")?.addEventListener("click", async () => {
     stopPlayback(true);
+    await persistNow();
     if (navigate) navigate(projectId ? "room/workspace" : "room", projectId ? { project: projectId } : {});
+  });
+  root.querySelectorAll(".as-btn-save-session").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        await persistNow();
+        status("Session saved to project storage.", "good");
+      } catch (err) {
+        status("Save failed: " + err.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+  root.querySelectorAll(".as-restore-session").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (!projectId) return;
+      btn.disabled = true;
+      try {
+        status("Restoring last saved session…", "working");
+        const wsSession = await loadWorkspaceSession(projectId);
+        const savedCfg = wsSession?.audioStudio || readLegacy();
+        if (savedCfg) {
+          restoreFromSession(savedCfg);
+          project.tracks.forEach(refreshTrackWaveforms);
+          redrawTimeline();
+          if (savedCfg.timelineScrollLeft) applyScrollRestored(savedCfg.timelineScrollLeft);
+          setSaveStatus("saved");
+          status("Session restored.", "good");
+        } else {
+          status("No saved session found for this project.");
+        }
+      } catch (err) {
+        status("Restore failed: " + err.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
   });
   root.querySelectorAll(".as-import").forEach((b) => b.addEventListener("click", () => $(".as-file-input").click()));
   $(".as-file-input").addEventListener("change", async (e) => { const files = Array.from(e.target.files || []); e.target.value = ""; await importFiles(files); });
   root.querySelectorAll(".as-rec-btn, .as-fs-rec").forEach((b) => b.addEventListener("click", () => toggleMicRecord()));
-  $(".as-save-session")?.addEventListener("click", saveSession);
   root.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
     mode = b.dataset.mode === "sequence" ? "sequence" : "layer";
     edited(`Switched to ${mode} mode.`);
@@ -968,9 +1359,21 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   $(".as-stop").addEventListener("click", () => stopPlayback(true));
   root.querySelectorAll(".as-cut-btn, .as-fs-cut").forEach((b) => b.addEventListener("click", cutAtPlayhead));
   root.querySelectorAll(".as-del-clip-btn, .as-fs-del").forEach((b) => b.addEventListener("click", deleteSelectedSegment));
-  $(".as-snap-btn").addEventListener("click", (e) => { snapEnabled = !snapEnabled; e.currentTarget.classList.toggle("is-active", snapEnabled); });
-  root.querySelectorAll(".as-zoom-in, .as-fs-zin").forEach((b) => b.addEventListener("click", () => { pxPerSec = Math.min(160, pxPerSec + 16); redrawTimeline(); }));
-  root.querySelectorAll(".as-zoom-out, .as-fs-zout").forEach((b) => b.addEventListener("click", () => { pxPerSec = Math.max(28, pxPerSec - 16); redrawTimeline(); }));
+  $(".as-snap-btn").addEventListener("click", (e) => {
+    snapEnabled = !snapEnabled;
+    e.currentTarget.classList.toggle("is-active", snapEnabled);
+    persist();
+  });
+  root.querySelectorAll(".as-zoom-in, .as-fs-zin").forEach((b) => b.addEventListener("click", () => {
+    pxPerSec = Math.min(160, pxPerSec + 16);
+    redrawTimeline();
+    persist();
+  }));
+  root.querySelectorAll(".as-zoom-out, .as-fs-zout").forEach((b) => b.addEventListener("click", () => {
+    pxPerSec = Math.max(28, pxPerSec - 16);
+    redrawTimeline();
+    persist();
+  }));
   $(".as-fullscreen-btn").addEventListener("click", () => setFullscreen(!isFullscreen));
   $(".as-fs-exit").addEventListener("click", () => setFullscreen(false));
 
@@ -981,7 +1384,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       status("Mastering final WAV with AI blend…", "working");
       const wav = await renderWavBuffer();
       const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
-      const base = (getProject(projectId)?.name || $(".as-session-name")?.value || "sp-flow-remix").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const base = (getProject(projectId)?.name || "sp-flow-remix").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       const a = Object.assign(document.createElement("a"), { href: url, download: `${base}-mix.wav` });
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -1001,7 +1404,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       const wav = await renderWavBuffer();
       const fileName = `sp-mix-${new Date().toISOString().slice(11, 19).replace(/:/g, "")}.wav`;
       const wavFile = new File([wav], fileName, { type: "audio/wav" });
-      const updated = await addFilesToProject(projectId, [wavFile], { silent: embedded });
+      const updated = await addFilesToProject(projectId, [{ file: wavFile, role: "mix-export" }], { silent: embedded });
       const latestMeta = updated?.files?.[updated.files.length - 1] || { name: fileName, type: "audio/wav", size: wav.byteLength };
       status(`Saved ${fileName} to Project Files.`, "good");
       if (typeof onMixSaved === "function") onMixSaved(latestMeta, updated);
@@ -1009,6 +1412,39 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       status("Could not save mix: " + e.message);
     } finally {
       btn.disabled = false;
+    }
+  });
+
+  $(".as-export-json")?.addEventListener("click", () => {
+    const sessionState = serializeAudioState();
+    const jsonStr = JSON.stringify(sessionState, null, 2);
+    const blob = new Blob([jsonStr], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement("a"), { href: url, download: `sp-flow-session-${projectId || "audio"}.json` });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    status("Session JSON exported successfully.", "good");
+  });
+
+  $(".as-export-stems")?.addEventListener("click", async () => {
+    if (!project.tracks.length) { status("Add tracks before exporting stems."); return; }
+    status("Exporting individual stem tracks…", "working");
+    try {
+      let count = 0;
+      for (const t of project.tracks) {
+        for (const [stemKey, pair] of Object.entries(t.clips[0]?.stems || {})) {
+          if (!pair || !pair[0]) continue;
+          const wav = encodeWav(pair, project.sampleRate);
+          const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+          const a = Object.assign(document.createElement("a"), { href: url, download: `${t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${stemKey}.wav` });
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+          count++;
+        }
+      }
+      status(`Exported ${count} stem files successfully.`, "good");
+    } catch (e) {
+      status("Stem export failed: " + e.message);
     }
   });
 
@@ -1021,10 +1457,14 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     if (wasPlaying) pause();
     offset = Math.min(Math.max(duration, 18), seconds);
     updatePlayhead();
+    persist();
     if (wasPlaying) play().catch((err) => status("Could not seek: " + err.message));
   });
 
   const timeline = $(".as-timeline-scroll");
+  timeline.addEventListener("scroll", () => {
+    if (initialLoadDone) persist(420);
+  }, { passive: true });
   timeline.addEventListener("dragover", (e) => { e.preventDefault(); timeline.classList.add("is-dragging"); });
   timeline.addEventListener("dragleave", () => timeline.classList.remove("is-dragging"));
   timeline.addEventListener("drop", async (e) => {
@@ -1033,27 +1473,76 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   });
 
   redrawTimeline();
-  if (projectId) loadProjectAudio().catch((e) => status("Studio could not load: " + e.message));
-  else status("Standalone session. Import up to 5 songs or record voice.");
+  loadProjectAudio().catch((e) => { initialLoadDone = true; status("Studio could not load: " + e.message); });
 
   return {
     project,
     importFiles,
     redrawTimeline,
     setFullscreen,
+    getState: serializeAudioState,
+    flush: persistNow,
+    suspend() {
+      stopPlayback(false);
+      persistNow().catch(() => {});
+    },
+    resume() {
+      if (projectId) syncFromStorage().catch(() => {});
+    },
+    onProjectsChanged() {
+      if (projectId) syncFromStorage().catch(() => {});
+    },
     destroy() {
+      destroyed = true;
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = 0;
+      }
       stopPlayback(true);
       if (micRecording) toggleMicRecord();
+      if (raf) cancelAnimationFrame(raf);
+      if (ctx && typeof ctx.close === "function" && ctx.state !== "closed") {
+        ctx.close().catch(() => {});
+        ctx = null;
+      }
+      sourceCache.clear();
+      loaded.clear();
+      projectAudioIds.clear();
     },
   };
 }
 
 export const audioStudioRoute = {
   parentTab: "room",
-  render: () => '<div class="as-route-host"></div>',
+  render: ({ params }) => {
+    const pid = params?.project || "";
+    const proj = pid ? getProject(pid) : null;
+    if (!proj) {
+      return `
+        <div class="pg-card pg-empty-state" style="margin-top:24px">
+          <div class="pg-empty-ico"><i class="fa-solid fa-folder-plus"></i></div>
+          <h3>Select or Create a Project First</h3>
+          <p>Audio Remix Studio requires a project workspace so tracks, stems, and timeline cuts stay saved.</p>
+          <button type="button" class="pg-primary-btn" data-go="room/create?tool=sp-audio-remix&redirect=audio-studio&reason=project-required">Create or Open Project</button>
+        </div>`;
+    }
+    return '<div class="as-route-host"></div>';
+  },
   mount(page, { params, navigate }) {
+    const pid = params?.project || "";
+    if (!pid || !getProject(pid)) return;
+    setActiveProjectId(pid);
     const host = page.querySelector(".as-route-host");
     if (!host) return;
-    mountAudioStudio(host, { projectId: params?.project || "", embedded: false, navigate });
+    const api = mountAudioStudio(host, { projectId: pid, embedded: false, navigate });
+    if (api) {
+      page._spLifecycle = {
+        flush: () => api.flush?.(),
+        suspend: () => api.suspend?.(),
+        resume: () => api.resume?.(),
+        onProjectsChanged: () => api.onProjectsChanged?.(),
+        destroy: () => api.destroy?.(),
+      };
+    }
   },
 };
