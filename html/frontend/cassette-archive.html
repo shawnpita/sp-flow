@@ -179,6 +179,21 @@ function roundedShape(w,h,r){
   s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
   return s;
 }
+function roundedPath(w,h,r,cx,cy){
+  const x=(cx||0)-w/2,y=(cy||0)-h/2,p=new THREE.Path();
+  p.moveTo(x+r,y);p.lineTo(x+w-r,y);p.quadraticCurveTo(x+w,y,x+w,y+r);
+  p.lineTo(x+w,y+h-r);p.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  p.lineTo(x+r,y+h);p.quadraticCurveTo(x,y+h,x,y+h-r);
+  p.lineTo(x,y+r);p.quadraticCurveTo(x,y,x+r,y);
+  return p;
+}
+function makeFacePanelGeometry(){
+  const shape=roundedShape(8.56,5.5,.32);
+  shape.holes.push(roundedPath(5.68,1.43,.30,0,-1.05));
+  const geo=new THREE.ShapeGeometry(shape,24),p=geo.attributes.position,uv=geo.attributes.uv;
+  for(let i=0;i<p.count;i++)uv.setXY(i,(p.getX(i)+4.28)/8.56,(p.getY(i)+2.75)/5.5);
+  return geo;
+}
 function addMesh(group,geometry,material,x,y,z){
   const m=new THREE.Mesh(geometry,material);
   m.position.set(x||0,y||0,z||0);m.castShadow=true;m.receiveShadow=true;group.add(m);return m;
@@ -306,6 +321,7 @@ function makeCassette(song,index){
     transparent:smoke>.02,opacity:1-smoke*.35
   });
   const shellShape=roundedShape(8.8,5.75,.38);
+  shellShape.holes.push(roundedPath(5.96,1.73,.40,0,-1.05));
   const shellGeo=new THREE.ExtrudeGeometry(shellShape,{depth:.78,bevelEnabled:true,bevelThickness:.12,bevelSize:.09,bevelSegments:5,curveSegments:24});
   shellGeo.translate(0,0,-.39);
   const shell=addMesh(group,shellGeo,plastic,0,0,0);
@@ -314,15 +330,16 @@ function makeCassette(song,index){
   const frontLayer=new THREE.Group(),backLayer=new THREE.Group();group.add(frontLayer,backLayer);
   const frontPaper=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.96});
   const backPaper=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.96,side:THREE.DoubleSide});
-  const frontPanel=new THREE.Mesh(new THREE.PlaneGeometry(8.56,5.5),frontPaper);frontPanel.position.z=.405;frontLayer.add(frontPanel);
-  const backPanel=new THREE.Mesh(new THREE.PlaneGeometry(8.56,5.5),backPaper);backPanel.position.z=-.405;backPanel.rotation.y=Math.PI;backLayer.add(backPanel);
+  const panelGeo=makeFacePanelGeometry();
+  const frontPanel=new THREE.Mesh(panelGeo,frontPaper);frontPanel.position.z=.525;frontLayer.add(frontPanel);
+  const backPanel=new THREE.Mesh(panelGeo,backPaper);backPanel.position.z=-.525;backPanel.rotation.y=Math.PI;backLayer.add(backPanel);
 
-  const bezel=addMesh(group,windowFrame,new THREE.MeshPhysicalMaterial({color:0x171c22,roughness:.18,metalness:.4,clearcoat:.8}),0,-1.05,.445);
-  const windowGlass=makePlane(5.55,1.38,materials.glass,0,-1.05,.51,0);group.add(windowGlass);
-  const windowDark=makePlane(5.35,1.18,new THREE.MeshBasicMaterial({color:0x090c0e}),0,-1.05,.465,0);group.add(windowDark);
+  const bezel=addMesh(group,windowFrame,new THREE.MeshPhysicalMaterial({color:0x171c22,roughness:.18,metalness:.4,clearcoat:.8}),0,-1.05,.555);
+  const windowGlass=makePlane(5.55,1.38,materials.glass,0,-1.05,.60,0);group.add(windowGlass);
+  const windowDark=makePlane(5.35,1.18,new THREE.MeshBasicMaterial({color:0x090c0e}),0,-1.05,.015,0);group.add(windowDark);
   const reelGroup=[];
   [-1.82,1.82].forEach((x,ri)=>{
-    const reel=new THREE.Group();reel.position.set(x,-1.05,.56);group.add(reel);
+    const reel=new THREE.Group();reel.position.set(x,-1.05,.15);group.add(reel);
     const drum=addMesh(reel,new THREE.CylinderGeometry(.72,.72,.20,56),materials.black,0,0,0);drum.rotation.x=Math.PI/2;
     const ring=addMesh(reel,new THREE.TorusGeometry(.61,.055,8,48),ri?materials.metal:materials.bronze,0,0,.12);ring.rotation.x=0;
     const hub=addMesh(reel,new THREE.CylinderGeometry(.32,.32,.20,32),materials.metal,0,0,.14);hub.rotation.x=Math.PI/2;
@@ -335,28 +352,28 @@ function makeCassette(song,index){
     reelGroup.push({reel,spokes});
   });
   const ribbonCurve=new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-1.42,-1.05,.63),new THREE.Vector3(-.85,-.81,.63),new THREE.Vector3(0,-.79,.63),new THREE.Vector3(.85,-.81,.63),new THREE.Vector3(1.42,-1.05,.63)
+    new THREE.Vector3(-1.42,-1.05,.42),new THREE.Vector3(-.85,-.81,.42),new THREE.Vector3(0,-.79,.42),new THREE.Vector3(.85,-.81,.42),new THREE.Vector3(1.42,-1.05,.42)
   ]);
   const ribbon=addMesh(group,new THREE.TubeGeometry(ribbonCurve,40,.035,6,false),materials.ribbon,0,0,0);
   ribbon.material=new THREE.MeshStandardMaterial({color:0x925d35,roughness:.42,metalness:.35});
-  const display=makeDisplay(song);display.mesh.position.set(0,.66,.46);group.add(display.mesh);
-  const displayBack=makeDisplay(song);displayBack.mesh.position.set(0,.66,-.46);displayBack.mesh.rotation.y=Math.PI;group.add(displayBack.mesh);
+  const display=makeDisplay(song);display.mesh.position.set(0,.66,.545);group.add(display.mesh);
+  const displayBack=makeDisplay(song);displayBack.mesh.position.set(0,.66,-.545);displayBack.mesh.rotation.y=Math.PI;group.add(displayBack.mesh);
 
   const gear1=addMesh(group,gearLarge,materials.bronze,-3.3,-2.2,.27);gear1.rotation.x=0;
   const gear2=addMesh(group,gearSmall,materials.metal,3.25,-2.2,.27);
   const capstan1=addMesh(group,new THREE.CylinderGeometry(.13,.13,.46,24),materials.metal,-2.45,-2.48,.16);capstan1.rotation.x=Math.PI/2;
   const capstan2=addMesh(group,new THREE.CylinderGeometry(.13,.13,.46,24),materials.metal,2.45,-2.48,.16);capstan2.rotation.x=Math.PI/2;
-  const lowerFrame=addMesh(group,roundedFrame(6.5,.17,.06,.045,.06),new THREE.MeshStandardMaterial({color:0x444b53,metalness:.55,roughness:.38}),0,-2.56,.44);
+  const lowerFrame=addMesh(group,roundedFrame(6.5,.17,.06,.045,.06),new THREE.MeshStandardMaterial({color:0x444b53,metalness:.55,roughness:.38}),0,-2.56,.535);
 
   const screws=[];
   [[-4.12,2.55],[4.12,2.55],[-4.12,-2.55],[4.12,-2.55]].forEach(([x,y])=>{
-    const screw=addMesh(group,new THREE.CylinderGeometry(.13,.13,.075,24),materials.metal,x,y,.46);screw.rotation.x=Math.PI/2;
-    const slot=addMesh(group,new THREE.BoxGeometry(.15,.025,.02),materials.black,x,y,.505);
+    const screw=addMesh(group,new THREE.CylinderGeometry(.13,.13,.075,24),materials.metal,x,y,.55);screw.rotation.x=Math.PI/2;
+    const slot=addMesh(group,new THREE.BoxGeometry(.15,.025,.02),materials.black,x,y,.60);
     screws.push({screw,slot});
   });
   [[-4.12,2.55],[4.12,2.55],[-4.12,-2.55],[4.12,-2.55]].forEach(([x,y])=>{
-    const screw=addMesh(group,new THREE.CylinderGeometry(.12,.12,.07,24),materials.metal,x,y,-.46);screw.rotation.x=Math.PI/2;
-    addMesh(group,new THREE.BoxGeometry(.14,.022,.02),materials.black,x,y,-.505);
+    const screw=addMesh(group,new THREE.CylinderGeometry(.12,.12,.07,24),materials.metal,x,y,-.55);screw.rotation.x=Math.PI/2;
+    addMesh(group,new THREE.BoxGeometry(.14,.022,.02),materials.black,x,y,-.60);
   });
   const floaters=[];
   const particleGroup=new THREE.Group();group.add(particleGroup);
