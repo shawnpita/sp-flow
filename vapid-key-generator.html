@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#10141d">
+  <title>SP-Flow · VAPID Key Generator</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#10141d;color:#edf2fb}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 15% 0%,#25334b 0,transparent 42%),#10141d;padding:36px 18px}
+    main{width:min(760px,100%);margin:0 auto}
+    .top{display:flex;align-items:center;gap:12px;margin-bottom:28px;color:#a9bad3;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+    .mark{width:36px;height:36px;border-radius:12px;background:#c9f36b;color:#17200b;display:grid;place-items:center;font-weight:900;letter-spacing:0}
+    h1{font-size:clamp(30px,6vw,48px);letter-spacing:-.045em;line-height:1.05;margin:0 0 12px}
+    .lead{color:#aebbd0;line-height:1.65;margin:0 0 24px;max-width:620px}
+    .panel{background:#171e2a;border:1px solid #2a3546;border-radius:20px;padding:22px;margin:18px 0}
+    .notice{border-left:3px solid #c9f36b;padding:4px 0 4px 14px;color:#c4d0e0;line-height:1.6;font-size:14px}
+    button{font:inherit;border:0;border-radius:12px;padding:13px 17px;font-weight:750;cursor:pointer}
+    button:disabled{opacity:.55;cursor:wait}
+    .primary{background:#c9f36b;color:#17200b}
+    .secondary{background:#293548;color:#eff5ff;border:1px solid #40506a}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+    #status{min-height:24px;color:#c9f36b;font-size:14px;margin-top:14px}
+    textarea{display:block;width:100%;min-height:250px;resize:vertical;background:#0b1018;color:#dce8f7;border:1px solid #35435a;border-radius:12px;padding:14px;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;margin-top:14px}
+    .steps{color:#bdc9da;line-height:1.75;padding-left:22px}
+    .steps li{padding:4px 0}
+    a{color:#c9f36b}
+    .small{font-size:12px;color:#8f9db2;line-height:1.55;margin-top:16px}
+    .hidden{display:none}
+    @media(max-width:520px){body{padding:25px 14px}.panel{padding:17px}.actions button{width:100%}}
+  </style>
+</head>
+<body>
+<main>
+  <div class="top"><span class="mark">SP</span><span>SP-Flow · Secure setup utility</span></div>
+  <h1>Generate VAPID keys.</h1>
+  <p class="lead">Create the exact JSON key format used by SP-Flow's Web Push service. The keys are generated locally in this browser using the built-in Web Crypto API.</p>
+
+  <section class="panel">
+    <div class="notice"><strong>Keep the private key secret.</strong> This page does not upload, save, or transmit the generated keys. Do not share the JSON, screenshots, or privateKey value with anyone. Generate one pair and keep using it.</div>
+    <div class="actions">
+      <button class="primary" id="generate" type="button">Generate VAPID key pair</button>
+    </div>
+    <p id="status" role="status" aria-live="polite">No keys generated yet.</p>
+    <div id="output" class="hidden">
+      <label for="keys"><strong>Complete JSON value for SP_FLOW_VAPID_KEYS</strong></label>
+      <textarea id="keys" spellcheck="false" readonly></textarea>
+      <div class="actions">
+        <button class="primary" id="copy" type="button">Copy complete JSON</button>
+        <button class="secondary" id="download" type="button">Download private JSON file</button>
+      </div>
+      <p class="small">The JSON contains both publicKey and privateKey. Keep the downloaded file private and delete it after setting the Supabase secret. Do not commit it to GitHub.</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <strong>Where the JSON goes</strong>
+    <ol class="steps">
+      <li>Open <a href="https://supabase.com/dashboard/project/wburofbjvlexogtyleto/functions/secrets" target="_blank" rel="noopener">SP-Flow's Supabase Secrets</a>.</li>
+      <li>Find <code>SP_FLOW_VAPID_KEYS</code> and choose Edit (or the pencil icon).</li>
+      <li>Replace the entire old value with the complete JSON copied from this page. Do not add quotation marks around it, and do not paste Markdown backticks.</li>
+      <li>Save the secret. Leave <code>SP_FLOW_VAPID_SUBJECT</code> and <code>SP_FLOW_ADMIN_EMAILS</code> unchanged.</li>
+      <li>Return to SP-Flow → Profile → Admin Dashboard → Push Notifications and refresh. The configuration status should change if the key pair is valid.</li>
+    </ol>
+    <p class="small">Important: Supabase secrets are not readable again after saving. Keep a secure private copy of the key pair. Do not generate another pair unless the existing one is lost or invalid, because changing VAPID keys can require devices to subscribe again.</p>
+  </section>
+</main>
+<script>
+  const generateButton = document.getElementById("generate");
+  const copyButton = document.getElementById("copy");
+  const downloadButton = document.getElementById("download");
+  const output = document.getElementById("output");
+  const field = document.getElementById("keys");
+  const status = document.getElementById("status");
+  let generatedText = "";
+
+  generateButton.addEventListener("click", async () => {
+    generateButton.disabled = true;
+    status.textContent = "Generating and verifying your key pair…";
+    output.classList.add("hidden");
+    try {
+      if (!globalThis.crypto?.subtle) throw new Error("Web Crypto is unavailable. Open this page using its HTTPS GitHub Pages address in a modern browser.");
+      const pair = await crypto.subtle.generateKey(
+        { name: "ECDSA", namedCurve: "P-256" },
+        true,
+        ["sign", "verify"]
+      );
+      const exported = {
+        publicKey: await crypto.subtle.exportKey("jwk", pair.publicKey),
+        privateKey: await crypto.subtle.exportKey("jwk", pair.privateKey)
+      };
+
+      // Re-import both JWKs to verify their format before presenting them.
+      await crypto.subtle.importKey("jwk", exported.publicKey, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
+      await crypto.subtle.importKey("jwk", exported.privateKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+
+      generatedText = JSON.stringify(exported, null, 2);
+      field.value = generatedText;
+      output.classList.remove("hidden");
+      status.textContent = "Key pair generated and locally verified. Copy the complete JSON below.";
+    } catch (error) {
+      status.textContent = "Generation failed: " + (error?.message || String(error));
+    } finally {
+      generateButton.disabled = false;
+    }
+  });
+
+  copyButton.addEventListener("click", async () => {
+    if (!generatedText) return;
+    try {
+      await navigator.clipboard.writeText(generatedText);
+      status.textContent = "Complete JSON copied. Paste it into SP_FLOW_VAPID_KEYS in Supabase Secrets.";
+    } catch {
+      field.focus();
+      field.select();
+      status.textContent = "Clipboard access was blocked. The JSON is selected; press Ctrl+C to copy.";
+    }
+  });
+
+  downloadButton.addEventListener("click", () => {
+    if (!generatedText) return;
+    const blob = new Blob([generatedText], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "sp-flow-vapid-private-keys.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    status.textContent = "Private JSON file downloaded. Keep it secure and never upload it to GitHub.";
+  });
+</script>
+</body>
+</html>
