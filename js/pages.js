@@ -2,7 +2,7 @@
 import {
   defaultData, normalizeAppData, resolveAsset, getToolCategoriesDisplay, isToolNew,
   getToolNewDaysLeft, getAcceptedFilesInfo, getToolsForInterest, suggestToolsForInterest,
-  THEME_COLOR_PRESETS, STUDIO_IMAGE_PRESETS, DEFAULT_EXPLORE_CONFIG, DEFAULT_CASSETTE_SONGS, DEFAULT_CASSETTE_CONFIG, hexToGlow,
+  THEME_COLOR_PRESETS, STUDIO_IMAGE_PRESETS, DEFAULT_EXPLORE_CONFIG, hexToGlow,
   renderFontAwesomeIconHTML, slugify
 } from "./data.js";
 import { readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, session, signIn, signOut } from "./db.js";
@@ -1469,15 +1469,6 @@ const adminHomeRoute = {
           dark: { accent: "#60a5fa", surface: "", title: "#f8fafc", text: "#94a3b8" }
         };
         if (type === "tools") return { id, type, visible: true, title: "Featured Studio Tools", subtitle: "Quick-launch tools right from Explore", categoryCode: "ALL", toolIds: [], layout: "grid", image: "", ctaLabel: "", ctaLink: "", items: [], themeColors: baseColors };
-        if (type === "cassette") return {
-          id, type, visible: true, title: "Cassette Archive", subtitle: "A little shelf of songs, memories and moving tape.",
-          categoryCode: "ALL", toolIds: [], layout: "grid", image: "", ctaLabel: "", ctaLink: "", items: [],
-          cassette: structuredClone(DEFAULT_CASSETTE_CONFIG),
-          themeColors: {
-            light: { accent: "#b68bcb", surface: "", title: "#17171a", text: "#55515b" },
-            dark: { accent: "#b8a8e0", surface: "", title: "#ecebe6", text: "#b7b2c0" }
-          }
-        };
         if (type === "spotlight") return { id, type, visible: true, title: "Studio Spotlight", subtitle: "Drop audio stems, 3D meshes, or design kits into a new Room project.", categoryCode: "ALL", toolIds: [], layout: "grid", image: "/images/DESIGN _.jpg", ctaLabel: "Launch Room", ctaLink: "#room/create", items: [], themeColors: baseColors };
         if (type === "resources") return {
           id, type, visible: true, title: "Quick Workflows", subtitle: "Jump directly to your studio hubs", categoryCode: "ALL", toolIds: [], layout: "grid", image: "", ctaLabel: "", ctaLink: "",
@@ -1491,7 +1482,7 @@ const adminHomeRoute = {
         return { id, type: "saved", visible: true, title: "Your Saved Picks", subtitle: "Tools you bookmarked across Explore & Home", categoryCode: "ALL", toolIds: [], layout: "row", image: "", ctaLabel: "View All Saved", ctaLink: "#explore/saved", items: [], themeColors: baseColors };
       };
 
-      const secTypeLabel = { tools: "Tools Showcase", spotlight: "Spotlight Banner", resources: "Quick Links Grid", saved: "Saved Picks Shelf", cassette: "Cassette Archive" };
+      const secTypeLabel = { tools: "Tools Showcase", spotlight: "Spotlight Banner", resources: "Quick Links Grid", saved: "Saved Picks Shelf" };
 
       body.innerHTML = `
         <div class="pg-card pg-form-card">
@@ -1538,7 +1529,6 @@ const adminHomeRoute = {
             <button type="button" class="pg-pill-btn" data-add-sec="spotlight"><i class="fa-solid fa-star"></i> + Spotlight Banner</button>
             <button type="button" class="pg-pill-btn" data-add-sec="resources"><i class="fa-solid fa-grip"></i> + Quick Links</button>
             <button type="button" class="pg-pill-btn" data-add-sec="saved"><i class="fa-regular fa-bookmark"></i> + Saved Picks</button>
-            <button type="button" class="pg-pill-btn" data-add-sec="cassette"><i class="fa-solid fa-tape"></i> + Cassette Archive</button>
           </div>
         </div>
 
@@ -1555,8 +1545,8 @@ const adminHomeRoute = {
                 </div>
                 <div class="pg-admin-item-actions">
                   <button type="button" class="pg-pill-btn" data-sec-vis="${si}">${sec.visible ? '<i class="fa-regular fa-eye"></i> Visible' : '<i class="fa-regular fa-eye-slash"></i> Hidden'}</button>
-                  ${si > 0 && sec.type !== "cassette" ? `<button type="button" class="pg-icon-mini" data-sec-mv="${si}:-1" title="Move Up"><i class="fa-solid fa-arrow-up"></i></button>` : ""}
-                  ${si < cfg.sectionsBelow.length - 1 && sec.type !== "cassette" && cfg.sectionsBelow[si + 1]?.type !== "cassette" ? `<button type="button" class="pg-icon-mini" data-sec-mv="${si}:1" title="Move Down"><i class="fa-solid fa-arrow-down"></i></button>` : ""}
+                  ${si > 0 ? `<button type="button" class="pg-icon-mini" data-sec-mv="${si}:-1" title="Move Up"><i class="fa-solid fa-arrow-up"></i></button>` : ""}
+                  ${si < cfg.sectionsBelow.length - 1 ? `<button type="button" class="pg-icon-mini" data-sec-mv="${si}:1" title="Move Down"><i class="fa-solid fa-arrow-down"></i></button>` : ""}
                   <button type="button" class="pg-ghost-danger" data-sec-del="${si}" title="Delete section"><i class="fa-regular fa-trash-can"></i></button>
                 </div>
               </div>
@@ -1596,76 +1586,6 @@ const adminHomeRoute = {
                     <input class="pg-input" data-sec-f="${si}:ctaLink" value="${esc(sec.ctaLink)}" placeholder="#room/create or https://..." />
                   </div>
                 </div>
-              ` : sec.type === "cassette" ? `
-                ${(() => {
-                  const ca = sec.cassette = sec.cassette || structuredClone(DEFAULT_CASSETTE_CONFIG);
-                  ca.songs = Array.isArray(ca.songs) ? ca.songs : structuredClone(DEFAULT_CASSETTE_SONGS);
-                  return `
-                    <div class="pg-cassette-editor">
-                      <section class="pg-cassette-editor-section">
-                        <div class="pg-cassette-editor-heading"><i class="fa-solid fa-image"></i><div><b>Archive Atmosphere</b><small>Background image, fade and cassette shell depth</small></div></div>
-                        <div class="pg-two-col">
-                          <label class="pg-cassette-field">Background image path or URL
-                            <input class="pg-input" data-cas-setting="${si}:backgroundImage" value="${esc(ca.backgroundImage || "/images/pexels-mizunokozuki-13929967.jpg")}" placeholder="/images/your-image.jpg" />
-                            <input type="file" accept="image/*" class="pg-file-input-sm" data-cas-bg-file="${si}" />
-                          </label>
-                          <div class="pg-cassette-range-grid">
-                            <label>Background veil <output data-cas-output="veil">${Math.round((Number(ca.backgroundVeil ?? 0.1))*100)}%</output><input type="range" min="0" max="1" step="0.01" value="${Number(ca.backgroundVeil ?? 0.1)}" data-cas-setting="${si}:backgroundVeil" /></label>
-                            <label>Shell smoke <output data-cas-output="smoke">${Math.round((Number(ca.smoke ?? 0.35))*100)}%</output><input type="range" min="0" max="0.8" step="0.01" value="${Number(ca.smoke ?? 0.35)}" data-cas-setting="${si}:smoke" /></label>
-                          </div>
-                        </div>
-                        <p class="pg-hint">The backdrop fades away toward the top and left edges. Use any image already stored in /images or upload a new one.</p>
-                      </section>
-                      <section class="pg-cassette-editor-section">
-                        <div class="pg-cassette-editor-heading"><i class="fa-solid fa-music"></i><div><b>Track Library</b><small>${ca.songs.length} songs • every cassette is individually editable</small></div><button type="button" class="pg-pill-btn" data-cas-add-song="${si}"><i class="fa-solid fa-plus"></i> Add Song</button></div>
-                        <div class="pg-cassette-song-list">
-                          ${ca.songs.map((song, ri) => `
-                            <details class="pg-cassette-song-card" ${ri === 0 ? "open" : ""}>
-                              <summary><span class="pg-cassette-song-number">${String(ri+1).padStart(2,"0")}</span><span class="pg-cassette-song-summary"><b>${esc(song.title || "Untitled Track")}</b><small>${esc(song.artist || "Unknown artist")} • ${esc(song.genre || "Uncategorised")}</small></span><span class="pg-muted-pill">${esc(song.year || "—")}</span></summary>
-                              <div class="pg-cassette-song-fields">
-                                <div class="pg-cassette-field-group"><div class="pg-cassette-field-heading">01 · Track identity</div>
-                                  <div class="pg-two-col">
-                                    <label class="pg-cassette-field">Song title<input class="pg-input" data-cas-song="${si}:${ri}:title" value="${esc(song.title)}" /></label>
-                                    <label class="pg-cassette-field">Artist<input class="pg-input" data-cas-song="${si}:${ri}:artist" value="${esc(song.artist)}" /></label>
-                                    <label class="pg-cassette-field">Genre / category<input class="pg-input" data-cas-song="${si}:${ri}:genre" value="${esc(song.genre)}" placeholder="Dream pop, Indie, Bedroom pop..." /></label>
-                                    <label class="pg-cassette-field">Release year<input type="number" min="1900" max="2100" class="pg-input" data-cas-song="${si}:${ri}:year" value="${esc(song.year)}" /></label>
-                                    <label class="pg-cassette-field">Length (minutes)<input type="number" min="1" max="30" class="pg-input" data-cas-song="${si}:${ri}:minutes" value="${esc(song.minutes)}" /></label>
-                                    <label class="pg-cassette-field">Cassette track count<input type="number" min="1" max="99" class="pg-input" data-cas-song="${si}:${ri}:tracks" value="${esc(song.tracks)}" /></label>
-                                  </div>
-                                  <label class="pg-cassette-field">Back label / publication<input class="pg-input" data-cas-song="${si}:${ri}:publication" value="${esc(song.publication)}" /></label>
-                                  <label class="pg-cassette-field">Quote / liner note<textarea rows="2" class="pg-input pg-textarea" data-cas-song="${si}:${ri}:quote">${esc(song.quote)}</textarea></label>
-                                  <label class="pg-cassette-field">Rating (0–5)<input type="number" min="0" max="5" step="0.5" class="pg-input" data-cas-song="${si}:${ri}:stars" value="${esc(song.stars)}" /></label>
-                                </div>
-                                <div class="pg-cassette-field-group"><div class="pg-cassette-field-heading">02 · Audio source</div>
-                                  <label class="pg-cassette-field">Audio URL or repository path<input class="pg-input" data-cas-song="${si}:${ri}:audio" value="${esc(song.audio)}" placeholder="sound/my-track.mp3 or https://..." /></label>
-                                  <input type="file" accept="audio/*" class="pg-file-input-sm" data-cas-audio-file="${si}:${ri}" />
-                                  <p class="pg-hint">Upload the track to the connected Supabase Storage bucket, or paste a public audio URL/path. Only upload audio you have permission to publish.</p>
-                                </div>
-                                <div class="pg-cassette-field-group"><div class="pg-cassette-field-heading">03 · Cassette shell colours</div>
-                                  <div class="pg-cassette-color-fields">
-                                    <label>Plastic<input type="color" data-cas-song="${si}:${ri}:plastic" value="${esc(song.plastic || "#333333")}" /></label>
-                                    <label>Paper<input type="color" data-cas-song="${si}:${ri}:paper" value="${esc(song.paper || "#f3e9d8")}" /></label>
-                                    <label>Ink<input type="color" data-cas-song="${si}:${ri}:ink" value="${esc(song.ink || "#242424")}" /></label>
-                                    <label>Accent<input type="color" data-cas-song="${si}:${ri}:accent" value="${esc(song.accent || "#e8a97e")}" /></label>
-                                    <label>Second accent<input type="color" data-cas-song="${si}:${ri}:accent2" value="${esc(song.accent2 || song.accent || "#9a8bd8")}" /></label>
-                                  </div>
-                                </div>
-                                <div class="pg-cassette-field-group"><div class="pg-cassette-field-heading">04 · Back artwork</div>
-                                  <label class="pg-cassette-field">Back image URL / repository path<input class="pg-input" data-cas-song="${si}:${ri}:backImage" value="${esc(song.backImage)}" placeholder="/images/back-art.jpg" /></label>
-                                  <input type="file" accept="image/*" class="pg-file-input-sm" data-cas-back-file="${si}:${ri}" />
-                                  <label class="pg-cassette-field">Sticker motifs (comma-separated)<input class="pg-input" data-cas-stickers="${si}:${ri}" value="${esc((song.stickers || []).join(", "))}" placeholder="moon, star, flower, heart" /></label>
-                                </div>
-                                <div class="pg-cassette-song-actions">
-                                  <button type="button" class="pg-icon-mini" data-cas-song-move="${si}:${ri}:-1" ${ri===0?"disabled":""} aria-label="Move up"><i class="fa-solid fa-arrow-up"></i></button>
-                                  <button type="button" class="pg-icon-mini" data-cas-song-move="${si}:${ri}:1" ${ri===ca.songs.length-1?"disabled":""} aria-label="Move down"><i class="fa-solid fa-arrow-down"></i></button>
-                                  <button type="button" class="pg-ghost-danger" data-cas-song-delete="${si}:${ri}"><i class="fa-regular fa-trash-can"></i> Remove song</button>
-                                </div>
-                              </div>
-                            </details>`).join("")}
-                        </div>
-                      </section>
-                    </div>`;
-                })()}
               ` : sec.type === "resources" ? `
                 <div style="margin-top:8px">
                   <div class="pg-tool-suggest-head">
@@ -1710,18 +1630,9 @@ const adminHomeRoute = {
       body.querySelector("#ah-exp-ints-hint")?.addEventListener("input", (e) => { cfg.interestsHint = e.target.value; });
 
       body.querySelectorAll("[data-add-sec]").forEach((btn) => btn.addEventListener("click", () => {
-        const type = btn.dataset.addSec;
-        if (type === "cassette" && cfg.sectionsBelow.some((s) => s.type === "cassette")) {
-          showToast("Cassette Archive is already in your Explore layout");
-          return;
-        }
-        const fresh = createSection(type);
-        const cassetteAt = cfg.sectionsBelow.findIndex((s) => s.type === "cassette");
-        if (type === "cassette" || cassetteAt < 0) cfg.sectionsBelow.push(fresh);
-        else cfg.sectionsBelow.splice(cassetteAt, 0, fresh);
-        if (type === "cassette") cfg.cassetteArchiveDisabled = false;
+        cfg.sectionsBelow.push(createSection(btn.dataset.addSec));
         renderExploreEditor();
-        showToast(type === "cassette" ? "Cassette Archive added as the final Explore section" : "Section added below Explore");
+        showToast("Section added below Explore");
       }));
       body.querySelectorAll("[data-sec-vis]").forEach((btn) => btn.addEventListener("click", () => {
         const s = cfg.sectionsBelow[Number(btn.dataset.secVis)];
@@ -1736,8 +1647,7 @@ const adminHomeRoute = {
         }
       }));
       body.querySelectorAll("[data-sec-del]").forEach((btn) => btn.addEventListener("click", () => {
-        const [removed] = cfg.sectionsBelow.splice(Number(btn.dataset.secDel), 1);
-        if (removed?.type === "cassette") cfg.cassetteArchiveDisabled = true;
+        cfg.sectionsBelow.splice(Number(btn.dataset.secDel), 1);
         renderExploreEditor();
       }));
       body.querySelectorAll("[data-sec-f]").forEach((inp) => {
@@ -1783,87 +1693,6 @@ const adminHomeRoute = {
         const [si, ri] = btn.dataset.secDelRes.split(":");
         const sec = cfg.sectionsBelow[Number(si)];
         if (sec?.items) { sec.items.splice(Number(ri), 1); renderExploreEditor(); }
-      }));
-      body.querySelectorAll("[data-cas-setting]").forEach((inp) => {
-        const [si, key] = inp.dataset.casSetting.split(":");
-        const sec = cfg.sectionsBelow[Number(si)];
-        if (!sec) return;
-        const update = () => {
-          sec.cassette = sec.cassette || structuredClone(DEFAULT_CASSETTE_CONFIG);
-          sec.cassette[key] = inp.type === "range" ? Number(inp.value) : inp.value;
-          const out = inp.closest("label")?.querySelector("output");
-          if (out) out.textContent = Math.round(Number(inp.value)*100) + "%";
-        };
-        inp.addEventListener(inp.type === "range" ? "input" : "change", update);
-      });
-      body.querySelectorAll("[data-cas-bg-file]").forEach((inp) => inp.addEventListener("change", async () => {
-        const sec = cfg.sectionsBelow[Number(inp.dataset.casBgFile)], file = inp.files?.[0];
-        if (!sec || !file) return;
-        try { sec.cassette.backgroundImage = await smartUploadImage(file); renderExploreEditor(); showToast("Archive background updated"); }
-        catch (err) { showToast("Background upload failed: " + err.message, "error"); }
-      }));
-      body.querySelectorAll("[data-cas-song]").forEach((inp) => {
-        const [si, ri, key] = inp.dataset.casSong.split(":");
-        inp.addEventListener(inp.type === "number" || inp.type === "color" ? "change" : "input", () => {
-          const song = cfg.sectionsBelow[Number(si)]?.cassette?.songs?.[Number(ri)];
-          if (song) song[key] = inp.type === "number" ? Number(inp.value) : inp.value;
-          if (song && ["title","artist","genre"].includes(key)) {
-            const card = inp.closest(".pg-cassette-song-card");
-            const sum = card?.querySelector(".pg-cassette-song-summary");
-            if (sum) {
-              const title = card.querySelector('[data-cas-song$=":title"]')?.value || "Untitled Track";
-              const artist = card.querySelector('[data-cas-song$=":artist"]')?.value || "Unknown artist";
-              const genre = card.querySelector('[data-cas-song$=":genre"]')?.value || "Uncategorised";
-              sum.innerHTML = "<b>" + esc(title) + "</b><small>" + esc(artist) + " • " + esc(genre) + "</small>";
-            }
-          }
-        });
-      });
-      body.querySelectorAll("[data-cas-add-song]").forEach((btn) => btn.addEventListener("click", () => {
-        const sec = cfg.sectionsBelow[Number(btn.dataset.casAddSong)];
-        if (!sec) return;
-        sec.cassette.songs.push({
-          id: "custom-" + Date.now().toString(36), title: "New Track", artist: "Artist",
-          year: new Date().getFullYear(), genre: "Indie", minutes: 3,
-          plastic: "#334155", paper: "#f1e9dd", ink: "#1e293b", accent: "#e8a97e",
-          publication: "Personal archive", quote: "A little note about this song.",
-          stars: 4, tracks: 10, audio: "", accent2: "#9a8bd8",
-          backImage: "/images/y.jpg", stickers: ["star"]
-        });
-        renderExploreEditor(); showToast("New cassette song added");
-      }));
-      body.querySelectorAll("[data-cas-song-delete]").forEach((btn) => btn.addEventListener("click", () => {
-        const [si, ri] = btn.dataset.casSongDelete.split(":");
-        cfg.sectionsBelow[Number(si)]?.cassette?.songs?.splice(Number(ri),1);
-        renderExploreEditor();
-      }));
-      body.querySelectorAll("[data-cas-song-move]").forEach((btn) => btn.addEventListener("click", () => {
-        const [si, ri, delta] = btn.dataset.casSongMove.split(":");
-        const songs = cfg.sectionsBelow[Number(si)]?.cassette?.songs, from = Number(ri), to = from + Number(delta);
-        if (songs && to >= 0 && to < songs.length) { [songs[from], songs[to]] = [songs[to], songs[from]]; renderExploreEditor(); }
-      }));
-      body.querySelectorAll("[data-cas-stickers]").forEach((inp) => inp.addEventListener("input", () => {
-        const [si, ri] = inp.dataset.casStickers.split(":");
-        const song = cfg.sectionsBelow[Number(si)]?.cassette?.songs?.[Number(ri)];
-        if (song) song.stickers = inp.value.split(",").map((value) => value.trim().toLowerCase()).filter(Boolean).slice(0,4);
-      }));
-      body.querySelectorAll("[data-cas-back-file]").forEach((inp) => inp.addEventListener("change", async () => {
-        const [si, ri] = inp.dataset.casBackFile.split(":");
-        const song = cfg.sectionsBelow[Number(si)]?.cassette?.songs?.[Number(ri)], file = inp.files?.[0];
-        if (!song || !file) return;
-        try { song.backImage = await smartUploadImage(file); renderExploreEditor(); showToast("Back artwork updated"); }
-        catch (err) { showToast("Artwork upload failed: " + err.message, "error"); }
-      }));
-      body.querySelectorAll("[data-cas-audio-file]").forEach((inp) => inp.addEventListener("change", async () => {
-        const [si, ri] = inp.dataset.casAudioFile.split(":");
-        const song = cfg.sectionsBelow[Number(si)]?.cassette?.songs?.[Number(ri)], file = inp.files?.[0];
-        if (!song || !file) return;
-        try {
-          if (!await session()) throw new Error("Connect Supabase in Admin Dashboard first");
-          showToast("Uploading audio track…");
-          song.audio = await uploadPouchFileToCloud(file);
-          renderExploreEditor(); showToast("Audio track uploaded and linked");
-        } catch (err) { showToast("Audio upload failed: " + err.message, "error"); }
       }));
       body.querySelectorAll("[data-sec-col]").forEach((inp) => inp.addEventListener("input", () => {
         const [si, key] = inp.dataset.secCol.split(":");
@@ -2463,19 +2292,6 @@ function renderExploreBelowSectionHTML(sec, data) {
       </div>
       ${sec.ctaLabel && sec.type === "saved" ? `<button type="button" class="pg-pill-btn" data-exp-link="${esc(sec.ctaLink || "#explore/saved")}">${esc(sec.ctaLabel)}</button>` : ""}
     </div>`;
-
-  if (sec.type === "cassette") {
-    const archiveUrl = new URL("./cassette-archive.html", window.location.href);
-    archiveUrl.searchParams.set("embed", "1");
-    archiveUrl.searchParams.set("section", sec.id || "cassette-archive");
-    return `
-      <section class="exp-below-section exp-cassette-section" style="${styleAttr}">
-        ${headHTML}
-        <div class="exp-cassette-frame">
-          <iframe src="${esc(archiveUrl.href)}" title="${esc(sec.title || "Cassette Archive")}" loading="lazy" allow="autoplay" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-        </div>
-      </section>`;
-  }
 
   if (sec.type === "tools") {
     let tools = data.tools || [];
