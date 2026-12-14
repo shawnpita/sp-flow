@@ -16,6 +16,7 @@ import {
 } from "./store.js";
 import { mountWorkspaceToolStack } from "./studios/core/workspace-tool-stack.js";
 import { toolPageRoute } from "./tool-page-ui.js";
+import { notificationCenterRoute, adminNotificationsRoute } from "./notifications.js";
 import {
   PREVIEW_PRESETS, LAYOUT_VARIANTS, FEATURE_ICON_KEYS,
   suggestToolPageConfig, normalizeToolPageConfig
@@ -479,6 +480,7 @@ const profileRoute = {
           <div class="pg-card pg-list">
             <button type="button" class="pg-row" data-go="profile/admin"><span class="pg-ico pg-ico-accent"><i class="fa-solid fa-gauge-high"></i></span><span class="pg-grow"><b>Admin Dashboard</b><small>Customize Home, inspect routes &amp; cloud sync</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
             <button type="button" class="pg-row" data-go="profile/admin-home"><span class="pg-ico pg-ico-blue"><i class="fa-solid fa-sliders"></i></span><span class="pg-grow"><b>Edit Home Page</b><small>Tools, categories, slideshow &amp; NEW labels</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
+            <button type="button" class="pg-row" data-go="profile/admin-notifications"><span class="pg-ico pg-ico-purple"><i class="fa-solid fa-bell"></i></span><span class="pg-grow"><b>Push Notifications</b><small>Compose announcements and send updates to subscribed devices</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
             <button type="button" class="pg-row" data-go="profile/pouch"><span class="pg-ico pg-ico-purple"><i class="fa-solid fa-box-archive"></i></span><span class="pg-grow"><b>Admin File Pouch</b><small>${pouches.length} pouch${pouches.length === 1 ? "" : "es"} — store info &amp; files</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
             <button type="button" class="pg-row" id="pg-lock-admin"><span class="pg-ico"><i class="fa-solid fa-lock"></i></span><span class="pg-grow"><b>Lock Admin Profile</b><small>Switch back to standard user view</small></span></button>
           </div>
@@ -522,6 +524,7 @@ const adminDashboardRoute = {
       <h2 class="pg-h2">App &amp; Content Modules</h2>
       <div class="pg-admin-cards">
         <button type="button" class="pg-card pg-admin-tile" data-go="profile/admin-home"><div class="pg-ico pg-ico-blue"><i class="fa-solid fa-wand-magic-sparkles"></i></div><strong>Edit Home &amp; Explore</strong><small>Tools, categories, interest cards, Explore sections &amp; slideshow</small></button>
+        <button type="button" class="pg-card pg-admin-tile" data-go="profile/admin-notifications"><div class="pg-ico pg-ico-purple"><i class="fa-solid fa-bell"></i></div><strong>Push Notifications</strong><small>Compose, categorize and broadcast updates to subscribed devices</small></button>
         <button type="button" class="pg-card pg-admin-tile" data-go="profile/pouch"><div class="pg-ico pg-ico-accent"><i class="fa-solid fa-vault"></i></div><strong>Admin File Pouch</strong><small>Create private info &amp; file pouches (${pouches.length} active)</small></button>
         <button type="button" class="pg-card pg-admin-tile" data-go="room"><div class="pg-ico pg-ico-purple"><i class="fa-solid fa-cubes"></i></div><strong>Room &amp; Projects</strong><small>Inspect suggested tool logic &amp; local workspace projects</small></button>
       </div>
@@ -2666,6 +2669,8 @@ export function registerBuiltInRoutes(registerRoute) {
   registerRoute("dev", devRoute);
   registerRoute("profile", profileRoute);
   registerRoute("profile/admin", adminDashboardRoute);
+  registerRoute("notifications", notificationCenterRoute);
+  registerRoute("profile/admin-notifications", adminNotificationsRoute);
   registerRoute("profile/admin-home", adminHomeRoute);
   registerRoute("profile/pouch", adminPouchRoute);
 }

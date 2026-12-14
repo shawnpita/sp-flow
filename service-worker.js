@@ -1,6 +1,6 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
-const CACHE_NAME = "sp-flow-v22";
+const CACHE_NAME = "sp-flow-v23";
 
 // Derive the GitHub Pages project root from this file's own URL.
 const BASE = new URL("./", self.location.href).href;
@@ -19,6 +19,8 @@ const PRECACHE_URLS = [
   new URL("js/db.js", BASE).href,
   new URL("js/store.js", BASE).href,
   new URL("js/main.js", BASE).href,
+  new URL("js/notifications.js", BASE).href,
+  new URL("js/push-utils.js", BASE).href,
   new URL("js/router.js", BASE).href,
   new URL("js/pages.js", BASE).href,
   new URL("js/tool-showcase.js", BASE).href,
@@ -65,6 +67,47 @@ self.addEventListener("activate", (event) => {
       .filter((key) => key.startsWith("sp-flow-") && key !== CACHE_NAME)
       .map((key) => caches.delete(key)));
     await self.clients.claim();
+  })());
+});
+
+
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; }
+  catch { payload = { body: event.data ? event.data.text() : "" }; }
+  const title = String(payload.title || "SP-Flow").slice(0, 80);
+  const options = {
+    body: String(payload.body || "You have a new SP-Flow update.").slice(0, 240),
+    icon: payload.icon || new URL("images/icon.jpeg", BASE).href,
+    badge: payload.badge || new URL("images/icon.jpeg", BASE).href,
+    tag: String(payload.id || "sp-flow-update"),
+    renotify: false,
+    timestamp: Date.now(),
+    data: { id: String(payload.id || ""), url: String(payload.url || "#notifications") }
+  };
+  event.waitUntil((async () => {
+    await self.registration.showNotification(title, options);
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    clients.forEach((client) => client.postMessage({ type: "SP_FLOW_PUSH_RECEIVED", id: options.data.id }));
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const hash = String(event.notification.data?.url || "#notifications");
+  const target = new URL("html/frontend/index.html", BASE);
+  target.hash = hash.startsWith("#") ? hash.slice(1) : "notifications";
+  event.waitUntil((async () => {
+    const appPath = new URL(BASE).pathname;
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of clients) {
+      const current = new URL(client.url);
+      if (current.origin !== target.origin || !current.pathname.startsWith(appPath)) continue;
+      if (typeof client.navigate === "function") await client.navigate(target.href);
+      return await client.focus();
+    }
+    return await self.clients.openWindow(target.href);
   })());
 });
 
