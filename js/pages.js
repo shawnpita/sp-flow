@@ -1795,7 +1795,7 @@ const adminHomeRoute = {
           if (out) out.textContent = Math.round(Number(inp.value)*100) + "%";
         };
         inp.addEventListener(inp.type === "range" ? "input" : "change", update);
-      }));
+      });
       body.querySelectorAll("[data-cas-bg-file]").forEach((inp) => inp.addEventListener("change", async () => {
         const sec = cfg.sectionsBelow[Number(inp.dataset.casBgFile)], file = inp.files?.[0];
         if (!sec || !file) return;
