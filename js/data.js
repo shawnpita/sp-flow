@@ -284,39 +284,6 @@ export const STUDIO_IMAGE_PRESETS = [
   { label: "Studio Cover", src: "/images/DESIGN _.jpg" }
 ];
 
-
-export const DEFAULT_CASSETTE_SONGS = [
-  { id:"moonlight", title:"Moonlight", artist:"Castlebeat", year:2024, genre:"Bedroom pop", minutes:4, plastic:"#23243a", paper:"#f3e9d8", ink:"#2a2b45", accent:"#e8a97e", publication:"Tapes of Love", quote:"A moonlight fell way under the stars.", stars:5, tracks:12, audio:"sound/CASTLEBEAT - Moonlight (Official Video) (1).mp3", accent2:"#9a8bd8", backImage:"/images/y.jpg", stickers:["moon","star"] },
-  { id:"vision-of-you", title:"A Vision of You", artist:"April June", year:2021, genre:"Dream pop", minutes:3, plastic:"#3b4a7a", paper:"#f4efe4", ink:"#2b3560", accent:"#e8c987", publication:"Dial Magazine", quote:"Floating somewhere between sleep and a dream.", stars:4.5, tracks:10, audio:"sound/a vision of you.mp3", accent2:"#b8a8e0", backImage:"/images/d1d25d201ed3dfbcc66dfb0420208442.jpg", stickers:["eye","cloud"] },
-  { id:"what-would-i-do", title:"What Would I Do", artist:"Mrs Magic", year:2014, genre:"Indie pop", minutes:4, plastic:"#4a3d2a", paper:"#ece0c8", ink:"#3a2f1f", accent:"#c9a45c", publication:"Rewind Quarterly", quote:"A question that hangs in the air like clouds.", stars:4, tracks:14, audio:"sound/What Would I Do.mp3", accent2:"#9bbf7a", backImage:"/images/ba9f7fe44dd953e899712911364ca16e (1).jpg", stickers:["circle","guitar"] },
-  { id:"prism", title:"Prism", artist:"Sonia & Castlebeat", year:2025, genre:"Dream pop", minutes:4, plastic:"#1f4a45", paper:"#e8f0e6", ink:"#173834", accent:"#9fd8a8", publication:"Tapes of silence", quote:"Light bending through a fractured heart.", stars:4.5, tracks:9, audio:"sound/music.mp3", accent2:"#7ed6c0", backImage:"/images/fe973ef75e14e96c5fc5cdf4fcdc0ef4.jpg", stickers:["prism","star"] },
-  { id:"second-chance", title:"Second Chance", artist:"Aestheticvibes", year:2021, genre:"Indie", minutes:3, plastic:"#4b2e5e", paper:"#f0e2ee", ink:"#3a2148", accent:"#d68fd6", publication:"it wont last", quote:"No second chances, or so they said.", stars:4, tracks:11, audio:"sound/Aestheticvibeys - Second Chance ♪.mp3", accent2:"#ff8fa3", backImage:"/images/download (25).jpg", stickers:["flower","heart"] },
-  { id:"dreams-tonite", title:"Dreams Tonite", artist:"Alvvays", year:2017, genre:"Dream pop", minutes:3, plastic:"#5a3a4e", paper:"#f2e6e2", ink:"#432a3a", accent:"#e8998a", publication:"Are not real.", quote:"Visions you wish were real, but are not.", stars:5, tracks:10, audio:"sound/Alvvays - Dreams Tonite [Official Video].mp3", accent2:"#e8b8c8", backImage:"/images/17022787_34125994_600.jpg", stickers:["heart","moon"] },
-  { id:"dream-ivory", title:"Dream Ivory", artist:"Dream, Ivory", year:2019, genre:"Dream pop", minutes:3, plastic:"#16283d", paper:"#e4ecf2", ink:"#10202f", accent:"#7fc4e8", publication:"Slice of silence", quote:"Recorded at 3 a.m., kept forever.", stars:4.5, tracks:8, audio:"sound/Dream, Ivory - Dream, Ivory.mp3", accent2:"#a8d8e8", backImage:"/images/_ (14).jpeg", stickers:["cloud","prism"] },
-  { id:"less-i-know", title:"The Less I Know the Better", artist:"Tame Impala", year:2015, genre:"Psychedelic pop", minutes:4, plastic:"#6e1f4a", paper:"#f7e3d4", ink:"#4a1230", accent:"#ff7a3d", publication:"Los Santos Tapes", quote:"Sometimes the truth is better left unsaid.", stars:5, tracks:12, audio:"sound/Tame Impala - The Less I Know The Better (Audio).mp3", accent2:"#e8467c", backImage:"/images/db006e8776b9eed4ca5ef87b115f8bca.jpg", stickers:["gta","palm"] },
-  { id:"call-tonight", title:"Can I Call You Tonight?", artist:"Dayglow", year:2018, genre:"Indie pop", minutes:5, plastic:"#2e4a52", paper:"#f2e8d8", ink:"#1f343a", accent:"#e8b06a", publication:"Tapes of Love", quote:"A phone call that could change everything.", stars:4.5, tracks:10, audio:"sound/Dayglow - Can I Call You Tonight (Lyrics).mp3", accent2:"#7ec8c8", backImage:"/images/1_487118_FS_ALT5.jpeg", stickers:["phone","star"] }
-];
-
-export const DEFAULT_CASSETTE_CONFIG = {
-  backgroundImage: "/images/pexels-mizunokozuki-13929967.jpg",
-  backgroundVeil: 0.1,
-  smoke: 0.35,
-  songs: DEFAULT_CASSETTE_SONGS
-};
-
-export const DEFAULT_CASSETTE_SECTION = {
-  id: "cassette-archive",
-  type: "cassette",
-  visible: true,
-  title: "Cassette Archive",
-  subtitle: "A little shelf of songs, memories and moving tape.",
-  cassette: DEFAULT_CASSETTE_CONFIG,
-  themeColors: {
-    light: { accent: "#b68bcb", surface: "", title: "#17171a", text: "#55515b" },
-    dark: { accent: "#b8a8e0", surface: "", title: "#ecebe6", text: "#b7b2c0" }
-  }
-};
-
 export const DEFAULT_EXPLORE_CONFIG = {
   heroTitle: "Explore",
   showCategories: true,
@@ -326,7 +293,7 @@ export const DEFAULT_EXPLORE_CONFIG = {
   interestsTitle: "Interests",
   interestsHint: "Swipe or use arrows",
   sectionOrder: "categories-first",
-  sectionsBelow: [structuredClone(DEFAULT_CASSETTE_SECTION)]
+  sectionsBelow: []
 };
 
 /* =========================================================
@@ -944,11 +911,7 @@ export function normalizeAppData(raw) {
   });
 
   const rawExp = base.exploreConfig && typeof base.exploreConfig === "object" ? base.exploreConfig : {};
-  const rawBelow = Array.isArray(rawExp.sectionsBelow) ? [...rawExp.sectionsBelow] : structuredClone(DEFAULT_EXPLORE_CONFIG.sectionsBelow);
-  if (rawExp.cassetteArchiveDisabled !== true && !rawBelow.some((s) => s?.type === "cassette")) {
-    rawBelow.push(structuredClone(DEFAULT_CASSETTE_SECTION));
-  }
-  const orderedBelow = rawBelow.filter((s) => s?.type !== "cassette").concat(rawBelow.filter((s) => s?.type === "cassette").slice(-1));
+  const rawBelow = Array.isArray(rawExp.sectionsBelow) ? rawExp.sectionsBelow : [];
   const exploreConfig = {
     heroTitle: String(rawExp.heroTitle || DEFAULT_EXPLORE_CONFIG.heroTitle),
     showCategories: rawExp.showCategories !== false,
@@ -958,16 +921,15 @@ export function normalizeAppData(raw) {
     interestsTitle: String(rawExp.interestsTitle || DEFAULT_EXPLORE_CONFIG.interestsTitle),
     interestsHint: String(rawExp.interestsHint ?? DEFAULT_EXPLORE_CONFIG.interestsHint),
     sectionOrder: rawExp.sectionOrder === "interests-first" ? "interests-first" : "categories-first",
-    cassetteArchiveDisabled: rawExp.cassetteArchiveDisabled === true,
-    sectionsBelow: orderedBelow.map((sec, idx) => {
-      const type = ["tools", "spotlight", "resources", "saved", "cassette"].includes(sec?.type) ? sec.type : "tools";
+    sectionsBelow: rawBelow.map((sec, idx) => {
+      const type = ["tools", "spotlight", "resources", "saved"].includes(sec?.type) ? sec.type : "tools";
       const sLight = sec?.themeColors?.light || {};
       const sDark = sec?.themeColors?.dark || {};
       return {
         id: sec?.id || `sec-${type}-${idx + 1}`,
         type,
         visible: sec?.visible !== false,
-        title: String(sec?.title || (type === "cassette" ? "Cassette Archive" : type === "tools" ? "Featured Tools" : type === "spotlight" ? "Studio Spotlight" : type === "resources" ? "Quick Workflows" : "Saved Picks")),
+        title: String(sec?.title || (type === "tools" ? "Featured Tools" : type === "spotlight" ? "Studio Spotlight" : type === "resources" ? "Quick Workflows" : "Saved Picks")),
         subtitle: String(sec?.subtitle || ""),
         categoryCode: String(sec?.categoryCode || "ALL").toUpperCase(),
         toolIds: Array.isArray(sec?.toolIds) ? sec.toolIds : [],
@@ -981,42 +943,6 @@ export function normalizeAppData(raw) {
           icon: String(it?.icon || "fa-solid fa-bolt"),
           link: String(it?.link || "#room")
         })) : [],
-        ...(type === "cassette" ? {
-          cassette: (() => {
-            const rawCassette = sec?.cassette && typeof sec.cassette === "object" ? sec.cassette : DEFAULT_CASSETTE_CONFIG;
-            const sourceSongs = Array.isArray(rawCassette.songs) ? rawCassette.songs : DEFAULT_CASSETTE_SONGS;
-            return {
-              backgroundImage: resolveAsset(rawCassette.backgroundImage || DEFAULT_CASSETTE_CONFIG.backgroundImage),
-              backgroundVeil: Math.max(0, Math.min(1, Number(rawCassette.backgroundVeil ?? DEFAULT_CASSETTE_CONFIG.backgroundVeil) || 0)),
-              smoke: Math.max(0, Math.min(1, Number(rawCassette.smoke ?? DEFAULT_CASSETTE_CONFIG.smoke) || 0)),
-              songs: sourceSongs.slice(0, 40).map((song, songIdx) => {
-                const fallback = DEFAULT_CASSETTE_SONGS[songIdx % DEFAULT_CASSETTE_SONGS.length];
-                return {
-                  ...fallback,
-                  ...(song && typeof song === "object" ? song : {}),
-                  id: String(song?.id || fallback.id || `cassette-track-${songIdx + 1}`),
-                  title: String(song?.title || fallback.title),
-                  artist: String(song?.artist || fallback.artist),
-                  year: Number(song?.year ?? fallback.year) || fallback.year,
-                  genre: String(song?.genre || fallback.genre),
-                  minutes: Math.max(1, Number(song?.minutes ?? fallback.minutes) || fallback.minutes),
-                  plastic: String(song?.plastic || fallback.plastic),
-                  paper: String(song?.paper || fallback.paper),
-                  ink: String(song?.ink || fallback.ink),
-                  accent: String(song?.accent || fallback.accent),
-                  publication: String(song?.publication ?? fallback.publication),
-                  quote: String(song?.quote ?? fallback.quote),
-                  stars: Math.max(0, Math.min(5, Number(song?.stars ?? fallback.stars) || 0)),
-                  tracks: Math.max(1, Number(song?.tracks ?? fallback.tracks) || fallback.tracks),
-                  audio: song?.audio ? resolveAsset(String(song.audio)) : "",
-                  accent2: String(song?.accent2 || fallback.accent2),
-                  backImage: resolveAsset(song?.backImage || fallback.backImage),
-                  stickers: Array.isArray(song?.stickers) ? song.stickers.map(String).slice(0, 4) : fallback.stickers
-                };
-              })
-            };
-          })()
-        } : {}),
         themeColors: {
           light: {
             accent: sLight.accent || "#2563eb",
