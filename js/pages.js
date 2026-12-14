@@ -1555,8 +1555,8 @@ const adminHomeRoute = {
                 </div>
                 <div class="pg-admin-item-actions">
                   <button type="button" class="pg-pill-btn" data-sec-vis="${si}">${sec.visible ? '<i class="fa-regular fa-eye"></i> Visible' : '<i class="fa-regular fa-eye-slash"></i> Hidden'}</button>
-                  ${si > 0 ? `<button type="button" class="pg-icon-mini" data-sec-mv="${si}:-1" title="Move Up"><i class="fa-solid fa-arrow-up"></i></button>` : ""}
-                  ${si < cfg.sectionsBelow.length - 1 ? `<button type="button" class="pg-icon-mini" data-sec-mv="${si}:1" title="Move Down"><i class="fa-solid fa-arrow-down"></i></button>` : ""}
+                  ${si > 0 && sec.type !== "cassette" ? `<button type="button" class="pg-icon-mini" data-sec-mv="${si}:-1" title="Move Up"><i class="fa-solid fa-arrow-up"></i></button>` : ""}
+                  ${si < cfg.sectionsBelow.length - 1 && sec.type !== "cassette" && cfg.sectionsBelow[si + 1]?.type !== "cassette" ? `<button type="button" class="pg-icon-mini" data-sec-mv="${si}:1" title="Move Down"><i class="fa-solid fa-arrow-down"></i></button>` : ""}
                   <button type="button" class="pg-ghost-danger" data-sec-del="${si}" title="Delete section"><i class="fa-regular fa-trash-can"></i></button>
                 </div>
               </div>
