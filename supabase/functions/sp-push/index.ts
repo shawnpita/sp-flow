@@ -302,15 +302,35 @@ Deno.serve(async (request: Request) => {
   let response: Response;
   try {
     const action = String(body.action || "");
-    if (action === "config") {
-      try {
-        const server = await applicationServer();
-        const publicKey = await webpush.exportApplicationServerKey(server.vapidKeys);
-        response = json({ ok: true, configured: true, publicKey });
-      } catch {
-        response = json({ ok: true, configured: false, publicKey: null });
-      }
-    } else if (action === "subscribe") response = await subscribe(body);
+   if (action === "config") {
+  try {
+    const server = await applicationServer();
+    const publicKey = await webpush.exportApplicationServerKey(server.vapidKeys);
+    response = json({ ok: true, configured: true, publicKey });
+  } catch {
+    const reason = !VAPID_JSON
+      ? "missing_vapid_keys"
+      : !VAPID_SUBJECT.startsWith("mailto:")
+      ? "missing_vapid_subject"
+      : (() => {
+          try {
+            JSON.parse(VAPID_JSON);
+            return "invalid_vapid_key";
+          } catch {
+            return "invalid_vapid_json";
+          }
+        })();
+
+    console.error("SP-Flow VAPID configuration check failed:", reason);
+
+    response = json({
+      ok: true,
+      configured: false,
+      publicKey: null,
+      reason
+    });
+  }
+} else if (action === "subscribe") response = await subscribe(body);
     else if (action === "unsubscribe") response = await unsubscribe(body);
     else if (action === "history") response = await history();
     else if (action === "broadcast") response = await broadcast(request, body);
