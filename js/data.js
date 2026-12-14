@@ -911,7 +911,10 @@ export function normalizeAppData(raw) {
   });
 
   const rawExp = base.exploreConfig && typeof base.exploreConfig === "object" ? base.exploreConfig : {};
-  const rawBelow = Array.isArray(rawExp.sectionsBelow) ? rawExp.sectionsBelow : [];
+  // Ignore legacy Cassette Archive entries after the feature has been removed.
+  const rawBelow = Array.isArray(rawExp.sectionsBelow)
+    ? rawExp.sectionsBelow.filter((sec) => sec?.type !== "cassette")
+    : [];
   const exploreConfig = {
     heroTitle: String(rawExp.heroTitle || DEFAULT_EXPLORE_CONFIG.heroTitle),
     showCategories: rawExp.showCategories !== false,
