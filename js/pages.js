@@ -1653,6 +1653,7 @@ const adminHomeRoute = {
                                 <div class="pg-cassette-field-group"><div class="pg-cassette-field-heading">04 · Back artwork</div>
                                   <label class="pg-cassette-field">Back image URL / repository path<input class="pg-input" data-cas-song="${si}:${ri}:backImage" value="${esc(song.backImage)}" placeholder="/images/back-art.jpg" /></label>
                                   <input type="file" accept="image/*" class="pg-file-input-sm" data-cas-back-file="${si}:${ri}" />
+                                  <label class="pg-cassette-field">Sticker motifs (comma-separated)<input class="pg-input" data-cas-stickers="${si}:${ri}" value="${esc((song.stickers || []).join(", "))}" placeholder="moon, star, flower, heart" /></label>
                                 </div>
                                 <div class="pg-cassette-song-actions">
                                   <button type="button" class="pg-icon-mini" data-cas-song-move="${si}:${ri}:-1" ${ri===0?"disabled":""} aria-label="Move up"><i class="fa-solid fa-arrow-up"></i></button>
@@ -1840,6 +1841,11 @@ const adminHomeRoute = {
         const [si, ri, delta] = btn.dataset.casSongMove.split(":");
         const songs = cfg.sectionsBelow[Number(si)]?.cassette?.songs, from = Number(ri), to = from + Number(delta);
         if (songs && to >= 0 && to < songs.length) { [songs[from], songs[to]] = [songs[to], songs[from]]; renderExploreEditor(); }
+      }));
+      body.querySelectorAll("[data-cas-stickers]").forEach((inp) => inp.addEventListener("input", () => {
+        const [si, ri] = inp.dataset.casStickers.split(":");
+        const song = cfg.sectionsBelow[Number(si)]?.cassette?.songs?.[Number(ri)];
+        if (song) song.stickers = inp.value.split(",").map((value) => value.trim().toLowerCase()).filter(Boolean).slice(0,4);
       }));
       body.querySelectorAll("[data-cas-back-file]").forEach((inp) => inp.addEventListener("change", async () => {
         const [si, ri] = inp.dataset.casBackFile.split(":");
