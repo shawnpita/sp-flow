@@ -2458,6 +2458,19 @@ function renderExploreBelowSectionHTML(sec, data) {
       ${sec.ctaLabel && sec.type === "saved" ? `<button type="button" class="pg-pill-btn" data-exp-link="${esc(sec.ctaLink || "#explore/saved")}">${esc(sec.ctaLabel)}</button>` : ""}
     </div>`;
 
+  if (sec.type === "cassette") {
+    const archiveUrl = new URL("./cassette-archive.html", window.location.href);
+    archiveUrl.searchParams.set("embed", "1");
+    archiveUrl.searchParams.set("section", sec.id || "cassette-archive");
+    return `
+      <section class="exp-below-section exp-cassette-section" style="${styleAttr}">
+        ${headHTML}
+        <div class="exp-cassette-frame">
+          <iframe src="${esc(archiveUrl.href)}" title="${esc(sec.title || "Cassette Archive")}" loading="lazy" allow="autoplay" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        </div>
+      </section>`;
+  }
+
   if (sec.type === "tools") {
     let tools = data.tools || [];
     if (sec.categoryCode === "PICKED") {
