@@ -2961,3 +2961,42 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
   .sp-push-hero-actions{flex:1 1 100%;flex-direction:row}.sp-push-hero-actions>*{flex:1 1 0}
   .sp-push-pref-grid{grid-template-columns:minmax(0,1fr)}.sp-push-form-footer>button{width:100%}
 }
+
+/* =========================================================
+   CASSETTE ARCHIVE — Explore embed + Admin editor
+   ========================================================= */
+.exp-cassette-section{--cassette-section-accent:var(--sec-accent-light,#b68bcb);margin-top:clamp(24px,4vw,48px)}
+.exp-cassette-section .exp-below-head{align-items:flex-end}
+.exp-cassette-frame{position:relative;width:100%;height:clamp(720px,88vw,940px);overflow:hidden;border:1px solid var(--glass-border);border-radius:26px;background:rgba(148,163,184,.07);box-shadow:var(--glass-shadow,0 18px 50px rgba(15,23,42,.08))}
+.exp-cassette-frame iframe{display:block;width:100%;height:100%;border:0;background:transparent}
+@media(max-width:700px){.exp-cassette-frame{height:790px;border-radius:20px}}
+.pg-cassette-editor{display:grid;gap:12px;margin-top:12px}
+.pg-cassette-editor-section{padding:16px;border:1px solid var(--glass-border);border-radius:20px;background:rgba(148,163,184,.055)}
+.pg-cassette-editor-heading{display:flex;align-items:center;gap:11px;margin-bottom:12px}
+.pg-cassette-editor-heading>i{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:11px;background:rgba(168,85,247,.13);color:#9b70ce}
+.pg-cassette-editor-heading>div{display:grid;gap:2px;flex:1;min-width:0}
+.pg-cassette-editor-heading b{font-size:14px}
+.pg-cassette-editor-heading small{font-size:11px;color:var(--ink-secondary)}
+.pg-cassette-field{display:grid;gap:3px;min-width:0;font-size:12px;font-weight:650;color:var(--ink-secondary)}
+.pg-cassette-range-grid{display:grid;gap:14px;align-content:center}
+.pg-cassette-range-grid label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:7px;font-size:12px;font-weight:650;color:var(--ink-secondary)}
+.pg-cassette-range-grid input{grid-column:1/-1;width:100%;accent-color:#9b70ce}
+.pg-cassette-range-grid output{font-variant-numeric:tabular-nums;color:var(--ink-primary)}
+.pg-cassette-song-list{display:grid;gap:9px}
+.pg-cassette-song-card{overflow:hidden;border:1px solid var(--glass-border);border-radius:16px;background:rgba(148,163,184,.06)}
+.pg-cassette-song-card>summary{display:flex;align-items:center;gap:10px;min-height:58px;padding:9px 12px;cursor:pointer;list-style:none}
+.pg-cassette-song-card>summary::-webkit-details-marker{display:none}
+.pg-cassette-song-card>summary:after{content:"⌄";margin-left:2px;color:var(--ink-secondary);font-size:17px}
+.pg-cassette-song-card[open]>summary:after{content:"⌃"}
+.pg-cassette-song-number{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:11px;background:rgba(168,85,247,.14);color:#9b70ce;font-size:11px;font-weight:800}
+.pg-cassette-song-summary{display:grid;gap:3px;flex:1;min-width:0}
+.pg-cassette-song-summary b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.pg-cassette-song-summary small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-secondary);font-size:11px}
+.pg-cassette-song-fields{display:grid;gap:13px;padding:4px 13px 14px}
+.pg-cassette-field-group{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--glass-border)}
+.pg-cassette-field-heading{font-size:10px;letter-spacing:.09em;text-transform:uppercase;font-weight:800;color:var(--ink-secondary)}
+.pg-cassette-color-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:9px}
+.pg-cassette-color-fields label{display:grid;gap:6px;font-size:11px;color:var(--ink-secondary)}
+.pg-cassette-color-fields input{width:100%;height:34px;padding:2px;border:1px solid var(--glass-border);border-radius:9px;background:transparent}
+.pg-cassette-song-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:600px){.pg-cassette-editor-section{padding:12px}.pg-cassette-editor-heading{align-items:flex-start;flex-wrap:wrap}.pg-cassette-editor-heading>button{margin-left:44px}.pg-cassette-song-card>summary{padding:8px}.pg-cassette-song-fields{padding-inline:9px}}
