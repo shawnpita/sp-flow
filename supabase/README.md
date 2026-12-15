@@ -67,3 +67,58 @@ The default subscription selects all six types. Each device can change its own p
 - Notification read status is stored locally on each device. Broadcast history is shared.
 - Do not put passwords, private project files, access tokens, or other sensitive content in push messages.
 - The @negrel/webpush library implements RFC 8291/RFC 8292 using Web Crypto. Its maintainer notes that it has not been reviewed by cryptography specialists. Keep this first release to non-sensitive app announcements and review the library/security posture before using it for sensitive or high-assurance messages.
+
+
+# AI Audio Stems and Flow Code Changes
+
+## 1. Configure hosted source separation
+
+Audio Remix Studio uses the hosted Replicate Demucs model for actual neural source separation. The browser-side Mid/Side/crossover utility remains in the codebase for legacy tests and lightweight local processing; it is not presented as neural source separation.
+
+Create a Replicate API token in your Replicate account, then add it to the existing Supabase project secrets. Run this from the repository root in PowerShell or a terminal:
+
+    supabase secrets set "REPLICATE_API_TOKEN=YOUR_REPLICATE_API_TOKEN"
+
+Replace the placeholder locally. Never paste the token into chat, GitHub, source files, or a client-side environment variable. The token is read only by the `audio-separate` Edge Function.
+
+Optional: pin a different compatible Replicate model version through `REPLICATE_DEMUCS_VERSION`. The code includes a pinned default version, so this secret is not required.
+
+## 2. Apply the audio storage migrations
+
+The migrations create a private `sp-audio-stems` bucket, user-scoped Storage policies, and the `audio_stem_jobs` table with row-level security:
+
+    supabase db push
+
+The active SP-Flow Supabase project already has these migrations applied. The output bucket limit is 100 MB per file; the studio currently accepts source audio up to 50 MB. Each user's files are kept under that user's UUID folder. Separated WAV files consume the project's Supabase Storage quota.
+
+## 3. Deploy the audio separation function
+
+The active function is `audio-separate`, with JWT verification enabled:
+
+    supabase functions deploy audio-separate
+
+The browser uploads the source to private Storage, creates a short-lived signed URL, and requests a Replicate prediction through the Edge Function. The function checks the signed source belongs to the user's private bucket, tracks the prediction, and proxies result downloads. The browser stores the final WAV stems back into private Storage.
+
+Available models:
+- `htdemucs`: standard four stems (vocals, drums, bass, other).
+- `htdemucs_ft`: fine-tuned four-stem model.
+- `htdemucs_6s`: six stems (vocals, drums, bass, other, guitar, piano).
+
+The six-stem model separates guitar and piano, but piano extraction is not consistently strong. Standard four-stem separation does not split lead and backing vocals into separate files. Model processing is usage-based and billed by Replicate; check the current model pricing before processing large batches. Failed configuration is reported in the studio rather than silently generating fake AI stems.
+
+New audio imports can be automatically separated. Restoring an existing project does not automatically rerun a billable model. Use the track's **Separate with AI** or **Re-separate with AI** action to process an older track or switch models.
+
+## 4. Flow code proposal model
+
+The project Flow copilot can build a complete replacement for a selected supported source file, then send it through an independent static review model. It uses the existing Cloudflare Workers AI credentials already required by `sp-assistant`. The default code model is `@cf/qwen/qwen2.5-coder-32b-instruct`; override it with the optional secret:
+
+    supabase secrets set "SP_FLOW_CODE_MODEL=@cf/qwen/qwen2.5-coder-32b-instruct"
+
+The code proposal action is restricted to supported source-file extensions and bounded input/output sizes. It never writes over the original file or executes generated code. The user can save a proposed copy in the project or insert it into the code editor they last focused, then review it and run the tool manually.
+
+## Operational notes
+
+- Replicate and Cloudflare model usage may incur provider charges. Keep tokens private and review current provider pricing/limits.
+- Keep source uploads and separated outputs private. Do not make the audio bucket public.
+- A project restore loads cached stems from private Storage; missing cached output is not silently replaced with heuristic separation.
+- Check GitHub Actions after modifying the browser modules or Supabase Edge Functions.
