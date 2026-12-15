@@ -360,6 +360,9 @@ export function shouldUseFlowResearch(prompt) {
   if (/^(hi|hey|hello|yo|yoo|sup|thanks|thank you|ok|okay|cool|bet|lol|lmao|haha|good morning|good night)[!.?\s]*$/i.test(value)) return false;
   if (/^(how are you|how old are you|what are you|who are you|what are you doing|what's up|how's it going|how have you been)\b/i.test(value)) return false;
   if (/\b(research|search|look up|look into|tell me about|overview of|background on|explain|find sources|sources|citations?|references|verify|fact check|latest|current|today|this week|recent|news|price|pricing|cost|compare|comparison|reviews?|statistics|data|study|studies|papers?|maps?|near me|nearby|directions|best places|top places)\b/i.test(value)) return true;
+  const technicalBuild = /\b(build|create|write|generate|implement|develop|debug|fix|refactor|edit|update|integrate|install|upgrade|use)\b/i.test(value);
+  const technicalLookup = /\b(react|next\.js|vue|svelte|angular|node(?:\.js)?|npm|vite|webpack|typescript|javascript|three\.js|supabase|firebase|cloudflare|api|sdk|library|framework|package|dependency|documentation|docs|stack trace|error|bug|version|compatibility)\b/i.test(value);
+  if (technicalBuild && technicalLookup) return true;
   return value.length >= 16 && /^(who|what|when|where|why|how|which|is|are|was|were|does|do|did|can|should|will)\b/i.test(value);
 }
 
@@ -2335,6 +2338,8 @@ function ensureFlowPageStyles() {
       .flow-chat-layout.has-attached.has-research .flow-research-viewport { grid-row:1 / span 3; }
       .flow-chat-layout.has-attached.has-code.has-research .flow-code-viewport { grid-row:1 / span 3; }
     }
+    body:has(.flow-ai-den-page) .hmpg-hd-menu,
+    body:has(.flow-ai-den-page) #hmpg-menu { display:none !important; pointer-events:none !important; }
     @media (prefers-reduced-motion:reduce) {
       .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *,.flow-chat-layout.is-pulsing *,.flow-ai-den-page.is-background-pulsing::before,.flow-heading-copy h2,.flow-heading-copy h2.is-flowing,.flow-process-label.is-processing::before,.flow-chat-log.is-processing::after,.flow-ai-card.is-switching-next,.flow-ai-card.is-switching-previous,.flow-typing-dot,.flow-empty-wordmark,.flow-empty-rotator span,.flow-cable-stream { animation:none !important; transition:none !important; }
       .flow-empty-rotator span:first-child { opacity:1 !important; transform:none !important; }
@@ -2890,14 +2895,36 @@ export const devShawnChatRoute = {
       pre.appendChild(code);
       const frame = document.createElement("iframe");
       frame.className = "flow-code-preview";
-      frame.title = "Isolated HTML code preview";
+      frame.title = "Isolated HTML, CSS and JavaScript preview";
       frame.setAttribute("sandbox", "allow-scripts");
+      frame.setAttribute("referrerpolicy", "no-referrer");
+      frame.loading = "lazy";
       frame.hidden = true;
       body.append(pre, frame);
       const footer = document.createElement("div");
       footer.className = "flow-code-foot";
-      footer.textContent = "HTML previews run in an isolated frame. The app's data and session are not shared with the preview.";
+      footer.textContent = "HTML, CSS and JavaScript run in a sandboxed browser preview. It cannot access the app session or server-side runtimes.";
       codeViewport.append(header, tabs, body, footer);
+
+      const buildPreviewDocument = (htmlBlock) => {
+        const styles = blocks.filter((item) => /^(css)$/i.test(item.language)).map((item) => item.code).join("\\n\\n");
+        const scripts = blocks.filter((item) => /^(js|javascript|mjs)$/i.test(item.language)).map((item) => item.code).join("\\n;\\n");
+        let html = String(htmlBlock?.code || "");
+        if (!/<html[\\s>]/i.test(html)) html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" + html + "</body></html>";
+        if (styles) {
+          html = html.replace(/<link\\b(?=[^>]*\\bhref=[\\\"'][^\\\"']+\\.css(?:\\?[^\\\"']*)?[\\\"'])[^>]*>/gi, "");
+          const styleTag = "<style>" + styles.replace(/<\\/style/gi, "<\\\\/style") + "</style>";
+          html = /<\\/head>/i.test(html) ? html.replace(/<\\/head>/i, styleTag + "</head>") : styleTag + html;
+        }
+        if (scripts) {
+          html = html.replace(/<script\\b(?=[^>]*\\bsrc=[\\\"'](?!https?:)[^\\\"']+\\.m?js(?:\\?[^\\\"']*)?[\\\"'])[^>]*>[\\s\\S]*?<\\/script>/gi, "");
+          const scriptTag = "<script>" + scripts.replace(/<\\/script/gi, "<\\\\/script") + "</script>";
+          html = /<\\/body>/i.test(html) ? html.replace(/<\\/body>/i, scriptTag + "</body>") : html + scriptTag;
+        }
+        const policy = "<meta http-equiv=\\"Content-Security-Policy\\" content=\\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data: https:; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'\\">";
+        html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (head) => head + policy) : policy + html;
+        return html;
+      };
 
       const showCodeBlock = (index) => {
         activeIndex = index;
@@ -2930,7 +2957,7 @@ export const devShawnChatRoute = {
         pre.hidden = !showingPreview;
         frame.hidden = showingPreview;
         if (!showingPreview) {
-          frame.srcdoc = block.code;
+          frame.srcdoc = buildPreviewDocument(block);
           previewButton.textContent = "View code";
         } else {
           frame.removeAttribute("srcdoc");
