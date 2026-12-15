@@ -2869,6 +2869,14 @@ function ensureFlowPageStyles() {
     .flow-cable-packet { fill:#e0f2fe; opacity:.8; filter:drop-shadow(0 0 4px rgba(56,189,248,.8)); }
     .flow-research-cable.is-standby #flow-research-cable-paths { opacity:.32; }
 
+
+    @media (max-width:640px) {
+      .flow-ai-den-page .flow-research-cable {
+        display:block; flex:0 0 32px; width:100%; height:32px; min-height:32px;
+        margin:0; align-self:stretch; overflow:visible;
+      }
+    }
+
     @media (prefers-reduced-motion:reduce) {
       .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *,.flow-chat-layout.is-pulsing *,.flow-ai-den-page.is-background-pulsing::before,.flow-heading-copy h2,.flow-heading-copy h2.is-flowing,.flow-process-label.is-processing::before,.flow-chat-log.is-processing::after,.flow-ai-card.is-switching-next,.flow-ai-card.is-switching-previous,.flow-typing-dot,.flow-empty-wordmark,.flow-empty-rotator span,.flow-cable-stream { animation:none !important; transition:none !important; }
       .flow-empty-rotator span:first-child { opacity:1 !important; transform:none !important; }
