@@ -25,8 +25,11 @@ jobs:
           node --check js/shawn-assistant.js
           node --check js/studios/core/ai-capability-registry.js
           node --check js/studios/core/project-ai-copilot.js
+          node --check js/studios/audio/audio-stems.js
+          node --check js/studios/audio/audio-studio-ui.js
+          node --check js/studios/core/session-state.js
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - name: Type-check Supabase Edge Function
-        run: deno check supabase/functions/sp-push/index.ts supabase/functions/sp-assistant/index.ts supabase/scripts/generate-vapid-keys.ts
+        run: deno check supabase/functions/sp-push/index.ts supabase/functions/sp-assistant/index.ts supabase/functions/audio-separate/index.ts supabase/scripts/generate-vapid-keys.ts
