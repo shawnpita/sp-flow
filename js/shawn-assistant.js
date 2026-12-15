@@ -1513,7 +1513,7 @@ export const devShawnChatRoute = {
       });
       actions.appendChild(download);
 
-      const hasWebCode = allFiles.some((item) => ["html", "htm", "css", "js", "javascript", "mjs"].includes(item.language));
+      const hasWebCode = allFiles[0] === file && allFiles.some((item) => ["html", "htm", "css", "js", "javascript", "mjs"].includes(item.language));
       if (hasWebCode) {
         const run = document.createElement("button");
         run.type = "button";
@@ -1559,9 +1559,11 @@ export const devShawnChatRoute = {
           run.textContent = "Restart preview";
         });
         actions.appendChild(run);
-        card.appendChild(preview);
+        card.dataset.hasPreview = "true";
+        card._flowPreviewPanel = preview;
       }
       card.append(head, pre, actions);
+      if (card._flowPreviewPanel) { card.appendChild(card._flowPreviewPanel); delete card._flowPreviewPanel; }
       return card;
     };
 
