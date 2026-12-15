@@ -265,6 +265,146 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     const txt = $(".as-status-text");
     if (txt) txt.textContent = msg;
   };
+  const STEM_BUCKET = "sp-audio-stems";
+  const hostedStemNames = (model) => model === "htdemucs_6s"
+    ? ["vocals", "drums", "bass", "other", "guitar", "piano"]
+    : ["vocals", "drums", "bass", "other"];
+  const stemKeyMap = (model) => model === "htdemucs_6s"
+    ? { vocals: "mainVoice", drums: "drums", bass: "bass", other: "guitarKeys", guitar: "backingVoice", piano: "piano" }
+    : { vocals: "mainVoice", drums: "drums", bass: "bass", other: "guitarKeys" };
+  const stemLabelsForModel = (model) => model === "htdemucs_6s"
+    ? { mainVoice: "Vocals", drums: "Drums", bass: "Bass", guitarKeys: "Other Instruments", backingVoice: "Guitar", piano: "Piano" }
+    : { mainVoice: "Vocals", drums: "Drums", bass: "Bass", guitarKeys: "Other Instruments" };
+  const safeStemModel = (value) => ["htdemucs", "htdemucs_ft", "htdemucs_6s"].includes(value) ? value : "htdemucs";
+  const stemAssetPath = (userId, sourceId, model, stem) =>
+    userId + "/" + projectId + "/" + sourceId + "/" + model + "/stems/" + stem + ".wav";
+
+  const decodeStemBlob = async (blob) => {
+    const buffer = await audio().decodeAudioData(await blob.arrayBuffer());
+    const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i).slice());
+    return { channels, sampleRate: buffer.sampleRate };
+  };
+
+  const loadSavedHostedStems = async (sourceId, model) => {
+    if (!sourceId) return null;
+    const activeSession = await session();
+    if (!activeSession?.user?.id) return null;
+    const client = await db();
+    const storage = client.storage.from(STEM_BUCKET);
+    const names = hostedStemNames(model);
+    const urls = await Promise.all(names.map(async (name) => {
+      const path = stemAssetPath(activeSession.user.id, sourceId, model, name);
+      const { data, error } = await storage.createSignedUrl(path, 3600);
+      return error || !data?.signedUrl ? null : { name, url: data.signedUrl };
+    }));
+    if (urls.some((item) => !item)) return null;
+    const map = stemKeyMap(model);
+    const decoded = await Promise.all(urls.map(async (item) => {
+      const response = await fetch(item.url);
+      if (!response.ok) throw new Error("A saved separated stem could not be downloaded.");
+      const result = await decodeStemBlob(await response.blob());
+      return [map[item.name], result.channels];
+    }));
+    return {
+      stems: Object.fromEntries(decoded),
+      stemModel: model,
+      stemLabels: stemLabelsForModel(model),
+      availableStemKeys: Object.values(map)
+    };
+  };
+
+  const requestStemJob = async (client, body, token) => {
+    const response = await fetch(client.supabaseUrl + "/functions/v1/audio-separate", {
+      method: "POST",
+      headers: {
+        apikey: client.supabaseKey,
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body)
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok === false) {
+      throw new Error(payload?.error || "The hosted stem service could not complete the request.");
+    }
+    return payload;
+  };
+
+  const separateAudioHosted = async (file, sourceId, model) => {
+    if (!sourceId || !projectId) throw new Error("Save the source song into this project before separating it.");
+    if (file.size > 50 * 1024 * 1024) throw new Error("Cloud stem separation currently accepts audio files up to 50 MB.");
+    const activeSession = await session();
+    if (!activeSession?.access_token || !activeSession?.user?.id) throw new Error("Sign in to SP-Flow before using hosted stem separation.");
+    const client = await db();
+    const storage = client.storage.from(STEM_BUCKET);
+    const userId = activeSession.user.id;
+    const extension = String(file.name || "audio.wav").split(".").pop().toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 6) || "wav";
+    const sourcePath = userId + "/" + projectId + "/" + sourceId + "/" + model + "/source." + extension;
+    const upload = await storage.upload(sourcePath, file, {
+      upsert: true,
+      contentType: file.type || "application/octet-stream",
+      cacheControl: "3600"
+    });
+    if (upload.error) throw new Error("Could not stage this song for private cloud processing: " + upload.error.message);
+    const signed = await storage.createSignedUrl(sourcePath, 3600);
+    if (signed.error || !signed.data?.signedUrl) throw new Error("Could not create a secure source link for stem separation.");
+
+    status("Uploading source and starting Demucs stem separation…", "working");
+    const started = await requestStemJob(client, {
+      action: "start", sourcePath, signedUrl: signed.data.signedUrl, model
+    }, activeSession.access_token);
+    const predictionId = started.predictionId;
+    if (!started.stems && !predictionId) throw new Error("The stem provider did not return a processing job.");
+    let result = started;
+    if (!result.stems) {
+      for (let attempt = 0; attempt < 180; attempt++) {
+        if (destroyed) throw new Error("Stem separation stopped because the studio was closed.");
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        result = await requestStemJob(client, { action: "status", predictionId }, activeSession.access_token);
+        const state = String(result.status || "processing");
+        status("Demucs is separating " + (model === "htdemucs_6s" ? "six stems" : "four stems") + " · " + state + "…", "working");
+        if (result.stems) break;
+        if (["failed", "canceled"].includes(state)) throw new Error(result.error || "The stem separation job failed.");
+      }
+    }
+    if (!result.stems) throw new Error("Stem separation is taking longer than expected. Try again later; your source file is safe.");
+
+    const names = hostedStemNames(model);
+    const map = stemKeyMap(model);
+    const downloaded = await Promise.all(names.map(async (name) => {
+      const response = await fetch(client.supabaseUrl + "/functions/v1/audio-separate", {
+        method: "POST",
+        headers: {
+          apikey: client.supabaseKey,
+          Authorization: "Bearer " + activeSession.access_token,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ action: "download", predictionId, stem: name })
+      });
+      if (!response.ok) {
+        const problem = await response.json().catch(() => ({}));
+        throw new Error(problem?.error || "Could not retrieve the " + name + " stem.");
+      }
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("The " + name + " stem was empty.");
+      const path = stemAssetPath(userId, sourceId, model, name);
+      const saved = await storage.upload(path, blob, {
+        upsert: true, contentType: "audio/wav", cacheControl: "31536000"
+      });
+      if (saved.error) throw new Error("Could not save the " + name + " stem to private project storage: " + saved.error.message);
+      const decoded = await decodeStemBlob(blob);
+      return [map[name], decoded.channels];
+    }));
+    const stems = Object.fromEntries(downloaded);
+    if (Object.keys(stems).length !== names.length) throw new Error("Not all requested stem files were saved.");
+    return {
+      stems,
+      stemModel: model,
+      stemLabels: stemLabelsForModel(model),
+      availableStemKeys: Object.values(map)
+    };
+  };
+
 
   const audio = () => {
     const AC = window.AudioContext || window.webkitAudioContext;
