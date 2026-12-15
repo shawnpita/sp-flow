@@ -474,10 +474,12 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
       toolDrafts
     };
   };
-  const showOutput = (value, save = null, kind = "normal") => {
+  const showOutput = (value, save = null, kind = "normal", applyCode = null) => {
     pendingSave = save;
+    pendingApplyCode = applyCode;
     addMessage("assistant", value, kind);
     if (saveBtn) saveBtn.hidden = !save;
+    if (applyBtn) applyBtn.hidden = !applyCode;
   };
   refreshFlowContext();
   const filesForOptions = () => (getProject(projectId)?.files || []);
@@ -517,10 +519,10 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
     if (destroyed) return;
     const userPrompt = promptInput?.value?.trim() || "";
     const meta = selectedMeta();
-    if (!userPrompt && ["chat", "improve_prompt", "search_project", "review_text"].includes(action)) {
+    if (!userPrompt && ["chat", "improve_prompt", "search_project", "review_text", "draft_code_change"].includes(action)) {
       throw new Error("Enter an instruction or question first.");
     }
-    if (["classify_image", "transcribe_audio", "classify_text", "review_text", "index_text"].includes(action) && !meta) {
+    if (["classify_image", "transcribe_audio", "classify_text", "review_text", "index_text", "draft_code_change"].includes(action) && !meta) {
       throw new Error("Choose a compatible project file first.");
     }
 
