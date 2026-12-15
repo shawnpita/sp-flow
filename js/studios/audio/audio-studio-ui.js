@@ -276,7 +276,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   const stemLabelsForModel = (model) => model === "htdemucs_6s"
     ? { mainVoice: "Vocals", drums: "Drums", bass: "Bass", guitarKeys: "Other Instruments", backingVoice: "Guitar", piano: "Piano" }
     : { mainVoice: "Vocals", drums: "Drums", bass: "Bass", guitarKeys: "Other Instruments" };
-  const safeStemModel = (value) => ["htdemucs", "htdemucs_ft", "htdemucs_6s"].includes(value) ? value : "htdemucs";
+  const safeStemModel = (value) => value === "htdemucs_6s" ? "htdemucs_6s" : "htdemucs";
   const stemAssetPath = (userId, sourceId, model, stem) =>
     userId + "/" + projectId + "/" + sourceId + "/" + model + "/stems/" + stem + ".wav";
 
@@ -1705,6 +1705,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     },
     destroy() {
       destroyed = true;
+      disposeDemucsBrowserWorker();
       if (saveTimer) {
         clearTimeout(saveTimer);
         saveTimer = 0;
