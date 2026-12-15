@@ -15,6 +15,7 @@ const SOURCES = {
 
 let modelSession = null;
 let activeModel = "";
+let activeJobId = null;
 let jobQueue = Promise.resolve();
 
 const send = (id, type, fields = {}, transfer = []) => {
@@ -63,6 +64,7 @@ function makeTransitionWindow() {
 
 async function separateJob(job) {
   const { id, model } = job;
+  activeJobId = id;
   if (!job.left || !job.right) throw new Error("The source audio buffers were not received.");
   const left = new Float32Array(job.left);
   const right = new Float32Array(job.right);
@@ -72,11 +74,6 @@ async function separateJob(job) {
   const sources = SOURCES[model];
   const totalLength = left.length;
   const chunkCount = Math.max(1, Math.ceil(totalLength / STRIDE));
-  const output = Object.fromEntries(sources.map((name) => [
-    name,
-    [new Float32Array(totalLength), new Float32Array(totalLength)]
-  ]));
-  const weights = new Float32Array(totalLength);
   const window = makeTransitionWindow();
   const chunkBuffer = new Float32Array(2 * SEGMENT_SAMPLES);
 
@@ -109,44 +106,52 @@ async function separateJob(job) {
       stemTensor?.dispose?.();
       throw new Error("Demucs returned an unexpected stem layout.");
     }
+
+    // Stream one weighted chunk to the main thread. The worker never holds
+    // every full-length stem in memory at once.
     const stemData = stemTensor.data;
     const rowSize = 2 * SEGMENT_SAMPLES;
-
+    const chunkStems = {};
+    const transferList = [];
     for (let row = 0; row < sources.length; row++) {
-      const pair = output[sources[row]];
+      const pair = [];
       for (let channel = 0; channel < 2; channel++) {
         const base = row * rowSize + channel * SEGMENT_SAMPLES;
-        const target = pair[channel];
+        const samples = new Float32Array(chunkLength);
         for (let sample = 0; sample < chunkLength; sample++) {
-          target[start + sample] += stemData[base + sample] * window[sample];
+          samples[sample] = stemData[base + sample] * window[sample];
         }
+        transferList.push(samples.buffer);
+        pair.push(samples.buffer);
       }
+      chunkStems[sources[row]] = pair;
     }
-    for (let sample = 0; sample < chunkLength; sample++) {
-      weights[start + sample] += window[sample];
-    }
+    const weights = window.slice(0, chunkLength);
+    transferList.push(weights.buffer);
     stemTensor.dispose?.();
+
+    send(id, "chunk", {
+      start,
+      chunkLength,
+      totalLength,
+      stems: chunkStems,
+      weights: weights.buffer
+    }, transferList);
+
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
-  for (const name of sources) {
-    for (const channel of output[name]) {
-      for (let sample = 0; sample < totalLength; sample++) {
-        channel[sample] /= Math.max(weights[sample], 1e-8);
-      }
-    }
-  }
-
-  const transferable = {};
-  const transferList = [];
-  for (const name of sources) {
-    transferable[name] = output[name].map((channel) => {
-      transferList.push(channel.buffer);
-      return channel.buffer;
-    });
-  }
-  send(id, "done", { model, stems: transferable, sampleRate: SAMPLE_RATE }, transferList);
+  send(id, "done", { model, sampleRate: SAMPLE_RATE, totalLength });
+  activeJobId = null;
 }
+
+self.addEventListener("unhandledrejection", (event) => {
+  const message = event.reason?.message || String(event.reason || "Unknown worker rejection.");
+  if (activeJobId !== null) {
+    send(activeJobId, "error", { message: "Demucs worker error: " + message });
+    activeJobId = null;
+  }
+});
 
 self.onmessage = (event) => {
   const job = event.data || {};
@@ -154,5 +159,6 @@ self.onmessage = (event) => {
     .then(() => separateJob(job))
     .catch((error) => {
       send(job.id, "error", { message: error?.message || "Local Demucs separation failed." });
+      if (activeJobId === job.id) activeJobId = null;
     });
 };
