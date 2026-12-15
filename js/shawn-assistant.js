@@ -4106,7 +4106,7 @@ export const devShawnChatRoute = {
       kicker.className = "flow-execution-kicker";
       kicker.textContent = "FLOW MAP · EXECUTION " + String(turnNumber).padStart(2, "0");
       const title = document.createElement("strong");
-      title.textContent = "Processing this prompt";
+      title.textContent = "Preparing your answer";
       const summary = document.createElement("small");
       summary.textContent = String(prompt || "").replace(/\s+/g, " ").trim().slice(0, 180);
       heading.append(kicker, title, summary);
@@ -4161,7 +4161,9 @@ export const devShawnChatRoute = {
         renderBubble(role, content, activeExecutionLog || log);
         if (role === "assistant") {
           const state = activeExecutionCard?.querySelector(".flow-execution-state");
-          if (state) state.textContent = "COMPLETE";
+          const heading = activeExecutionCard?.querySelector(".flow-execution-heading strong");
+          if (state) state.textContent = "ANSWER READY";
+          if (heading) heading.textContent = "Completed Flow response";
           if (activeExecutionCard?.classList.contains("flow-execution-card")) activeExecutionCard.dataset.state = "complete";
           renderCodeWorkspace(chat);
         }
@@ -4398,8 +4400,12 @@ export const devShawnChatRoute = {
           const node = createExecutionNode(index + 2 + offset, prompt);
           turn.forEach((item) => renderBubble(item.role, item.content, node.log));
           const state = node.card?.querySelector(".flow-execution-state");
-          if (state && turn.some((item) => item.role === "assistant")) state.textContent = "COMPLETE";
-          if (node.card) node.card.dataset.state = turn.some((item) => item.role === "assistant") ? "complete" : "processing";
+          const heading = node.card?.querySelector(".flow-execution-heading strong");
+          const completed = turn.some((item) => item.role === "assistant");
+          if (state && completed) state.textContent = "ANSWER READY";
+          if (heading && completed) heading.textContent = "Completed Flow response";
+          if (heading && !completed) heading.textContent = "Preparing your answer";
+          if (node.card) node.card.dataset.state = completed ? "complete" : "processing";
         });
       }
       if (!turns.length) {
@@ -4924,34 +4930,33 @@ export const devShawnChatRoute = {
     };
 
     const buildResearchContext = (research) => buildAssistantResearchContext(research);
-    const waitForResearchTransfer = () => new Promise((resolve) => window.setTimeout(resolve, 170));
-    const addResearchSource = async (chat, state, source, label) => {
+    const addResearchSources = (chat, state, sources, label) => {
       const isActive = chat?.id === activeChatId;
       if (isActive) {
         flowLayout?.classList.add("is-research-transferring");
         researchCable?.classList.add("is-transferring");
       }
-      state.sources.push(source);
-      state.status = label;
+      state.sources.push(...(Array.isArray(sources) ? sources : []));
+      state.status = label || "Research evidence ready";
       researchByConversation.set(chat.id, state);
+      // The search endpoint returns its evidence as one completed batch. Render it once
+      // instead of rebuilding the entire workspace and waiting between every source.
       if (isActive) renderResearchWorkspace(state);
-      await waitForResearchTransfer();
       if (isActive) {
         flowLayout?.classList.remove("is-research-transferring");
         researchCable?.classList.remove("is-transferring");
       }
     };
-    const addResearchMaps = async (chat, state, maps) => {
+    const addResearchMaps = (chat, state, maps) => {
       const isActive = chat?.id === activeChatId;
       if (isActive) {
         flowLayout?.classList.add("is-research-transferring");
         researchCable?.classList.add("is-transferring");
       }
       state.maps = maps;
-      state.status = "Adding location results to the research workspace";
+      state.status = "Location evidence ready";
       researchByConversation.set(chat.id, state);
       if (isActive) renderResearchWorkspace(state);
-      await waitForResearchTransfer();
       if (isActive) {
         flowLayout?.classList.remove("is-research-transferring");
         researchCable?.classList.remove("is-transferring");
@@ -4975,7 +4980,6 @@ export const devShawnChatRoute = {
         : "";
       addMessage("user", value + attachmentNames, conversation);
       addTypingIndicator();
-      renderHistorySurfaces();
       startBeam();
 
       try {
@@ -5049,10 +5053,15 @@ export const devShawnChatRoute = {
               researchState.note = research.note || "";
               researchState.emptyMessage = research.note || "";
               const sources = Array.isArray(research.sources) ? research.sources : [];
-              for (let index = 0; index < sources.length; index++) {
-                await addResearchSource(conversation, researchState, sources[index], "Adding source " + (index + 1) + " of " + sources.length);
-              }
-              if (research.maps) await addResearchMaps(conversation, researchState, research.maps);
+              addResearchSources(
+                conversation,
+                researchState,
+                sources,
+                sources.length
+                  ? "Adding " + sources.length + " ranked source" + (sources.length === 1 ? "" : "s") + " to the research workspace"
+                  : "Search results received · checking evidence"
+              );
+              if (research.maps) addResearchMaps(conversation, researchState, research.maps);
               researchState.busy = false;
               researchState.status = sources.length
                 ? "Evidence ready · " + sources.length + " relevant source" + (sources.length === 1 ? "" : "s") + " reviewed"
