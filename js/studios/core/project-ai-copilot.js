@@ -302,9 +302,31 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
         prompt: userPrompt,
         appContext: context()
       });
-      const revised = normalizeProviderText(data);
-      showOutput(revised, { name: safeFileStem(record.name) + ".reviewed.txt", content: revised, mime: "text/plain" });
-      return "A revised copy is ready. The original file has not been changed.";
+      let revised = normalizeProviderText(data);
+      const extension = String(record.name || "").match(/\.[a-z0-9]{1,10}$/i)?.[0] || ".txt";
+      let jsonRepaired = false;
+      if (extension.toLowerCase() === ".json") {
+        try {
+          JSON.parse(revised);
+        } catch {
+          const repair = await invokeProjectAI("repair_json", {
+            textContent: revised.slice(0, 24000),
+            fileName: record.name,
+            appContext: context()
+          });
+          revised = normalizeProviderText(repair);
+          JSON.parse(revised);
+          jsonRepaired = true;
+        }
+      }
+      const mime = record.type && record.type !== "application/octet-stream" ? record.type : "text/plain";
+      const outputName = safeFileStem(record.name) + ".reviewed" + extension;
+      showOutput(revised, { name: outputName, content: revised, mime });
+      return jsonRepaired
+        ? "A JSON repair pass was needed and the final output passed JSON parsing. The original file was not changed."
+        : extension.toLowerCase() === ".json"
+          ? "The revised JSON passed parsing. Save the reviewed copy when ready."
+          : "A revised copy is ready. The original file has not been changed.";
     }
 
     if (action === "index_text") {
