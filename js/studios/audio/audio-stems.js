@@ -1,4 +1,4 @@
-// Pure-JS stereo Mid/Side + crossover stem decomposition & selective remixing (100% browser-local, zero external APIs).
+// Legacy lightweight Mid/Side + crossover approximation for local previews/tests. Audio Remix Studio uses hosted Demucs for real source separation.
 
 export const STEM_KEYS = ["mainVoice", "backingVoice", "guitarKeys", "bass", "drums", "piano"];
 
