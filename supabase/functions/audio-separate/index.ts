@@ -107,7 +107,7 @@ function stemUrls(output: unknown, model: string) {
   for (const [rawKey, rawValue] of Object.entries(source)) {
     const key = rawKey.toLowerCase().replace(/\.(wav|mp3|flac)$/i, "");
     const value = typeof rawValue === "string" ? rawValue : clean(row(rawValue).url || row(rawValue).href, 2000);
-    if (["vocals", "drums", "bass", "other"].includes(key) && /^https:\/\//i.test(value)) {
+    if (["vocals", "drums", "bass", "other", "guitar", "piano"].includes(key) && /^https:\/\//i.test(value)) {
       normalized[key] = value;
     }
   }
@@ -212,7 +212,7 @@ Deno.serve(async (request: Request) => {
         const stem = clean(body.stem, 20);
         const paths = row(job.output_paths);
         const url = clean(paths[stem], 4000);
-        if (!["vocals", "drums", "bass", "other"].includes(stem) || !/^https:\/\//i.test(url)) {
+        if (!["vocals", "drums", "bass", "other", "guitar", "piano"].includes(stem) || !/^https:\/\//i.test(url)) {
           return json({ ok: false, error: "That output stem is not ready." }, 404, corsState.headers);
         }
         const output = await fetch(url);
