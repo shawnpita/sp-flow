@@ -2,8 +2,8 @@ const APP_ORIGIN = "https://shawnpita.github.io";
 const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const REPLICATE_API_TOKEN = Deno.env.get("REPLICATE_API_TOKEN") || "";
-const DEFAULT_MODEL_VERSION = "5a7041cc9b82e5a558fea6b3d7b12dea89625e89da33f0447bd727c2d0ab9e77";
-const ALLOWED_MODELS = new Set(["htdemucs", "htdemucs_ft"]);
+const DEFAULT_MODEL_VERSION = "ff5ad47d2685b27c0f820ee134c4394140804f08fa755cb20c846459faa4b337";
+const ALLOWED_MODELS = new Set(["htdemucs", "htdemucs_ft", "htdemucs_6s"]);
 
 function cors(origin: string) {
   const allowed = origin === APP_ORIGIN || /^http:\/\/localhost(:\d+)?$/.test(origin);
@@ -101,7 +101,7 @@ async function findReusableJob(sourcePath: string, model: string, userId: string
   return Array.isArray(items) ? row(items[0]) : {};
 }
 
-function stemUrls(output: unknown) {
+function stemUrls(output: unknown, model: string) {
   const source = row(output);
   const normalized: Record<string, string> = {};
   for (const [rawKey, rawValue] of Object.entries(source)) {
@@ -111,9 +111,9 @@ function stemUrls(output: unknown) {
       normalized[key] = value;
     }
   }
-  if (Object.keys(normalized).length !== 4) {
-    throw new Error("The separation provider did not return all four expected stems (vocals, drums, bass and other).");
-  }
+  const expected = model === "htdemucs_6s" ? ["vocals", "drums", "bass", "other", "guitar", "piano"] : ["vocals", "drums", "bass", "other"];
+  const missing = expected.filter((key) => !normalized[key]);
+  if (missing.length) throw new Error("The separation provider did not return these expected stems: " + missing.join(", ") + ".");
   return normalized;
 }
 
@@ -189,7 +189,7 @@ Deno.serve(async (request: Request) => {
         source_path: sourcePath,
         model_name: model,
         status: clean(prediction.status || "starting", 30) === "succeeded" ? "succeeded" : "processing",
-        output_paths: prediction.status === "succeeded" ? stemUrls(prediction.output) : {}
+        output_paths: prediction.status === "succeeded" ? stemUrls(prediction.output, model) : {}
       }, auth.token);
       if (prediction.status === "failed") {
         await updateJob(String(job.id), auth.token, { status: "failed", error: clean(prediction.error, 500) });
@@ -230,7 +230,7 @@ Deno.serve(async (request: Request) => {
       const prediction = await replicatePrediction(predictionId);
       const state = clean(prediction.status || job.status, 30);
       if (state === "succeeded") {
-        const urls = stemUrls(prediction.output);
+        const urls = stemUrls(prediction.output, String(job.model_name || "htdemucs"));
         await updateJob(String(job.id), auth.token, { status: "succeeded", output_paths: urls, error: null });
         return json({ ok: true, status: "succeeded", stems: urls, metrics: prediction.metrics || null }, 200, corsState.headers);
       }
