@@ -2907,22 +2907,27 @@ export const devShawnChatRoute = {
       codeViewport.append(header, tabs, body, footer);
 
       const buildPreviewDocument = (htmlBlock) => {
-        const styles = blocks.filter((item) => /^(css)$/i.test(item.language)).map((item) => item.code).join("\\n\\n");
-        const scripts = blocks.filter((item) => /^(js|javascript|mjs)$/i.test(item.language)).map((item) => item.code).join("\\n;\\n");
+        const newline = String.fromCharCode(10);
+        const styles = blocks.filter((item) => /^(css)$/i.test(item.language)).map((item) => item.code).join(newline + newline);
+        const scripts = blocks.filter((item) => /^(js|javascript|mjs)$/i.test(item.language)).map((item) => item.code).join(newline + ";" + newline);
         let html = String(htmlBlock?.code || "");
-        if (!/<html[\\s>]/i.test(html)) html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" + html + "</body></html>";
+        if (!html.toLowerCase().includes("<html")) html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" + html + "</body></html>";
         if (styles) {
-          html = html.replace(/<link\\b(?=[^>]*\\bhref=[\\\"'][^\\\"']+\\.css(?:\\?[^\\\"']*)?[\\\"'])[^>]*>/gi, "");
-          const styleTag = "<style>" + styles.replace(/<\\/style/gi, "<\\\\/style") + "</style>";
-          html = /<\\/head>/i.test(html) ? html.replace(/<\\/head>/i, styleTag + "</head>") : styleTag + html;
+          const safeStyles = styles.replaceAll("</style", "<\\/style");
+          const styleTag = "<style>" + safeStyles + "</style>";
+          const headEnd = html.toLowerCase().indexOf("</head>");
+          html = headEnd >= 0 ? html.slice(0, headEnd) + styleTag + html.slice(headEnd) : styleTag + html;
         }
         if (scripts) {
-          html = html.replace(/<script\\b(?=[^>]*\\bsrc=[\\\"'](?!https?:)[^\\\"']+\\.m?js(?:\\?[^\\\"']*)?[\\\"'])[^>]*>[\\s\\S]*?<\\/script>/gi, "");
-          const scriptTag = "<script>" + scripts.replace(/<\\/script/gi, "<\\\\/script") + "</script>";
-          html = /<\\/body>/i.test(html) ? html.replace(/<\\/body>/i, scriptTag + "</body>") : html + scriptTag;
+          const safeScripts = scripts.replaceAll("</script", "<\\/script");
+          const scriptTag = "<script>" + safeScripts + "</script>";
+          const bodyEnd = html.toLowerCase().indexOf("</body>");
+          html = bodyEnd >= 0 ? html.slice(0, bodyEnd) + scriptTag + html.slice(bodyEnd) : html + scriptTag;
         }
-        const policy = "<meta http-equiv=\\"Content-Security-Policy\\" content=\\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data: https:; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'\\">";
-        html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (head) => head + policy) : policy + html;
+        const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data: https:; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'\">";
+        const headStart = html.toLowerCase().indexOf("<head");
+        const headOpenEnd = headStart >= 0 ? html.indexOf(">", headStart) : -1;
+        html = headOpenEnd >= 0 ? html.slice(0, headOpenEnd + 1) + policy + html.slice(headOpenEnd + 1) : policy + html;
         return html;
       };
 
