@@ -5,6 +5,7 @@ import { computePeaks, drawWaveform } from "./audio-waveform.js";
 import { STEM_KEYS, STEM_META, mixSelectedStems, activeStemCount, createDefaultStemMask } from "./audio-stems.js";
 import { encodeWav } from "./audio-export.js";
 import { computeMasteringMetrics } from "./audio-renderer.js";
+import { db, session } from "../../db.js";
 import { adapters, tools } from "../core/tool-registry.js";
 import { createScheduler } from "../core/task-scheduler.js";
 import { normalizeAudioSessionState, migrateLegacyAudioSettings, normalizeWorkspaceSession } from "../core/session-state.js";
@@ -184,6 +185,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     `</section>` +
     `<section class="as-panel as-workbar"><div class="as-arrange"><div><span class="as-control-label">Arrangement</span><div class="as-mode-switch"><button type="button" class="as-mode is-active" data-mode="layer">Layered mix</button><button type="button" class="as-mode" data-mode="sequence">Song sequence</button></div></div>` +
       `<label class="as-crossfade"><span class="as-control-label">Crossfade</span><span class="as-crossfade-row"><input class="as-crossfade-input" type="range" min="0" max="20" step="0.5" value="4"><output class="as-crossfade-value">4s</output></span></label>` +
+      `<label class="as-crossfade as-stem-model-label"><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="htdemucs">4 stems · Standard</option><option value="htdemucs_ft">4 stems · Fine-tuned</option><option value="htdemucs_6s">6 stems · Guitar + Piano</option></select></label>` +
       `<label class="as-ai-toggle" title="Auto-align tempo & polish edited seams on Play"><input type="checkbox" class="as-ai-check" checked><span>2-Pass AI Blend</span></label></div>` +
       `<div class="as-transport">` +
       `<button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>` +
@@ -328,6 +330,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         manualPanLocked: Boolean(t.manualPanLocked),
         manualTempoLocked: Boolean(t.manualTempoLocked),
         enabledStems: { ...t.enabledStems },
+        stemLabels: { ...(t.stemLabels || {}) },
         clips: t.clips.map((c) => ({
           id: c.id,
           label: c.label || t.name,
@@ -469,6 +472,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         manualTempoLocked: Boolean(item.manualTempoLocked),
       });
       if (item.enabledStems) t.enabledStems = { ...createDefaultStemMask(true), ...item.enabledStems };
+      if (item.stemLabels) t.stemLabels = { ...item.stemLabels };
 
       const srcAsset = t.sourceId ? sourceCache.get(t.sourceId) : null;
       if (Array.isArray(item.clips) && srcAsset) {
@@ -656,7 +660,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       top.append(swatch, no, name);
 
       const bpmText = t.aiFeatures?.bpm ? ` · ${Math.round(t.aiFeatures.bpm)} BPM` : "";
-      const stemSummary = t.role === "recording" ? "Voice Mic" : `${activeStemCount(t.enabledStems)}/5 stems`;
+      const availableStemKeys = t.role === "recording" ? [] : STEM_KEYS.filter((key) => Boolean(t.clips[0]?.stems?.[key]));
+      const stemSummary = t.role === "recording" ? "Voice Mic" : `${activeStemCount(t.enabledStems, availableStemKeys)}/${availableStemKeys.length || 0} stems`;
       const meta = document.createElement("div"); meta.className = "as-track-meta";
       meta.textContent = `${t.clips.length} seg · ${stemSummary}${bpmText}`;
 
@@ -679,15 +684,15 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         };
 
         const btnAll = document.createElement("button"); btnAll.type = "button"; btnAll.textContent = "All";
-        btnAll.addEventListener("click", () => applyStemMask(createDefaultStemMask(true), `${t.name}: all stems active.`));
+        btnAll.addEventListener("click", () => applyStemMask({ ...createDefaultStemMask(false), ...Object.fromEntries(availableStemKeys.map((key) => [key, true])) }, `${t.name}: all stems active.`));
         const btnInst = document.createElement("button"); btnInst.type = "button"; btnInst.textContent = "Inst";
         btnInst.title = "Guitar/Keys + Bass + Drums only (remove vocals)";
-        btnInst.addEventListener("click", () => applyStemMask({ mainVoice: false, backingVoice: false, guitarKeys: true, bass: true, drums: true }, `${t.name}: instrumental stems selected.`));
+        btnInst.addEventListener("click", () => applyStemMask({ ...createDefaultStemMask(false), ...Object.fromEntries(availableStemKeys.filter((key) => !["mainVoice", "backingVoice"].includes(key)).map((key) => [key, true])) }, `${t.name}: instrumental stems selected.`));
         stemQuick.append(btnAll, btnInst);
         stemHead.append(stemLabel, stemQuick);
 
         const stemGrid = document.createElement("div"); stemGrid.className = "as-stem-grid";
-        for (const key of STEM_KEYS) {
+        for (const key of availableStemKeys) {
           const info = STEM_META[key];
           const isOn = t.enabledStems?.[key] !== false;
           const b = document.createElement("button");
@@ -698,7 +703,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           b.dataset.trackId = t.id;
           b.setAttribute("aria-pressed", isOn ? "true" : "false");
           b.title = `Toggle ${info.label} stem on ${t.name}`;
-          b.innerHTML = `<i class="as-stem-led"></i><span>${info.label}</span>`;
+          b.innerHTML = `<i class="as-stem-led"></i><span>${htmlEscape(t.stemLabels?.[key] || info.label)}</span>`;
           b.addEventListener("click", () => {
             history.commit();
             t.enabledStems[key] = !(t.enabledStems[key] !== false);
