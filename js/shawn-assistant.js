@@ -952,10 +952,33 @@ function ensureFlowPageStyles() {
   style.id = "flow-page-styles";
   style.textContent = `
     .flow-ai-den-page .flow-chat-section { width:100%; max-width:820px; margin:0 auto; padding:54px 20px 30px; }
-    .flow-ai-card { position:relative; isolation:isolate; overflow:hidden; padding:0 !important; border-radius:26px; border:1px solid rgba(148,163,184,.24); background:var(--glass-surface,rgba(255,255,255,.92)); box-shadow:var(--glass-shadow,0 20px 50px rgba(15,23,42,.12)); }
-    .flow-ai-card::before { content:""; position:absolute; z-index:3; inset:-1px; padding:2px; border-radius:inherit; pointer-events:none; opacity:0; background:conic-gradient(from 0deg,transparent 0 72%,rgba(56,189,248,.12) 79%,rgba(255,255,255,.98) 85%,#fc7a00 89%,rgba(56,189,248,.35) 93%,transparent 100%); -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; transition:opacity 1.1s ease; }
-    .flow-ai-card.is-processing::before { opacity:1; animation:flowBeamOrbit var(--flow-beam-duration,6s) linear infinite; }
-    .flow-ai-card.is-completing::before { opacity:.42; animation:flowBeamOrbit 8.5s linear infinite; transition:opacity 1.6s ease; }
+    .flow-ai-card {
+      position:relative; isolation:isolate; overflow:hidden; padding:0 !important;
+      border-radius:26px; border:1px solid rgba(148,163,184,.24);
+      background:var(--glass-surface,rgba(255,255,255,.92));
+      --flow-glow-blur:0px; --flow-glow-alpha:0; --flow-warm-alpha:0;
+      --flow-inner-blur:0px; --flow-inner-alpha:0;
+      box-shadow:var(--glass-shadow,0 20px 50px rgba(15,23,42,.12)),
+        0 0 var(--flow-glow-blur) rgba(56,189,248,var(--flow-glow-alpha)),
+        0 0 var(--flow-glow-blur) rgba(252,122,0,var(--flow-warm-alpha)),
+        inset 0 0 var(--flow-inner-blur) rgba(56,189,248,var(--flow-inner-alpha));
+      transition:box-shadow .24s ease;
+    }
+    .flow-ai-card::before {
+      content:""; position:absolute; z-index:3; inset:-1px; padding:2px;
+      border-radius:inherit; pointer-events:none; opacity:0;
+      background:conic-gradient(from 0deg,transparent 0 70%,rgba(56,189,248,.28) 77%,rgba(255,255,255,1) 83%,#fc7a00 87%,rgba(56,189,248,.72) 92%,transparent 100%);
+      -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+      -webkit-mask-composite:xor; mask-composite:exclude;
+      filter:drop-shadow(0 0 var(--flow-glow-blur) rgba(56,189,248,var(--flow-glow-alpha))) drop-shadow(0 0 var(--flow-glow-blur) rgba(252,122,0,var(--flow-warm-alpha)));
+      transition:opacity 1.1s ease,filter .24s ease;
+    }
+    .flow-ai-card.is-processing::before { opacity:1; animation:flowBeamOrbit var(--flow-beam-duration,1.4s) linear infinite; }
+    .flow-ai-card.is-completing::before {
+      opacity:.42; animation:flowBeamOrbit 8.5s linear infinite;
+      filter:drop-shadow(0 0 8px rgba(56,189,248,.16)) drop-shadow(0 0 8px rgba(252,122,0,.08));
+      transition:opacity 1.6s ease,filter 1.6s ease;
+    }
     @keyframes flowBeamOrbit { to { transform:rotate(1turn); } }
     .flow-ai-card-content { position:relative; z-index:1; padding:24px; }
     .flow-chat-heading { display:flex; align-items:center; gap:14px; }
@@ -1124,12 +1147,22 @@ export const devShawnChatRoute = {
         flowCard.classList.remove("is-processing");
         flowCard.classList.add("is-completing");
         flowCard.style.setProperty("--flow-beam-duration", "8.5s");
+        flowCard.style.setProperty("--flow-glow-blur", "8px");
+        flowCard.style.setProperty("--flow-glow-alpha", ".16");
+        flowCard.style.setProperty("--flow-warm-alpha", ".07");
+        flowCard.style.setProperty("--flow-inner-blur", "8px");
+        flowCard.style.setProperty("--flow-inner-alpha", ".025");
       }
       if (processingStatus) processingStatus.textContent = "Done.";
       if (completionTimer) window.clearTimeout(completionTimer);
       completionTimer = window.setTimeout(() => {
         flowCard?.classList.remove("is-completing");
         flowCard?.style.removeProperty("--flow-beam-duration");
+        flowCard?.style.removeProperty("--flow-glow-blur");
+        flowCard?.style.removeProperty("--flow-glow-alpha");
+        flowCard?.style.removeProperty("--flow-warm-alpha");
+        flowCard?.style.removeProperty("--flow-inner-blur");
+        flowCard?.style.removeProperty("--flow-inner-alpha");
         if (processingStatus) { processingStatus.hidden = true; processingStatus.textContent = "Flow's on it…"; }
       }, 1650);
     };
@@ -1138,18 +1171,35 @@ export const devShawnChatRoute = {
       if (flowCard) {
         flowCard.classList.remove("is-completing");
         flowCard.classList.add("is-processing");
-        flowCard.style.setProperty("--flow-beam-duration", "6.8s");
+        flowCard.style.setProperty("--flow-beam-duration", "1.429s");
+        flowCard.style.setProperty("--flow-glow-blur", "8px");
+        flowCard.style.setProperty("--flow-glow-alpha", ".24");
+        flowCard.style.setProperty("--flow-warm-alpha", ".12");
+        flowCard.style.setProperty("--flow-inner-blur", "10px");
+        flowCard.style.setProperty("--flow-inner-alpha", ".04");
       }
       if (processingStatus) { processingStatus.hidden = false; processingStatus.textContent = "Flow's on it…"; }
       const startedAt = Date.now();
       if (progressTimer) window.clearInterval(progressTimer);
       progressTimer = window.setInterval(() => {
         const elapsed = Date.now() - startedAt;
-        const estimatedProgress = Math.min(.94, 1 - Math.exp(-elapsed / 9500));
-        const duration = 6.8 - estimatedProgress * 5.25;
-        flowCard?.style.setProperty("--flow-beam-duration", duration.toFixed(2) + "s");
-        if (estimatedProgress > .66 && processingStatus) processingStatus.textContent = "Putting the pieces together…";
-      }, 240);
+        // Ramp up to a hard maximum of three full rotations every second.
+        const ramp = Math.min(1, elapsed / 9000);
+        const revolutionsPerSecond = 0.7 + ramp * 2.3;
+        const duration = Math.max(1 / 3, 1 / revolutionsPerSecond);
+        const glowBlur = 8 + ramp * 28;
+        const glowAlpha = 0.24 + ramp * 0.60;
+        const warmAlpha = 0.12 + ramp * 0.52;
+        const innerBlur = 10 + ramp * 24;
+        const innerAlpha = 0.04 + ramp * 0.22;
+        flowCard?.style.setProperty("--flow-beam-duration", duration.toFixed(3) + "s");
+        flowCard?.style.setProperty("--flow-glow-blur", glowBlur.toFixed(1) + "px");
+        flowCard?.style.setProperty("--flow-glow-alpha", glowAlpha.toFixed(2));
+        flowCard?.style.setProperty("--flow-warm-alpha", warmAlpha.toFixed(2));
+        flowCard?.style.setProperty("--flow-inner-blur", innerBlur.toFixed(1) + "px");
+        flowCard?.style.setProperty("--flow-inner-alpha", innerAlpha.toFixed(2));
+        if (ramp > .66 && processingStatus) processingStatus.textContent = "Putting the pieces together…";
+      }, 120);
     };
     const setMode = (button) => {
       const mode = button.dataset.flowMode;
