@@ -19,10 +19,12 @@ export function getProjectFileKind(file = {}) {
   const name = String(file.name || "").toLowerCase();
   const type = String(file.type || "").toLowerCase();
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
-  if (type.startsWith("audio/") || AUDIO_EXTENSIONS.has(ext)) return "audio";
-  if (type.startsWith("image/") && IMAGE_EXTENSIONS.has(ext || ".png")) return "image";
-  if (IMAGE_EXTENSIONS.has(ext)) return "image";
-  if (type.startsWith("text/") || TEXT_EXTENSIONS.has(ext) || [".svg"].includes(ext)) return "text";
+  if (type.startsWith("video/")) return "other";
+  if (type.startsWith("audio/")) return "audio";
+  if (AUDIO_EXTENSIONS.has(ext) && ext !== ".webm" && !type) return "audio";
+  if (["image/png", "image/jpeg", "image/webp"].includes(type)) return IMAGE_EXTENSIONS.has(ext) ? "image" : "other";
+  if (IMAGE_EXTENSIONS.has(ext) && !type) return "image";
+  if (type.startsWith("text/") || TEXT_EXTENSIONS.has(ext) || ext === ".svg") return "text";
   return "other";
 }
 
