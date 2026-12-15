@@ -5,6 +5,7 @@ import { computePeaks, drawWaveform } from "./audio-waveform.js";
 import { STEM_KEYS, STEM_META, mixSelectedStems, activeStemCount, createDefaultStemMask } from "./audio-stems.js";
 import { encodeWav } from "./audio-export.js";
 import { computeMasteringMetrics } from "./audio-renderer.js";
+import { separateDemucsInBrowser, disposeDemucsBrowserWorker } from "./audio-stem-local.js";
 import { db, session } from "../../db.js";
 import { adapters, tools } from "../core/tool-registry.js";
 import { createScheduler } from "../core/task-scheduler.js";
@@ -185,7 +186,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     `</section>` +
     `<section class="as-panel as-workbar"><div class="as-arrange"><div><span class="as-control-label">Arrangement</span><div class="as-mode-switch"><button type="button" class="as-mode is-active" data-mode="layer">Layered mix</button><button type="button" class="as-mode" data-mode="sequence">Song sequence</button></div></div>` +
       `<label class="as-crossfade"><span class="as-control-label">Crossfade</span><span class="as-crossfade-row"><input class="as-crossfade-input" type="range" min="0" max="20" step="0.5" value="4"><output class="as-crossfade-value">4s</output></span></label>` +
-      `<label class="as-crossfade as-stem-model-label" title="Hosted neural separation through Replicate. Usage-based processing charges apply."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="htdemucs">4 stems · Standard</option><option value="htdemucs_ft">4 stems · Fine-tuned</option><option value="htdemucs_6s">6 stems · Guitar + Piano</option></select></label>` +
+      `<label class="as-crossfade as-stem-model-label" title="Local HT-Demucs separation. The model downloads once; your source audio is processed on this device."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="htdemucs">4 stems · Demucs (166 MB)</option><option value="htdemucs_6s">6 stems · Demucs (136 MB)</option></select></label>` +
       `<label class="as-ai-toggle" title="Auto-align tempo & polish edited seams on Play"><input type="checkbox" class="as-ai-check" checked><span>2-Pass AI Blend</span></label></div>` +
       `<div class="as-transport">` +
       `<button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>` +
@@ -301,7 +302,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     });
   };
 
-  const loadSavedHostedStems = async (sourceId, model, targetSampleRate) => {
+  const loadSavedStemAssets = async (sourceId, model, targetSampleRate) => {
     if (!sourceId) return null;
     const activeSession = await session();
     if (!activeSession?.user?.id) return null;
@@ -329,98 +330,79 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     };
   };
 
-  const requestStemJob = async (client, body, token) => {
-    const response = await fetch(client.supabaseUrl + "/functions/v1/audio-separate", {
-      method: "POST",
-      headers: {
-        apikey: client.supabaseKey,
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(body)
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || payload?.ok === false) {
-      throw new Error(payload?.error || "The hosted stem service could not complete the request.");
-    }
-    return payload;
-  };
-
-  const separateAudioHosted = async (file, sourceId, model, targetSampleRate) => {
+  const separateAudioLocal = async (file, sourceId, model, targetSampleRate) => {
     if (!sourceId || !projectId) throw new Error("Save the source song into this project before separating it.");
-    if (file.size > 50 * 1024 * 1024) throw new Error("Cloud stem separation currently accepts audio files up to 50 MB.");
+    if (file.size > 50 * 1024 * 1024) throw new Error("Local Demucs currently accepts source audio files up to 50 MB.");
     const activeSession = await session();
-    if (!activeSession?.access_token || !activeSession?.user?.id) throw new Error("Sign in to SP-Flow before using hosted stem separation.");
+    if (!activeSession?.user?.id) throw new Error("Sign in to SP-Flow to save separated stems to your private project storage.");
+
     const client = await db();
     const storage = client.storage.from(STEM_BUCKET);
     const userId = activeSession.user.id;
-    const extension = String(file.name || "audio.wav").split(".").pop().toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 6) || "wav";
-    const sourcePath = userId + "/" + projectId + "/" + sourceId + "/" + model + "/source." + extension;
-    const upload = await storage.upload(sourcePath, file, {
-      upsert: true,
-      contentType: file.type || "application/octet-stream",
-      cacheControl: "3600"
-    });
-    if (upload.error) throw new Error("Could not stage this song for private cloud processing: " + upload.error.message);
-    const signed = await storage.createSignedUrl(sourcePath, 3600);
-    if (signed.error || !signed.data?.signedUrl) throw new Error("Could not create a secure source link for stem separation.");
-
-    status("Uploading source and starting Demucs stem separation…", "working");
-    const started = await requestStemJob(client, {
-      action: "start", sourcePath, signedUrl: signed.data.signedUrl, model
-    }, activeSession.access_token);
-    const predictionId = started.predictionId;
-    if (!started.stems && !predictionId) throw new Error("The stem provider did not return a processing job.");
-    let result = started;
-    if (!result.stems) {
-      for (let attempt = 0; attempt < 180; attempt++) {
-        if (destroyed) throw new Error("Stem separation stopped because the studio was closed.");
-        await new Promise((resolve) => setTimeout(resolve, 4000));
-        result = await requestStemJob(client, { action: "status", predictionId }, activeSession.access_token);
-        const state = String(result.status || "processing");
-        status("Demucs is separating " + (model === "htdemucs_6s" ? "six stems" : "four stems") + " · " + state + "…", "working");
-        if (result.stems) break;
-        if (["failed", "canceled"].includes(state)) throw new Error(result.error || "The stem separation job failed.");
+    const MODEL_SAMPLE_RATE = 44100;
+    let decodeContext;
+    let decoded;
+    try {
+      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextCtor) throw new Error("This browser does not support Web Audio decoding.");
+      try { decodeContext = new AudioContextCtor({ sampleRate: MODEL_SAMPLE_RATE }); }
+      catch { decodeContext = new AudioContextCtor(); }
+      decoded = await decodeContext.decodeAudioData(await file.arrayBuffer());
+    } catch (error) {
+      throw new Error("Could not decode this song for local separation: " + error.message);
+    } finally {
+      if (decodeContext && decodeContext.state !== "closed") {
+        await decodeContext.close().catch(() => {});
       }
     }
-    if (!result.stems) throw new Error("Stem separation is taking longer than expected. Try again later; your source file is safe.");
+
+    if (!decoded || !Number.isFinite(decoded.duration)) throw new Error("The browser could not read this audio file.");
+    if (decoded.duration > 8 * 60) throw new Error("Local Demucs currently supports tracks up to 8 minutes so each saved WAV stays within the project's 100 MB file limit.");
+
+    const left = decoded.getChannelData(0).slice();
+    const right = decoded.numberOfChannels > 1
+      ? decoded.getChannelData(1).slice()
+      : left.slice();
+    const modelChannels = resampleChannels([left, right], decoded.sampleRate, MODEL_SAMPLE_RATE);
+    const modelSize = model === "htdemucs_6s" ? "136 MB" : "166 MB";
+    const modelLabel = model === "htdemucs_6s" ? "six-stem" : "four-stem";
+    status("Preparing local Demucs " + modelLabel + " separation…", "working");
+
+    const result = await separateDemucsInBrowser(modelChannels, model, (progress) => {
+      if (progress.stage === "model") {
+        status("Loading the Demucs model (" + modelSize + "). First use downloads it; later runs use the browser cache…", "working");
+      } else if (progress.stage === "chunk") {
+        status("Separating locally with Demucs · chunk " + progress.chunk + "/" + progress.total + "…", "working");
+      }
+    });
 
     const names = hostedStemNames(model);
     const map = stemKeyMap(model);
-    const downloaded = await Promise.all(names.map(async (name) => {
-      const response = await fetch(client.supabaseUrl + "/functions/v1/audio-separate", {
-        method: "POST",
-        headers: {
-          apikey: client.supabaseKey,
-          Authorization: "Bearer " + activeSession.access_token,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ action: "download", predictionId, stem: name })
-      });
-      if (!response.ok) {
-        const problem = await response.json().catch(() => ({}));
-        throw new Error(problem?.error || "Could not retrieve the " + name + " stem.");
-      }
-      const blob = await response.blob();
-      if (!blob.size) throw new Error("The " + name + " stem was empty.");
+    const mappedStems = {};
+    for (const name of names) {
+      const pair = result.stems[name];
+      if (!pair || !pair[0] || !pair[1]) throw new Error("Demucs did not return the expected " + name + " stem.");
+      status("Saving the " + name + " stem to your private project storage…", "working");
+      const wav = encodeWav(pair, MODEL_SAMPLE_RATE);
+      const blob = new Blob([wav], { type: "audio/wav" });
       const path = stemAssetPath(userId, sourceId, model, name);
       const saved = await storage.upload(path, blob, {
-        upsert: true, contentType: "audio/wav", cacheControl: "31536000"
+        upsert: true,
+        contentType: "audio/wav",
+        cacheControl: "31536000"
       });
-      if (saved.error) throw new Error("Could not save the " + name + " stem to private project storage: " + saved.error.message);
-      const decoded = await decodeStemBlob(blob);
-      return [map[name], resampleChannels(decoded.channels, decoded.sampleRate, targetSampleRate)];
-    }));
-    const stems = Object.fromEntries(downloaded);
-    if (Object.keys(stems).length !== names.length) throw new Error("Not all requested stem files were saved.");
+      if (saved.error) throw new Error("Local separation finished, but the " + name + " stem could not be saved: " + saved.error.message);
+      mappedStems[map[name]] = resampleChannels(pair, MODEL_SAMPLE_RATE, targetSampleRate || MODEL_SAMPLE_RATE);
+    }
+
+    if (Object.keys(mappedStems).length !== names.length) throw new Error("Not all separated stems were saved.");
     return {
-      stems,
+      stems: mappedStems,
       stemModel: model,
       stemLabels: stemLabelsForModel(model),
       availableStemKeys: Object.values(map)
     };
   };
-
 
   const audio = () => {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -878,7 +860,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           separateBtn.type = "button";
           separateBtn.className = "as-mini-btn";
           separateBtn.textContent = availableStemKeys.length ? "Re-separate with AI" : "Separate with AI";
-          separateBtn.title = "Run hosted Demucs source separation for this track";
+          separateBtn.title = "Run local HT-Demucs in this browser. First use downloads a model; the source song stays on this device.";
           separateBtn.disabled = !t.sourceId || !projectId;
           separateBtn.addEventListener("click", async () => {
             if (separateBtn.disabled) return;
@@ -891,7 +873,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
                 type: record.type || record.blob.type || "audio/wav"
               });
               const model = safeStemModel($(".as-separation-model")?.value || t.stemModel || "htdemucs");
-              const separated = await separateAudioHosted(file, t.sourceId, model, t.clips[0]?.sampleRate || project.sampleRate);
+              const separated = await separateAudioLocal(file, t.sourceId, model, t.clips[0]?.sampleRate || project.sampleRate);
               const fullStems = separated.stems;
               history.commit();
               t.stemModel = separated.stemModel;
@@ -914,7 +896,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               }
               edited("Real AI stems are ready for " + t.name + ".");
               persist(0);
-              status("Demucs created " + Object.keys(fullStems).length + " separate stems for " + t.name + ".", "good");
+              status("Local Demucs created " + Object.keys(fullStems).length + " separate stems for " + t.name + ".", "good");
               redrawTimeline();
             } catch (error) {
               status("Could not separate " + t.name + ": " + error.message, "error");
@@ -1064,14 +1046,14 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     if (role !== "recording") {
       try {
         let separated = null;
-        if (id && stemModel) separated = await loadSavedHostedStems(id, selectedStemModel, buffer.sampleRate);
-        if (!separated && autoSeparate) separated = await separateAudioHosted(file, id, selectedStemModel, buffer.sampleRate);
+        if (id && stemModel) separated = await loadSavedStemAssets(id, selectedStemModel, buffer.sampleRate);
+        if (!separated && autoSeparate) separated = await separateAudioLocal(file, id, selectedStemModel, buffer.sampleRate);
         if (separated) {
           clip.stems = separated.stems;
           track.stemModel = separated.stemModel;
           track.stemLabels = { ...separated.stemLabels };
           clip.peaks = computePeaks(mixSelectedStems(channels, clip.stems, track.enabledStems), 360);
-          status("Demucs separated " + Object.keys(clip.stems).length + " real stems for " + track.name + "; saved privately to this project.", "good");
+          status("Local Demucs separated " + Object.keys(clip.stems).length + " real stems for " + track.name + "; saved privately to this project.", "good");
         } else {
           clip.peaks = computePeaks(channels, 360);
           status(autoSeparate ? "Song loaded without separated stems." : "Song loaded. Use Separate with AI on its track to create real stems.");
