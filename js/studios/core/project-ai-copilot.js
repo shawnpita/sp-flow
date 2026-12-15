@@ -341,14 +341,9 @@ export function mountProjectAICopilot({ host, projectId, projectTools = [], onFi
     }
   };
 
-  runBtn?.addEventListener("click", () => runAction(actionSelect?.value || "chat"));
-  improveBtn?.addEventListener("click", () => runAction("improve_prompt"));
-  actionSelect?.addEventListener("change", () => {
-    if (actionSelect.value === "improve_prompt") setStatus("Prompt improvement is selected.");
-    else setStatus("Only compatible actions are listed for the selected file.");
-  });
-  fileSelect?.addEventListener("change", () => refreshActions().catch(() => {}));
-  saveBtn?.addEventListener("click", async () => {
+  const onRunClick = () => runAction(actionSelect?.value || "chat");
+  const onImproveClick = () => runAction("improve_prompt");
+  const onSaveClick = async () => {
     if (!pendingSave) return;
     saveBtn.disabled = true;
     try {
@@ -367,8 +362,15 @@ export function mountProjectAICopilot({ host, projectId, projectTools = [], onFi
     } finally {
       saveBtn.disabled = false;
     }
+  };
+  runBtn?.addEventListener("click", onRunClick);
+  improveBtn?.addEventListener("click", onImproveClick);
+  saveBtn?.addEventListener("click", onSaveClick);
+  actionSelect?.addEventListener("change", () => {
+    if (actionSelect.value === "improve_prompt") setStatus("Prompt improvement is selected.");
+    else setStatus("Only compatible actions are listed for the selected file.");
   });
-
+  fileSelect?.addEventListener("change", () => refreshActions().catch(() => {}));
   refreshFiles().catch((error) => setStatus(error.message || "Could not load project files."));
   const onProjectFilesChanged = (event) => {
     if (event.detail?.project?.id === projectId) refreshFiles().catch(() => {});
@@ -379,8 +381,9 @@ export function mountProjectAICopilot({ host, projectId, projectTools = [], onFi
     destroy() {
       destroyed = true;
       window.removeEventListener("sp:project-files-changed", onProjectFilesChanged);
-      runBtn?.removeEventListener("click", runAction);
-      improveBtn?.removeEventListener("click", runAction);
+      runBtn?.removeEventListener("click", onRunClick);
+      improveBtn?.removeEventListener("click", onImproveClick);
+      saveBtn?.removeEventListener("click", onSaveClick);
     }
   };
 }
