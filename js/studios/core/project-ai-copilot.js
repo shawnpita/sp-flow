@@ -173,7 +173,8 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
             text: String(field.value || "").trim().slice(0, 4000)
           };
         })
-        .filter((item) => item.text);
+        .filter((item) => item.text)
+      : [];
     return {
       project: { id: projectId, name: latest.name || "Untitled", notes: latest.notes || "" },
       tools: projectTools.map((tool) => ({ id: tool.id, name: tool.name, categories: tool.categories || [] })),
