@@ -1,5 +1,13 @@
 // js/shawn-assistant.js — Shawn the AI Guide Assistant with 3D Realistic Asset Avatar, Left-Side Speech Guidance, and Dev Chat Page
 
+// Resolve the avatar relative to this file, not to the domain root. A root-relative
+// "/assets/..." path breaks on GitHub Pages (the app lives under /sp-flow/) and the
+// image itself sits in public/assets/. This works on Pages, localhost and any base path.
+const SHAWN_AVATAR = new URL(
+  "../public/assets/aistudio/673618b0-5545-43ab-b7c3-752a735a1f7a_removalai_preview_a17b1336.png",
+  import.meta.url
+).href;
+
 export function initShawnAssistant() {
   if (document.getElementById("shawn-assistant-root")) return;
 
@@ -8,7 +16,7 @@ export function initShawnAssistant() {
   root.innerHTML = `
     <div id="shawn-widget" class="shawn-widget" aria-label="Shawn AI Assistant" role="button" tabindex="0">
       <div id="shawn-head" class="shawn-head-3d">
-        <img src="/assets/aistudio/673618b0-5545-43ab-b7c3-752a735a1f7a_removalai_preview_a17b1336.png" alt="Shawn 3D Avatar" class="shawn-avatar-3d-img" />
+        <img src="${SHAWN_AVATAR}" alt="Shawn 3D Avatar" class="shawn-avatar-3d-img" />
       </div>
       <div id="shawn-speech-bubble" class="shawn-speech-bubble-left" style="display:none;" aria-live="polite"></div>
     </div>
@@ -17,7 +25,7 @@ export function initShawnAssistant() {
       <div class="shawn-chat-header">
         <div class="shawn-chat-title-wrap">
           <div class="shawn-avatar-mini-3d">
-            <img src="/assets/aistudio/673618b0-5545-43ab-b7c3-752a735a1f7a_removalai_preview_a17b1336.png" alt="Shawn" />
+            <img src="${SHAWN_AVATAR}" alt="Shawn" />
           </div>
           <div>
             <h3>Shawn AI Guide</h3>
@@ -566,7 +574,7 @@ export const devShawnChatRoute = {
       <div class="pg-card" style="padding:24px; display:flex; flex-direction:column; gap:16px;">
         <div style="display:flex; align-items:center; gap:16px;">
           <div style="width:64px; height:64px; border-radius:50%; background:linear-gradient(135deg,#fc7a00,#ffb347); overflow:hidden; border:2px solid #fff; box-shadow:0 8px 20px rgba(252,122,0,0.3);">
-            <img src="/assets/aistudio/673618b0-5545-43ab-b7c3-752a735a1f7a_removalai_preview_a17b1336.png" alt="Shawn" style="width:120%; height:120%; object-fit:cover; transform:translateY(3px);" />
+            <img src="${SHAWN_AVATAR}" alt="Shawn" style="width:120%; height:120%; object-fit:cover; transform:translateY(3px);" />
           </div>
           <div>
             <h2 style="margin:0 0 4px; font-size:20px;">Shawn AI Den Assistant</h2>
