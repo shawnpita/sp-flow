@@ -1259,7 +1259,7 @@ function ensureFlowPageStyles() {
       .flow-code-pre { padding:12px; font-size:10px; }
     }
     @media (prefers-reduced-motion:reduce) {
-      .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *, .flow-chat-layout.is-pulsing *, .flow-ai-den-page.is-background-pulsing::before,.flow-heading-copy h2.is-flowing,.flow-typing-dot,.flow-empty-wordmark,.flow-empty-rotator span { animation:none !important; transition:none !important; }
+      .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *, .flow-chat-layout.is-pulsing *, .flow-ai-den-page.is-background-pulsing::before,.flow-heading-copy h2.is-flowing,.flow-process-label.is-processing::before,.flow-chat-log.is-processing::after,.flow-ai-card.is-switching-next,.flow-ai-card.is-switching-previous,.flow-typing-dot,.flow-empty-wordmark,.flow-empty-rotator span { animation:none !important; transition:none !important; }
       .flow-empty-rotator span:first-child { opacity:1 !important; transform:none !important; filter:none !important; }
     }
   `;
@@ -1893,7 +1893,10 @@ export const devShawnChatRoute = {
     menuToggle?.addEventListener("click", () => openHistoryMenu(historyMenu?.hidden));
     chatTabs?.addEventListener("click", (event) => {
       const open = event.target.closest("[data-flow-open-chat]");
-      if (open) switchConversation(open.dataset.flowOpenChat);
+      if (open) {
+        const id = open.dataset.flowOpenChat;
+        switchConversation(id, { preserveDeck: Boolean(navigationDeck?.ids?.includes(id)) });
+      }
     });
     page.querySelectorAll("[data-flow-seed]").forEach((button) => button.addEventListener("click", () => {
       if (!input) return;
@@ -1907,7 +1910,10 @@ export const devShawnChatRoute = {
       const link = event.target.closest("[data-flow-link-chat]");
       const open = event.target.closest("[data-flow-open-chat]");
       if (link) connectConversation(link.dataset.flowLinkChat);
-      else if (open) switchConversation(open.dataset.flowOpenChat);
+      else if (open) {
+        const id = open.dataset.flowOpenChat;
+        switchConversation(id, { preserveDeck: Boolean(navigationDeck?.ids?.includes(id)) });
+      }
     });
     linkedList?.addEventListener("click", (event) => {
       const unlink = event.target.closest("[data-flow-unlink-chat]");
