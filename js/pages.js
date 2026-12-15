@@ -508,6 +508,7 @@ const roomWorkspaceRoute = {
     if (project.aiCopilotEnabled) {
       aiApi = mountProjectAICopilot({
         host: page.querySelector("#pg-project-ai-panel"),
+        toolStackHost: stackHost,
         projectId: pid,
         projectTools: used,
         onFilesUpdated: (files) => refreshFilesUI(files),
