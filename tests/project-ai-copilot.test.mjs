@@ -26,6 +26,12 @@ test("text review and sentiment accept only compatible text assets", () => {
   assert.ok(!actionIds(["DEV"], { name: "movie.mp4", type: "video/mp4" }).includes("review_text"));
 });
 
+test("Flow code proposals appear for supported source files even without a DEV tool tag", () => {
+  assert.ok(actionIds([], { name: "app.js", type: "text/javascript" }).includes("draft_code_change"));
+  assert.ok(actionIds(["IMG"], { name: "theme.css", type: "text/css" }).includes("draft_code_change"));
+  assert.ok(!actionIds(["DEV"], { name: "photo.png", type: "image/png" }).includes("draft_code_change"));
+});
+
 test("file-kind detection rejects ambiguous video and vector image types", () => {
   assert.equal(getProjectFileKind({ name: "scene.blend", type: "application/octet-stream" }), "other");
   assert.equal(getProjectFileKind({ name: "notes.md", type: "" }), "text");
