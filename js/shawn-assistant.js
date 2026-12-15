@@ -2981,8 +2981,7 @@ export const devShawnChatRoute = {
             </div>
             <svg class="flow-research-cable is-standby" id="flow-research-cable" viewBox="0 0 64 96" preserveAspectRatio="none" aria-hidden="true">
               <defs><linearGradient id="flow-research-wire-gradient" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38bdf8" stop-opacity=".5"/><stop offset=".52" stop-color="#bae6fd" stop-opacity="1"/><stop offset="1" stop-color="#a78bfa" stop-opacity=".75"/></linearGradient></defs>
-              <path class="flow-research-wire-sheath" d="M2 78 C20 78 42 78 62 78"/><path class="flow-research-wire-core" d="M2 78 C20 78 42 78 62 78"/><path class="flow-research-wire-stream" d="M2 78 C20 78 42 78 62 78"/>
-              <circle class="flow-research-wire-node" cx="2" cy="78" r="3"/><circle class="flow-research-wire-node" cx="62" cy="78" r="3"/>
+              <g id="flow-research-cable-paths"></g>
             </svg>
             <aside class="flow-research-viewport" id="flow-research-viewport" aria-label="Live research workspace" hidden></aside>
             <aside class="flow-code-viewport" id="flow-code-viewport" aria-label="Generated code viewport" hidden></aside>
@@ -3791,10 +3790,11 @@ export const devShawnChatRoute = {
       const title = document.createElement("strong");
       title.textContent = "Research workspace";
       const subtitle = document.createElement("small");
-      const queryLabel = state.searchType === "social_handle" && state.target
-        ? "Exact handle: @" + String(state.target)
-        : state.query ? "Query: " + String(state.query).slice(0, 90) : "";
-      subtitle.textContent = [queryLabel, state.provider ? "Searching with " + state.provider : "Sources and context appear as they are found"]
+      const queryLabel = state.subject
+        ? "Subject: " + String(state.subject).slice(0, 72)
+        : state.query ? "Search: " + String(state.query).slice(0, 72) : "";
+      const intentLabel = state.intent ? String(state.intent).replace(/_/g, " ") : "";
+      subtitle.textContent = [queryLabel, intentLabel, state.provider ? "Using " + state.provider : "Preparing source search"]
         .filter(Boolean).join(" · ");
       titleWrap.append(kicker, title, subtitle);
       const count = document.createElement("span");
@@ -3802,6 +3802,22 @@ export const devShawnChatRoute = {
       const sourceCount = Array.isArray(state.sources) ? state.sources.length : 0;
       count.textContent = sourceCount + (sourceCount === 1 ? " source" : " sources");
       header.append(titleWrap, count);
+
+      const searchPlan = Array.isArray(state.searchPlan) ? state.searchPlan : [];
+      if (searchPlan.length) {
+        const planDetails = document.createElement("details");
+        planDetails.className = "flow-research-plan";
+        const planSummary = document.createElement("summary");
+        planSummary.textContent = "Search plan · " + searchPlan.length + " queries";
+        const planList = document.createElement("ul");
+        searchPlan.forEach((query) => {
+          const item = document.createElement("li");
+          item.textContent = String(query);
+          planList.appendChild(item);
+        });
+        planDetails.append(planSummary, planList);
+        researchViewport.appendChild(planDetails);
+      }
 
       const status = document.createElement("div");
       status.className = "flow-research-status" + (state.busy ? " is-busy" : "") + (state.error ? " is-error" : "");
@@ -3844,6 +3860,33 @@ export const devShawnChatRoute = {
         results.appendChild(card);
       });
 
+      const publicLocation = state.publicLocation;
+      if (publicLocation?.name) {
+        const locationCard = document.createElement("section");
+        locationCard.className = "flow-research-location";
+        const locationTitle = document.createElement("strong");
+        locationTitle.textContent = "Publicly reported location";
+        const locationName = document.createElement("span");
+        locationName.className = "flow-research-location-name";
+        locationName.textContent = String(publicLocation.name) + (publicLocation.level ? " · " + String(publicLocation.level) : "");
+        const locationEvidence = document.createElement("p");
+        locationEvidence.textContent = String(publicLocation.evidence || "");
+        const locationLinks = document.createElement("div");
+        locationLinks.className = "flow-research-location-links";
+        const mapUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(String(publicLocation.name));
+        const mapLink = makeResearchLink(mapUrl, "View broad area in Maps");
+        if (mapLink) locationLinks.appendChild(mapLink);
+        (Array.isArray(publicLocation.sourceUrls) ? publicLocation.sourceUrls : []).forEach((url, index) => {
+          const sourceTitle = Array.isArray(publicLocation.sourceTitles) ? publicLocation.sourceTitles[index] : "";
+          const sourceLink = makeResearchLink(url, sourceTitle ? "Evidence: " + String(sourceTitle).slice(0, 60) : "Location source " + (index + 1));
+          if (sourceLink) locationLinks.appendChild(sourceLink);
+        });
+        const locationNote = document.createElement("small");
+        locationNote.textContent = String(publicLocation.note || "Publicly reported broad location only; this is not a live location.");
+        locationCard.append(locationTitle, locationName, locationEvidence, locationLinks, locationNote);
+        results.appendChild(locationCard);
+      }
+
       const maps = state.maps;
       if (maps) {
         const mapCard = document.createElement("section");
@@ -3879,7 +3922,7 @@ export const devShawnChatRoute = {
         results.appendChild(mapCard);
       }
 
-      if (!sourceCount && !maps) {
+      if (!sourceCount && !maps && !publicLocation) {
         const empty = document.createElement("p");
         empty.className = "flow-research-empty";
         empty.textContent = state.emptyMessage || (state.busy
@@ -3894,6 +3937,7 @@ export const devShawnChatRoute = {
         note.textContent = String(state.note);
         researchViewport.appendChild(note);
       }
+      scheduleResearchCableSync();
     };
 
     const renderBubble = (role, text, targetLog = log) => {
