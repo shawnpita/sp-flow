@@ -3765,25 +3765,37 @@ export const devShawnChatRoute = {
       }).slice(0, 15_500);
     };
     const waitForResearchTransfer = () => new Promise((resolve) => window.setTimeout(resolve, 170));
-    const addResearchSource = async (state, source, label) => {
-      flowLayout?.classList.add("is-research-transferring");
-      researchCable?.classList.add("is-transferring");
+    const addResearchSource = async (chat, state, source, label) => {
+      const isActive = chat?.id === activeChatId;
+      if (isActive) {
+        flowLayout?.classList.add("is-research-transferring");
+        researchCable?.classList.add("is-transferring");
+      }
       state.sources.push(source);
       state.status = label;
-      renderResearchWorkspace(state);
+      researchByConversation.set(chat.id, state);
+      if (isActive) renderResearchWorkspace(state);
       await waitForResearchTransfer();
-      flowLayout?.classList.remove("is-research-transferring");
-      researchCable?.classList.remove("is-transferring");
+      if (isActive) {
+        flowLayout?.classList.remove("is-research-transferring");
+        researchCable?.classList.remove("is-transferring");
+      }
     };
-    const addResearchMaps = async (state, maps) => {
-      flowLayout?.classList.add("is-research-transferring");
-      researchCable?.classList.add("is-transferring");
+    const addResearchMaps = async (chat, state, maps) => {
+      const isActive = chat?.id === activeChatId;
+      if (isActive) {
+        flowLayout?.classList.add("is-research-transferring");
+        researchCable?.classList.add("is-transferring");
+      }
       state.maps = maps;
       state.status = "Adding location results to the research workspace";
-      renderResearchWorkspace(state);
+      researchByConversation.set(chat.id, state);
+      if (isActive) renderResearchWorkspace(state);
       await waitForResearchTransfer();
-      flowLayout?.classList.remove("is-research-transferring");
-      researchCable?.classList.remove("is-transferring");
+      if (isActive) {
+        flowLayout?.classList.remove("is-research-transferring");
+        researchCable?.classList.remove("is-transferring");
+      }
     };
 
     const submit = async () => {
@@ -3836,28 +3848,28 @@ export const devShawnChatRoute = {
               emptyMessage: "Flow is preparing a live source search."
             };
             researchByConversation.set(conversation.id, researchState);
-            renderResearchWorkspace(researchState);
+            if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
             if (contextLabel) contextLabel.textContent = "Searching live sources";
             if (processingStatus) processingStatus.textContent = "Searching live sources";
             try {
               researchState.status = "Searching public web sources";
               researchState.emptyMessage = "Flow is searching public sources. Verified links will appear here as they arrive.";
-              renderResearchWorkspace(researchState);
+              if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
               const research = await requestFlowResearch(value);
               researchState.provider = research.provider || "Public web sources";
               researchState.note = research.note || "";
               const sources = Array.isArray(research.sources) ? research.sources : [];
               for (let index = 0; index < sources.length; index++) {
-                await addResearchSource(researchState, sources[index], "Adding source " + (index + 1) + " of " + sources.length);
+                await addResearchSource(conversation, researchState, sources[index], "Adding source " + (index + 1) + " of " + sources.length);
               }
-              if (research.maps) await addResearchMaps(researchState, research.maps);
+              if (research.maps) await addResearchMaps(conversation, researchState, research.maps);
               researchState.busy = false;
               researchState.status = sources.length
                 ? "Research ready · " + sources.length + " source" + (sources.length === 1 ? "" : "s") + " checked"
                 : research.maps ? "Location search ready · no web pages returned" : "Search complete · no usable pages returned";
               researchState.note = research.note || "Open source links to check the original material.";
               researchState.emptyMessage = "No web pages were returned. Use the Maps link or try a more specific search.";
-              renderResearchWorkspace(researchState);
+              if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
               researchContext = buildResearchContext(research);
             } catch (researchError) {
               researchState.busy = false;
@@ -3865,10 +3877,10 @@ export const devShawnChatRoute = {
               researchState.status = "Live research could not be completed";
               researchState.note = researchError?.message || "The search provider is unavailable. Flow will answer without claiming it verified current facts.";
               researchState.emptyMessage = "No live sources were added. Flow will continue without verified web research.";
-              renderResearchWorkspace(researchState);
+              if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
             }
           } else {
-            renderResearchWorkspace(null);
+            if (conversation.id === activeChatId) renderResearchWorkspace(null);
             researchByConversation.delete(conversation.id);
           }
           const reply = await requestGeneralAssistantReply(
