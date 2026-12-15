@@ -218,7 +218,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   const $ = (s) => root.querySelector(s);
   const project = createAudioProject();
   const history = createHistory(project);
-  const loaded = new Set(), projectAudioIds = new Set(), excluded = new Set();
+  const loaded = new Set(), projectAudioIds = new Set(), excluded = new Set(), autoSeparateIds = new Set();
   const sourceCache = new Map(); // sourceId -> { channels, stems, sampleRate, aiFeatures }
   const settingsKey = `sp-audio-mix:${projectId}`;
 
@@ -284,8 +284,24 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i).slice());
     return { channels, sampleRate: buffer.sampleRate };
   };
+  const resampleChannels = (channels, fromRate, toRate) => {
+    if (!fromRate || !toRate || Math.abs(fromRate - toRate) < 1) return channels;
+    const nextLength = Math.max(1, Math.round(channels[0].length * toRate / fromRate));
+    return channels.map((input) => {
+      const output = new Float32Array(nextLength);
+      const ratio = fromRate / toRate;
+      for (let i = 0; i < nextLength; i++) {
+        const position = i * ratio;
+        const left = Math.min(input.length - 1, Math.floor(position));
+        const right = Math.min(input.length - 1, left + 1);
+        const mix = position - left;
+        output[i] = input[left] * (1 - mix) + input[right] * mix;
+      }
+      return output;
+    });
+  };
 
-  const loadSavedHostedStems = async (sourceId, model) => {
+  const loadSavedHostedStems = async (sourceId, model, targetSampleRate) => {
     if (!sourceId) return null;
     const activeSession = await session();
     if (!activeSession?.user?.id) return null;
@@ -303,7 +319,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       const response = await fetch(item.url);
       if (!response.ok) throw new Error("A saved separated stem could not be downloaded.");
       const result = await decodeStemBlob(await response.blob());
-      return [map[item.name], result.channels];
+      return [map[item.name], resampleChannels(result.channels, result.sampleRate, targetSampleRate)];
     }));
     return {
       stems: Object.fromEntries(decoded),
@@ -330,7 +346,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     return payload;
   };
 
-  const separateAudioHosted = async (file, sourceId, model) => {
+  const separateAudioHosted = async (file, sourceId, model, targetSampleRate) => {
     if (!sourceId || !projectId) throw new Error("Save the source song into this project before separating it.");
     if (file.size > 50 * 1024 * 1024) throw new Error("Cloud stem separation currently accepts audio files up to 50 MB.");
     const activeSession = await session();
@@ -393,7 +409,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       });
       if (saved.error) throw new Error("Could not save the " + name + " stem to private project storage: " + saved.error.message);
       const decoded = await decodeStemBlob(blob);
-      return [map[name], decoded.channels];
+      return [map[name], resampleChannels(decoded.channels, decoded.sampleRate, targetSampleRate)];
     }));
     const stems = Object.fromEntries(downloaded);
     if (Object.keys(stems).length !== names.length) throw new Error("Not all requested stem files were saved.");
@@ -979,7 +995,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     updatePlayhead();
   };
 
-  const addAudio = async (file, id, { role = "song", stemModel = null } = {}) => {
+  const addAudio = async (file, id, { role = "song", stemModel = null, autoSeparate = false } = {}) => {
     if (role !== "recording" && !project.canAddSong()) {
       status(`5-song limit reached. Remove a song or record a voice layer instead.`);
       return null;
@@ -997,13 +1013,18 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     if (role !== "recording") {
       try {
         let separated = null;
-        try { separated = await loadSavedHostedStems(id, selectedStemModel); } catch { separated = null; }
-        if (!separated) separated = await separateAudioHosted(file, id, selectedStemModel);
-        clip.stems = separated.stems;
-        track.stemModel = separated.stemModel;
-        track.stemLabels = { ...separated.stemLabels };
-        clip.peaks = computePeaks(mixSelectedStems(channels, clip.stems, track.enabledStems), 360);
-        status("Demucs separated " + Object.keys(clip.stems).length + " real stems for " + track.name + "; saved privately to this project.", "good");
+        if (id && stemModel) separated = await loadSavedHostedStems(id, selectedStemModel, buffer.sampleRate);
+        if (!separated && autoSeparate) separated = await separateAudioHosted(file, id, selectedStemModel, buffer.sampleRate);
+        if (separated) {
+          clip.stems = separated.stems;
+          track.stemModel = separated.stemModel;
+          track.stemLabels = { ...separated.stemLabels };
+          clip.peaks = computePeaks(mixSelectedStems(channels, clip.stems, track.enabledStems), 360);
+          status("Demucs separated " + Object.keys(clip.stems).length + " real stems for " + track.name + "; saved privately to this project.", "good");
+        } else {
+          clip.peaks = computePeaks(channels, 360);
+          status(autoSeparate ? "Song loaded without separated stems." : "Song loaded. Use Separate with AI on its track to create real stems.");
+        }
       } catch (e) {
         clip.peaks = computePeaks(channels, 360);
         status("Song loaded without separated stems: " + e.message, "error");
@@ -1098,7 +1119,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         if (!record?.blob) throw new Error("Saved file record missing.");
         const file = new File([record.blob], meta.name || record.name || "audio-file", { type: meta.type || record.type || record.blob.type || "application/octet-stream" });
         const savedTrack = previous?.tracks?.find((item) => item.sourceId === meta.id);
-        await addAudio(file, meta.id, { role, stemModel: savedTrack?.stemModel });
+        await addAudio(file, meta.id, { role, stemModel: savedTrack?.stemModel, autoSeparate: autoSeparateIds.has(meta.id) });
+        autoSeparateIds.delete(meta.id);
         loaded.add(meta.id);
         missingAssetsSet.delete(meta.id);
       } catch (e) {
@@ -1141,7 +1163,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         if (!record?.blob) throw new Error("Saved file record missing.");
         const file = new File([record.blob], meta.name || record.name || "audio-file", { type: meta.type || record.type || record.blob.type || "application/octet-stream" });
         const savedTrack = wsSession.audioStudio?.tracks?.find((item) => item.sourceId === meta.id);
-        await addAudio(file, meta.id, { role, stemModel: savedTrack?.stemModel });
+        await addAudio(file, meta.id, { role, stemModel: savedTrack?.stemModel, autoSeparate: autoSeparateIds.has(meta.id) });
+        autoSeparateIds.delete(meta.id);
         loaded.add(meta.id);
         missingAssetsSet.delete(meta.id);
       } catch (e) {
@@ -1429,7 +1452,13 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     stopPlayback(true);
     status("Adding songs to project storage…", "working");
     try {
-      await addFilesToProject(projectId, files, { silent: embedded });
+      const existingIds = new Set((getProject(projectId)?.files || []).map((item) => item.id));
+      const updatedProject = await addFilesToProject(projectId, files, { silent: embedded });
+      (updatedProject?.files || []).forEach((item) => {
+        if (item.id && !existingIds.has(item.id) && item.role !== "mix-export" && (String(item.type || "").startsWith("audio/") || AUDIO_FILE_RE.test(item.name || ""))) {
+          autoSeparateIds.add(item.id);
+        }
+      });
       await loadProjectAudio();
     } catch (e) {
       status("Could not save songs: " + e.message);
