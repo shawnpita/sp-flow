@@ -353,6 +353,40 @@ export async function requestGeneralAssistantReply(messages, appContext = null, 
   return reply;
 }
 
+/** Use live search for substantive information requests while keeping greetings and pure creative prompts fast. */
+export function shouldUseFlowResearch(prompt) {
+  const value = String(prompt || "").trim();
+  if (value.length < 16) return false;
+  if (/^(hi|hey|hello|yo|yoo|sup|thanks|thank you|ok|okay|cool|bet|lol|lmao|haha|good morning|good night)[!.?\\s]*$/i.test(value)) return false;
+  if (/\\b(research|search|look up|find sources|sources|citations?|references|verify|fact check|latest|current|today|this week|recent|news|price|pricing|cost|compare|comparison|reviews?|statistics|data|study|studies|papers?|maps?|near me|nearby|directions|best places|top places)\\b/i.test(value)) return true;
+  return value.length >= 28 && /^(who|what|when|where|why|how|which|is|are|was|were|does|do|did|can|should|will)\\b/i.test(value);
+}
+
+/** Retrieves real search results through the authenticated Edge Function; provider keys stay server-side. */
+export async function requestFlowResearch(prompt) {
+  const client = await db();
+  const { data, error } = await client.functions.invoke("sp-assistant", {
+    body: {
+      mode: isAdminProfile() ? "admin" : "member",
+      action: "research",
+      messages: [{ role: "user", content: String(prompt || "").slice(0, 500) }]
+    }
+  });
+  if (error) {
+    let detail = error.message || "Live research could not be completed.";
+    try {
+      const response = error.context;
+      if (response && typeof response.clone === "function") {
+        const payload = await response.clone().json();
+        detail = String(payload?.error || payload?.message || detail);
+      }
+    } catch { /* keep the SDK's error message */ }
+    throw new Error(detail);
+  }
+  if (!data?.ok || !data?.research) throw new Error(data?.error || "The research service returned no results.");
+  return data.research;
+}
+
 /** Builds a helpful local SP-Flow response for signed-in local Members when no cloud session token is active. */
 export function buildLocalMemberFlowReply(query, context = {}, decision = null, attachedChats = []) {
   const resolved = decision || buildShawnDecision(query, context);
