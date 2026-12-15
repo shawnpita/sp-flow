@@ -53,8 +53,11 @@ export function separateDemucsInBrowser(channels, model = "htdemucs", onProgress
     return Promise.reject(new Error("No audio was supplied for local separation."));
   }
 
-  const left = Float32Array.from(channels[0]);
-  const right = Float32Array.from(channels[1] || channels[0]);
+  // Transfer the existing buffers whenever possible. The caller does not need
+  // them after this request, and avoiding another full-song copy saves RAM.
+  const left = channels[0] instanceof Float32Array ? channels[0] : Float32Array.from(channels[0]);
+  const rightSource = channels[1] || channels[0];
+  const right = rightSource instanceof Float32Array ? rightSource : Float32Array.from(rightSource);
   if (left.length !== right.length) {
     return Promise.reject(new Error("The left and right audio channels have different lengths."));
   }
