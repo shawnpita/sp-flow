@@ -1047,8 +1047,10 @@ function ensureFlowPageStyles() {
     .flow-chat-log::before { content:""; position:sticky; z-index:0; top:0; display:block; flex:0 0 0; width:100%; height:0; pointer-events:none; opacity:0; }
     .flow-chat-log.is-processing { border-color:rgba(91,180,210,.28); box-shadow:inset 0 1px 0 rgba(255,255,255,.045),inset 0 0 38px rgba(0,0,0,.7),0 0 24px rgba(31,121,155,.075); }
     .flow-chat-log.is-processing::after { content:""; position:absolute; z-index:0; inset:0; pointer-events:none; border-radius:inherit; opacity:1; background:radial-gradient(ellipse at 12% 18%,rgba(32,133,171,.16),transparent 34%),radial-gradient(ellipse at 88% 76%,rgba(145,86,44,.12),transparent 38%),radial-gradient(ellipse at 52% 110%,rgba(45,90,125,.11),transparent 45%); animation:flowMessageAura 4.2s ease-in-out infinite alternate; }
+    .flow-chat-log.is-processing > .flow-action-card,.flow-chat-log.is-processing > .shawn-chip { position:relative; z-index:1; }
     @keyframes flowMessageAura { from { opacity:.35; transform:scale(.985); } to { opacity:.9; transform:scale(1.015); } }
     .hmpg-dark-mode .flow-chat-log { background:#05070a; border-color:rgba(130,156,182,.17); }
+    .flow-chat-log > * { position:relative; z-index:1; }
     .flow-chat-log .shawn-msg { position:relative; z-index:1; display:flex; max-width:88%; }
     .flow-chat-log .shawn-msg.assistant { align-self:flex-start; }
     .flow-chat-log .shawn-msg.user { align-self:flex-end; }
@@ -1176,7 +1178,7 @@ function ensureFlowPageStyles() {
     .flow-history-link:disabled,.flow-head-new-chat:disabled { opacity:.4; cursor:not-allowed; }
     .flow-history-empty { padding:16px 10px; color:rgba(226,232,240,.62); text-align:center; font:400 10px/1.6 "Inter",Arial,sans-serif; }
     .hmpg-dark-mode .flow-ai-card { background:rgba(10,15,20,.22); border-color:rgba(255,255,255,.14); }
-    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.045); }
+    .hmpg-dark-mode .flow-chat-log { background:#05070a; }
     .flow-mode-controls { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:11px; }
     .flow-mode-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:7px 11px; border:1px solid rgba(148,163,184,.28); border-radius:999px; background:rgba(148,163,184,.075); color:var(--ink-secondary,#64748b); font:inherit; font-size:11.5px; font-weight:650; white-space:nowrap; cursor:pointer; transition:background .2s ease,border-color .2s ease,color .2s ease,transform .2s ease; }
     .flow-mode-btn:hover { transform:translateY(-1px); }
@@ -1224,7 +1226,12 @@ function ensureFlowPageStyles() {
       .flow-empty-wordmark { font-size:clamp(72px,24vw,112px); }
       .flow-empty-rotator { font-size:13px; }
       .flow-empty-seed { min-height:32px; padding:0 10px; font-size:9px; }
-      .flow-chat-heading { margin-bottom:12px; }
+      .flow-chat-heading { gap:10px; margin-bottom:12px; }
+      .flow-avatar-frame { width:48px; height:48px; flex-basis:48px; }
+      .flow-heading-copy { gap:9px; }
+      .flow-heading-copy h2 { font-size:20px; }
+      .flow-process-label { max-width:calc(100vw - 178px); gap:6px; font-size:9px; }
+      .flow-presence { display:none; }
       .flow-action-card { align-items:flex-start; flex-direction:column; gap:10px; }
       .flow-action-cta { width:100%; }
       .flow-mode-controls { gap:6px; }
@@ -1910,12 +1917,13 @@ export const devShawnChatRoute = {
         return;
       }
       const open = event.target.closest("[data-flow-open-chat]");
-      if (open) switchConversation(open.dataset.flowOpenChat, { preserveDeck: true, direction: 1 });
+      if (open) switchConversation(open.dataset.flowOpenChat, { preserveDeck: true });
     });
     let attachedSwipeStart = null;
     log?.addEventListener("pointerdown", (event) => {
       if (event.pointerType === "mouse" || event.button !== 0) return;
       attachedSwipeStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      try { log.setPointerCapture(event.pointerId); } catch { /* Some browsers do not capture touch pointers. */ }
     });
     log?.addEventListener("pointerup", (event) => {
       if (!attachedSwipeStart || attachedSwipeStart.id !== event.pointerId) return;
