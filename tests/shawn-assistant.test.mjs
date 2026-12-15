@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildShawnDecision } from "../js/shawn-assistant.js";
+import { buildShawnDecision, resolveAssistantDisplayName } from "../js/shawn-assistant.js";
 
 const tools = [
   { id: "audio-remix", name: "Audio Remix Studio", categories: ["AUD"], pageLink: "#room/create?tool=audio-remix", acceptedFiles: ".wav,.mp3,.flac" },
@@ -48,4 +48,15 @@ test("Shawn never follows arbitrary external links stored on tool cards", () => 
   const decision = buildShawnDecision("Find an image editor", { tools: unsafeTools, projects: [] });
   assert.equal(decision.target.route, "room/create");
   assert.equal(decision.target.params.tool, "x-tool");
+});
+
+
+test("assistant display name follows the saved profile name", () => {
+  assert.equal(resolveAssistantDisplayName({ name: "Birungi Shawn" }), "Birungi Shawn");
+  assert.equal(resolveAssistantDisplayName({ name: "  Alex  " }), "Alex");
+});
+
+test("assistant display name has a safe fallback for an empty profile", () => {
+  assert.equal(resolveAssistantDisplayName({ name: "" }), "Assistant");
+  assert.equal(resolveAssistantDisplayName(null), "Assistant");
 });
