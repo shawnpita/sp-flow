@@ -1,6 +1,6 @@
 // Pure-JS stereo Mid/Side + crossover stem decomposition & selective remixing (100% browser-local, zero external APIs).
 
-export const STEM_KEYS = ["mainVoice", "backingVoice", "guitarKeys", "bass", "drums"];
+export const STEM_KEYS = ["mainVoice", "backingVoice", "guitarKeys", "bass", "drums", "piano"];
 
 export const STEM_META = {
   mainVoice: { id: "mainVoice", label: "Main Voice", short: "Lead", icon: "fa-solid fa-microphone", color: "#fb7185" },
@@ -8,6 +8,7 @@ export const STEM_META = {
   guitarKeys: { id: "guitarKeys", label: "Guitar & Keys", short: "Harmonic", icon: "fa-solid fa-guitar", color: "#38bdf8" },
   bass: { id: "bass", label: "Bass", short: "Low End", icon: "fa-solid fa-waveform-lines", color: "#f59e0b" },
   drums: { id: "drums", label: "Drums", short: "Rhythm", icon: "fa-solid fa-drum", color: "#10b981" },
+  piano: { id: "piano", label: "Piano", short: "Piano", icon: "fa-solid fa-keyboard", color: "#a3a3a3" },
 };
 
 export function createDefaultStemMask(enabled = true) {
@@ -17,15 +18,16 @@ export function createDefaultStemMask(enabled = true) {
     guitarKeys: enabled,
     bass: enabled,
     drums: enabled,
+    piano: enabled,
   };
 }
 
-export function allStemsEnabled(mask = {}) {
-  return STEM_KEYS.every((k) => mask[k] !== false);
+export function allStemsEnabled(mask = {}, availableKeys = STEM_KEYS) {
+  return availableKeys.every((k) => mask[k] !== false);
 }
 
-export function activeStemCount(mask = {}) {
-  return STEM_KEYS.filter((k) => mask[k] !== false).length;
+export function activeStemCount(mask = {}, availableKeys = STEM_KEYS) {
+  return availableKeys.filter((k) => mask[k] !== false).length;
 }
 
 // Flat-passband 4th-order Butterworth Biquad crossover (two cascaded 2nd-order biquads).
@@ -161,7 +163,7 @@ export function separateStems(channels, sampleRate = 44100) {
  * When all stems are enabled, returns original channels directly for zero coloration loss.
  */
 export function mixSelectedStems(originalChannels, stemMap, enabledMask) {
-  if (!enabledMask || allStemsEnabled(enabledMask)) {
+  if (!enabledMask || allStemsEnabled(enabledMask, Object.keys(stemMap || {}).filter((key) => STEM_KEYS.includes(key)))) {
     return originalChannels;
   }
   const active = STEM_KEYS.filter((k) => enabledMask[k] !== false);
