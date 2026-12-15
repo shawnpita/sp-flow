@@ -12,7 +12,9 @@ test("Creative Suite only receives bitmap image classification for supported ima
   assert.ok(!actionIds(["IMG", "VFX", "DSN"], { name: "clip.mp4", type: "video/mp4" }).includes("classify_image"));
 });
 
-test("audio transcription requires an audio project tool and an audio file", () => {
+test("audio transcription requires an audio project tool and has a compatible ASR fallback", () => {
+  const audio = getCompatibleAIActions(["AUD"], { name: "voice.wav", type: "audio/wav" }).find((item) => item.id === "transcribe_audio");
+  assert.equal(audio.fallbackModel, "@cf/openai/whisper-large-v3-turbo");
   assert.ok(actionIds(["AUD"], { name: "voice.wav", type: "audio/wav" }).includes("transcribe_audio"));
   assert.ok(!actionIds(["IMG", "VFX", "DSN"], { name: "voice.wav", type: "audio/wav" }).includes("transcribe_audio"));
   assert.ok(!actionIds(["AUD"], { name: "cover.png", type: "image/png" }).includes("transcribe_audio"));
