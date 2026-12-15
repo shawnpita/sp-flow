@@ -1266,6 +1266,33 @@ export const devShawnChatRoute = {
                 </div>
               </div>
             </div>
+            <section class="flow-resource-section" aria-label="Developer resource search">
+              <div class="flow-resource-heading">
+                <div><span class="flow-resource-eyebrow">Developer search</span><h3>Find open-source building blocks</h3><p>Search public GitHub projects and npm packages. Add useful results to Flow’s next message.</p></div>
+                <span class="flow-resource-source-tag">GitHub · npm · docs</span>
+              </div>
+              <div class="flow-resource-search">
+                <input type="search" class="flow-resource-input" id="flow-resource-query" placeholder="Search UI kits, CSS animations, chart libraries, JavaScript tools…" aria-label="Search developer resources" autocomplete="off" />
+                <button type="button" class="flow-resource-search-btn" id="flow-resource-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Search resources</button>
+              </div>
+              <p class="flow-resource-status" id="flow-resource-status" role="status" aria-live="polite">Search public repositories and packages, or open a trusted documentation source below.</p>
+              <div class="flow-resource-results" id="flow-resource-results"></div>
+              <button type="button" class="flow-resource-use" id="flow-resource-use">Use these results in chat</button>
+              <div class="flow-resource-links" aria-label="Developer documentation and open-source resources">
+                <a href="https://developer.mozilla.org/en-US/docs/Web" target="_blank" rel="noopener noreferrer">MDN Web Docs</a>
+                <a href="https://web.dev/learn/" target="_blank" rel="noopener noreferrer">web.dev Learn</a>
+                <a href="https://html.spec.whatwg.org/" target="_blank" rel="noopener noreferrer">WHATWG HTML</a>
+                <a href="https://www.w3.org/Style/CSS/" target="_blank" rel="noopener noreferrer">CSS Working Group</a>
+                <a href="https://tc39.es/" target="_blank" rel="noopener noreferrer">TC39 JavaScript</a>
+                <a href="https://caniuse.com/" target="_blank" rel="noopener noreferrer">Can I use</a>
+                <a href="https://github.com/" target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a href="https://www.npmjs.com/" target="_blank" rel="noopener noreferrer">npm</a>
+                <a href="https://www.jsdelivr.com/" target="_blank" rel="noopener noreferrer">jsDelivr</a>
+                <a href="https://unpkg.com/" target="_blank" rel="noopener noreferrer">unpkg</a>
+                <a href="https://esm.sh/" target="_blank" rel="noopener noreferrer">esm.sh</a>
+                <a href="https://stackoverflow.com/" target="_blank" rel="noopener noreferrer">Stack Overflow</a>
+              </div>
+            </section>
           </div>
         </section>
       </div>
