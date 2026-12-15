@@ -24,9 +24,13 @@ test("text review and sentiment accept only compatible text assets", () => {
   assert.ok(!actionIds(["DEV"], { name: "movie.mp4", type: "video/mp4" }).includes("review_text"));
 });
 
-test("file-kind detection does not treat unknown binaries as plain text", () => {
+test("file-kind detection rejects ambiguous video and vector image types", () => {
   assert.equal(getProjectFileKind({ name: "scene.blend", type: "application/octet-stream" }), "other");
   assert.equal(getProjectFileKind({ name: "notes.md", type: "" }), "text");
+  assert.equal(getProjectFileKind({ name: "recording.webm", type: "video/webm" }), "other");
+  assert.equal(getProjectFileKind({ name: "recording.webm", type: "audio/webm" }), "audio");
+  assert.equal(getProjectFileKind({ name: "vector.svg", type: "image/svg+xml" }), "text");
+  assert.equal(getProjectFileKind({ name: "fake.png", type: "image/svg+xml" }), "other");
 });
 
 test("chunking is bounded and overlaps adjacent chunks", () => {
