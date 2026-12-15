@@ -39,7 +39,7 @@ const SHAWN_CATEGORY_LABELS = {
 const SHAWN_ROUTE_LABELS = {
   home: "Home", explore: "Explore", "explore/saved": "Saved Tools",
   room: "Studio Room", "room/create": "Create Project", "room/workspace": "Project Workspace",
-  "audio-studio": "Audio Remix Studio", dev: "Dev Lab", "dev/shawn-chat": "AI Den",
+  "audio-studio": "Audio Remix Studio", dev: "Dev Lab", "dev/shawn-chat": "Flow",
   profile: "Profile", notifications: "Notifications"
 };
 const SHAWN_STOP_WORDS = new Set([
@@ -951,22 +951,22 @@ export const devShawnChatRoute = {
   parentTab: "dev",
   render: () => {
     if (!isAdminProfile()) return `
-      <header class="pg-header"><button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button><div><h1 class="pg-title">AI Den</h1><p class="pg-sub">Administrator access required</p></div></header>
-      <section class="pg-section"><div class="pg-card" style="padding:24px"><h2>Admin access required</h2><p>Unlock your Admin Profile to open the private AI Den.</p></div></section>`;
-    const assistantName = assistantEscapeHtml(getAssistantName());
+      <header class="pg-header"><button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button><div><h1 class="pg-title">Flow</h1><p class="pg-sub">Administrator access required</p></div></header>
+      <section class="pg-section"><div class="pg-card" style="padding:24px"><h2>Admin access required</h2><p>Unlock your Admin Profile to open Flow.</p></div></section>`;
     return `
+    <div class="flow-ai-den-page">
     <header class="pg-header">
       <button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button>
-      <div><h1 class="pg-title">${assistantName} AI Den</h1><p class="pg-sub">General-purpose AI · SP-Flow context aware</p></div>
+      <div><h1 class="pg-title">Flow</h1><p class="pg-sub">A general-purpose assistant for SP-Flow</p></div>
     </header>
     <section class="pg-section" style="max-width:760px; margin:0 auto; padding:20px;">
       <div class="pg-card" style="padding:24px; display:flex; flex-direction:column; gap:16px;">
         <div style="display:flex; align-items:center; gap:16px;">
           <div style="width:64px; height:64px; border-radius:50%; background:linear-gradient(135deg,#fc7a00,#ffb347); overflow:hidden; border:2px solid #fff; box-shadow:0 8px 20px rgba(252,122,0,0.3);">
-            <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="${assistantName} avatar" style="width:120%; height:120%; object-fit:cover; transform:translateY(3px);" />
+            <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Flow avatar" style="width:120%; height:120%; object-fit:cover; transform:translateY(3px);" />
           </div>
           <div>
-            <h2 style="margin:0 0 4px; font-size:20px;">${assistantName} Assistant</h2>
+            <h2 style="margin:0 0 4px; font-size:20px;">Flow</h2>
             <p id="dev-shawn-context" style="margin:0; color:var(--ink-secondary); font-size:13.5px;">Checking your local context…</p>
           </div>
         </div>
@@ -975,11 +975,12 @@ export const devShawnChatRoute = {
           <div class="shawn-msg assistant"><div class="shawn-msg-text">Welcome. I'm ${assistantName}, your general-purpose assistant. Ask me about anything, or ask for help using SP-Flow.</div></div>
         </div>
         <div style="display:flex; gap:10px;">
-          <input type="text" id="dev-shawn-input" aria-label="Ask ${assistantName}" placeholder="Ask anything — coding, learning, ideas, SP-Flow..." style="flex:1; min-width:0; padding:12px 16px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(255,255,255,0.6); font-size:14px; outline:none;" />
-          <button type="button" id="dev-shawn-send" aria-label="Send message to ${assistantName}" style="padding:0 20px; border-radius:999px; border:none; background:#fc7a00; color:#fff; font-weight:600; cursor:pointer;"><i class="fa-solid fa-paper-plane"></i> Send</button>
+          <input type="text" id="dev-shawn-input" aria-label="Ask Flow" placeholder="Ask Flow anything — coding, learning, ideas, SP-Flow..." style="flex:1; min-width:0; padding:12px 16px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(255,255,255,0.6); font-size:14px; outline:none;" />
+          <button type="button" id="dev-shawn-send" aria-label="Send message to Flow" style="padding:0 20px; border-radius:999px; border:none; background:#fc7a00; color:#fff; font-weight:600; cursor:pointer;"><i class="fa-solid fa-paper-plane"></i> Send</button>
         </div>
       </div>
     </section>
+    </div>
   `;
   },
   mount: (page) => {
@@ -995,14 +996,14 @@ export const devShawnChatRoute = {
       const context = getShawnContext();
       const name = getAssistantName();
       const route = SHAWN_ROUTE_LABELS[context.routeName] || context.routeName;
-      if (contextLabel) contextLabel.textContent = name + " · " + route + " · " + context.tools.length + " tools · " + context.projects.length + " projects";
+      if (contextLabel) contextLabel.textContent = "Flow · " + route + " · " + context.tools.length + " tools · " + context.projects.length + " projects";
       const heading = page.querySelector(".pg-header .pg-title");
       const assistantHeading = page.querySelector("#dev-shawn-log")?.parentElement?.querySelector("h2");
       const avatar = page.querySelector("#dev-shawn-log")?.parentElement?.querySelector("[data-shawn-avatar]");
-      if (heading) heading.textContent = name + " AI Den";
-      if (assistantHeading) assistantHeading.textContent = name + " Assistant";
-      if (avatar) avatar.alt = name + " avatar";
-      if (input) input.placeholder = "Ask anything — coding, learning, ideas, SP-Flow...";
+      if (heading) heading.textContent = "Flow";
+      if (assistantHeading) assistantHeading.textContent = "Flow";
+      if (avatar) avatar.alt = "Flow avatar";
+      if (input) input.placeholder = "Ask Flow anything — coding, learning, ideas, SP-Flow...";
     };
     const addBubble = (role, text) => {
       const message = document.createElement("div");
@@ -1029,7 +1030,7 @@ export const devShawnChatRoute = {
       try {
         const activeSession = await session();
         if (!activeSession?.access_token) {
-          throw new Error("Sign in with your approved Supabase Admin account in Profile → Admin Dashboard to use the AI Den.");
+          throw new Error("Sign in with your approved Supabase Admin account in Profile → Admin Dashboard to use Flow.");
         }
         const reply = await requestGeneralAssistantReply(history, getAssistantAppContext());
         replyBubble.textContent = reply;
