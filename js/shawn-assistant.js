@@ -1040,7 +1040,7 @@ function ensureFlowPageStyles() {
     .flow-action-cta:hover:not(:disabled) { transform:translateY(-1px); }
     .flow-action-cta:disabled { opacity:.58; cursor:wait; }
     .pg-page:has(.flow-ai-den-page) { overflow:hidden !important; padding:18px 20px 16px 122px !important; overscroll-behavior:none; }
-    .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; }
+    .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; max-width:none; }
     .flow-ai-den-page { position:relative; display:flex; flex-direction:column; height:100%; min-height:0; overflow:visible; }
     .flow-ai-den-page::before { content:""; position:absolute; z-index:0; inset:-12%; pointer-events:none; opacity:0; background:radial-gradient(ellipse at 49% 48%,rgba(56,189,248,.18),transparent 36%),radial-gradient(ellipse at 76% 58%,rgba(252,122,0,.12),transparent 40%),radial-gradient(ellipse at 18% 24%,rgba(168,85,247,.10),transparent 36%); transform:scale(.985); }
     .flow-ai-den-page.is-background-pulsing::before { animation:flowBackgroundPump 1.05s cubic-bezier(.2,.72,.2,1) both; }
@@ -1201,7 +1201,7 @@ function ensureFlowPageStyles() {
       .flow-code-pre { padding:12px; font-size:10px; }
     }
     @media (prefers-reduced-motion:reduce) {
-      .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *, .flow-chat-layout.is-pulsing * { animation:none !important; transition:none !important; }
+      .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *, .flow-chat-layout.is-pulsing *, .flow-ai-den-page.is-background-pulsing::before { animation:none !important; transition:none !important; }
     }
   `;
   document.head.appendChild(style);
@@ -1399,10 +1399,10 @@ export const devShawnChatRoute = {
       const fence = String.fromCharCode(96).repeat(3);
       const pattern = new RegExp("([a-zA-Z0-9_+#.-]*)[ \\t]*\\r?\\n([\\s\\S]*?)" + fence, "g");
       const prose = String(value || "").replace(new RegExp(fence + pattern.source, "g"), (_match, language, code) => {
-        blocks.push({ language: String(language || "text").toLowerCase(), code: String(code || "").replace(/\\s+$/, "") });
+        blocks.push({ language: String(language || "text").toLowerCase(), code: String(code || "").replace(/\s+$/, "") });
         return "\n[Code is available in the code viewport.]\n";
       });
-      return { prose: prose.replace(/\\n{3,}/g, "\n\n").trim(), blocks };
+      return { prose: prose.replace(/\n{3,}/g, "\n\n").trim(), blocks };
     };
     const renderCodeWorkspace = (chat) => {
       if (!codeViewport) return;
