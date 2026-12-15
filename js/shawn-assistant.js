@@ -370,7 +370,7 @@ export async function requestGeneralAssistantReply(messages, appContext = null, 
 /** Use live search for substantive information requests while keeping greetings and pure creative prompts fast. */
 export function shouldUseFlowResearch(prompt) {
   const value = String(prompt || "").trim();
-  if (value.length < 12) return false;
+  if (value.length < 8 && !/^@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*$/i.test(value)) return false;
   if (/^(hi|hey|hello|yo|yoo|sup|thanks|thank you|ok|okay|cool|bet|lol|lmao|haha|good morning|good night)[!.?\s]*$/i.test(value)) return false;
   if (/^(how are you|how old are you|what are you|who are you|what are you doing|what's up|how's it going|how have you been)\b/i.test(value)) return false;
   const explicitResearch = /\b(research|search|look up|look into|tell me about|overview of|background on|explain|find sources|sources|citations?|references|verify|fact check|latest|current|today|this week|recent|news|price|pricing|cost|compare|comparison|reviews?|statistics|data|study|studies|papers?|maps?|near me|nearby|directions|best places|top places)\b/i;
@@ -1313,7 +1313,7 @@ function setupShawnInteractions() {
     };
 
     try {
-      const history = Array.from(messagesEl.querySelectorAll(".shawn-msg"))
+      const history = Array.from(messagesEl.querySelectorAll(".shawn-msg:not(.flow-guide-typing)"))
         .map((item) => {
           const content = item.querySelector(".shawn-msg-text")?.textContent?.trim() || "";
           if (!content) return null;
