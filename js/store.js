@@ -1,8 +1,8 @@
 // js/store.js — Local IndexedDB binary storage, Workspace Sessions, Saved Items, Pending Room Demo, & Physical Folder Exporter.
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
 
-const DB_NAME = "sp_flow_db", DB_VERSION = 2;
-const STORE_PROJECT_FILES = "project_files", STORE_POUCH_FILES = "pouch_files", STORE_WORKSPACE_SESSIONS = "workspace_sessions";
+const DB_NAME = "sp_flow_db", DB_VERSION = 3;
+const STORE_PROJECT_FILES = "project_files", STORE_POUCH_FILES = "pouch_files", STORE_WORKSPACE_SESSIONS = "workspace_sessions", STORE_PROJECT_AI_VECTORS = "project_ai_vectors";
 const KEY_PROJECTS = "sp_projects_meta", KEY_USAGE = "sp_tool_usage", KEY_PROFILE = "sp_profile", KEY_POUCHES = "sp_pouches_meta";
 const KEY_SAVED = "sp_saved_items", KEY_PENDING_DEMO = "sp_pending_room_demo", KEY_ACTIVE_PROJECT = "sp_active_project_id";
 let dbPromise = null, supabaseAdminActive = false;
@@ -16,6 +16,11 @@ function openDB() {
       if (!idb.objectStoreNames.contains(STORE_PROJECT_FILES)) idb.createObjectStore(STORE_PROJECT_FILES, { keyPath: "id" });
       if (!idb.objectStoreNames.contains(STORE_POUCH_FILES)) idb.createObjectStore(STORE_POUCH_FILES, { keyPath: "id" });
       if (!idb.objectStoreNames.contains(STORE_WORKSPACE_SESSIONS)) idb.createObjectStore(STORE_WORKSPACE_SESSIONS, { keyPath: "projectId" });
+      if (!idb.objectStoreNames.contains(STORE_PROJECT_AI_VECTORS)) {
+        const vectors = idb.createObjectStore(STORE_PROJECT_AI_VECTORS, { keyPath: "id" });
+        vectors.createIndex("projectId", "projectId", { unique: false });
+        vectors.createIndex("fileId", "fileId", { unique: false });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -332,7 +337,7 @@ export function recordToolUsage(toolIds = []) {
 
 export const MAX_TOOLS_PER_PROJECT = 3;
 
-export async function createProject({ name, notes = "", toolIds = [], files = [] }) {
+export async function createProject({ name, notes = "", toolIds = [], files = [], aiCopilotEnabled = false }) {
   const uniqueTools = [...new Set(toolIds.filter(Boolean))].slice(0, MAX_TOOLS_PER_PROJECT);
   const projectId = uid("proj"), now = Date.now(), fileMeta = [];
   for (const item of files) {
@@ -344,7 +349,7 @@ export async function createProject({ name, notes = "", toolIds = [], files = []
     await idbPut(STORE_PROJECT_FILES, { id: fileId, projectId, name: fileName, folderPath, role, size: f.size, type: f.type || "application/octet-stream", blob: f, addedAt: now });
     fileMeta.push({ id: fileId, name: fileName, folderPath, role, size: f.size, type: f.type || "application/octet-stream", addedAt: now });
   }
-  const project = { id: projectId, name: String(name || "").trim() || "Untitled Project", notes: String(notes || "").trim(), toolIds: uniqueTools, primaryToolId: uniqueTools[0] || null, files: fileMeta, createdAt: now, updatedAt: now };
+  const project = { id: projectId, name: String(name || "").trim() || "Untitled Project", notes: String(notes || "").trim(), toolIds: uniqueTools, primaryToolId: uniqueTools[0] || null, files: fileMeta, aiCopilotEnabled: Boolean(aiCopilotEnabled), createdAt: now, updatedAt: now };
   const list = getProjects(); list.unshift(project); writeJSON(KEY_PROJECTS, list);
   setActiveProjectId(project.id);
   recordToolUsage(uniqueTools);
@@ -373,11 +378,41 @@ export async function addFilesToProject(projectId, files = [], { silent = false 
 
 export const getProjectFileRecord = (fileId) => idbGet(STORE_PROJECT_FILES, fileId);
 
+/** Project-local embedding records. Vectors stay in this browser's IndexedDB. */
+export async function getProjectAIEmbeddings(projectId) {
+  const all = await idbOp(STORE_PROJECT_AI_VECTORS, "readonly", (os) => os.getAll());
+  return (all || []).filter((item) => item.projectId === String(projectId || ""));
+}
+
+export async function saveProjectAIEmbeddings(projectId, fileId, records = []) {
+  const pid = String(projectId || ""), fid = String(fileId || "");
+  if (!pid || !fid) throw new Error("A project and file are required to save embeddings.");
+  const all = await idbOp(STORE_PROJECT_AI_VECTORS, "readonly", (os) => os.getAll());
+  await idbOp(STORE_PROJECT_AI_VECTORS, "readwrite", (os) => {
+    (all || []).filter((item) => item.projectId === pid && item.fileId === fid).forEach((item) => os.delete(item.id));
+    records.forEach((item) => {
+      if (Array.isArray(item.vector) && item.id && item.projectId === pid && item.fileId === fid) os.put(item);
+    });
+  });
+  return records.length;
+}
+
+export async function deleteProjectAIEmbeddings(projectId, fileId = "") {
+  const pid = String(projectId || ""), fid = String(fileId || "");
+  if (!pid) return;
+  const all = await idbOp(STORE_PROJECT_AI_VECTORS, "readonly", (os) => os.getAll());
+  await idbOp(STORE_PROJECT_AI_VECTORS, "readwrite", (os) => {
+    (all || []).filter((item) => item.projectId === pid && (!fid || item.fileId === fid)).forEach((item) => os.delete(item.id));
+  });
+}
+
 export async function deleteProjectFile(projectId, fileId) {
   const list = getProjects(), p = list.find((x) => x.id === projectId);
   if (!p) return null;
   p.files = (p.files || []).filter((f) => f.id !== fileId); p.updatedAt = Date.now();
-  await idbDelete(STORE_PROJECT_FILES, fileId); writeJSON(KEY_PROJECTS, list);
+  await idbDelete(STORE_PROJECT_FILES, fileId);
+  await deleteProjectAIEmbeddings(projectId, fileId);
+  writeJSON(KEY_PROJECTS, list);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project: p } }));
   return p;
 }
@@ -410,6 +445,7 @@ export function updateProjectInfo(projectId, patch = {}) {
   if (!p) return null;
   if (typeof patch.name === "string" && patch.name.trim()) p.name = patch.name.trim();
   if (typeof patch.notes === "string") p.notes = patch.notes.trim();
+  if (typeof patch.aiCopilotEnabled === "boolean") p.aiCopilotEnabled = patch.aiCopilotEnabled;
   p.updatedAt = Date.now(); writeJSON(KEY_PROJECTS, list);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project: p } }));
   return p;
@@ -418,6 +454,7 @@ export function updateProjectInfo(projectId, patch = {}) {
 export async function deleteProject(projectId) {
   const list = getProjects(), target = list.find((p) => p.id === projectId);
   for (const f of target?.files || []) await idbDelete(STORE_PROJECT_FILES, f.id);
+  await deleteProjectAIEmbeddings(projectId);
   await deleteWorkspaceSession(projectId);
   if (getActiveProjectId() === projectId) setActiveProjectId("");
   const next = list.filter((p) => p.id !== projectId); writeJSON(KEY_PROJECTS, next);
