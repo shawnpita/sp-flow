@@ -359,11 +359,14 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     if (!decoded || !Number.isFinite(decoded.duration)) throw new Error("The browser could not read this audio file.");
     if (decoded.duration > 8 * 60) throw new Error("Local Demucs currently supports tracks up to 8 minutes so each saved WAV stays within the project's 100 MB file limit.");
 
-    const left = decoded.getChannelData(0).slice();
-    const right = decoded.numberOfChannels > 1
-      ? decoded.getChannelData(1).slice()
-      : left.slice();
-    const modelChannels = resampleChannels([left, right], decoded.sampleRate, MODEL_SAMPLE_RATE);
+    // Keep one transferable copy only; release the decoded AudioBuffer before
+    // model inference so the browser does not hold duplicate full-song PCM.
+    const sourceLeft = Float32Array.from(decoded.getChannelData(0));
+    const sourceRight = decoded.numberOfChannels > 1
+      ? Float32Array.from(decoded.getChannelData(1))
+      : sourceLeft.slice();
+    const modelChannels = resampleChannels([sourceLeft, sourceRight], decoded.sampleRate, MODEL_SAMPLE_RATE);
+    decoded = null;
     const modelSize = model === "htdemucs_6s" ? "136 MB" : "166 MB";
     const modelLabel = model === "htdemucs_6s" ? "six-stem" : "four-stem";
     status("Preparing local Demucs " + modelLabel + " separation…", "working");
