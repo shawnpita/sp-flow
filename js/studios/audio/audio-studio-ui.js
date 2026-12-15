@@ -471,6 +471,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         manualTempoLocked: Boolean(t.manualTempoLocked),
         enabledStems: { ...t.enabledStems },
         stemLabels: { ...(t.stemLabels || {}) },
+        stemModel: t.stemModel || "htdemucs",
         clips: t.clips.map((c) => ({
           id: c.id,
           label: c.label || t.name,
@@ -613,6 +614,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       });
       if (item.enabledStems) t.enabledStems = { ...createDefaultStemMask(true), ...item.enabledStems };
       if (item.stemLabels) t.stemLabels = { ...item.stemLabels };
+      if (item.stemModel) t.stemModel = safeStemModel(item.stemModel);
 
       const srcAsset = t.sourceId ? sourceCache.get(t.sourceId) : null;
       if (Array.isArray(item.clips) && srcAsset) {
@@ -977,7 +979,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     updatePlayhead();
   };
 
-  const addAudio = async (file, id, { role = "song" } = {}) => {
+  const addAudio = async (file, id, { role = "song", stemModel = null } = {}) => {
     if (role !== "recording" && !project.canAddSong()) {
       status(`5-song limit reached. Remove a song or record a voice layer instead.`);
       return null;
@@ -989,22 +991,22 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     const track = project.addTrack(file.name.replace(/\.[^.]+$/, ""), { role });
     track.sourceId = id || "";
     const clip = project.addClip(track, { channels, sampleRate: buffer.sampleRate, delay: role === "recording" ? offset : 0 });
+    const selectedStemModel = safeStemModel(stemModel || $(".as-separation-model")?.value || "htdemucs");
+    track.stemModel = selectedStemModel;
 
     if (role !== "recording") {
       try {
-        status(`Analyzing & separating stems for ${track.name}…`, "working");
-        const out = await runSteps([{
-          id: "stems",
-          tool: TOOL,
-          capability: "audio.stems",
-          input: { channels, sampleRate: buffer.sampleRate, enabledStems: track.enabledStems, buckets: 360 },
-        }]);
-        clip.stems = out.stems.output.stems;
-        clip.peaks = out.stems.output.peaks;
-        track.aiFeatures = out.stems.output.features;
+        let separated = null;
+        try { separated = await loadSavedHostedStems(id, selectedStemModel); } catch { separated = null; }
+        if (!separated) separated = await separateAudioHosted(file, id, selectedStemModel);
+        clip.stems = separated.stems;
+        track.stemModel = separated.stemModel;
+        track.stemLabels = { ...separated.stemLabels };
+        clip.peaks = computePeaks(mixSelectedStems(channels, clip.stems, track.enabledStems), 360);
+        status("Demucs separated " + Object.keys(clip.stems).length + " real stems for " + track.name + "; saved privately to this project.", "good");
       } catch (e) {
         clip.peaks = computePeaks(channels, 360);
-        status(`Song loaded; stem split fallback active (${e.message}).`);
+        status("Song loaded without separated stems: " + e.message, "error");
       }
     } else {
       clip.peaks = computePeaks(channels, 360);
@@ -1095,7 +1097,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         const record = await getProjectFileRecord(meta.id);
         if (!record?.blob) throw new Error("Saved file record missing.");
         const file = new File([record.blob], meta.name || record.name || "audio-file", { type: meta.type || record.type || record.blob.type || "application/octet-stream" });
-        await addAudio(file, meta.id, { role });
+        const savedTrack = previous?.tracks?.find((item) => item.sourceId === meta.id);
+        await addAudio(file, meta.id, { role, stemModel: savedTrack?.stemModel });
         loaded.add(meta.id);
         missingAssetsSet.delete(meta.id);
       } catch (e) {
@@ -1137,7 +1140,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         const record = await getProjectFileRecord(meta.id);
         if (!record?.blob) throw new Error("Saved file record missing.");
         const file = new File([record.blob], meta.name || record.name || "audio-file", { type: meta.type || record.type || record.blob.type || "application/octet-stream" });
-        await addAudio(file, meta.id, { role });
+        const savedTrack = wsSession.audioStudio?.tracks?.find((item) => item.sourceId === meta.id);
+        await addAudio(file, meta.id, { role, stemModel: savedTrack?.stemModel });
         loaded.add(meta.id);
         missingAssetsSet.delete(meta.id);
       } catch (e) {
