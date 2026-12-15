@@ -36,11 +36,11 @@ export function getCompatibleAIActions(toolCategories = [], file = null) {
   return AI_CAPABILITY_DEFINITIONS.filter((item) => {
     if (item.id === "chat" || item.id === "improve_prompt" || item.id === "search_project") return true;
     if (!file) return false;
+    if (item.id === "draft_code_change") return kind === "text" && item.extensions.includes(ext);
     if (item.tools.length && !item.tools.some((category) => categories.has(category))) return false;
     if (item.id === "classify_image") return kind === "image" && item.extensions.includes(ext);
     if (item.id === "transcribe_audio") return kind === "audio";
     if (item.id === "classify_text") return kind === "text" && item.extensions.includes(ext);
-    if (item.id === "draft_code_change") return kind === "text" && item.extensions.includes(ext);
     if (item.id === "review_text" || item.id === "index_text") return kind === "text";
     return false;
   }).map((item) => ({ ...item }));
