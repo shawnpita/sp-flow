@@ -4,7 +4,7 @@ export const AI_CAPABILITY_DEFINITIONS = Object.freeze([
   { id: "chat", label: "Ask project copilot", input: "text+project-context", output: "text", model: "text-llm", tools: [] },
   { id: "improve_prompt", label: "Improve my prompt", input: "text", output: "text", model: "text-llm", tools: [] },
   { id: "classify_image", label: "Classify image objects", input: "bitmap-image", output: "labels", model: "@cf/microsoft/resnet-50", tools: ["IMG", "VFX"], extensions: [".png", ".jpg", ".jpeg", ".webp"] },
-  { id: "transcribe_audio", label: "Transcribe audio", input: "audio-file", output: "transcript", model: "@cf/openai/whisper", tools: ["AUD"], extensions: [".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"] },
+  { id: "transcribe_audio", label: "Transcribe audio", input: "audio-file", output: "transcript", model: "@cf/openai/whisper", fallbackModel: "@cf/openai/whisper-large-v3-turbo", tools: ["AUD"], extensions: [".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"] },
   { id: "classify_text", label: "Detect text sentiment", input: "plain-text", output: "sentiment-label", model: "@cf/huggingface/distilbert-sst-2-int8", tools: ["DSN", "DEV"], extensions: [".txt", ".md", ".csv"] },
   { id: "review_text", label: "Review / repair text or code", input: "plain-text", output: "revised-text-copy", model: "text-llm", tools: ["DSN", "DEV"] },
   { id: "index_text", label: "Index file for project search", input: "plain-text", output: "local-vector-records", model: "@cf/google/embeddinggemma-300m", tools: [] },
