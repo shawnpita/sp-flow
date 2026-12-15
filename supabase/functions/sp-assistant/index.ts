@@ -509,7 +509,7 @@ function researchSourceMentionsExactHandle(source: FlowResearchSource, handle: s
   let url = source.url || "";
   try { url = decodeURIComponent(url); } catch { /* keep the encoded URL */ }
   const haystack = [source.title, url, source.snippet].join(" ").toLowerCase();
-  const tokens = haystack.match(/[a-z0-9][a-z0-9._-]*/g) || [];
+  const tokens: string[] = haystack.match(/[a-z0-9][a-z0-9._-]*/g) || [];
   return tokens.includes(handle.toLowerCase());
 }
 
