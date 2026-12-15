@@ -158,20 +158,30 @@ function projectContextSummary(input: unknown) {
 
 type Message = { role: "system" | "user" | "assistant"; content: string };
 
-function cleanMessages(input: unknown, maxChars = 28_000): Message[] {
+function cleanMessages(input: unknown, maxChars = 48_000): Message[] {
   const raw = Array.isArray(input) ? input.slice(-16) : [];
   const messages = raw.map((item) => {
     const entry = record(item);
     const role = entry.role === "assistant" ? "assistant" : entry.role === "user" ? "user" : "";
-    const content = clean(entry.content, 4500);
+    const content = clean(entry.content, 12_000);
     return role && content ? { role, content } as Message : null;
   }).filter((item): item is Message => Boolean(item));
   if (!messages.length || messages[messages.length - 1].role !== "user") {
     throw new Error("Send a message before requesting an answer.");
   }
-  const total = messages.reduce((sum, item) => sum + item.content.length, 0);
-  if (total > maxChars) throw new Error("This conversation is too long. Start a new chat or shorten the last message.");
-  return messages;
+  // Preserve the newest complete messages and discard only older context when the request grows too large.
+  const recent: Message[] = [];
+  let total = 0;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const item = messages[index];
+    if (total + item.content.length > maxChars) break;
+    recent.unshift(item);
+    total += item.content.length;
+  }
+  if (!recent.length || recent[recent.length - 1].role !== "user") {
+    throw new Error("The latest message is too large to process. Shorten it and try again.");
+  }
+  return recent;
 }
 
 function providerUrl(model: string) {
