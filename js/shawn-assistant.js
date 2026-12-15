@@ -3623,7 +3623,11 @@ export const devShawnChatRoute = {
       const title = document.createElement("strong");
       title.textContent = "Research workspace";
       const subtitle = document.createElement("small");
-      subtitle.textContent = state.provider ? "Searching with " + state.provider : "Sources and context appear as they are found";
+      const queryLabel = state.searchType === "social_handle" && state.target
+        ? "Exact handle: @" + String(state.target)
+        : state.query ? "Query: " + String(state.query).slice(0, 90) : "";
+      subtitle.textContent = [queryLabel, state.provider ? "Searching with " + state.provider : "Sources and context appear as they are found"]
+        .filter(Boolean).join(" · ");
       titleWrap.append(kicker, title, subtitle);
       const count = document.createElement("span");
       count.className = "flow-research-count";
@@ -4568,10 +4572,15 @@ export const devShawnChatRoute = {
       }));
       return JSON.stringify({
         query: research.query || "",
+        searchType: research.searchType || "",
+        target: research.target || "",
+        platform: research.platform || "",
+        exactMatchCount: Number(research.exactMatchCount) || 0,
         provider: research.provider || "",
         searchedAt: research.searchedAt || "",
         sources: records,
         maps: research.maps || null,
+        emptyMessage: research.emptyMessage || "",
         note: research.note || ""
       }).slice(0, 15_500);
     };
@@ -4673,6 +4682,9 @@ export const devShawnChatRoute = {
               busy: true,
               error: false,
               status: "Understanding what needs to be checked",
+              query: typedValue,
+              searchType: "",
+              target: "",
               provider: "",
               sources: [],
               maps: null,
@@ -4688,8 +4700,13 @@ export const devShawnChatRoute = {
               researchState.emptyMessage = "Flow is searching public sources. Verified links will appear here as they arrive.";
               if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
               const research = await requestFlowResearch(typedValue);
+              researchState.query = research.query || typedValue;
+              researchState.searchType = research.searchType || "";
+              researchState.target = research.target || "";
+              researchState.platform = research.platform || "";
               researchState.provider = research.provider || "Public web sources";
               researchState.note = research.note || "";
+              researchState.emptyMessage = research.emptyMessage || "";
               const sources = Array.isArray(research.sources) ? research.sources : [];
               for (let index = 0; index < sources.length; index++) {
                 await addResearchSource(conversation, researchState, sources[index], "Adding source " + (index + 1) + " of " + sources.length);
@@ -4698,9 +4715,11 @@ export const devShawnChatRoute = {
               researchState.busy = false;
               researchState.status = sources.length
                 ? "Research ready · " + sources.length + " source" + (sources.length === 1 ? "" : "s") + " checked"
-                : research.maps ? "Location search ready · no web pages returned" : "Search complete · no usable pages returned";
+                : research.searchType === "social_handle"
+                  ? "No exact indexed profile matches"
+                  : research.maps ? "Location search ready · no web pages returned" : "Search complete · no usable pages returned";
               researchState.note = research.note || "Open source links to check the original material.";
-              researchState.emptyMessage = "No web pages were returned. Use the Maps link or try a more specific search.";
+              researchState.emptyMessage = research.emptyMessage || "No web pages were returned. Use the Maps link or try a more specific search.";
               if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
               researchContext = buildResearchContext(research);
             } catch (researchError) {
