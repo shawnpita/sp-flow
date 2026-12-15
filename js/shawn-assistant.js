@@ -1373,13 +1373,222 @@ export const devShawnChatRoute = {
     let progressTimer = null;
     let decelerationTimer = null;
     let completionTimer = null;
+    let pendingResourceContext = [];
+
+    const parseFlowCodeBlocks = (source) => {
+      const parts = [];
+      const files = [];
+      const pattern = /\x60{3}([^\n\x60]*)\n([\s\S]*?)\x60{3}/g;
+      const extensions = { html: "html", htm: "html", css: "css", js: "js", javascript: "js", mjs: "mjs", ts: "ts", typescript: "ts", jsx: "jsx", tsx: "tsx", json: "json", python: "py", py: "py", sql: "sql", bash: "sh", sh: "sh" };
+      const defaults = { html: "index.html", htm: "index.html", css: "styles.css", js: "script.js", javascript: "script.js", mjs: "script.mjs", ts: "app.ts", typescript: "app.ts", jsx: "App.jsx", tsx: "App.tsx", json: "data.json", python: "main.py", py: "main.py", sql: "query.sql", bash: "run.sh", sh: "run.sh" };
+      let cursor = 0, match;
+      const names = new Map();
+      while ((match = pattern.exec(source))) {
+        let before = source.slice(cursor, match.index);
+        const header = String(match[1] || "").trim();
+        const language = (header.match(/^[a-z0-9+#.-]+/i)?.[0] || "text").toLowerCase();
+        const named = header.match(/(?:file|filename|path)\s*=\s*["']?([^"'\s]+)["']?/i);
+        const heading = before.match(/(?:^|\n)#{1,4}\s+([^\n]+?)\s*$/);
+        const headingFile = heading?.[1]?.match(/([\w./-]+\.(?:html?|css|m?js|tsx?|jsx?|json|py|sql|sh|ya?ml))/i)?.[1];
+        let fileName = named?.[1] || headingFile || defaults[language] || ("snippet." + (extensions[language] || language.replace(/[^a-z0-9]/g, "") || "txt"));
+        if (!named && headingFile && heading) before = before.slice(0, heading.index).trimEnd();
+        const baseName = fileName;
+        const count = names.get(baseName) || 0;
+        names.set(baseName, count + 1);
+        if (count) {
+          const dot = baseName.lastIndexOf(".");
+          fileName = (dot > 0 ? baseName.slice(0, dot) : baseName) + "-" + (count + 1) + (dot > 0 ? baseName.slice(dot) : "");
+        }
+        const file = { fileName: fileName.slice(0, 120), language, content: String(match[2] || "").replace(/\r\n/g, "\n") };
+        parts.push({ type: "text", content: before }, { type: "code", file });
+        files.push(file);
+        cursor = pattern.lastIndex;
+      }
+      parts.push({ type: "text", content: source.slice(cursor) });
+      return { parts, files };
+    };
+
+    const buildFlowPreviewDocument = (files) => {
+      const webFiles = files.filter((file) => ["html", "htm", "css", "js", "javascript", "mjs"].includes(file.language));
+      if (!webFiles.length) return "";
+      const htmlFile = webFiles.find((file) => ["html", "htm"].includes(file.language));
+      const styles = webFiles.filter((file) => file.language === "css").map((file) => file.content).join("\n");
+      const scripts = webFiles.filter((file) => ["js", "javascript", "mjs"].includes(file.language)).map((file) => file.content).join("\n;\n");
+      let documentText = htmlFile?.content || "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body><main id=\"app\"></main></body></html>";
+      if (htmlFile && !/<html[\s>]|<!doctype/i.test(documentText)) {
+        documentText = "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body>" + documentText + "</body></html>";
+      }
+      const policy = "default-src 'none'; img-src data: blob: https:; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://esm.sh; connect-src https://cdn.jsdelivr.net https://unpkg.com https://esm.sh; media-src data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'";
+      const securityMeta = '<meta http-equiv="Content-Security-Policy" content="' + policy + '">';
+      if (/<head[^>]*>/i.test(documentText)) documentText = documentText.replace(/<head([^>]*)>/i, "<head$1>" + securityMeta);
+      else if (/<html[^>]*>/i.test(documentText)) documentText = documentText.replace(/<html([^>]*)>/i, "<html$1><head>" + securityMeta + "</head>");
+      else documentText = "<head>" + securityMeta + "</head>" + documentText;
+      if (styles) {
+        const styleTag = "<style>\n" + styles + "\n</style>";
+        if (/<\/head>/i.test(documentText)) documentText = documentText.replace(/<\/head>/i, styleTag + "</head>");
+        else documentText = styleTag + documentText;
+      }
+      if (scripts) {
+        const safeScripts = scripts.replace(/<\/script/gi, "<\\/script");
+        const scriptTag = "<script>\n" + safeScripts + "\n</script>";
+        if (/<\/body>/i.test(documentText)) documentText = documentText.replace(/<\/body>/i, scriptTag + "</body>");
+        else documentText += scriptTag;
+      }
+      return documentText;
+    };
+
+    const renderCodeCard = (file, allFiles) => {
+      const card = document.createElement("section");
+      card.className = "flow-code-card";
+      const head = document.createElement("div");
+      head.className = "flow-code-head";
+      const title = document.createElement("strong");
+      title.textContent = file.fileName;
+      const language = document.createElement("span");
+      language.className = "flow-code-language";
+      language.textContent = file.language;
+      head.append(title, language);
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.textContent = file.content;
+      pre.appendChild(code);
+      const actions = document.createElement("div");
+      actions.className = "flow-code-actions";
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "flow-code-btn";
+      copy.textContent = "Copy file";
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(file.content);
+          copy.textContent = "Copied";
+        } catch {
+          const area = document.createElement("textarea");
+          area.value = file.content;
+          area.style.position = "fixed";
+          area.style.opacity = "0";
+          document.body.appendChild(area);
+          area.select();
+          try { document.execCommand("copy"); copy.textContent = "Copied"; } catch { copy.textContent = "Copy failed"; }
+          area.remove();
+        }
+        window.setTimeout(() => { copy.textContent = "Copy file"; }, 1500);
+      });
+      actions.appendChild(copy);
+
+      const download = document.createElement("button");
+      download.type = "button";
+      download.className = "flow-code-btn";
+      download.textContent = "Download";
+      download.addEventListener("click", () => {
+        const blob = new Blob([file.content], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = file.fileName.split("/").pop() || "flow-code.txt";
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      });
+      actions.appendChild(download);
+
+      const hasWebCode = allFiles.some((item) => ["html", "htm", "css", "js", "javascript", "mjs"].includes(item.language));
+      if (hasWebCode) {
+        const run = document.createElement("button");
+        run.type = "button";
+        run.className = "flow-code-btn";
+        run.textContent = "Run preview";
+        const preview = document.createElement("div");
+        preview.className = "flow-preview-panel";
+        preview.hidden = true;
+        const previewHead = document.createElement("div");
+        previewHead.className = "flow-preview-head";
+        const previewTitle = document.createElement("strong");
+        previewTitle.textContent = "Browser preview";
+        const close = document.createElement("button");
+        close.type = "button";
+        close.className = "flow-code-btn";
+        close.textContent = "Close preview";
+        close.addEventListener("click", () => { preview.hidden = true; preview.replaceChildren(); run.textContent = "Run preview"; });
+        previewHead.append(previewTitle, close);
+        const note = document.createElement("p");
+        note.className = "flow-preview-note";
+        note.textContent = "Runs in an isolated browser frame. App storage and the parent page are not exposed; external requests are limited to common public package CDNs.";
+        preview.append(previewHead, note);
+        run.addEventListener("click", () => {
+          if (!preview.hidden) { preview.hidden = true; preview.replaceChildren(); run.textContent = "Run preview"; return; }
+          const output = buildFlowPreviewDocument(allFiles);
+          if (!output || output.length > 180000) {
+            preview.hidden = false;
+            const error = document.createElement("p");
+            error.className = "flow-preview-error";
+            error.textContent = "This preview is too large or does not contain browser-ready HTML, CSS or JavaScript.";
+            preview.appendChild(error);
+            run.textContent = "Preview unavailable";
+            return;
+          }
+          preview.hidden = false;
+          const iframe = document.createElement("iframe");
+          iframe.className = "flow-preview-frame";
+          iframe.title = "Isolated Flow code preview";
+          iframe.setAttribute("sandbox", "allow-scripts");
+          iframe.setAttribute("referrerpolicy", "no-referrer");
+          iframe.srcdoc = output;
+          preview.appendChild(iframe);
+          run.textContent = "Restart preview";
+        });
+        actions.appendChild(run);
+        card.appendChild(preview);
+      }
+      card.append(head, pre, actions);
+      return card;
+    };
 
     const renderBubble = (role, text, targetLog = log) => {
       const message = document.createElement("div");
       message.className = "shawn-msg " + role;
       const bubble = document.createElement("div");
       bubble.className = "shawn-msg-text";
-      bubble.textContent = String(text || "");
+      const content = String(text || "");
+      if (role === "assistant") {
+        const toolbar = document.createElement("div");
+        toolbar.className = "flow-message-toolbar";
+        const copyAll = document.createElement("button");
+        copyAll.type = "button";
+        copyAll.className = "flow-message-copy";
+        copyAll.textContent = "Copy response";
+        copyAll.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(content);
+            copyAll.textContent = "Copied";
+          } catch {
+            const area = document.createElement("textarea");
+            area.value = content;
+            area.style.position = "fixed";
+            area.style.opacity = "0";
+            document.body.appendChild(area);
+            area.select();
+            try { document.execCommand("copy"); copyAll.textContent = "Copied"; } catch { copyAll.textContent = "Copy failed"; }
+            area.remove();
+          }
+          window.setTimeout(() => { copyAll.textContent = "Copy response"; }, 1500);
+        });
+        toolbar.appendChild(copyAll);
+        bubble.appendChild(toolbar);
+        const parsed = parseFlowCodeBlocks(content);
+        parsed.parts.forEach((part) => {
+          if (part.type === "code") bubble.appendChild(renderCodeCard(part.file, parsed.files));
+          else if (part.content) {
+            const paragraph = document.createElement("div");
+            paragraph.className = "flow-message-text";
+            paragraph.textContent = part.content;
+            bubble.appendChild(paragraph);
+          }
+        });
+      } else {
+        bubble.textContent = content;
+      }
       message.appendChild(bubble);
       targetLog.appendChild(message);
       return bubble;
