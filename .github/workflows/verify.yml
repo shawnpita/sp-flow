@@ -27,4 +27,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Supabase Edge Function
-        run: deno check supabase/functions/sp-push/index.ts supabase/scripts/generate-vapid-keys.ts
+        run: deno check supabase/functions/sp-push/index.ts supabase/functions/sp-assistant/index.ts supabase/scripts/generate-vapid-keys.ts
