@@ -73,9 +73,9 @@ The default subscription selects all six types. Each device can change its own p
 
 ## 1. Configure local AI source separation
 
-Audio Remix Studio now uses **HT-Demucs ONNX directly in the browser**. The model runs on the user's own device through ONNX Runtime Web; the original song is not uploaded to Replicate or another processing service, and no Replicate credit is required.
+Audio Remix Studio uses **SCNet ONNX directly in the browser**. The model runs on the user's own device through ONNX Runtime Web; the original song is not uploaded to Replicate or another processing service, and no Replicate credit is required.
 
-The four-stem model separates vocals, drums, bass, and other instruments. The optional six-stem model also provides guitar and piano. The first use downloads the model from Hugging Face (about 166 MB for four stems or 136 MB for six stems); the browser can cache it for later runs. The audio is processed locally in 7.8-second chunks.
+The four-stem model separates vocals, drums, bass, and other instruments. Its FP32 ONNX model is about 45 MB (the FP16 file is smaller but is not used by the current WASM path). The model is downloaded from Hugging Face on first use and can be cached by the browser. The audio is processed locally in overlapping chunks. SCNet is a much smaller browser-oriented model than HT-Demucs, with a modest trade-off in benchmark separation quality.
 
 The app still saves the resulting WAV stems into the private `sp-audio-stems` bucket so project sessions can restore them. Only the separated stem files are uploaded for project persistence; the source is not uploaded by the separation routine. This uses the project's Supabase Storage quota.
 
@@ -91,7 +91,7 @@ The active SP-Flow Supabase project already has these migrations applied. The ou
 
 ## 3. Local model and device requirements
 
-- The four-stem model is approximately 166 MB; the six-stem model is approximately 136 MB.
+- The four-stem SCNet model is approximately 45 MB for the WASM runtime. The former HT-Demucs worker is no longer the active separation path.
 - The ONNX model uses about 1.1 GB of RAM in the upstream CPU benchmark. Browser WASM performance depends heavily on the device; slower CPUs and devices with 4 GB RAM may take a long time or run out of memory.
 - Keep the browser tab open until separation and private stem storage finish. The first run downloads the model; subsequent runs may use the browser cache.
 - The model is distributed by the ONNX publisher under MIT terms. Preserve the model attribution and license notices if redistributing the model or the application. Verify upstream model terms before commercial redistribution.
