@@ -351,8 +351,8 @@ Deno.serve(async (request: Request) => {
       const total = texts.reduce((sum, item) => sum + item.length, 0);
       if (!texts.length || total > 18_000) return json({ ok: false, error: "Provide up to 12 non-empty text chunks totalling 18 KB or less." }, 400, corsState.headers);
       const result = await callCloudflare(EMBEDDING_MODEL, { text: texts });
-      const vectors = Array.isArray(record(result).data) ? record(result).data : [];
-      if (vectors.length !== texts.length || vectors.some((item) => !Array.isArray(item))) {
+      const vectors = Array.isArray(record(result).data) ? record(result).data as unknown[] : [];
+      if (vectors.length !== texts.length || vectors.some((item: unknown) => !Array.isArray(item))) {
         return json({ ok: false, error: "The embedding service returned an unexpected vector format." }, 502, corsState.headers);
       }
       return json({ ok: true, action, vectors, model: EMBEDDING_MODEL }, 200, corsState.headers);
