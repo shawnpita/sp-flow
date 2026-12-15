@@ -965,13 +965,13 @@ function ensureFlowPageStyles() {
   const style = document.createElement("style");
   style.id = "flow-page-styles";
   style.textContent = `
-    .flow-ai-den-page .flow-chat-section { width:100%; max-width:820px; margin:0 auto; padding:42px 20px 30px; }
+    .flow-ai-den-page .flow-chat-section { width:100%; max-width:1160px; margin:0 auto; padding:28px 20px 30px; }
     .flow-ai-card {
       position:relative; isolation:isolate; overflow:hidden; padding:0 !important;
       height:min(740px,calc(100dvh - 190px)); min-height:500px; max-height:calc(100dvh - 120px);
-      border-radius:30px; border:1px solid rgba(255,255,255,.28);
-      background:var(--glass-surface,rgba(255,255,255,.62));
-      -webkit-backdrop-filter:blur(30px) saturate(175%); backdrop-filter:blur(30px) saturate(175%);
+      border-radius:40px; border:1px solid rgba(255,255,255,.22);
+      background:rgba(255,255,255,.20);
+      -webkit-backdrop-filter:blur(34px) saturate(185%); backdrop-filter:blur(34px) saturate(185%);
       --flow-glow-blur:0px; --flow-glow-alpha:0; --flow-warm-alpha:0;
       --flow-inner-blur:0px; --flow-inner-alpha:0;
       box-shadow:var(--glass-shadow,0 20px 50px rgba(15,23,42,.12)),
@@ -1006,16 +1006,16 @@ function ensureFlowPageStyles() {
     .flow-presence { display:inline-flex; align-items:center; gap:7px; flex:0 0 auto; color:var(--ink-secondary); font-size:11px; font-weight:650; }
     .flow-presence i { width:7px; height:7px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 4px rgba(34,197,94,.12); }
     .flow-ai-card .pg-divider { margin:18px 0; opacity:.6; }
-    .flow-chat-log { display:flex; flex:1 1 auto; flex-direction:column; gap:13px; height:0; min-height:0; max-height:none; overflow-y:auto; padding:18px; border:1px solid rgba(255,255,255,.22); border-radius:25px; background:rgba(255,255,255,.16); -webkit-backdrop-filter:blur(24px) saturate(170%); backdrop-filter:blur(24px) saturate(170%); box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 24px rgba(255,255,255,.035); scrollbar-width:thin; overscroll-behavior:contain; }
-    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.055); border-color:rgba(255,255,255,.13); }
+    .flow-chat-log { display:flex; flex:1 1 auto; flex-direction:column; gap:13px; height:0; min-height:0; max-height:none; overflow-y:auto; padding:20px; border:1px solid rgba(255,255,255,.18); border-radius:34px; background:rgba(255,255,255,.075); -webkit-backdrop-filter:blur(28px) saturate(185%); backdrop-filter:blur(28px) saturate(185%); box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 0 24px rgba(255,255,255,.025); scrollbar-width:thin; overscroll-behavior:contain; }
+    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.035); border-color:rgba(255,255,255,.10); }
     .flow-chat-log .shawn-msg { display:flex; max-width:88%; }
     .flow-chat-log .shawn-msg.assistant { align-self:flex-start; }
     .flow-chat-log .shawn-msg.user { align-self:flex-end; }
-    .flow-chat-log .shawn-msg-text { padding:13px 17px; border:1px solid rgba(255,255,255,.22); border-radius:25px; font-family:"Inter",Arial,sans-serif; font-size:13.5px; font-weight:400; line-height:1.62; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-backdrop-filter:blur(18px) saturate(155%); backdrop-filter:blur(18px) saturate(155%); box-shadow:inset 0 1px 0 rgba(255,255,255,.13); }
-    .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:var(--ink-primary,#0f172a); background:rgba(255,255,255,.30); border-top-left-radius:10px; }
-    .hmpg-dark-mode .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:#f8fafc; background:rgba(255,255,255,.085); border-color:rgba(255,255,255,.13); }
-    .flow-chat-log .shawn-msg.user .shawn-msg-text { color:#fff; background:rgba(252,122,0,.82); border-color:rgba(255,255,255,.28); border-top-right-radius:10px; box-shadow:0 5px 18px rgba(252,122,0,.20),inset 0 1px 0 rgba(255,255,255,.24); }
-    .flow-composer { margin-top:14px; padding:13px; border:1px solid rgba(148,163,184,.2); border-radius:20px; background:rgba(148,163,184,.055); }
+    .flow-chat-log .shawn-msg-text { padding:14px 18px; border:1px solid rgba(255,255,255,.18); border-radius:30px; font-family:"Inter",Arial,sans-serif; font-size:13.5px; font-weight:400; line-height:1.62; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-backdrop-filter:blur(22px) saturate(170%); backdrop-filter:blur(22px) saturate(170%); box-shadow:inset 0 1px 0 rgba(255,255,255,.12); }
+    .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:var(--ink-primary,#0f172a); background:rgba(255,255,255,.16); border-top-left-radius:13px; }
+    .hmpg-dark-mode .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:#f8fafc; background:rgba(255,255,255,.055); border-color:rgba(255,255,255,.10); }
+    .flow-chat-log .shawn-msg.user .shawn-msg-text { color:#fff; background:rgba(252,122,0,.68); border-color:rgba(255,255,255,.22); border-top-right-radius:13px; box-shadow:0 5px 18px rgba(252,122,0,.15),inset 0 1px 0 rgba(255,255,255,.18); }
+    .flow-composer { flex:0 0 auto; margin-top:14px; padding:14px; border:1px solid rgba(255,255,255,.16); border-radius:28px; background:rgba(255,255,255,.055); -webkit-backdrop-filter:blur(20px) saturate(155%); backdrop-filter:blur(20px) saturate(155%); }
     .flow-action-card {
       display:flex; align-items:center; gap:14px; margin-top:12px; padding:14px 16px;
       border:1px solid rgba(56,189,248,.24); border-radius:22px;
@@ -1033,6 +1033,45 @@ function ensureFlowPageStyles() {
     }
     .flow-action-cta:hover:not(:disabled) { transform:translateY(-1px); }
     .flow-action-cta:disabled { opacity:.58; cursor:wait; }
+    .flow-ai-den-page { position:relative; }
+    .flow-ai-den-page .pg-head { position:relative; z-index:30; }
+    .flow-ai-den-page .pg-head-right { display:flex; align-items:center; gap:8px; }
+    .flow-head-new-chat { display:inline-flex; align-items:center; gap:8px; min-height:38px; padding:0 14px; border:1px solid rgba(148,163,184,.24); border-radius:999px; background:rgba(255,255,255,.08); color:inherit; font:600 11px "Inter",Arial,sans-serif; cursor:pointer; }
+    .flow-head-new-chat:hover { border-color:rgba(56,189,248,.45); background:rgba(255,255,255,.13); }
+    .flow-chat-layout { position:relative; display:grid; grid-template-columns:176px 58px minmax(0,1fr); align-items:stretch; gap:0; width:100%; }
+    .flow-linked-rail { position:relative; z-index:2; display:flex; flex-direction:column; gap:11px; min-width:0; height:min(740px,calc(100dvh - 160px)); min-height:500px; padding:12px 0 12px 2px; }
+    .flow-linked-head { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 8px 8px; color:var(--ink-secondary); font:700 9px "Inter",Arial,sans-serif; letter-spacing:.13em; text-transform:uppercase; }
+    .flow-linked-count { color:#38bdf8; font-size:9px; letter-spacing:.04em; }
+    .flow-linked-list { display:flex; flex:1; flex-direction:column; gap:10px; min-height:0; overflow:auto; padding:2px 6px 8px 2px; scrollbar-width:thin; }
+    .flow-linked-empty { margin:0; padding:13px 11px; border:1px dashed rgba(148,163,184,.23); border-radius:18px; color:var(--ink-secondary); font:400 10px/1.6 "Inter",Arial,sans-serif; background:rgba(255,255,255,.035); }
+    .flow-linked-item { position:relative; display:block; width:100%; min-height:88px; padding:11px 11px 10px; border:1px solid rgba(255,255,255,.16); border-radius:21px; text-align:left; color:var(--ink-primary); background:rgba(255,255,255,.075); -webkit-backdrop-filter:blur(20px) saturate(155%); backdrop-filter:blur(20px) saturate(155%); box-shadow:inset 0 1px 0 rgba(255,255,255,.10); cursor:pointer; transition:transform .2s ease,border-color .2s ease,background .2s ease; }
+    .flow-linked-item:hover { transform:translateX(3px); border-color:rgba(56,189,248,.42); background:rgba(255,255,255,.12); }
+    .flow-linked-item::after { content:""; position:absolute; right:-27px; top:50%; width:27px; height:2px; background:linear-gradient(90deg,rgba(56,189,248,.10),rgba(125,211,252,.88)); box-shadow:0 0 7px rgba(56,189,248,.62),0 0 15px rgba(56,189,248,.28); }
+    .flow-linked-item strong { display:block; max-width:100%; overflow:hidden; color:var(--ink-primary); font:650 10px/1.35 "Inter",Arial,sans-serif; text-overflow:ellipsis; white-space:nowrap; }
+    .flow-linked-item small { display:block; margin-top:6px; color:var(--ink-secondary); font:400 9px/1.45 "Inter",Arial,sans-serif; }
+    .flow-linked-unlink { position:absolute; top:7px; right:7px; display:grid; place-items:center; width:20px; height:20px; border:1px solid rgba(255,255,255,.15); border-radius:50%; color:var(--ink-secondary); background:rgba(15,23,42,.16); cursor:pointer; }
+    .flow-chat-cable { position:relative; z-index:1; width:58px; height:100%; min-height:500px; overflow:visible; pointer-events:none; filter:drop-shadow(0 0 4px rgba(56,189,248,.42)) drop-shadow(0 0 11px rgba(56,189,248,.20)); }
+    .flow-chat-cable path { fill:none; stroke:url(#flow-cable-gradient); stroke-width:2.1; stroke-linecap:round; opacity:.78; }
+    .flow-ai-card { min-width:0; }
+    .flow-history-menu { position:absolute; z-index:50; top:66px; right:20px; width:min(390px,calc(100vw - 28px)); max-height:min(72vh,680px); display:flex; flex-direction:column; overflow:hidden; border:1px solid rgba(255,255,255,.22); border-radius:26px; background:rgba(18,24,31,.88); color:#f8fafc; -webkit-backdrop-filter:blur(32px) saturate(175%); backdrop-filter:blur(32px) saturate(175%); box-shadow:0 24px 80px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.12); }
+    .flow-history-menu[hidden] { display:none; }
+    .flow-history-menu-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:17px 18px 13px; border-bottom:1px solid rgba(255,255,255,.10); }
+    .flow-history-menu-head strong { font:650 13px "Inter",Arial,sans-serif; }
+    .flow-history-menu-head small { display:block; margin-top:3px; color:rgba(226,232,240,.58); font:400 10px "Inter",Arial,sans-serif; }
+    .flow-history-menu-close { display:grid; place-items:center; width:31px; height:31px; border:1px solid rgba(255,255,255,.14); border-radius:50%; color:#f8fafc; background:rgba(255,255,255,.07); cursor:pointer; }
+    .flow-history-menu-new { display:flex; justify-content:center; align-items:center; gap:8px; margin:12px 14px 8px; min-height:39px; border:1px solid rgba(56,189,248,.32); border-radius:15px; color:#e0f2fe; background:rgba(56,189,248,.10); font:600 11px "Inter",Arial,sans-serif; cursor:pointer; }
+    .flow-history-list { display:flex; flex-direction:column; gap:7px; overflow:auto; padding:6px 13px 16px; }
+    .flow-history-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px; padding:8px; border:1px solid rgba(255,255,255,.09); border-radius:16px; background:rgba(255,255,255,.045); }
+    .flow-history-row.is-current { border-color:rgba(56,189,248,.35); background:rgba(56,189,248,.075); }
+    .flow-history-open { min-width:0; padding:4px 5px; border:0; border-radius:10px; text-align:left; color:#f8fafc; background:transparent; cursor:pointer; }
+    .flow-history-open strong { display:block; overflow:hidden; font:600 11px/1.4 "Inter",Arial,sans-serif; text-overflow:ellipsis; white-space:nowrap; }
+    .flow-history-open small { display:block; margin-top:4px; color:rgba(226,232,240,.54); font:400 9px "Inter",Arial,sans-serif; }
+    .flow-history-link { align-self:center; min-width:58px; padding:7px 9px; border:1px solid rgba(125,211,252,.20); border-radius:999px; color:#bae6fd; background:rgba(56,189,248,.07); font:600 9px "Inter",Arial,sans-serif; cursor:pointer; }
+    .flow-history-link.is-linked { color:#c5f6ff; border-color:rgba(56,189,248,.42); background:rgba(56,189,248,.16); }
+    .flow-history-link:disabled,.flow-head-new-chat:disabled { opacity:.4; cursor:not-allowed; }
+    .flow-history-empty { padding:16px 10px; color:rgba(226,232,240,.62); text-align:center; font:400 10px/1.6 "Inter",Arial,sans-serif; }
+    .hmpg-dark-mode .flow-ai-card { background:rgba(10,15,20,.22); border-color:rgba(255,255,255,.14); }
+    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.025); }
     .flow-mode-controls { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:11px; }
     .flow-mode-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:7px 11px; border:1px solid rgba(148,163,184,.28); border-radius:999px; background:rgba(148,163,184,.075); color:var(--ink-secondary,#64748b); font:inherit; font-size:11.5px; font-weight:650; white-space:nowrap; cursor:pointer; transition:background .2s ease,border-color .2s ease,color .2s ease,transform .2s ease; }
     .flow-mode-btn:hover { transform:translateY(-1px); }
@@ -1048,11 +1087,24 @@ function ensureFlowPageStyles() {
     .flow-processing-status[hidden] { display:none; }
     .flow-processing-status::before { content:""; width:6px; height:6px; border-radius:50%; background:#fc7a00; box-shadow:0 0 0 4px rgba(252,122,0,.12); animation:flowStatusPulse 1.2s ease-in-out infinite; }
     @keyframes flowStatusPulse { 50% { opacity:.4; transform:scale(.78); } }
+    @media (max-width:900px) {
+      .flow-chat-layout { grid-template-columns:146px 34px minmax(0,1fr); }
+      .flow-linked-rail { height:min(740px,calc(100dvh - 160px)); }
+      .flow-chat-cable { width:34px; }
+      .flow-linked-item::after { right:-17px; width:17px; }
+      .flow-ai-den-page .flow-chat-section { max-width:100%; }
+    }
     @media (max-width:640px) {
-      .flow-ai-den-page .flow-chat-section { padding:20px 12px 24px; }
-      .flow-ai-card { height:calc(100dvh - 190px); min-height:420px; max-height:calc(100dvh - 100px); }
+      .flow-ai-den-page .flow-chat-section { padding:16px 12px 24px; }
+      .flow-chat-layout { display:flex; flex-direction:column; gap:10px; }
+      .flow-linked-rail { height:auto; min-height:0; padding:0; gap:6px; }
+      .flow-linked-head { padding:2px 4px; }
+      .flow-linked-list { flex:0 0 auto; flex-direction:row; gap:8px; overflow-x:auto; overflow-y:hidden; padding:2px 2px 8px; }
+      .flow-linked-item { flex:0 0 150px; min-height:66px; }
+      .flow-linked-item::after,.flow-chat-cable { display:none; }
+      .flow-ai-card { height:calc(100dvh - 248px); min-height:390px; max-height:calc(100dvh - 130px); border-radius:32px; }
       .flow-ai-card-content { padding:16px; }
-      .flow-chat-log { height:0; min-height:0; max-height:none; padding:14px; }
+      .flow-chat-log { height:0; min-height:0; max-height:none; padding:14px; border-radius:27px; }
       .flow-presence { display:none; }
       .flow-chat-heading { margin-bottom:12px; }
       .flow-action-card { align-items:flex-start; flex-direction:column; gap:10px; }
@@ -1060,6 +1112,9 @@ function ensureFlowPageStyles() {
       .flow-mode-controls { gap:6px; }
       .flow-mode-btn { font-size:10.5px; padding:7px 9px; }
       .flow-push-btn { min-width:78px; padding:0 12px; }
+      .flow-head-new-chat { min-width:38px; padding:0 10px; }
+      .flow-head-new-chat span { display:none; }
+      .flow-history-menu { top:58px; right:10px; }
     }
     @media (prefers-reduced-motion:reduce) {
       .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before { animation:none !important; }
@@ -1091,48 +1146,67 @@ export const devShawnChatRoute = {
   render: () => {
     if (!isAdminProfile()) return `
       <div class="flow-ai-den-page">
-      <header class="pg-header"><button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button><div><h1 class="pg-title">Flow</h1><p class="pg-sub">Administrator access required</p></div></header>
-      <section class="pg-section"><div class="pg-card" style="padding:24px"><h2>Admin access required</h2><p>Unlock your Admin Profile to open Flow.</p></div></section>
-      </div>`;
-    return `
-    <div class="flow-ai-den-page">
-    <header class="pg-header">
-      <button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button>
-      <div><h1 class="pg-title">flow</h1><p class="pg-sub">A general-purpose assistant for SP-Flow</p></div>
+      <header class="pg-head">
+      <div class="pg-head-left">
+        <button class="pg-icon-btn pg-back-btn" type="button" data-action="back" aria-label="Go back"><i class="fa-solid fa-chevron-left"></i></button>
+        <div><h1 class="pg-title">flow</h1><p class="pg-sub">A general-purpose assistant for SP-Flow</p></div>
+      </div>
+      <div class="pg-head-right">
+        <button type="button" class="flow-head-new-chat" id="flow-new-chat" aria-label="Start a new chat"><i class="fa-solid fa-plus"></i><span>New chat</span></button>
+        <button type="button" class="pg-icon-btn" id="flow-menu-toggle" aria-label="Open flow menu" aria-expanded="false" aria-controls="flow-history-menu"><i class="fa-solid fa-bars"></i></button>
+      </div>
     </header>
-    <section class="pg-section flow-chat-section">
-      <div class="pg-card flow-ai-card" id="flow-ai-card">
-        <div class="flow-ai-card-content">
-          <div class="flow-chat-heading">
-            <div class="flow-avatar-frame"><img src="${SHAWN_AVATAR}" data-shawn-avatar alt="flow avatar" /></div>
-            <div class="flow-heading-copy">
-              <h2>flow</h2>
-              <p id="dev-shawn-context">Checking your SP-Flow context…</p>
-            </div>
-            <span class="flow-presence"><i aria-hidden="true"></i> Ready</span>
-          </div>
 
-          <div id="dev-shawn-log" class="flow-chat-log" role="log" aria-live="polite">
-            <div class="shawn-msg assistant"><div class="shawn-msg-text">Yo, I'm flow. What's on your mind? We can keep it casual, or get into your SP-Flow work.</div></div>
-          </div>
-          <div class="flow-composer">
-            <div class="flow-mode-controls" role="group" aria-label="flow response modes">
-              <button type="button" class="flow-mode-btn" data-flow-mode="app" aria-pressed="true" title="Let flow use your current SP-Flow page, projects and tool catalogue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Work with in-app</button>
-              <button type="button" class="flow-mode-btn" data-flow-mode="deepthink" aria-pressed="false" title="Use deeper analysis for complex tasks"><i class="fa-solid fa-brain" aria-hidden="true"></i> DeepThink</button>
-              <button type="button" class="flow-mode-btn" data-flow-mode="flowstate" aria-pressed="false" title="Keep your stated priorities, constraints and resources in focus"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Flow State</button>
-              <button type="button" class="flow-mode-btn" data-flow-mode="innovate" aria-pressed="false" title="Find unexpected directions and turn them into practical project ideas"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Innovate</button>
+    <div class="flow-history-menu" id="flow-history-menu" role="dialog" aria-label="flow chat history" hidden>
+      <div class="flow-history-menu-head">
+        <div><strong>Chat history</strong><small>Open a conversation or connect it to this one.</small></div>
+        <button type="button" class="flow-history-menu-close" id="flow-menu-close" aria-label="Close menu"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <button type="button" class="flow-history-menu-new" id="flow-menu-new-chat"><i class="fa-solid fa-plus"></i> Start a new chat</button>
+      <div class="flow-history-list" id="flow-history-list"><p class="flow-history-empty">Your conversations will appear here.</p></div>
+    </div>
+
+    <section class="pg-section flow-chat-section">
+      <div class="flow-chat-layout">
+        <aside class="flow-linked-rail" aria-label="Connected conversations">
+          <div class="flow-linked-head"><span>Connected chats</span><span class="flow-linked-count" id="flow-linked-count">0 / 3</span></div>
+          <div class="flow-linked-list" id="flow-linked-list"><p class="flow-linked-empty">Connect up to three previous chats from the menu to give this conversation more context.</p></div>
+        </aside>
+        <svg class="flow-chat-cable" viewBox="0 0 58 600" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="flow-cable-gradient" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38bdf8" stop-opacity=".06"/><stop offset=".5" stop-color="#7dd3fc" stop-opacity=".96"/><stop offset="1" stop-color="#fc7a00" stop-opacity=".5"/></linearGradient></defs>
+          <path d="M0 86 C38 86 16 300 58 300" />
+          <path d="M0 300 C30 300 34 300 58 300" />
+          <path d="M0 514 C38 514 16 300 58 300" />
+        </svg>
+        <div class="pg-card flow-ai-card" id="flow-ai-card">
+          <div class="flow-ai-card-content">
+            <div class="flow-chat-heading">
+              <div class="flow-avatar-frame"><img src="${SHAWN_AVATAR}" data-shawn-avatar alt="flow avatar" /></div>
+              <div class="flow-heading-copy">
+                <h2>flow</h2>
+                <p id="dev-shawn-context">Checking your SP-Flow context…</p>
+              </div>
+              <span class="flow-presence"><i aria-hidden="true"></i> Ready</span>
             </div>
-            <div class="flow-input-row">
-              <input type="text" id="dev-shawn-input" class="flow-input" aria-label="Ask flow" placeholder="Ask flow anything — coding, learning, ideas, SP-Flow..." autocomplete="off" />
-              <button type="button" id="dev-shawn-send" class="flow-push-btn" aria-label="Push message to Flow"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Push</button>
+            <div id="dev-shawn-log" class="flow-chat-log" role="log" aria-live="polite"></div>
+            <div class="flow-composer">
+              <div class="flow-mode-controls" role="group" aria-label="flow response modes">
+                <button type="button" class="flow-mode-btn" data-flow-mode="app" aria-pressed="true" title="Let flow use your current SP-Flow page, projects and tool catalogue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Work with in-app</button>
+                <button type="button" class="flow-mode-btn" data-flow-mode="deepthink" aria-pressed="false" title="Use deeper analysis for complex tasks"><i class="fa-solid fa-brain" aria-hidden="true"></i> DeepThink</button>
+                <button type="button" class="flow-mode-btn" data-flow-mode="flowstate" aria-pressed="false" title="Keep your stated priorities, constraints and resources in focus"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Flow State</button>
+                <button type="button" class="flow-mode-btn" data-flow-mode="innovate" aria-pressed="false" title="Find unexpected directions and turn them into practical project ideas"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Innovate</button>
+              </div>
+              <div class="flow-input-row">
+                <input type="text" id="dev-shawn-input" class="flow-input" aria-label="Ask flow" placeholder="Ask flow anything — coding, learning, ideas, SP-Flow..." autocomplete="off" />
+                <button type="button" id="dev-shawn-send" class="flow-push-btn" aria-label="Push message to flow"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Push</button>
+              </div>
+              <p id="flow-mode-hint" class="flow-mode-hint">Work with in-app is on. flow can use your current SP-Flow context.</p>
+              <p id="flow-processing-status" class="flow-processing-status" role="status" aria-live="polite" hidden>flow's on it…</p>
             </div>
-            <p id="flow-mode-hint" class="flow-mode-hint">Work with in-app is on. flow can use your current SP-Flow context.</p>
-            <p id="flow-processing-status" class="flow-processing-status" role="status" aria-live="polite" hidden>flow's on it…</p>
           </div>
         </div>
       </div>
-    </section>
-    </div>
+    </section>    </div>
   `;
   },
   mount: (page) => {
@@ -1145,14 +1219,210 @@ export const devShawnChatRoute = {
     const flowCard = page.querySelector("#flow-ai-card");
     const modeHint = page.querySelector("#flow-mode-hint");
     const processingStatus = page.querySelector("#flow-processing-status");
-    const history = [];
-    const flowModes = { workWithApp: true, deepThink: false, flowState: false };
+    const historyMenu = page.querySelector("#flow-history-menu");
+    const menuToggle = page.querySelector("#flow-menu-toggle");
+    const historyList = page.querySelector("#flow-history-list");
+    const linkedList = page.querySelector("#flow-linked-list");
+    const linkedCount = page.querySelector("#flow-linked-count");
+    const newChatButton = page.querySelector("#flow-new-chat");
+    const STORAGE_KEY = "sp_flow_conversations_v1";
+    const MAX_LINKED_CHATS = 3;
+    const MAX_STORED_CHATS = 100;
+    const flowModes = { workWithApp: true, deepThink: false, flowState: false, innovate: false };
+    const makeChatId = () => "flow_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+    const cleanChatTitle = (value) => String(value || "New chat").replace(/\s+/g, " ").trim().slice(0, 48) || "New chat";
+    const loadChatState = () => {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+        const rows = Array.isArray(raw?.conversations) ? raw.conversations : [];
+        const conversations = rows.slice(0, MAX_STORED_CHATS).map((item) => ({
+          id: String(item?.id || makeChatId()).slice(0, 80),
+          title: cleanChatTitle(item?.title),
+          createdAt: Number(item?.createdAt) || Date.now(),
+          updatedAt: Number(item?.updatedAt) || Date.now(),
+          linkedChatIds: Array.isArray(item?.linkedChatIds) ? [...new Set(item.linkedChatIds.map(String))].slice(0, MAX_LINKED_CHATS) : [],
+          messages: Array.isArray(item?.messages) ? item.messages.slice(-100).map((message) => ({
+            role: message?.role === "user" ? "user" : "assistant",
+            content: String(message?.content || "").slice(0, 18000),
+            createdAt: Number(message?.createdAt) || Date.now()
+          })).filter((message) => message.content) : []
+        }));
+        const activeId = conversations.some((item) => item.id === raw.activeId) ? raw.activeId : conversations[0]?.id;
+        return { conversations, activeId };
+      } catch { return { conversations: [], activeId: "" }; }
+    };
+    const stored = loadChatState();
+    let conversations = stored.conversations;
+    let activeChatId = stored.activeId;
+    const createConversation = () => {
+      const now = Date.now();
+      const chat = { id: makeChatId(), title: "New chat", createdAt: now, updatedAt: now, linkedChatIds: [], messages: [] };
+      conversations.unshift(chat);
+      conversations = conversations.slice(0, MAX_STORED_CHATS);
+      activeChatId = chat.id;
+      persistChatState();
+      return chat;
+    };
+    const getActiveConversation = () => conversations.find((item) => item.id === activeChatId) || null;
+    const getLinkedConversations = (chat = getActiveConversation()) => (chat?.linkedChatIds || [])
+      .map((id) => conversations.find((item) => item.id === id))
+      .filter(Boolean)
+      .slice(0, MAX_LINKED_CHATS);
+    const persistChatState = () => {
+      try {
+        conversations.sort((a, b) => b.updatedAt - a.updatedAt);
+        conversations = conversations.slice(0, MAX_STORED_CHATS);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ activeId: activeChatId, conversations }));
+      } catch { /* Storage may be full or disabled; current chat remains usable in memory. */ }
+    };
+    const formatChatTime = (value) => {
+      const date = new Date(Number(value) || Date.now());
+      return date.toLocaleDateString([], { month: "short", day: "numeric" });
+    };
+    if (!conversations.length) createConversation();
     let sending = false;
     let progressTimer = null;
     let decelerationTimer = null;
     let completionTimer = null;
 
-    const trimHistory = () => { if (history.length > 16) history.splice(0, history.length - 16); };
+    const renderBubble = (role, text, targetLog = log) => {
+      const message = document.createElement("div");
+      message.className = "shawn-msg " + role;
+      const bubble = document.createElement("div");
+      bubble.className = "shawn-msg-text";
+      bubble.textContent = String(text || "");
+      message.appendChild(bubble);
+      targetLog.appendChild(message);
+      return bubble;
+    };
+    const addMessage = (role, text, chat = getActiveConversation()) => {
+      if (!chat) return;
+      const content = String(text || "");
+      chat.messages.push({ role: role === "user" ? "user" : "assistant", content, createdAt: Date.now() });
+      chat.messages = chat.messages.slice(-100);
+      chat.updatedAt = Date.now();
+      if (role === "user" && (chat.title === "New chat" || !chat.title)) chat.title = cleanChatTitle(content.length > 48 ? content.slice(0, 45) + "…" : content);
+      if (chat.id === activeChatId) {
+        renderBubble(role, content);
+        log.scrollTop = log.scrollHeight;
+      }
+      persistChatState();
+      renderHistorySurfaces();
+    };
+    const renderConversation = () => {
+      const chat = getActiveConversation();
+      if (!chat || !log) return;
+      log.replaceChildren();
+      if (!chat.messages.length) {
+        renderBubble("assistant", "Yo, I'm flow. What's on your mind? We can keep it casual, or get into your SP-Flow work.");
+      } else {
+        chat.messages.forEach((item) => renderBubble(item.role, item.content));
+      }
+      log.scrollTop = log.scrollHeight;
+      renderHistorySurfaces();
+    };
+    const renderHistorySurfaces = () => {
+      const active = getActiveConversation();
+      if (!active) return;
+      const linked = getLinkedConversations(active);
+      if (linkedCount) linkedCount.textContent = linked.length + " / " + MAX_LINKED_CHATS;
+      if (linkedList) {
+        linkedList.replaceChildren();
+        if (!linked.length) {
+          const empty = document.createElement("p");
+          empty.className = "flow-linked-empty";
+          empty.textContent = "Connect up to three previous chats from the menu to give this conversation more context.";
+          linkedList.appendChild(empty);
+        } else {
+          linked.forEach((item) => {
+            const card = document.createElement("div");
+            card.className = "flow-linked-item";
+            const open = document.createElement("button");
+            open.type = "button";
+            open.dataset.flowOpenChat = item.id;
+            open.style.cssText = "display:block;width:100%;padding:0;border:0;background:transparent;text-align:left;color:inherit;cursor:pointer;";
+            const title = document.createElement("strong");
+            title.textContent = item.title;
+            const meta = document.createElement("small");
+            const last = item.messages[item.messages.length - 1]?.content || "No messages yet";
+            meta.textContent = formatChatTime(item.updatedAt) + " · " + String(last).slice(0, 48);
+            open.append(title, meta);
+            const unlink = document.createElement("button");
+            unlink.type = "button";
+            unlink.className = "flow-linked-unlink";
+            unlink.dataset.flowUnlinkChat = item.id;
+            unlink.setAttribute("aria-label", "Disconnect chat");
+            unlink.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+            card.append(open, unlink);
+            linkedList.appendChild(card);
+          });
+        }
+      }
+      if (historyList) {
+        historyList.replaceChildren();
+        const sorted = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt);
+        if (!sorted.length) {
+          const empty = document.createElement("p");
+          empty.className = "flow-history-empty";
+          empty.textContent = "No previous conversations yet.";
+          historyList.appendChild(empty);
+        } else {
+          sorted.forEach((item) => {
+            const row = document.createElement("div");
+            row.className = "flow-history-row" + (item.id === activeChatId ? " is-current" : "");
+            const open = document.createElement("button");
+            open.type = "button";
+            open.className = "flow-history-open";
+            open.dataset.flowOpenChat = item.id;
+            const title = document.createElement("strong");
+            title.textContent = item.title;
+            const meta = document.createElement("small");
+            meta.textContent = (item.id === activeChatId ? "Current chat · " : "") + formatChatTime(item.updatedAt) + " · " + item.messages.length + " messages";
+            open.append(title, meta);
+            const link = document.createElement("button");
+            link.type = "button";
+            const isLinked = (active.linkedChatIds || []).includes(item.id);
+            link.className = "flow-history-link" + (isLinked ? " is-linked" : "");
+            link.dataset.flowLinkChat = item.id;
+            link.textContent = isLinked ? "Linked" : "Connect";
+            link.disabled = sending || item.id === activeChatId || (!isLinked && (active.linkedChatIds || []).length >= MAX_LINKED_CHATS);
+            row.append(open, link);
+            historyList.appendChild(row);
+          });
+        }
+      }
+      if (newChatButton) newChatButton.disabled = sending;
+      if (send) send.disabled = sending;
+    };
+    const switchConversation = (id) => {
+      if (sending || !conversations.some((item) => item.id === id)) return;
+      activeChatId = id;
+      persistChatState();
+      renderConversation();
+      closeHistoryMenu();
+    };
+    const connectConversation = (id) => {
+      const active = getActiveConversation();
+      if (!active || !id || id === active.id) return;
+      const current = active.linkedChatIds || [];
+      if (current.includes(id)) active.linkedChatIds = current.filter((item) => item !== id);
+      else if (current.length < MAX_LINKED_CHATS && conversations.some((item) => item.id === id)) active.linkedChatIds = [...current, id];
+      persistChatState();
+      renderHistorySurfaces();
+    };
+    const openHistoryMenu = (open) => {
+      if (!historyMenu) return;
+      historyMenu.hidden = !open;
+      menuToggle?.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+    const closeHistoryMenu = () => openHistoryMenu(false);
+    const startNewChat = () => {
+      if (sending) return;
+      createConversation();
+      renderConversation();
+      closeHistoryMenu();
+      input?.focus();
+    };
     const updateModeHint = () => {
       const active = [];
       if (flowModes.workWithApp) active.push("Work with in-app is on");
@@ -1170,18 +1440,35 @@ export const devShawnChatRoute = {
         : "General chat · Work with in-app is off";
       updateModeHint();
     };
-    const addBubble = (role, text) => {
-      const message = document.createElement("div");
-      message.className = "shawn-msg " + role;
-      const bubble = document.createElement("div");
-      bubble.className = "shawn-msg-text";
-      bubble.textContent = String(text || "");
-      message.appendChild(bubble);
-      log.appendChild(message);
-      log.scrollTop = log.scrollHeight;
-      return bubble;
-    };
-    const finishBeam = () => {
+    menuToggle?.addEventListener("click", () => openHistoryMenu(historyMenu?.hidden));
+    page.querySelector("#flow-menu-close")?.addEventListener("click", closeHistoryMenu);
+    newChatButton?.addEventListener("click", startNewChat);
+    page.querySelector("#flow-menu-new-chat")?.addEventListener("click", startNewChat);
+    historyList?.addEventListener("click", (event) => {
+      const link = event.target.closest("[data-flow-link-chat]");
+      const open = event.target.closest("[data-flow-open-chat]");
+      if (link) connectConversation(link.dataset.flowLinkChat);
+      else if (open) switchConversation(open.dataset.flowOpenChat);
+    });
+    linkedList?.addEventListener("click", (event) => {
+      const unlink = event.target.closest("[data-flow-unlink-chat]");
+      if (unlink) {
+        event.stopPropagation();
+        connectConversation(unlink.dataset.flowUnlinkChat);
+        return;
+      }
+      const open = event.target.closest("[data-flow-open-chat]");
+      if (open) switchConversation(open.dataset.flowOpenChat);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !historyMenu?.hidden) closeHistoryMenu();
+    });
+    page.addEventListener("click", (event) => {
+      if (!historyMenu || historyMenu.hidden) return;
+      if (event.target.closest("#flow-history-menu, #flow-menu-toggle")) return;
+      closeHistoryMenu();
+    });
+        const finishBeam = () => {
       if (progressTimer) { window.clearInterval(progressTimer); progressTimer = null; }
       if (decelerationTimer) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
       if (completionTimer) { window.clearTimeout(completionTimer); completionTimer = null; }
@@ -1346,41 +1633,46 @@ export const devShawnChatRoute = {
     const submit = async () => {
       const value = input?.value?.trim();
       if (!value || !log || sending) return;
+      const conversation = getActiveConversation();
+      if (!conversation) return;
       input.value = "";
-      addBubble("user", value);
-      history.push({ role: "user", content: value });
-      trimHistory();
+      addMessage("user", value, conversation);
 
       const quickReply = getFlowQuickReply(value);
       if (quickReply) {
-        addBubble("assistant", quickReply);
-        history.push({ role: "assistant", content: quickReply });
-        trimHistory();
+        addMessage("assistant", quickReply, conversation);
         return;
       }
 
       sending = true;
-      if (send) send.disabled = true;
+      renderHistorySurfaces();
       startBeam();
       try {
         const activeSession = await session();
         if (!activeSession?.access_token) throw new Error("Sign in with your approved Supabase Admin account in Profile → Admin Dashboard to use flow.");
+        const linkedReference = getLinkedConversations(conversation)
+          .map((item) => {
+            const excerpt = item.messages.slice(-8).map((message) => message.role.toUpperCase() + ": " + message.content).join("\n");
+            return "CONNECTED CHAT — " + item.title + "\n" + excerpt;
+          }).join("\n\n");
+        const requestMessages = [
+          ...(linkedReference ? [{ role: "assistant", content: "Reference context from conversations connected by the user. Use this only as relevant background; the current user's latest message remains the active request.\n\n" + linkedReference.slice(0, 9000) }] : []),
+          ...conversation.messages.slice(-15).map((message) => ({ role: message.role, content: message.content }))
+        ];
         const reply = await requestGeneralAssistantReply(
-          history,
+          requestMessages,
           flowModes.workWithApp ? getAssistantAppContext() : null,
           { workWithInApp: flowModes.workWithApp, deepThink: flowModes.deepThink, flowState: flowModes.flowState, innovate: flowModes.innovate }
         );
-        addBubble("assistant", reply);
-        history.push({ role: "assistant", content: reply });
-        trimHistory();
+        addMessage("assistant", reply, conversation);
         const decision = buildShawnDecision(value, getShawnContext());
         appendAction(decision, value);
       } catch (error) {
-        addBubble("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."));
+        addMessage("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."), conversation);
       } finally {
         sending = false;
         finishBeam();
-        if (send) send.disabled = false;
+        renderHistorySurfaces();
         if (input) input.focus();
         log.scrollTop = log.scrollHeight;
         updateContext();
@@ -1391,6 +1683,7 @@ export const devShawnChatRoute = {
     window.addEventListener("sp:projects-changed", updateContext);
     window.addEventListener("sp:data-changed", updateContext);
     window.addEventListener("sp:profile-changed", updateContext);
+    renderConversation();
     updateContext();
   }
 };
