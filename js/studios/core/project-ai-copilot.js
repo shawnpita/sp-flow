@@ -266,6 +266,7 @@ export function renderProjectAICopilotHTML(project, tools = []) {
             <div class="flow-composer-actions">
               <button type="button" class="pg-pill-btn flow-secondary-action" id="pg-ai-improve"><i class="fa-solid fa-wand-magic-sparkles"></i> Shape prompt</button>
               <button type="button" class="pg-pill-btn flow-save-action" id="pg-ai-save" hidden><i class="fa-solid fa-floppy-disk"></i> Save new file</button>
+              <button type="button" class="pg-pill-btn flow-apply-action" id="pg-ai-apply" hidden><i class="fa-solid fa-arrow-right-to-bracket"></i> Insert in active tool</button>
               <button type="button" class="pg-primary-btn flow-send-action" id="pg-ai-run"><i class="fa-solid fa-arrow-up"></i><span>Send to Flow</span></button>
             </div>
           </div>
@@ -351,6 +352,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
   const history = [];
   let destroyed = false;
   let pendingSave = null;
+  let pendingApplyCode = null;
   const fileSelect = host.querySelector("#pg-ai-file");
   const actionSelect = host.querySelector("#pg-ai-action");
   const promptInput = host.querySelector("#pg-ai-prompt");
@@ -361,6 +363,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
   const runBtn = host.querySelector("#pg-ai-run");
   const improveBtn = host.querySelector("#pg-ai-improve");
   const saveBtn = host.querySelector("#pg-ai-save");
+  const applyBtn = host.querySelector("#pg-ai-apply");
   const welcomeEl = host.querySelector("#pg-ai-welcome");
   const progressEl = host.querySelector("#pg-ai-progress");
   const progressLabel = host.querySelector("#pg-ai-progress-label");
