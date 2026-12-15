@@ -13,6 +13,7 @@ const DEFAULT_STEM_MASK = Object.freeze({
   guitarKeys: true,
   bass: true,
   drums: true,
+  piano: true,
 });
 
 export function isProjectRequiredRoute(routeName = "") {
