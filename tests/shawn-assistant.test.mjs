@@ -88,4 +88,18 @@ test("buildLocalMemberFlowReply incorporates matched tools and attached conversa
   assert.match(reply, /Member profile/);
 });
 
+test("Shawn provides Flow-specific guidance when queried on the Flow route", () => {
+  const attachDecision = buildShawnDecision("How do attached chats work?", { tools, projects: [], routeName: "dev/shawn-chat" });
+  assert.equal(attachDecision.target?.selector, "#flow-menu-toggle");
+  assert.match(attachDecision.title, /Connect previous chats/i);
+
+  const modesDecision = buildShawnDecision("What do Flow modes do?", { tools, projects: [], routeName: "dev/shawn-chat" });
+  assert.equal(modesDecision.target?.selector, ".flow-mode-controls");
+
+  const newFlowDecision = buildShawnDecision("Start a new flow", { tools, projects: [], routeName: "dev/shawn-chat" });
+  assert.equal(newFlowDecision.target?.selector, "#flow-new-chat");
+
+  const promptDecision = buildShawnDecision("Focus Flow prompt bar", { tools, projects: [], routeName: "dev/shawn-chat" });
+  assert.equal(promptDecision.target?.selector, "#dev-shawn-input");
+});
 

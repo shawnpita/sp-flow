@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 
   <link rel="icon" href="../../images/icon.jpeg">
   <link rel="stylesheet" href="./css/style.css">
@@ -177,17 +177,6 @@
       </a>
     </footer>
 
-    <div id="flt-social-widget">
-      <div class="flt-action" onclick="fltActionToggle()">
-        <span>+</span>
-        <ul>
-          <li><i class="fab fa-facebook"></i>See my Facebook</li><li><i class="fab fa-vk"></i>See my VK</li>
-          <li><i class="fab fa-github"></i>See my GitHub</li><li><i class="fab fa-instagram"></i>See my Instagram</li>
-          <li><i class="fab fa-codepen"></i>See my Codepen</li><li><i class="fab fa-linkedin"></i>See my LinkedIn</li>
-        </ul>
-      </div>
-    </div>
-
     <script>
       if ("serviceWorker" in navigator) {
         const swUrl = new URL("../../service-worker.js", window.location.href).href;
@@ -287,12 +276,6 @@
       window.addEventListener("appinstalled", () => {
         deferredPrompt = null;
         hideInstallButtons();
-      });
-      function fltActionToggle() { document.querySelector("#flt-social-widget .flt-action")?.classList.toggle("flt-active"); }
-      document.addEventListener("DOMContentLoaded", () => {
-        const w = document.getElementById("flt-social-widget");
-        w?.querySelector("ul li:nth-child(4)")?.addEventListener("click", () => window.open("https://www.instagram.com/rushawn_255/", "_blank"));
-        w?.querySelector("ul li:nth-child(3)")?.addEventListener("click", () => window.open("https://github.com", "_blank"));
       });
       window.addEventListener("click", (e) => { if (e.target === document.getElementById("dashboard-modal") && typeof closeDashboardModal === "function") closeDashboardModal(); });
     </script>

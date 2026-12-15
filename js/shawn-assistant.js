@@ -194,7 +194,52 @@ export function buildShawnDecision(query, context = {}) {
     };
   }
 
+  if (routeName === "dev/shawn-chat" && /\b(attach|attached|connect|connected|cable|history|context)\b/.test(text)) {
+    return {
+      title: "Connect previous chats to Flow",
+      summary: "Open the chat history menu in the top-right to link up to 3 past chats. Glowing cables will feed their context straight into this conversation.",
+      steps: ["Open the Flow menu button at the top-right.", "Click Connect beside any past conversation.", "Use the attached tabs on the left or swipe to switch between them."],
+      reason: "Attached chats share recent context with Flow while keeping your active thread clean.",
+      target: { selector: "#flow-menu-toggle", label: "Chat History Menu" }
+    };
+  }
+
+  if (routeName === "dev/shawn-chat" && /\b(mode|modes|deepthink|flow state|innovate|work with in-app|in-app)\b/.test(text)) {
+    return {
+      title: "Choose how Flow thinks",
+      summary: "Toggle the response modes above the Flow prompt bar depending on what you are working on.",
+      steps: [
+        "Work with in-app lets Flow read your projects and SP-Flow tools.",
+        "DeepThink spends more effort on complex coding or planning.",
+        "Flow State and Innovate lock your priorities or explore fresh ideas."
+      ],
+      reason: "Modes are scoped to the prompt bar at the bottom of the Flow page.",
+      target: { selector: ".flow-mode-controls", label: "Flow Modes" }
+    };
+  }
+
+  if (routeName === "dev/shawn-chat" && /\b(new flow|new chat|start over|fresh chat)\b/.test(text)) {
+    return {
+      title: "Start a new Flow",
+      summary: "Use the New flow button in the top header to open a clean conversation while keeping your old ones saved.",
+      steps: ["Click New flow in the top-right header.", "Type your next prompt in the bottom input bar and press Push."],
+      reason: "All previous flows stay accessible in the history menu.",
+      target: { selector: "#flow-new-chat", label: "New flow" }
+    };
+  }
+
+  if (routeName === "dev/shawn-chat" && /\b(prompt|ask|send|push|input|type|write|how do i use flow|what can flow)\b/.test(text)) {
+    return {
+      title: "Ready inside Flow",
+      summary: "Type any question, coding task, or beat idea in the Flow bar below and press Push. You can also attach up to 3 past chats for shared context.",
+      steps: ["Click the Flow input bar at the bottom.", "Pick any mode chip you need.", "Press Push to generate your response."],
+      reason: "Everything in this workspace connects straight to your active Flow session.",
+      target: { selector: "#dev-shawn-input", label: "Flow Prompt Input" }
+    };
+  }
+
   const routeCommands = [
+    { pattern: /\b(flow|shawn chat|ai chat)\b/, route: "dev/shawn-chat", summary: "I'll open the Flow AI workspace." },
     { pattern: /\b(saved|bookmarks?)\b/, route: "explore/saved", summary: "I'll open the items you've saved." },
     { pattern: /\b(explore|discover)\b/, route: "explore", summary: "I'll open Explore so you can browse tools and categories." },
     { pattern: /\b(studio room|room|workspace)\b/, route: "room", summary: "I'll open Studio Room, where you can organise project tools." },
@@ -336,6 +381,19 @@ function shawnClosestElement(target, selector) {
   return element?.closest?.(selector) || null;
 }
 
+let shawnHighlightTimer = null;
+function applyShawnHighlight(element) {
+  if (!element) return;
+  document.querySelectorAll(".shawn-highlight-move").forEach((el) => el.classList.remove("shawn-highlight-move"));
+  if (shawnHighlightTimer) { window.clearTimeout(shawnHighlightTimer); shawnHighlightTimer = null; }
+  element.classList.add("shawn-highlight-move");
+  element.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  shawnHighlightTimer = window.setTimeout(() => {
+    element.classList.remove("shawn-highlight-move");
+    shawnHighlightTimer = null;
+  }, 3500);
+}
+
 function openShawnTarget(target) {
   if (!target) return;
   if (target.route) {
@@ -349,8 +407,17 @@ function openShawnTarget(target) {
   if (target.selector) {
     const element = document.querySelector(target.selector);
     if (element) {
-      element.classList.add("shawn-highlight-move");
-      element.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      if (window.matchMedia("(max-width: 767px)").matches) {
+        const panel = document.getElementById("shawn-chat-panel");
+        const widget = document.getElementById("shawn-widget");
+        if (panel?.classList.contains("shawn-chat-open")) {
+          panel.classList.remove("shawn-chat-open");
+          panel.inert = true;
+          panel.setAttribute("aria-hidden", "true");
+          widget?.setAttribute("aria-expanded", "false");
+        }
+      }
+      applyShawnHighlight(element);
       element.focus?.({ preventScroll: true });
     }
   }
@@ -366,7 +433,7 @@ export function initShawnAssistant() {
       <div id="shawn-head" class="shawn-head-3d">
         <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Assistant 3D Avatar" class="shawn-avatar-3d-img" decoding="async" />
       </div>
-      <div id="shawn-speech-bubble" class="shawn-speech-bubble-left" style="display:none;" aria-live="polite"></div>
+      <div id="shawn-speech-bubble" class="shawn-speech-bubble-top" style="display:none;" aria-live="polite"></div>
     </div>
 
     <div id="shawn-chat-panel" class="shawn-chat-panel" role="dialog" aria-modal="false" aria-labelledby="shawn-chat-title" aria-hidden="true" inert>
@@ -383,16 +450,11 @@ export function initShawnAssistant() {
         <button type="button" id="shawn-chat-close" class="shawn-chat-close" aria-label="Close chat"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div id="shawn-chat-messages" class="shawn-chat-messages" role="log" aria-live="polite">
-        <div class="shawn-msg assistant">
+        <div class="shawn-msg assistant" data-shawn-welcome="true">
           <div class="shawn-msg-text">Hey there! I'm your SP-Flow guide. I'll guide you step-by-step across SP Flow. Click any prompt below or ask me what to do next, and I'll highlight the destination for you!</div>
         </div>
       </div>
-      <div class="shawn-chat-suggestions">
-        <button type="button" class="shawn-chip" data-shawn-ask="Create a new project">1. Create Project</button>
-        <button type="button" class="shawn-chip" data-shawn-ask="Open Audio Remix Studio">2. Audio Studio</button>
-        <button type="button" class="shawn-chip" data-shawn-ask="Explore Saved Tools">3. Explore Saved</button>
-        <button type="button" class="shawn-chip" data-shawn-ask="Open Studio Room">4. Studio Room</button>
-      </div>
+      <div class="shawn-chat-suggestions" id="shawn-chat-suggestions"></div>
       <div class="shawn-chat-input-bar">
         <button type="button" id="shawn-mic-btn" class="shawn-mic-btn" title="Enable Microphone & Talk" aria-label="Enable Microphone"><i class="fa-solid fa-microphone"></i></button>
         <input type="text" id="shawn-chat-input" placeholder="Ask the assistant where to go next..." autocomplete="off" />
@@ -419,14 +481,34 @@ export function initShawnAssistant() {
   setupShawnInteractions();
 }
 
+function getFlowSetupSummary() {
+  const layout = document.querySelector(".flow-chat-layout");
+  const attached = document.querySelectorAll("#flow-linked-list .flow-linked-item").length;
+  const activeModes = Array.from(document.querySelectorAll(".flow-mode-btn[aria-pressed='true']"))
+    .map((button) => String(button.textContent || "").trim())
+    .filter(Boolean);
+  let savedFlows = 0;
+  try {
+    const raw = JSON.parse(localStorage.getItem("sp_flow_conversations_v1") || "{}");
+    if (Array.isArray(raw?.conversations)) savedFlows = raw.conversations.length;
+  } catch { /* ignore */ }
+  return {
+    isActive: Boolean(layout),
+    attached,
+    activeModes,
+    savedFlows
+  };
+}
+
 function updateAssistantLabels(root = document) {
   const name = getAssistantName();
+  const isFlow = getShawnContext().routeName === "dev/shawn-chat";
   const widget = root.querySelector?.("#shawn-widget");
   const title = root.querySelector?.("#shawn-chat-title");
   const input = root.querySelector?.("#shawn-chat-input");
-  if (widget) widget.setAttribute("aria-label", "Open " + name + " Assistant");
-  if (title) title.textContent = name + " Assistant";
-  if (input) input.placeholder = "Ask " + name + " where to go next...";
+  if (widget) widget.setAttribute("aria-label", isFlow ? "Open Flow Guide" : "Open " + name + " Assistant");
+  if (title) title.textContent = isFlow ? "Flow Guide" : name + " Assistant";
+  if (input) input.placeholder = isFlow ? "Ask about Flow, attached chats, or modes..." : "Ask " + name + " where to go next...";
   root.querySelectorAll?.("[data-shawn-avatar]").forEach((image) => {
     image.alt = name + " avatar";
   });
@@ -454,10 +536,21 @@ function injectShawnStyles() {
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+      transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.26s ease;
     }
     .shawn-widget:hover {
-      transform: scale(1.12) translateY(-4px);
+      transform: scale(1.10) translateY(-3px);
+    }
+    .shawn-widget.is-flow-idle,
+    body:has(.flow-ai-den-page) .shawn-widget:not(.is-flow-notice) {
+      opacity: 0;
+      transform: scale(0.84) translateY(12px);
+      pointer-events: none;
+    }
+    .shawn-widget.is-flow-notice {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      pointer-events: auto;
     }
     .shawn-head-3d {
       position: relative;
@@ -481,40 +574,45 @@ function injectShawnStyles() {
       transform: scale(1.08) translateY(3px);
       filter: drop-shadow(0 4px 8px rgba(0,0,0,0.25));
     }
-    /* SPEECH BUBBLE ON THE LEFT SIDE OF SHAWN'S HEAD */
-    .shawn-speech-bubble-left {
+    /* GLOWING SPEECH CONTAINER ON TOP OF THE AI HEAD */
+    .shawn-speech-bubble-top {
       position: absolute;
-      top: 50%;
-      right: calc(100% + 16px);
-      transform: translateY(-50%);
+      bottom: calc(100% + 14px);
+      right: 0;
+      left: auto;
+      top: auto;
       width: max-content;
-      max-width: 260px;
-      padding: 10px 14px;
-      background: rgba(15, 23, 42, 0.94);
-      backdrop-filter: blur(20px);
-      color: #fff;
+      max-width: min(290px, calc(100vw - 32px));
+      padding: 11px 15px;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.90), rgba(24, 34, 56, 0.84));
+      backdrop-filter: blur(22px) saturate(185%);
+      -webkit-backdrop-filter: blur(22px) saturate(185%);
+      color: #f8fafc;
       font-size: 12.5px;
-      font-weight: 500;
-      line-height: 1.4;
-      border-radius: 14px;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.3);
-      border: 1px solid rgba(255,255,255,0.22);
+      font-weight: 600;
+      line-height: 1.42;
+      border-radius: 18px;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.34), 0 0 22px rgba(56, 189, 248, 0.42), 0 0 40px rgba(252, 122, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      border: 1px solid rgba(125, 211, 252, 0.52);
       z-index: 2502;
-      animation: shawnPopLeft 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+      pointer-events: none;
+      animation: shawnPopTop 0.22s cubic-bezier(0.32, 0.72, 0, 1);
     }
-    .shawn-speech-bubble-left::after {
+    .shawn-speech-bubble-top::after {
       content: "";
       position: absolute;
-      top: 50%;
-      left: 100%;
-      transform: translateY(-50%);
-      border-width: 7px;
-      border-style: solid;
-      border-color: transparent transparent transparent rgba(15, 23, 42, 0.94);
+      bottom: -6px;
+      right: 26px;
+      width: 10px;
+      height: 10px;
+      background: rgba(20, 30, 50, 0.90);
+      border-right: 1px solid rgba(125, 211, 252, 0.48);
+      border-bottom: 1px solid rgba(125, 211, 252, 0.48);
+      transform: rotate(45deg);
     }
-    @keyframes shawnPopLeft {
-      from { opacity: 0; transform: translateY(-50%) translateX(8px) scale(0.95); }
-      to { opacity: 1; transform: translateY(-50%) translateX(0) scale(1); }
+    @keyframes shawnPopTop {
+      from { opacity: 0; transform: translateY(8px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
     /* CHAT PANEL */
@@ -524,6 +622,8 @@ function injectShawnStyles() {
       left: 12px;
       bottom: 12px;
       width: min(92vw, 410px);
+      max-height: calc(100dvh - 24px);
+      overflow: hidden;
       background: var(--glass-surface, rgba(255,255,255,0.9));
       backdrop-filter: blur(36px) saturate(190%);
       -webkit-backdrop-filter: blur(36px) saturate(190%);
@@ -698,13 +798,17 @@ function injectShawnStyles() {
       100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
     }
     .shawn-chat-input-bar input {
-      flex: 1;
+      flex: 1 1 auto;
+      width: 100%;
+      min-width: 0;
       padding: 10px 14px;
       border-radius: 999px;
       border: 1px solid rgba(148,163,184,0.3);
       background: rgba(255,255,255,0.6);
       color: inherit;
-      font-size: 13.5px;
+      font-size: max(16px, 1rem);
+      line-height: 1.3;
+      touch-action: manipulation;
       outline: none;
     }
     .hmpg-dark-mode .shawn-chat-input-bar input { background: rgba(255,255,255,0.08); }
@@ -743,6 +847,9 @@ function injectShawnStyles() {
         right: 16px;
         width: 62px;
         height: 62px;
+      }
+      body:has(.flow-ai-den-page) .shawn-widget {
+        bottom: 218px;
       }
       .shawn-head-3d {
         width: 56px;
@@ -793,26 +900,104 @@ function setupShawnInteractions() {
     head.style.transform = `translate3d(${dx * 0.02}px, ${dy * 0.02}px, 0) rotateX(${rx}deg) rotateY(${ry}deg)`;
   });
 
-  // Hover guidance with speech bubble on the left of Shawn
+  let flowNoticeTimer = null;
+  let activeHoverTarget = null;
+  const isFlowRoute = () => getShawnContext().routeName === "dev/shawn-chat" || Boolean(document.querySelector(".flow-ai-den-page"));
+  const syncFlowWidgetVisibility = () => {
+    const onFlow = isFlowRoute();
+    if (onFlow && !flowNoticeTimer && speechBubble) {
+      speechBubble.style.display = "none";
+      widget.classList.remove("is-flow-notice");
+    }
+    const showingNotice = widget.classList.contains("is-flow-notice");
+    widget.classList.toggle("is-flow-idle", onFlow && !showingNotice);
+    updateAssistantLabels(document);
+    renderSuggestions();
+    updateContextLabel();
+  };
+  const showFlowNotice = (text, duration = 2400) => {
+    if (!speechBubble || !text) return;
+    if (flowNoticeTimer) { window.clearTimeout(flowNoticeTimer); flowNoticeTimer = null; }
+    speechBubble.textContent = text;
+    speechBubble.style.display = "block";
+    widget.classList.add("is-flow-notice");
+    widget.classList.remove("is-flow-idle");
+    if (duration > 0) {
+      flowNoticeTimer = window.setTimeout(() => {
+        flowNoticeTimer = null;
+        speechBubble.style.display = "none";
+        widget.classList.remove("is-flow-notice");
+        syncFlowWidgetVisibility();
+      }, duration);
+    }
+  };
+  window.addEventListener("shawn:flow-notice", (event) => {
+    const detail = event?.detail || {};
+    showFlowNotice(String(detail.text || ""), Number(detail.duration) || 2400);
+  });
+
+  // Hover guidance with glowing top container across all pages
+  let hoverHideTimer = null;
+  let pointerOnWidget = false;
+  const cancelHoverHide = () => {
+    if (hoverHideTimer) { window.clearTimeout(hoverHideTimer); hoverHideTimer = null; }
+  };
+  const hideHoverBubble = () => {
+    if (flowNoticeTimer || pointerOnWidget) return;
+    activeHoverTarget = null;
+    if (speechBubble) speechBubble.style.display = "none";
+    if (isFlowRoute()) {
+      widget.classList.remove("is-flow-notice");
+      widget.classList.add("is-flow-idle");
+    }
+  };
+  widget.addEventListener("pointerenter", () => {
+    pointerOnWidget = true;
+    cancelHoverHide();
+  });
+  widget.addEventListener("pointerleave", () => {
+    pointerOnWidget = false;
+    cancelHoverHide();
+    hoverHideTimer = window.setTimeout(hideHoverBubble, 160);
+  });
+
   const interactiveSelector = "button, a, [data-go], .hmpg-tool-card, .hmpg-category-item";
   document.addEventListener("pointerenter", (e) => {
     if (window.matchMedia("(max-width: 767px)").matches) return;
     const target = shawnClosestElement(e.target, interactiveSelector);
     if (!target || target.closest("#shawn-assistant-root")) return;
+    if (flowNoticeTimer) return;
 
     const useText = getButtonUseDescription(target);
     if (useText && speechBubble) {
-      speechBubble.textContent = `${getAssistantName()}: Click here to ${useText}`;
+      activeHoverTarget = target;
+      cancelHoverHide();
+      speechBubble.textContent = useText;
       speechBubble.style.display = "block";
+      if (isFlowRoute()) {
+        widget.classList.add("is-flow-notice");
+        widget.classList.remove("is-flow-idle");
+      }
     }
   }, true);
 
   document.addEventListener("pointerleave", (e) => {
     if (window.matchMedia("(max-width: 767px)").matches) return;
     const target = shawnClosestElement(e.target, interactiveSelector);
-    if (target && speechBubble) {
-      speechBubble.style.display = "none";
+    if (target && speechBubble && !flowNoticeTimer) {
+      cancelHoverHide();
+      hoverHideTimer = window.setTimeout(hideHoverBubble, isFlowRoute() ? 280 : 120);
     }
+  }, true);
+
+  document.addEventListener("click", () => {
+    if (flowNoticeTimer || !activeHoverTarget) return;
+    window.setTimeout(() => {
+      if (flowNoticeTimer || pointerOnWidget) return;
+      if (!activeHoverTarget || !activeHoverTarget.isConnected || activeHoverTarget.offsetParent === null || activeHoverTarget.closest("[hidden]")) {
+        hideHoverBubble();
+      }
+    }, 60);
   }, true);
 
   const openChat = () => {
@@ -820,6 +1005,7 @@ function setupShawnInteractions() {
     chatPanel.removeAttribute("aria-hidden");
     chatPanel.classList.add("shawn-chat-open");
     widget.setAttribute("aria-expanded", "true");
+    renderSuggestions();
     updateContextLabel();
     setTimeout(() => chatInput?.focus(), 100);
   };
@@ -853,20 +1039,50 @@ function setupShawnInteractions() {
     if (e.key === "Enter") handleSend();
   });
 
-  window.addEventListener("sp:route-changed", updateContextLabel);
+  const renderSuggestions = () => {
+    const container = document.getElementById("shawn-chat-suggestions");
+    if (!container) return;
+    const isFlow = isFlowRoute();
+    const chips = isFlow
+      ? [
+          { ask: "How do attached chats work?", label: "1. Attached chats" },
+          { ask: "What do Flow modes do?", label: "2. Flow modes" },
+          { ask: "Start a new flow", label: "3. New flow" },
+          { ask: "Focus Flow prompt bar", label: "4. Write prompt" }
+        ]
+      : [
+          { ask: "Create a new project", label: "1. Create Project" },
+          { ask: "Open Audio Remix Studio", label: "2. Audio Studio" },
+          { ask: "Explore Saved Tools", label: "3. Explore Saved" },
+          { ask: "Open Studio Room", label: "4. Studio Room" }
+        ];
+    container.replaceChildren();
+    chips.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shawn-chip";
+      btn.setAttribute("data-shawn-ask", item.ask);
+      btn.textContent = item.label;
+      btn.addEventListener("click", () => {
+        appendMessage(item.ask, "user");
+        processShawnAIResponse(item.ask);
+      });
+      container.appendChild(btn);
+    });
+    const welcomeText = messagesEl?.querySelector("[data-shawn-welcome] .shawn-msg-text");
+    if (welcomeText && messagesEl.children.length === 1) {
+      welcomeText.textContent = isFlow
+        ? "You're inside Flow. Ask me how attached chats, response modes, or starting a new flow work — I can highlight the controls right on this page."
+        : "Hey there! I'm your SP-Flow guide. I'll guide you step-by-step across SP Flow. Click any prompt below or ask me what to do next, and I'll highlight the destination for you!";
+    }
+  };
+
+  window.addEventListener("sp:route-changed", syncFlowWidgetVisibility);
+  window.addEventListener("hashchange", syncFlowWidgetVisibility);
   window.addEventListener("sp:projects-changed", updateContextLabel);
   window.addEventListener("sp:data-changed", updateContextLabel);
-  updateContextLabel();
-
-  document.querySelectorAll("[data-shawn-ask]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const q = btn.getAttribute("data-shawn-ask");
-      if (q) {
-        appendMessage(q, "user");
-        processShawnAIResponse(q);
-      }
-    });
-  });
+  window.addEventListener("shawn:flow-state", updateContextLabel);
+  syncFlowWidgetVisibility();
 
   let voiceRecognition = null;
   micBtn?.setAttribute("aria-label", "Start voice input");
@@ -942,7 +1158,8 @@ function setupShawnInteractions() {
         const action = document.createElement("button");
         action.type = "button";
         action.className = "shawn-chip shawn-decision-open";
-        action.textContent = "Open " + (decision.target.label || "destination");
+        const actionVerb = decision.target.route ? "Open " : "Highlight ";
+        action.textContent = actionVerb + (decision.target.label || "destination");
         action.addEventListener("click", () => openShawnTarget(decision.target));
         messagesEl?.appendChild(action);
         if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -956,26 +1173,66 @@ function setupShawnInteractions() {
     const label = document.getElementById("shawn-chat-context");
     if (!label) return;
     const context = getShawnContext();
+    if (context.routeName === "dev/shawn-chat") {
+      const flowState = getFlowSetupSummary();
+      const modes = flowState.activeModes.length ? flowState.activeModes.slice(0, 2).join(", ") : "Quick chat";
+      label.textContent = `Flow · ${flowState.attached}/3 attached · ${modes}`;
+      return;
+    }
     const route = SHAWN_ROUTE_LABELS[context.routeName] || context.routeName;
     label.textContent = "On " + route + (context.activeProject?.name ? " · " + context.activeProject.name : "") + " · " + context.tools.length + " tools";
   }
 
   function highlightTargetElement(selector) {
-    document.querySelectorAll(".shawn-highlight-move").forEach((el) => el.classList.remove("shawn-highlight-move"));
     const el = document.querySelector(selector);
-    if (el) {
-      el.classList.add("shawn-highlight-move");
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
+    if (el) applyShawnHighlight(el);
   }
 
   function getButtonUseDescription(el) {
-    if (el.dataset.go) return `go to ${el.dataset.go}`;
-    if (el.dataset.action === "explore") return "explore categories & saved items";
-    if (el.dataset.action === "heavyduty") return "open Studio Room workspace";
-    if (el.dataset.action === "bag") return "create a new project";
-    if (el.classList.contains("hmpg-tool-card")) return "launch this tool";
-    return "click to proceed";
+    if (!el) return "";
+    if (el.dataset.shawnHint) return el.dataset.shawnHint;
+    if (el.id === "flow-new-chat" || el.id === "flow-menu-new-chat") return "Create new chat";
+    if (el.id === "flow-menu-toggle") return "Open chat history and attach previous chats";
+    if (el.id === "flow-menu-close") return "Close chat history";
+    if (el.id === "flow-send" || el.id === "dev-shawn-send") return "Send your message to Flow";
+    if (el.dataset.flowMode === "app") return "Let Flow use your projects and tools";
+    if (el.dataset.flowMode === "deepthink") return "Turn on deeper step-by-step thinking";
+    if (el.dataset.flowMode === "flowstate") return "Keep your priorities and limits in focus";
+    if (el.dataset.flowMode === "innovate") return "Explore creative ideas and project directions";
+    if (el.dataset.flowOpenChat) return "Switch to this conversation";
+    if (el.dataset.flowUnlinkChat) return "Detach this chat from context";
+    if (el.dataset.flowLinkChat) return el.classList.contains("is-linked") ? "Detach this chat from context" : "Attach this chat as context";
+    if (el.dataset.action === "back") return "Go back to the previous page";
+    if (el.dataset.action === "explore") return "Browse categories and saved tools";
+    if (el.dataset.action === "heavyduty") return "Open Studio Room workspace";
+    if (el.dataset.action === "bag") return "Create a new project";
+    if (el.hasAttribute("data-install-app")) return "Install SP-Flow as an app";
+    if (el.classList.contains("hmpg-hd-menu")) return "Open navigation menu and settings";
+    if (el.classList.contains("hmpg-header-title")) return "Return to Home";
+    if (el.classList.contains("hmpg-search-clear")) return "Clear search";
+    if (el.classList.contains("hmpg-save-dot-btn")) return "Save or bookmark this item";
+    if (el.classList.contains("hmpg-tool-card")) {
+      const name = String(el.querySelector("h3")?.textContent || "").trim();
+      return name ? `Open ${name} in Studio Room` : "Launch this tool";
+    }
+    if (el.classList.contains("hmpg-category-item")) {
+      const label = String(el.querySelector(".hmpg-category-label")?.textContent || "").trim();
+      return label ? `Filter tools by ${label}` : "Filter tools by category";
+    }
+    if (el.classList.contains("ftrr-footer-link") && el.dataset.page) {
+      const pageHints = { home: "Go to Home", room: "Open Studio Room", dev: "Open Dev Lab", profile: "Open your Profile" };
+      return pageHints[el.dataset.page] || `Open ${el.dataset.page}`;
+    }
+    if (el.dataset.go) {
+      const [route] = String(el.dataset.go).split("?");
+      const label = SHAWN_ROUTE_LABELS[route] || route.replace(/[/-]/g, " ");
+      return `Open ${label}`;
+    }
+    const readable = String(el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent || "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (readable && readable.length <= 64) return readable;
+    return "Run this action";
   }
 
   function escapeHtml(str) {
@@ -1047,7 +1304,7 @@ function ensureFlowPageStyles() {
     .flow-member-gate { max-width:460px; margin:24px auto; padding:26px; display:flex; flex-direction:column; gap:12px; align-items:flex-start; }
     .flow-member-gate h2 { margin:0; font-size:21px; }
     .flow-member-gate p { margin:0; color:var(--ink-secondary); font-size:13.5px; line-height:1.55; }
-    .flow-empty-state { position:absolute; z-index:5; top:0; right:0; bottom:0; left:-102px; display:none; flex-direction:column; align-items:center; justify-content:flex-end; gap:8px; padding:12px 20px 26px; text-align:center; pointer-events:none; }
+    .flow-empty-state { position:absolute; z-index:5; inset:0; display:none; flex-direction:column; align-items:center; justify-content:flex-end; gap:8px; padding:12px 20px 26px; text-align:center; pointer-events:none; }
     .flow-chat-layout.is-fresh .flow-empty-state,.flow-chat-layout.is-entering .flow-empty-state { display:flex; }
     .flow-empty-wordmark {
       margin:0; padding:6px 10px 2px; display:inline-block;
@@ -1131,8 +1388,13 @@ function ensureFlowPageStyles() {
     }
     .flow-action-cta:hover:not(:disabled) { transform:translateY(-1px); }
     .flow-action-cta:disabled { opacity:.58; cursor:wait; }
-    .pg-page:has(.flow-ai-den-page) { overflow:hidden !important; padding:12px 20px 8px 122px !important; overscroll-behavior:none; }
+    body:has(.flow-ai-den-page) .ftrr-footer { display:none !important; }
+    .pg-page:has(.flow-ai-den-page) { overflow:hidden !important; padding:12px 20px 8px 20px !important; overscroll-behavior:none; }
     .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; max-width:none; }
+    .flow-ai-den-page .flow-chat-section { scrollbar-width:none; -ms-overflow-style:none; }
+    .flow-ai-den-page .flow-chat-section::-webkit-scrollbar,
+    .flow-chat-tabs::-webkit-scrollbar,
+    .flow-linked-list::-webkit-scrollbar { display:none; }
     .flow-ai-den-page { position:relative; display:flex; flex-direction:column; height:100%; min-height:0; overflow:visible; }
     .flow-ai-den-page::before { content:""; position:absolute; z-index:0; inset:-12%; pointer-events:none; opacity:0; background:radial-gradient(ellipse at 49% 48%,rgba(56,189,248,.18),transparent 36%),radial-gradient(ellipse at 76% 58%,rgba(252,122,0,.12),transparent 40%),radial-gradient(ellipse at 18% 24%,rgba(168,85,247,.10),transparent 36%); transform:scale(.985); }
     .flow-ai-den-page.is-background-pulsing::before { animation:flowBackgroundPump 1.05s cubic-bezier(.2,.72,.2,1) both; }
@@ -1158,24 +1420,45 @@ function ensureFlowPageStyles() {
       box-shadow:0 0 22px rgba(255,255,255,.82),0 0 38px rgba(224,242,254,.46),0 8px 20px rgba(15,23,42,.16),inset 0 1px 0 #fff;
     }
     .flow-head-new-chat:active:not(:disabled) { transform:scale(.97); }
-    .flow-chat-layout { position:relative; display:grid; grid-template-columns:196px 68px minmax(0,900px); grid-template-rows:minmax(0,1fr); justify-content:center; align-items:end; gap:0; width:max-content; min-width:100%; max-width:none; height:100%; min-height:0; margin:0 auto; }
-    .flow-chat-layout.has-code { grid-template-columns:196px 68px minmax(760px,900px) minmax(520px,680px); }
-    .flow-linked-rail { position:relative; z-index:2; display:flex; flex-direction:column; gap:9px; align-self:end; min-width:0; height:auto; min-height:0; padding:12px 0 14px 2px; }
-    .flow-linked-head { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:4px 4px 8px; color:var(--ink-secondary); font:700 9px "Inter",Arial,sans-serif; letter-spacing:.11em; text-transform:uppercase; }
-    .flow-linked-hint { color:rgba(125,211,252,.78); font:600 7px/1.2 "Inter",Arial,sans-serif; letter-spacing:.05em; text-transform:none; text-align:center; }
-    .flow-linked-count { flex:0 0 auto; white-space:nowrap; color:#38bdf8; font-size:9px; letter-spacing:.03em; }
-    .flow-linked-list { display:flex; flex:0 0 auto; flex-direction:column; gap:10px; width:100%; min-width:0; min-height:0; overflow:visible; padding:2px 2px 8px; }
+    .flow-chat-layout { position:relative; display:grid; grid-template-columns:minmax(0,900px); grid-template-rows:minmax(0,1fr); justify-content:center; align-items:end; gap:0; width:max-content; min-width:100%; max-width:none; height:100%; min-height:0; margin:0 auto; }
+    .flow-chat-layout.has-attached { grid-template-columns:204px 68px minmax(0,900px); }
+    .flow-chat-layout.has-code { grid-template-columns:minmax(720px,900px) minmax(520px,680px); gap:18px; }
+    .flow-chat-layout.has-attached.has-code { grid-template-columns:204px 68px minmax(720px,900px) minmax(520px,680px); gap:0; }
+    .flow-chat-layout:not(.has-attached) .flow-linked-rail,
+    .flow-chat-layout:not(.has-attached) .flow-chat-cable { display:none; }
+    .flow-chat-layout:not(.has-attached) .flow-ai-card { grid-column:1; }
+    .flow-chat-layout:not(.has-attached).has-code .flow-code-viewport { grid-column:2; }
+    .flow-linked-rail { position:relative; z-index:2; display:flex; flex-direction:column; gap:10px; align-self:end; min-width:0; height:auto; min-height:0; padding:12px 0 16px 2px; }
+    .flow-linked-head { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:4px 6px 6px; color:var(--ink-secondary); font:750 9px "Inter",Arial,sans-serif; letter-spacing:.12em; text-transform:uppercase; }
+    .flow-linked-hint { display:none; }
+    .flow-linked-count { flex:0 0 auto; white-space:nowrap; padding:2px 8px; border-radius:999px; border:1px solid rgba(56,189,248,.34); background:rgba(56,189,248,.12); color:#38bdf8; font-size:8.5px; font-weight:750; letter-spacing:.04em; }
+    .flow-linked-list { display:flex; flex:0 0 auto; flex-direction:column; gap:10px; width:100%; min-width:0; min-height:0; overflow:visible; padding:2px 2px 6px; scrollbar-width:none; }
+    .flow-linked-list[data-linked-count="2"] { gap:8px; }
+    .flow-linked-list[data-linked-count="3"] { gap:6px; }
     .flow-linked-empty { margin:0; padding:13px 11px; border:1px dashed rgba(148,163,184,.28); border-radius:18px; color:var(--ink-secondary); font:400 10px/1.6 "Inter",Arial,sans-serif; background:rgba(255,255,255,.035); transition:border-color .25s ease,box-shadow .25s ease; }
-    .flow-linked-item { position:relative; display:block; flex:0 0 auto; box-sizing:border-box; width:100%; min-width:0; min-height:92px; padding:12px 10px 11px 13px; border:1px solid rgba(125,211,252,.32); border-radius:20px; text-align:left; color:var(--ink-primary); background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.055)); -webkit-backdrop-filter:blur(20px) saturate(155%); backdrop-filter:blur(20px) saturate(155%); box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 8px 20px rgba(15,23,42,.06),0 0 14px rgba(56,189,248,.12); transition:transform .2s ease,border-color .25s ease,background .2s ease,box-shadow .25s ease; }
-    .hmpg-dark-mode .flow-linked-item { background:linear-gradient(135deg,rgba(255,255,255,.09),rgba(255,255,255,.025)); border-color:rgba(125,211,252,.26); }
-    .flow-linked-item:hover { transform:translateX(3px); border-color:rgba(125,211,252,.72); background:rgba(255,255,255,.16); box-shadow:0 8px 24px rgba(15,23,42,.08),0 0 20px rgba(56,189,248,.24); }
-    .flow-linked-item::before { content:""; position:absolute; left:0; top:14px; bottom:14px; width:2.5px; border-radius:3px; background:linear-gradient(180deg,#67e8f9,#38bdf8 65%,#fc7a00); box-shadow:0 0 10px rgba(56,189,248,.58); }
+    .flow-linked-item { position:relative; display:flex; align-items:center; flex:0 0 auto; box-sizing:border-box; width:100%; min-width:0; min-height:84px; padding:12px 28px 11px 14px; border:1px solid rgba(125,211,252,.34); border-radius:20px; text-align:left; color:var(--ink-primary); background:linear-gradient(145deg,rgba(255,255,255,.26),rgba(255,255,255,.10)); -webkit-backdrop-filter:blur(22px) saturate(165%); backdrop-filter:blur(22px) saturate(165%); box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 10px 24px rgba(15,23,42,.08),0 0 16px rgba(56,189,248,.12); transition:transform .2s ease,border-color .25s ease,background .2s ease,box-shadow .25s ease,min-height .22s ease,padding .22s ease; }
+    .hmpg-dark-mode .flow-linked-item { background:linear-gradient(145deg,rgba(15,23,42,.64),rgba(15,23,42,.42)); border-color:rgba(125,211,252,.28); box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 10px 24px rgba(0,0,0,.22),0 0 16px rgba(56,189,248,.12); }
+    .flow-linked-item:hover { transform:translateX(3px); border-color:rgba(125,211,252,.78); background:rgba(255,255,255,.30); box-shadow:0 10px 26px rgba(15,23,42,.10),0 0 22px rgba(56,189,248,.26); }
+    .hmpg-dark-mode .flow-linked-item:hover { background:rgba(15,23,42,.74); }
+    .flow-linked-item::before { content:""; position:absolute; left:0; top:12px; bottom:12px; width:3px; border-radius:4px; background:linear-gradient(180deg,#67e8f9,#38bdf8 62%,#fc7a00); box-shadow:0 0 12px rgba(56,189,248,.65); }
+    .flow-linked-list[data-linked-count="2"] .flow-linked-item { min-height:62px; padding:9px 26px 9px 13px; border-radius:17px; }
+    .flow-linked-list[data-linked-count="2"] .flow-linked-item::before { top:10px; bottom:10px; }
+    .flow-linked-list[data-linked-count="2"] .flow-linked-item small { margin-top:4px; -webkit-line-clamp:1; }
+    .flow-linked-list[data-linked-count="3"] .flow-linked-item { min-height:46px; padding:7px 24px 7px 12px; border-radius:14px; }
+    .flow-linked-list[data-linked-count="3"] .flow-linked-item::before { top:8px; bottom:8px; width:2.5px; }
+    .flow-linked-list[data-linked-count="3"] .flow-linked-label { margin-bottom:2px; font-size:6.5px; }
+    .flow-linked-list[data-linked-count="3"] .flow-linked-item strong { font-size:9.5px; }
+    .flow-linked-list[data-linked-count="3"] .flow-linked-item small { margin-top:2px; font-size:8px; -webkit-line-clamp:1; }
+    .flow-linked-list[data-linked-count="3"] .flow-linked-unlink { top:5px; right:5px; width:17px; height:17px; font-size:9px; }
     .flow-chat-layout.is-transferring .flow-linked-item { border-color:rgba(186,230,253,.88); box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 22px rgba(56,189,248,.36),0 0 38px rgba(255,255,255,.16); }
-    .flow-linked-open { display:block; width:100%; min-height:66px; padding:0 10px 0 2px; border:0; border-radius:0; text-align:left; color:inherit; background:transparent; cursor:pointer; }
-    .flow-linked-label { display:block; margin:0 0 5px; color:#38bdf8; font:750 7px "Inter",Arial,sans-serif; letter-spacing:.14em; text-transform:uppercase; }
-    .flow-linked-item strong { display:block; max-width:100%; overflow:hidden; padding-right:8px; color:var(--ink-primary); font:700 10px/1.35 "Inter",Arial,sans-serif; text-overflow:ellipsis; white-space:nowrap; }
-    .flow-linked-item small { display:-webkit-box; margin-top:6px; overflow:hidden; color:var(--ink-secondary); font:400 9px/1.45 "Inter",Arial,sans-serif; white-space:normal; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-    .flow-linked-unlink { position:absolute; z-index:2; top:7px; right:7px; display:grid; place-items:center; width:20px; height:20px; border:1px solid rgba(255,255,255,.15); border-radius:50%; color:var(--ink-secondary); background:rgba(15,23,42,.20); cursor:pointer; }
+    .flow-linked-open { display:block; width:100%; min-width:0; padding:0; border:0; border-radius:0; text-align:left; color:inherit; background:transparent; cursor:pointer; }
+    .flow-linked-label { display:block; margin:0 0 4px; color:#0284c7; font:750 7px "Inter",Arial,sans-serif; letter-spacing:.14em; text-transform:uppercase; }
+    .hmpg-dark-mode .flow-linked-label { color:#38bdf8; }
+    .flow-linked-item strong { display:block; max-width:100%; overflow:hidden; color:var(--ink-primary); font:700 10.5px/1.3 "Inter",Arial,sans-serif; text-overflow:ellipsis; white-space:nowrap; }
+    .flow-linked-item small { display:-webkit-box; margin-top:5px; overflow:hidden; color:var(--ink-secondary); font:400 9px/1.4 "Inter",Arial,sans-serif; white-space:normal; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+    .flow-linked-unlink { position:absolute; z-index:2; top:7px; right:7px; display:grid; place-items:center; width:19px; height:19px; border:1px solid rgba(148,163,184,.28); border-radius:50%; color:var(--ink-secondary); background:rgba(15,23,42,.12); font-size:10px; cursor:pointer; transition:background .18s ease,color .18s ease; }
+    .flow-linked-unlink:hover { background:rgba(239,68,68,.20); color:#ef4444; }
+    .hmpg-dark-mode .flow-linked-unlink { background:rgba(255,255,255,.10); color:#cbd5e1; }
     .flow-chat-cable { position:relative; z-index:4; grid-column:2; grid-row:1; width:68px; height:min(580px,calc(100dvh - 335px)); min-height:320px; overflow:visible; pointer-events:none; filter:drop-shadow(0 0 6px rgba(56,189,248,.52)) drop-shadow(0 0 14px rgba(56,189,248,.24)); transition:filter .3s ease; }
     .flow-cable-sheath { fill:none; stroke:rgba(56,189,248,.24); stroke-width:7; stroke-linecap:round; transition:stroke .28s ease,stroke-width .28s ease,opacity .28s ease; }
     .flow-cable-core { fill:none; stroke:url(#flow-cable-gradient); stroke-width:2.4; stroke-linecap:round; opacity:.92; transition:stroke-width .28s ease,opacity .28s ease; }
@@ -1264,7 +1547,7 @@ function ensureFlowPageStyles() {
     .flow-mode-btn:hover { transform:translateY(-1px); }
     .flow-mode-btn[aria-pressed="true"] { color:var(--ink-primary,#0f172a); background:rgba(252,122,0,.12); border-color:rgba(252,122,0,.42); box-shadow:inset 0 0 0 1px rgba(252,122,0,.06); }
     .flow-input-row { display:flex; align-items:center; gap:9px; }
-    .flow-input { width:100%; min-width:0; flex:1; padding:13px 16px; border:1px solid rgba(148,163,184,.3); border-radius:999px; outline:none; background:var(--glass-surface,rgba(255,255,255,.75)); color:var(--ink-primary,#0f172a); font:inherit; font-size:13.5px; transition:border-color .2s ease,box-shadow .2s ease; }
+    .flow-input { width:100%; min-width:0; flex:1; padding:12px 16px; border:1px solid rgba(148,163,184,.3); border-radius:999px; outline:none; background:var(--glass-surface,rgba(255,255,255,.75)); color:var(--ink-primary,#0f172a); font:inherit; font-size:max(16px,1rem); touch-action:manipulation; transition:border-color .2s ease,box-shadow .2s ease; }
     .flow-input:focus { border-color:rgba(252,122,0,.65); box-shadow:0 0 0 3px rgba(252,122,0,.1); }
     .flow-push-btn {
       min-width:88px; min-height:44px; padding:0 20px; display:inline-flex; align-items:center; justify-content:center;
@@ -1287,7 +1570,8 @@ function ensureFlowPageStyles() {
     .flow-processing-status::before { content:""; width:6px; height:6px; border-radius:50%; background:#fc7a00; box-shadow:0 0 0 4px rgba(252,122,0,.12); animation:flowStatusPulse 1.2s ease-in-out infinite; }
     @keyframes flowStatusPulse { 50% { opacity:.4; transform:scale(.78); } }
     @media (max-width:900px) {
-      .flow-chat-layout { grid-template-columns:158px 46px minmax(0,1fr); max-width:100%; }
+      .flow-chat-layout { grid-template-columns:minmax(0,1fr); max-width:100%; }
+      .flow-chat-layout.has-attached { grid-template-columns:168px 46px minmax(0,1fr); }
       .flow-chat-cable { width:46px; }
       .flow-ai-den-page .flow-chat-section { max-width:100%; }
       .flow-prompt-dock { grid-column:3; }
@@ -1302,7 +1586,9 @@ function ensureFlowPageStyles() {
       .flow-linked-rail { width:100%; height:auto; min-height:0; padding:0; gap:6px; }
       .flow-linked-head { padding:2px 4px; }
       .flow-linked-list { flex:0 0 auto; flex-direction:row; gap:8px; width:100%; overflow-x:auto; overflow-y:hidden; padding:2px 2px 4px; }
-      .flow-linked-item { flex:0 0 170px; min-height:74px; }
+      .flow-linked-item { flex:0 0 198px; min-height:64px; padding:10px 24px 10px 12px; }
+      .flow-linked-list[data-linked-count="2"] .flow-linked-item { flex:0 0 156px; min-height:54px; padding:8px 22px 8px 10px; }
+      .flow-linked-list[data-linked-count="3"] .flow-linked-item { flex:0 0 120px; min-height:46px; padding:6px 20px 6px 10px; }
       .flow-ai-card { width:100%; height:calc(100dvh - 360px); min-height:340px; max-height:calc(100dvh - 240px); border-radius:32px; }
       .flow-ai-card-content { padding:16px; }
       .flow-chat-log { height:0; min-height:0; max-height:none; padding:14px; border-radius:27px; }
@@ -1328,16 +1614,19 @@ function ensureFlowPageStyles() {
       .flow-push-btn { min-width:74px; padding:0 16px; }
       .flow-head-new-chat { min-height:36px; padding:0 12px; font-size:11px; }
       .flow-history-menu { top:58px; right:6px; }
-      .pg-page:has(.flow-ai-den-page) { padding:8px 12px 68px !important; }
+      .pg-page:has(.flow-ai-den-page) { padding:8px 12px 14px !important; }
       .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; }
-      .flow-ai-den-page .flow-chat-section { padding:6px 0 212px; }
-      .flow-chat-layout { display:grid; grid-template-columns:minmax(0,calc(100vw - 32px)); grid-template-rows:auto 26px auto; column-gap:18px; row-gap:0; width:max-content; min-width:100%; height:100%; align-content:end; align-items:start; }
-      .flow-chat-layout.has-code { grid-template-columns:minmax(0,calc(100vw - 32px)) minmax(0,calc(100vw - 32px)); grid-template-rows:auto 26px auto; }
+      .flow-ai-den-page .flow-chat-section { padding:6px 0 176px; }
+      .flow-chat-layout { display:grid; grid-template-columns:minmax(0,calc(100vw - 24px)); grid-template-rows:minmax(0,1fr); column-gap:16px; row-gap:0; width:max-content; min-width:100%; height:100%; align-content:end; align-items:start; }
+      .flow-chat-layout.has-attached { grid-template-columns:minmax(0,calc(100vw - 24px)); grid-template-rows:auto 24px auto; }
+      .flow-chat-layout.has-code { grid-template-columns:minmax(0,calc(100vw - 24px)) minmax(0,calc(100vw - 24px)); }
+      .flow-chat-layout.has-attached.has-code { grid-template-columns:minmax(0,calc(100vw - 24px)) minmax(0,calc(100vw - 24px)); grid-template-rows:auto 24px auto; }
       .flow-linked-rail { grid-column:1; grid-row:1; width:100%; height:auto; min-height:0; padding:0; gap:4px; align-self:start; margin-bottom:0; }
-      .flow-chat-cable { grid-column:1; grid-row:2; width:100%; height:26px; min-height:26px; }
-      .flow-ai-card { grid-column:1; grid-row:3; width:100%; height:clamp(190px,calc(100dvh - 535px),310px); min-height:190px; max-height:none; }
+      .flow-chat-cable { grid-column:1; grid-row:2; width:100%; height:24px; min-height:24px; }
+      .flow-chat-layout:not(.has-attached) .flow-ai-card { grid-column:1; grid-row:1; height:clamp(240px,calc(100dvh - 340px),440px); min-height:240px; max-height:none; }
+      .flow-chat-layout.has-attached .flow-ai-card { grid-column:1; grid-row:3; width:100%; height:clamp(190px,calc(100dvh - 460px),320px); min-height:190px; max-height:none; }
       .flow-code-viewport { grid-column:2; grid-row:1 / span 3; width:100%; height:100%; min-height:300px; }
-      .flow-prompt-dock { left:50%; bottom:calc(66px + env(safe-area-inset-bottom)); width:calc(100vw - 24px); max-width:none; }
+      .flow-prompt-dock { left:50%; bottom:max(12px,env(safe-area-inset-bottom)); width:calc(100vw - 24px); max-width:none; }
       .flow-chat-layout.is-fresh { display:flex; width:100%; height:100%; min-height:0; }
       .flow-chat-layout.is-fresh .flow-prompt-dock { width:calc(100vw - 24px); max-width:none; }
       .flow-chat-layout.is-entering .flow-prompt-dock { animation:flowDockDetach .66s cubic-bezier(.16,1,.3,1) .08s both; }
@@ -1955,15 +2244,12 @@ export const devShawnChatRoute = {
         });
       }
       const linked = getNavigationConversations();
+      flowLayout?.classList.toggle("has-attached", linked.length > 0);
       if (linkedCount) linkedCount.textContent = linked.length + " / " + MAX_LINKED_CHATS;
       if (linkedList) {
+        linkedList.dataset.linkedCount = String(linked.length);
         linkedList.replaceChildren();
-        if (!linked.length) {
-          const empty = document.createElement("p");
-          empty.className = "flow-linked-empty";
-          empty.textContent = "Connect up to three previous chats from the menu to give this conversation more context.";
-          linkedList.appendChild(empty);
-        } else {
+        if (linked.length) {
           linked.forEach((item) => {
             const card = document.createElement("div");
             card.className = "flow-linked-item";
@@ -2028,6 +2314,7 @@ export const devShawnChatRoute = {
       if (newChatButton) newChatButton.disabled = sending;
       if (send) send.disabled = sending;
       scheduleCableSync();
+      window.dispatchEvent(new CustomEvent("shawn:flow-state"));
     };
     const switchConversation = (id, options = {}) => {
       if (sending || !conversations.some((item) => item.id === id) || id === activeChatId) return;
@@ -2062,11 +2349,23 @@ export const devShawnChatRoute = {
       const active = getActiveConversation();
       if (!active || !id || id === active.id) return;
       const current = active.linkedChatIds || [];
-      if (current.includes(id)) active.linkedChatIds = current.filter((item) => item !== id);
-      else if (current.length < MAX_LINKED_CHATS && conversations.some((item) => item.id === id)) active.linkedChatIds = [...current, id];
+      const wasAttached = current.includes(id);
+      let changed = false;
+      if (wasAttached) {
+        active.linkedChatIds = current.filter((item) => item !== id);
+        changed = true;
+      } else if (current.length < MAX_LINKED_CHATS && conversations.some((item) => item.id === id)) {
+        active.linkedChatIds = [...current, id];
+        changed = true;
+      }
       refreshNavigationDeck(active.id);
       persistChatState();
       renderHistorySurfaces();
+      if (changed) {
+        window.dispatchEvent(new CustomEvent("shawn:flow-notice", {
+          detail: { text: wasAttached ? "Chat detached" : "Chat attached", duration: 2400 }
+        }));
+      }
     };
     const openHistoryMenu = (open) => {
       if (!historyMenu) return;
@@ -2192,6 +2491,8 @@ export const devShawnChatRoute = {
     });
     page.addEventListener("click", (event) => {
       if (!historyMenu || historyMenu.hidden) return;
+      const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+      if (path.includes(historyMenu) || (menuToggle && path.includes(menuToggle))) return;
       if (shawnClosestElement(event.target, "#flow-history-menu, #flow-menu-toggle")) return;
       closeHistoryMenu();
     });
@@ -2339,6 +2640,7 @@ export const devShawnChatRoute = {
       flowModes[key] = !flowModes[key];
       button.setAttribute("aria-pressed", flowModes[key] ? "true" : "false");
       updateContext();
+      window.dispatchEvent(new CustomEvent("shawn:flow-state"));
     };
     page.querySelectorAll("[data-flow-mode]").forEach((button) => button.addEventListener("click", () => setMode(button)));
 
