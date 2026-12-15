@@ -1450,7 +1450,7 @@ function ensureFlowPageStyles() {
   const style = document.createElement("style");
   style.id = "flow-page-styles";
   style.textContent = `
-    .flow-ai-den-page .flow-chat-section { flex:1 1 auto; min-height:0; width:100%; max-width:none; margin:0; padding:8px 18px 178px; display:flex; align-items:stretch; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:thin; }
+    .flow-ai-den-page .flow-chat-section { flex:1 1 auto; min-height:0; width:100%; max-width:none; margin:0; padding:8px 18px 178px; display:flex; align-items:stretch; overflow-x:auto; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; touch-action:pan-y pinch-zoom; }
     .flow-ai-card {
       position:relative; isolation:isolate; overflow:hidden; padding:0 !important;
       height:min(580px,calc(100dvh - 335px)); min-height:320px; max-height:580px;
@@ -1597,9 +1597,9 @@ function ensureFlowPageStyles() {
     }
     .flow-action-cta:hover:not(:disabled) { transform:translateY(-1px); }
     .flow-action-cta:disabled { opacity:.58; cursor:wait; }
-    .pg-page:has(.flow-ai-den-page) { overflow:hidden !important; padding:12px 20px 84px 20px !important; overscroll-behavior:none; }
+    .pg-page:has(.flow-ai-den-page) { overflow-x:hidden !important; overflow-y:auto !important; padding:12px 20px 84px 20px !important; overscroll-behavior-y:contain; }
     .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; max-width:none; }
-    .flow-ai-den-page .flow-chat-section { scrollbar-width:none; -ms-overflow-style:none; }
+    .flow-ai-den-page .flow-chat-section { overflow-y:auto !important; scrollbar-width:thin !important; -ms-overflow-style:auto; overscroll-behavior:contain; touch-action:pan-y pinch-zoom; }
     .flow-ai-den-page .flow-chat-section::-webkit-scrollbar,
     .flow-chat-tabs::-webkit-scrollbar,
     .flow-linked-list::-webkit-scrollbar { display:none; }
@@ -2056,9 +2056,9 @@ function ensureFlowPageStyles() {
     }
     .flow-action-cta:hover:not(:disabled) { transform:translateY(-1px); }
     .flow-action-cta:disabled { opacity:.58; cursor:wait; }
-    .pg-page:has(.flow-ai-den-page) { overflow:hidden !important; padding:12px 20px 84px 20px !important; overscroll-behavior:none; }
+    .pg-page:has(.flow-ai-den-page) { overflow-x:hidden !important; overflow-y:auto !important; padding:12px 20px 84px 20px !important; overscroll-behavior-y:contain; }
     .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; max-width:none; }
-    .flow-ai-den-page .flow-chat-section { scrollbar-width:none; -ms-overflow-style:none; }
+    .flow-ai-den-page .flow-chat-section { overflow-y:auto !important; scrollbar-width:thin !important; -ms-overflow-style:auto; overscroll-behavior:contain; touch-action:pan-y pinch-zoom; }
     .flow-ai-den-page .flow-chat-section::-webkit-scrollbar,
     .flow-chat-tabs::-webkit-scrollbar,
     .flow-linked-list::-webkit-scrollbar,
@@ -2841,6 +2841,25 @@ function ensureFlowPageStyles() {
       }
       .flow-ai-den-page.is-keyboard-open .flow-chat-layout { padding-bottom:var(--flow-dock-height,130px); }
     }
+
+
+    .flow-ai-den-page .flow-chat-section { overflow-y:auto !important; scrollbar-width:thin !important; overscroll-behavior:contain; touch-action:pan-y pinch-zoom; }
+    .flow-ai-den-page .flow-chat-section::-webkit-scrollbar { display:block !important; width:7px; height:7px; }
+    .flow-ai-den-page .flow-chat-section::-webkit-scrollbar-thumb { border-radius:999px; background:rgba(148,163,184,.28); }
+    .flow-research-plan { margin:10px 14px 0; padding:9px 12px; border:1px solid rgba(148,163,184,.14); border-radius:14px; background:rgba(148,163,184,.055); color:var(--ink-secondary); font:400 9px/1.5 "Inter",Arial,sans-serif; }
+    .flow-research-plan summary { cursor:pointer; color:var(--ink-primary); font-weight:650; }
+    .flow-research-plan ul { display:grid; gap:5px; margin:8px 0 2px; padding-left:17px; }
+    .flow-research-plan li { overflow-wrap:anywhere; }
+    .flow-research-location { display:grid; gap:7px; margin:10px 12px; padding:13px; border:1px solid rgba(56,189,248,.24); border-radius:16px; background:linear-gradient(135deg,rgba(56,189,248,.07),rgba(167,139,250,.045)); }
+    .flow-research-location > strong { color:var(--ink-primary); font:700 10px "Inter",Arial,sans-serif; letter-spacing:.02em; }
+    .flow-research-location-name { color:var(--ink-primary); font:650 13px "Inter",Arial,sans-serif; }
+    .flow-research-location p { margin:0; color:var(--ink-secondary); font:400 9px/1.55 "Inter",Arial,sans-serif; }
+    .flow-research-location small { color:var(--ink-secondary); font:400 8px/1.5 "Inter",Arial,sans-serif; }
+    .flow-research-location-links { display:flex; flex-wrap:wrap; gap:8px; }
+    .flow-research-location-links a { color:#38bdf8; font:600 9px "Inter",Arial,sans-serif; }
+    .flow-research-wire-core { filter:drop-shadow(0 0 3px rgba(56,189,248,.28)); }
+    .flow-cable-packet { fill:#e0f2fe; opacity:.8; filter:drop-shadow(0 0 4px rgba(56,189,248,.8)); }
+    .flow-research-cable.is-standby #flow-research-cable-paths { opacity:.32; }
 
     @media (prefers-reduced-motion:reduce) {
       .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *,.flow-chat-layout.is-pulsing *,.flow-ai-den-page.is-background-pulsing::before,.flow-heading-copy h2,.flow-heading-copy h2.is-flowing,.flow-process-label.is-processing::before,.flow-chat-log.is-processing::after,.flow-ai-card.is-switching-next,.flow-ai-card.is-switching-previous,.flow-typing-dot,.flow-empty-wordmark,.flow-empty-rotator span,.flow-cable-stream { animation:none !important; transition:none !important; }
@@ -4292,7 +4311,7 @@ export const devShawnChatRoute = {
       );
       const packet = document.createElementNS(SVG_NS, "circle");
       packet.setAttribute("r", "2.8");
-      packet.setAttribute("class", "flow-research-wire-packet");
+      packet.setAttribute("class", "flow-cable-packet");
       const motion = document.createElementNS(SVG_NS, "animateMotion");
       motion.setAttribute("dur", "1.45s");
       motion.setAttribute("repeatCount", "indefinite");
@@ -4994,12 +5013,13 @@ export const devShawnChatRoute = {
               if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
               const research = await requestFlowResearch(typedValue);
               researchState.query = research.query || typedValue;
-              researchState.searchType = research.searchType || "";
-              researchState.target = research.target || "";
-              researchState.platform = research.platform || "";
-              researchState.provider = research.provider || "Public web sources";
+              researchState.subject = research.subject || "";
+              researchState.intent = research.intent || "";
+              researchState.searchPlan = Array.isArray(research.searchPlan) ? research.searchPlan : [];
+              researchState.publicLocation = research.publicLocation || null;
+              researchState.provider = research.provider || "Available public web sources";
               researchState.note = research.note || "";
-              researchState.emptyMessage = research.emptyMessage || "";
+              researchState.emptyMessage = research.note || "";
               const sources = Array.isArray(research.sources) ? research.sources : [];
               for (let index = 0; index < sources.length; index++) {
                 await addResearchSource(conversation, researchState, sources[index], "Adding source " + (index + 1) + " of " + sources.length);
@@ -5007,12 +5027,12 @@ export const devShawnChatRoute = {
               if (research.maps) await addResearchMaps(conversation, researchState, research.maps);
               researchState.busy = false;
               researchState.status = sources.length
-                ? "Research ready · " + sources.length + " source" + (sources.length === 1 ? "" : "s") + " checked"
-                : research.searchType === "social_handle"
-                  ? "No exact indexed profile matches"
-                  : research.maps ? "Location search ready · no web pages returned" : "Search complete · no usable pages returned";
-              researchState.note = research.note || "Open source links to check the original material.";
-              researchState.emptyMessage = research.emptyMessage || "No web pages were returned. Use the Maps link or try a more specific search.";
+                ? "Evidence ready · " + sources.length + " relevant source" + (sources.length === 1 ? "" : "s") + " reviewed"
+                : research.publicLocation
+                  ? "Public location evidence found · no other indexed pages"
+                  : research.maps ? "Location search ready · no web pages returned" : "Search completed · no indexed pages returned";
+              researchState.note = research.note || "Open source links to verify important details.";
+              researchState.emptyMessage = research.note || "The expanded search returned no indexed source pages.";
               if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
               researchContext = buildResearchContext(research);
             } catch (researchError) {
