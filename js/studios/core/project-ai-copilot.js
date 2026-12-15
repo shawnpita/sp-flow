@@ -602,6 +602,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
       }
       const review = proposal.review || {};
       const verdict = String(review.verdict || "needs-review").toUpperCase();
+      const modelSummary = [data.model, data.reviewModel].filter(Boolean).join(" → ");
       const changes = Array.isArray(proposal.changeLog) ? proposal.changeLog.map((item) => "- " + String(item)) : [];
       const checks = Array.isArray(proposal.validationPlan) ? proposal.validationPlan.map((item) => "- " + String(item)) : [];
       const findings = Array.isArray(review.findings) ? review.findings.map((item) => "- " + String(item)) : [];
@@ -613,6 +614,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
         "",
         "### Independent review · " + verdict,
         String(review.summary || "Review summary unavailable."),
+        modelSummary ? "Models: " + modelSummary : "",
         findings.length ? findings.join("\n") : "- No review findings were returned.",
         "",
         "### Change summary",
