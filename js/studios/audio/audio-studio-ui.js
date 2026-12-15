@@ -370,7 +370,10 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
     const result = await separateDemucsInBrowser(modelChannels, model, (progress) => {
       if (progress.stage === "model") {
-        status("Loading the Demucs model (" + modelSize + "). First use downloads it; later runs use the browser cache…", "working");
+        const memoryWarning = Number(navigator.deviceMemory) > 0 && Number(navigator.deviceMemory) <= 4
+          ? " This device reports 4 GB RAM or less; close other tabs and apps before continuing."
+          : "";
+        status("Loading the Demucs model (" + modelSize + "). First use downloads it; later runs may use the browser cache." + memoryWarning, "working");
       } else if (progress.stage === "chunk") {
         status("Separating locally with Demucs · chunk " + progress.chunk + "/" + progress.total + "…", "working");
       }
@@ -889,7 +892,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
                 const end = start + clip.channels[0].length;
                 clip.stems = Object.fromEntries(Object.entries(fullStems).map(([key, pair]) => [
                   key,
-                  pair.map((channel) => channel.slice(start, end))
+                  pair.map((channel) => start === 0 && end >= channel.length ? channel : channel.slice(start, end))
                 ]));
                 const display = mixSelectedStems(clip.channels, clip.stems, t.enabledStems);
                 clip.peaks = computePeaks(display, 360);
@@ -1169,7 +1172,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     if (previous?.timelineScrollLeft) applyScrollRestored(previous.timelineScrollLeft);
     initialLoadDone = true;
     await persistNow();
-    status(files.length ? `${project.songCount()} song(s) separated into stems and ready.` : "Project ready. Import up to 5 songs or record voice.");
+    status(files.length ? `${project.songCount()} song(s) loaded and ready.` : "Project ready. Import up to 5 songs or record voice.");
   };
 
   const syncFromStorage = async () => {
