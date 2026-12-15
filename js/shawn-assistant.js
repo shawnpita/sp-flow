@@ -1495,8 +1495,9 @@ function ensureFlowPageStyles() {
     .flow-attach-btn:hover { background: rgba(56,189,248,0.2); border-color: rgba(56,189,248,0.5); transform: scale(1.05); }
     .flow-attachment-box {
       display: flex; flex-direction: column; gap: 6px; max-height: 110px; overflow-y: auto;
-      margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.12); scrollbar-width: thin;
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.12); scrollbar-width: none;
     }
+    .flow-attachment-box::-webkit-scrollbar { display: none; }
     .flow-attachment-pill {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 6px 12px; border-radius: 12px; background: rgba(56,189,248,0.12);
@@ -1505,6 +1506,48 @@ function ensureFlowPageStyles() {
     .flow-attachment-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
     .flow-attachment-remove { background: none; border: none; color: inherit; cursor: pointer; opacity: 0.7; font-size: 12px; }
     .flow-attachment-remove:hover { opacity: 1; color: #ef4444; }
+
+    /* Modals & Vault */
+    .flow-modal-backdrop {
+      position: fixed; inset: 0; z-index: 3000; background: rgba(15, 23, 42, 0.7);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .flow-modal-card {
+      width: min(420px, calc(100vw - 32px)); background: rgba(18, 24, 34, 0.96);
+      border: 1px solid rgba(125, 211, 252, 0.38); border-radius: 26px; padding: 24px;
+      color: #f8fafc; box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    }
+    .flow-modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; font-size: 15px; font-weight: 750; }
+    .flow-modal-close { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 50%; width: 32px; height: 32px; color: #fff; cursor: pointer; display: grid; place-items: center; }
+    .flow-modal-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .flow-modal-option {
+      display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px;
+      border: 1px solid rgba(125, 211, 252, 0.25); border-radius: 18px; background: rgba(56, 189, 248, 0.08);
+      color: #e0f2fe; font: 650 12.5px "Inter", Arial, sans-serif; cursor: pointer; transition: transform 0.2s ease, background 0.2s ease;
+    }
+    .flow-modal-option:hover { transform: translateY(-2px); background: rgba(56, 189, 248, 0.2); border-color: rgba(125, 211, 252, 0.6); }
+    .flow-modal-option i { font-size: 22px; color: #38bdf8; }
+    .flow-vault-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; scrollbar-width: none; }
+    .flow-vault-list::-webkit-scrollbar { display: none; }
+    .flow-vault-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09); }
+    .flow-vault-row i { font-size: 16px; color: #38bdf8; flex-shrink: 0; }
+    .flow-vault-meta { min-width: 0; flex: 1; }
+    .flow-vault-meta b { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f8fafc; }
+    .flow-vault-meta small { display: block; color: rgba(226,232,240,0.65); font-size: 10px; margin-top: 2px; }
+
+    /* Hide scrollbars across chat elements */
+    .flow-chat-log, .flow-linked-list, .flow-chat-tabs, .flow-history-list { scrollbar-width: none !important; -ms-overflow-style: none !important; }
+    .flow-chat-log::-webkit-scrollbar, .flow-linked-list::-webkit-scrollbar, .flow-chat-tabs::-webkit-scrollbar, .flow-history-list::-webkit-scrollbar { display: none !important; }
+
+    /* Message actions */
+    .shawn-msg-actions { display: flex; gap: 6px; margin-top: 6px; }
+    .shawn-msg-action-btn { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 4px 10px; color: #e0f2fe; font: 600 10px "Inter", Arial, sans-serif; cursor: pointer; transition: background 0.2s ease; }
+    .shawn-msg-action-btn:hover { background: rgba(56,189,248,0.22); }
+
+    @media screen and (max-width: 767px) {
+      .flow-prompt-dock { bottom: max(68px, env(safe-area-inset-bottom)) !important; }
+    }
     .flow-prompt-dock .flow-composer { margin:0; border-color:rgba(255,255,255,.21); background:rgba(255,255,255,.13); box-shadow:0 12px 32px rgba(15,23,42,.06),inset 0 1px 0 rgba(255,255,255,.16); }
     .hmpg-dark-mode .flow-prompt-dock .flow-composer { background:rgba(255,255,255,.045); }
     .flow-chat-layout.is-fresh { display:flex; align-items:center; justify-content:center; width:100%; height:100%; min-height:0; max-width:none; }
@@ -2039,6 +2082,7 @@ export const devShawnChatRoute = {
             <button type="button" class="flow-history-menu-close" id="flow-menu-close" aria-label="Close menu"><i class="fa-solid fa-xmark"></i></button>
           </div>
           <button type="button" class="flow-history-menu-new" id="flow-menu-new-chat"><i class="fa-solid fa-plus" aria-hidden="true"></i> Start a new flow</button>
+          <button type="button" class="flow-history-menu-new" id="flow-menu-vault" style="background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.4);color:#e0f2fe;"><i class="fa-solid fa-vault" aria-hidden="true"></i> View Uploaded Data Vault</button>
           <div class="flow-history-list" id="flow-history-list"><p class="flow-history-empty">Your conversations will appear here.</p></div>
         </div>
         <section class="pg-section flow-chat-section">
@@ -2196,20 +2240,92 @@ export const devShawnChatRoute = {
       renderAttachments();
     };
 
-    attachBtn?.addEventListener("click", () => {
-      const choice = window.prompt("Add attachment:\nType a web link URL (https://...) or click Cancel to open file picker for files, images, and audio.", "");
-      if (choice === null) {
-        fileInp?.click();
-        return;
+    const openAttachmentModal = () => {
+      let modal = document.getElementById("flow-attachment-modal");
+      if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "flow-attachment-modal";
+        modal.className = "flow-modal-backdrop";
+        modal.innerHTML = `
+          <div class="flow-modal-card" role="dialog" aria-modal="true" aria-label="Add Attachment">
+            <div class="flow-modal-head">
+              <strong>Add Attachment Type</strong>
+              <button type="button" class="flow-modal-close" aria-label="Close modal"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="flow-modal-grid">
+              <button type="button" class="flow-modal-option" data-att-type="image"><i class="fa-regular fa-image"></i><span>Image</span></button>
+              <button type="button" class="flow-modal-option" data-att-type="audio"><i class="fa-solid fa-music"></i><span>Audio</span></button>
+              <button type="button" class="flow-modal-option" data-att-type="file"><i class="fa-regular fa-file-lines"></i><span>File</span></button>
+              <button type="button" class="flow-modal-option" data-att-type="link"><i class="fa-solid fa-link"></i><span>Link</span></button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector(".flow-modal-close").addEventListener("click", () => modal.remove());
+        modal.addEventListener("click", (e) => {
+          if (e.target === modal) modal.remove();
+          const opt = e.target.closest("[data-att-type]");
+          if (opt) {
+            const type = opt.dataset.attType;
+            modal.remove();
+            if (type === "link") {
+              const url = window.prompt("Enter web link URL:", "https://");
+              if (url) {
+                flowAttachments.push({ type: "link", name: url, size: 0 });
+                renderAttachments();
+              }
+            } else {
+              if (fileInp) {
+                fileInp.accept = type === "image" ? "image/*" : type === "audio" ? "audio/*" : ".pdf,.txt,.md,.json,.js,.ts,.html,.css";
+                fileInp.click();
+              }
+            }
+          }
+        });
       }
-      const trimmed = choice.trim();
-      if (trimmed.startsWith("http") || trimmed.includes(".")) {
-        const url = trimmed.startsWith("http") ? trimmed : "https://" + trimmed;
-        flowAttachments.push({ type: "link", name: url, size: 0 });
-        renderAttachments();
-      } else {
-        fileInp?.click();
+    };
+
+    const openDataVaultModal = () => {
+      let modal = document.getElementById("flow-data-vault-modal");
+      if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "flow-data-vault-modal";
+        modal.className = "flow-modal-backdrop";
+        const allAtts = [];
+        conversations.forEach((c) => {
+          if (Array.isArray(c.attachments)) {
+            c.attachments.forEach((a) => allAtts.push({ ...a, chatTitle: c.title }));
+          }
+        });
+        modal.innerHTML = `
+          <div class="flow-modal-card flow-vault-card" role="dialog" aria-modal="true" aria-label="Uploaded Data Vault">
+            <div class="flow-modal-head">
+              <strong>Uploaded Data Vault (All Chats)</strong>
+              <button type="button" class="flow-modal-close" aria-label="Close modal"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="flow-vault-list">
+              ${flowAttachments.length || allAtts.length ? [...flowAttachments, ...allAtts].map((item, idx) => `
+                <div class="flow-vault-row">
+                  <i class="${item.type === 'link' ? 'fa-solid fa-link' : item.type === 'audio' ? 'fa-solid fa-music' : item.type === 'image' ? 'fa-regular fa-image' : 'fa-regular fa-file-lines'}"></i>
+                  <div class="flow-vault-meta">
+                    <b>${escapeHtml(item.name)}</b>
+                    <small>${item.chatTitle ? 'From: ' + escapeHtml(item.chatTitle) : 'Current session'} • ${String(item.type || 'file').toUpperCase()}</small>
+                  </div>
+                </div>
+              `).join("") : '<p class="flow-history-empty" style="padding:16px;text-align:center;color:rgba(226,232,240,0.6);">No uploaded data or attachments found in conversations yet.</p>'}
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector(".flow-modal-close").addEventListener("click", () => modal.remove());
+        modal.addEventListener("click", (e) => { if (e.target === modal) modal.remove(); });
       }
+    };
+
+    attachBtn?.addEventListener("click", openAttachmentModal);
+    page.querySelector("#flow-menu-vault")?.addEventListener("click", () => {
+      closeHistoryMenu();
+      openDataVaultModal();
     });
 
     fileInp?.addEventListener("change", () => {
@@ -2217,8 +2333,39 @@ export const devShawnChatRoute = {
       fileInp.value = "";
     });
 
+    const placeholders = [
+      "Ask flow anything — coding, learning, ideas...",
+      "I want an app with a sleek UI...",
+      "How to make a beat with audio stems...",
+      "Create a new project for me...",
+      "Analyze this audio or image..."
+    ];
+    let phIndex = 0, charIndex = 0, isDeleting = false, typingTimer = null;
+    const typePlaceholder = () => {
+      if (!input || document.activeElement === input) return;
+      const current = placeholders[phIndex];
+      if (!isDeleting) {
+        input.placeholder = current.slice(0, charIndex + 1);
+        charIndex++;
+        if (charIndex === current.length) {
+          isDeleting = true;
+          typingTimer = window.setTimeout(typePlaceholder, 1800);
+          return;
+        }
+      } else {
+        input.placeholder = current.slice(0, charIndex - 1);
+        charIndex--;
+        if (charIndex === 0) {
+          isDeleting = false;
+          phIndex = (phIndex + 1) % placeholders.length;
+        }
+      }
+      typingTimer = window.setTimeout(typePlaceholder, isDeleting ? 40 : 70);
+    };
+    typingTimer = window.setTimeout(typePlaceholder, 1000);
+
     const STORAGE_KEY = "sp_flow_conversations_v1";
-    const MAX_LINKED_CHATS = 3;
+    const MAX_LINKED_CHATS = 5;
     const MAX_STORED_CHATS = 100;
     const flowModes = { workWithApp: true, deepThink: false, flowState: false, innovate: false };
     const makeChatId = () => "flow_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
@@ -2457,6 +2604,44 @@ export const devShawnChatRoute = {
       const parsed = role === "assistant" ? parseFlowCodeBlocks(text) : { prose: String(text || ""), blocks: [] };
       bubble.textContent = parsed.blocks.length ? (parsed.prose || "I've added the generated code to the code viewport.") : String(text || "");
       message.appendChild(bubble);
+
+      if (role === "assistant") {
+        const actions = document.createElement("div");
+        actions.className = "shawn-msg-actions";
+        
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "shawn-msg-action-btn";
+        copyBtn.textContent = "Copy";
+        copyBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            copyBtn.textContent = "Copied!";
+            setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = "Copy"; }, 1500);
+          } catch {
+            copyBtn.textContent = "Unavailable";
+          }
+        });
+        actions.appendChild(copyBtn);
+
+        if (parsed.blocks.length > 0) {
+          const dlBtn = document.createElement("button");
+          dlBtn.type = "button";
+          dlBtn.className = "shawn-msg-action-btn";
+          dlBtn.textContent = "Download File";
+          dlBtn.addEventListener("click", () => {
+            const block = parsed.blocks[0];
+            const blob = new Blob([block.code], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = Object.assign(document.createElement("a"), { href: url, download: "flow-output." + (block.language === "html" ? "html" : block.language === "css" ? "css" : block.language === "javascript" ? "js" : "txt") });
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          });
+          actions.appendChild(dlBtn);
+        }
+        message.appendChild(actions);
+      }
+
       targetLog.appendChild(message);
       return bubble;
     };
@@ -2552,7 +2737,7 @@ export const devShawnChatRoute = {
           sx = rect.right - cableRect.left - 1.5;
           sy = rect.top + rect.height * 0.5 - cableRect.top;
           ex = cardLeftRel + 1.5;
-          const rawEy = count === 1 ? cardMidY : cardMidY + (index - (count - 1) / 2) * spreadY;
+          const rawEy = count === 1 ? cardMidY : cardMidY + (index - (count - 1) / 2) * spreadY + (index >= 3 ? 24 : 0);
           ey = Math.max(cardTopRel + 52, Math.min(cardBottomRel - 52, rawEy));
         }
         const d = buildFlowCablePath({ startX: sx, startY: sy, endX: ex, endY: ey, vertical: isMobileVertical });
