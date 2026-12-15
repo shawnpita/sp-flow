@@ -1,20 +1,17 @@
-import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.min.mjs";
+import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.min.mjs";
 
 const SAMPLE_RATE = 44100;
-const SEGMENT_SAMPLES = Math.round(7.8 * SAMPLE_RATE);
-const OVERLAP = Math.floor(SEGMENT_SAMPLES / 4);
-const STRIDE = SEGMENT_SAMPLES - OVERLAP;
-const MODEL_URLS = {
-  htdemucs: "https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx",
-  htdemucs_6s: "https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/main/htdemucs_6s_fp16weights.onnx"
-};
-const SOURCES = {
-  htdemucs: ["drums", "bass", "other", "vocals"],
-  htdemucs_6s: ["drums", "bass", "other", "vocals", "guitar", "piano"]
-};
+const N_FFT = 4096;
+const HOP_SIZE = 1024;
+const CHUNK_SIZE = 485100;
+const OVERLAP = 2048;
+const STRIDE = CHUNK_SIZE - OVERLAP;
+const N_FREQS = N_FFT / 2 + 1;
+const TARGET_PADDED = (476 - 1) * HOP_SIZE + N_FFT;
+const MODEL_URL = "https://huggingface.co/elicwhite/scnet-browser-onnx/resolve/main/scnet_base.onnx";
+const SOURCES = ["drums", "bass", "other", "vocals"];
 
 let modelSession = null;
-let activeModel = "";
 let activeJobId = null;
 let jobQueue = Promise.resolve();
 
@@ -22,133 +19,263 @@ const send = (id, type, fields = {}, transfer = []) => {
   self.postMessage({ id, type, ...fields }, transfer);
 };
 
-async function getSession(id, model) {
-  if (!MODEL_URLS[model]) throw new Error("Unsupported local Demucs model.");
-  if (modelSession && activeModel === model) return modelSession;
+async function getSession(id) {
+  if (modelSession) return modelSession;
 
-  if (modelSession) {
-    try { await modelSession.release(); } catch { /* release old graph */ }
-    modelSession = null;
-    activeModel = "";
-  }
-
-  send(id, "progress", { stage: "model", model });
-  ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/";
+  send(id, "progress", { stage: "model" });
+  ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/";
+  ort.env.wasm.simd = true;
   const cores = Number(self.navigator?.hardwareConcurrency) || 2;
   ort.env.wasm.numThreads = self.crossOriginIsolated
     ? Math.max(1, Math.min(4, cores))
     : 1;
 
-  const nextSession = await ort.InferenceSession.create(MODEL_URLS[model], {
+  const nextSession = await ort.InferenceSession.create(MODEL_URL, {
     executionProviders: ["wasm"],
-    graphOptimizationLevel: "all"
+    graphOptimizationLevel: "all",
+    enableCpuMemArena: true,
+    enableMemPattern: true
   });
-  if (!nextSession.inputNames.includes("mix") || !nextSession.outputNames.includes("stems")) {
+
+  if (!nextSession.inputNames.includes("spectrogram") || !nextSession.outputNames.includes("separated")) {
     await nextSession.release();
-    throw new Error("The downloaded ONNX model does not expose the expected Demucs inputs and outputs.");
+    throw new Error("The SCNet model does not expose the expected spectrogram/separated tensors.");
   }
   modelSession = nextSession;
-  activeModel = model;
   return modelSession;
 }
 
-function makeTransitionWindow() {
-  const window = new Float32Array(SEGMENT_SAMPLES).fill(1);
-  for (let i = 0; i < OVERLAP; i++) {
-    const fade = i / OVERLAP;
-    window[i] = fade;
-    window[SEGMENT_SAMPLES - 1 - i] = fade;
+function fft(real, imag, size) {
+  let j = 0;
+  for (let i = 0; i < size - 1; i++) {
+    if (i < j) {
+      let temp = real[i]; real[i] = real[j]; real[j] = temp;
+      temp = imag[i]; imag[i] = imag[j]; imag[j] = temp;
+    }
+    let m = size >> 1;
+    while (m >= 1 && j >= m) { j -= m; m >>= 1; }
+    j += m;
   }
-  return window;
+
+  for (let length = 2; length <= size; length *= 2) {
+    const half = length / 2;
+    const step = -2 * Math.PI / length;
+    for (let i = 0; i < size; i += length) {
+      for (let k = 0; k < half; k++) {
+        const angle = step * k;
+        const wr = Math.cos(angle), wi = Math.sin(angle);
+        const index1 = i + k, index2 = i + k + half;
+        const tr = wr * real[index2] - wi * imag[index2];
+        const ti = wr * imag[index2] + wi * real[index2];
+        real[index2] = real[index1] - tr;
+        imag[index2] = imag[index1] - ti;
+        real[index1] += tr;
+        imag[index1] += ti;
+      }
+    }
+  }
+}
+
+function ifft(real, imag, size) {
+  for (let i = 0; i < size; i++) imag[i] = -imag[i];
+  fft(real, imag, size);
+  for (let i = 0; i < size; i++) {
+    real[i] /= size;
+    imag[i] = -imag[i] / size;
+  }
+}
+
+function stft(signal) {
+  const frameCount = Math.floor((signal.length - N_FFT) / HOP_SIZE) + 1;
+  const realPart = new Float32Array(N_FREQS * frameCount);
+  const imagPart = new Float32Array(N_FREQS * frameCount);
+  const scale = 1 / Math.sqrt(N_FFT);
+  const real = new Float32Array(N_FFT);
+  const imag = new Float32Array(N_FFT);
+
+  for (let frame = 0; frame < frameCount; frame++) {
+    const offset = frame * HOP_SIZE;
+    real.fill(0);
+    imag.fill(0);
+    for (let sample = 0; sample < N_FFT; sample++) real[sample] = signal[offset + sample];
+    fft(real, imag, N_FFT);
+    for (let bin = 0; bin < N_FREQS; bin++) {
+      realPart[bin * frameCount + frame] = real[bin] * scale;
+      imagPart[bin * frameCount + frame] = imag[bin] * scale;
+    }
+  }
+  return { real: realPart, imag: imagPart, nFreqs: N_FREQS, nFrames: frameCount };
+}
+
+function istft(realPart, imagPart, frameCount) {
+  const outputLength = (frameCount - 1) * HOP_SIZE + N_FFT;
+  const output = new Float32Array(outputLength);
+  const windowSum = new Float32Array(outputLength);
+  const scale = 1 / Math.sqrt(N_FFT);
+  const real = new Float32Array(N_FFT);
+  const imag = new Float32Array(N_FFT);
+
+  for (let frame = 0; frame < frameCount; frame++) {
+    const offset = frame * HOP_SIZE;
+    real.fill(0);
+    imag.fill(0);
+    for (let bin = 0; bin < N_FREQS; bin++) {
+      real[bin] = realPart[bin * frameCount + frame];
+      imag[bin] = imagPart[bin * frameCount + frame];
+    }
+    for (let bin = 1; bin < N_FREQS - 1; bin++) {
+      real[N_FFT - bin] = real[bin];
+      imag[N_FFT - bin] = -imag[bin];
+    }
+    ifft(real, imag, N_FFT);
+    for (let sample = 0; sample < N_FFT; sample++) {
+      output[offset + sample] += real[sample] * scale * N_FFT;
+      windowSum[offset + sample] += 1;
+    }
+  }
+
+  for (let i = 0; i < outputLength; i++) {
+    if (windowSum[i] > 0) output[i] /= windowSum[i];
+  }
+  return output;
+}
+
+function makeModelInput(leftStft, rightStft) {
+  const frameCount = leftStft.nFrames;
+  const planeSize = N_FREQS * frameCount;
+  const data = new Float32Array(4 * planeSize);
+  data.set(leftStft.real, 0);
+  data.set(leftStft.imag, planeSize);
+  data.set(rightStft.real, planeSize * 2);
+  data.set(rightStft.imag, planeSize * 3);
+  return { data, dims: [1, 4, N_FREQS, frameCount] };
+}
+
+function extractStem(output, sourceIndex, frameCount, padding) {
+  const planeSize = N_FREQS * frameCount;
+  const base = sourceIndex * 4 * planeSize;
+  const left = istft(
+    output.subarray(base, base + planeSize),
+    output.subarray(base + planeSize, base + 2 * planeSize),
+    frameCount
+  );
+  const right = istft(
+    output.subarray(base + 2 * planeSize, base + 3 * planeSize),
+    output.subarray(base + 3 * planeSize, base + 4 * planeSize),
+    frameCount
+  );
+  const trimLength = Math.max(0, left.length - padding);
+  return {
+    left: left.subarray(0, trimLength),
+    right: right.subarray(0, trimLength)
+  };
 }
 
 async function separateJob(job) {
-  const { id, model } = job;
+  const id = job.id;
   activeJobId = id;
   if (!job.left || !job.right) throw new Error("The source audio buffers were not received.");
+
   const left = new Float32Array(job.left);
   const right = new Float32Array(job.right);
-  if (!left.length || left.length !== right.length) throw new Error("The source audio is empty or has mismatched channels.");
+  if (!left.length || left.length !== right.length) {
+    throw new Error("The source audio is empty or has mismatched channels.");
+  }
 
-  const session = await getSession(id, model);
-  const sources = SOURCES[model];
+  const session = await getSession(id);
   const totalLength = left.length;
-  const chunkCount = Math.max(1, Math.ceil(totalLength / STRIDE));
-  const window = makeTransitionWindow();
-  const chunkBuffer = new Float32Array(2 * SEGMENT_SAMPLES);
+  const chunkCount = Math.max(1, Math.ceil((totalLength - CHUNK_SIZE) / STRIDE) + 1);
 
   for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
     const start = chunkIndex * STRIDE;
-    const end = Math.min(start + SEGMENT_SAMPLES, totalLength);
-    const chunkLength = end - start;
-    chunkBuffer.fill(0);
-    chunkBuffer.set(left.subarray(start, end), 0);
-    chunkBuffer.set(right.subarray(start, end), SEGMENT_SAMPLES);
+    const chunkLength = Math.min(CHUNK_SIZE, totalLength - start);
+    const leftPad = new Float32Array(TARGET_PADDED);
+    const rightPad = new Float32Array(TARGET_PADDED);
+    leftPad.set(left.subarray(start, start + chunkLength));
+    rightPad.set(right.subarray(start, start + chunkLength));
+    const padding = TARGET_PADDED - chunkLength;
 
     send(id, "progress", {
-      stage: "chunk",
+      stage: "stft",
       chunk: chunkIndex + 1,
-      total: chunkCount,
-      model
+      total: chunkCount
     });
 
-    const inputTensor = new ort.Tensor("float32", chunkBuffer, [1, 2, SEGMENT_SAMPLES]);
+    const leftStft = stft(leftPad);
+    const rightStft = stft(rightPad);
+    const modelInput = makeModelInput(leftStft, rightStft);
+    const inputTensor = new ort.Tensor("float32", modelInput.data, modelInput.dims);
+
+    send(id, "progress", {
+      stage: "inference",
+      chunk: chunkIndex + 1,
+      total: chunkCount
+    });
+
     let result;
     try {
-      result = await session.run({ mix: inputTensor });
+      result = await session.run({ spectrogram: inputTensor });
     } finally {
       inputTensor.dispose?.();
     }
 
-    const stemTensor = result?.stems;
-    const dimensions = stemTensor?.dims || [];
-    if (!stemTensor?.data || dimensions.length !== 4 || dimensions[1] !== sources.length || dimensions[2] !== 2 || dimensions[3] !== SEGMENT_SAMPLES) {
-      stemTensor?.dispose?.();
-      throw new Error("Demucs returned an unexpected stem layout.");
+    const separated = result?.separated;
+    const frameCount = leftStft.nFrames;
+    const expectedLength = SOURCES.length * 4 * N_FREQS * frameCount;
+    if (!separated?.data || separated.data.length !== expectedLength) {
+      separated?.dispose?.();
+      throw new Error("SCNet returned an unexpected tensor layout.");
     }
 
-    // Stream one weighted chunk to the main thread. The worker never holds
-    // every full-length stem in memory at once.
-    const stemData = stemTensor.data;
-    const rowSize = 2 * SEGMENT_SAMPLES;
+    const output = separated.data;
+    const fadeLength = Math.min(OVERLAP, chunkLength);
+    const weights = new Float32Array(chunkLength).fill(1);
+    if (start > 0) {
+      for (let i = 0; i < fadeLength; i++) weights[i] = (i + 1) / (fadeLength + 1);
+    }
+    if (start + chunkLength < totalLength) {
+      for (let i = 0; i < fadeLength; i++) {
+        weights[chunkLength - fadeLength + i] = 1 - ((i + 1) / (fadeLength + 1));
+      }
+    }
+
     const chunkStems = {};
     const transferList = [];
-    for (let row = 0; row < sources.length; row++) {
-      const pair = [];
-      for (let channel = 0; channel < 2; channel++) {
-        const base = row * rowSize + channel * SEGMENT_SAMPLES;
-        const samples = new Float32Array(chunkLength);
-        for (let sample = 0; sample < chunkLength; sample++) {
-          samples[sample] = stemData[base + sample] * window[sample];
-        }
-        transferList.push(samples.buffer);
-        pair.push(samples.buffer);
+    for (let sourceIndex = 0; sourceIndex < SOURCES.length; sourceIndex++) {
+      const extracted = extractStem(output, sourceIndex, frameCount, padding);
+      const stemLeft = new Float32Array(chunkLength);
+      const stemRight = new Float32Array(chunkLength);
+      for (let sample = 0; sample < chunkLength; sample++) {
+        stemLeft[sample] = extracted.left[sample] * weights[sample];
+        stemRight[sample] = extracted.right[sample] * weights[sample];
       }
-      chunkStems[sources[row]] = pair;
+      transferList.push(stemLeft.buffer, stemRight.buffer);
+      chunkStems[SOURCES[sourceIndex]] = [stemLeft.buffer, stemRight.buffer];
     }
-    const weights = window.slice(0, chunkLength);
-    transferList.push(weights.buffer);
-    stemTensor.dispose?.();
+
+    const chunkWeights = weights;
+    transferList.push(chunkWeights.buffer);
+    separated.dispose?.();
 
     send(id, "chunk", {
       start,
       chunkLength,
       totalLength,
       stems: chunkStems,
-      weights: weights.buffer
+      weights: chunkWeights.buffer
     }, transferList);
 
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
-  send(id, "done", { model, sampleRate: SAMPLE_RATE, totalLength });
+  send(id, "done", { model: "scnet", sampleRate: SAMPLE_RATE, totalLength });
   activeJobId = null;
 }
 
 self.addEventListener("unhandledrejection", (event) => {
   const message = event.reason?.message || String(event.reason || "Unknown worker rejection.");
   if (activeJobId !== null) {
-    send(activeJobId, "error", { message: "Demucs worker error: " + message });
+    send(activeJobId, "error", { message: "SCNet worker error: " + message });
     activeJobId = null;
   }
 });
@@ -158,7 +285,7 @@ self.onmessage = (event) => {
   jobQueue = jobQueue
     .then(() => separateJob(job))
     .catch((error) => {
-      send(job.id, "error", { message: error?.message || "Local Demucs separation failed." });
+      send(job.id, "error", { message: error?.message || "SCNet source separation failed." });
       if (activeJobId === job.id) activeJobId = null;
     });
 };
