@@ -1098,6 +1098,7 @@ function ensureFlowPageStyles() {
     .flow-preview-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; color:var(--ink-secondary); font:600 9px "Inter",Arial,sans-serif; }
     .flow-preview-note { margin:0; padding:0 12px 9px; color:var(--ink-secondary); font:400 9px/1.45 "Inter",Arial,sans-serif; }
     .flow-preview-frame { display:block; width:100%; height:360px; border:0; background:#fff; }
+    .flow-preview-console { max-height:140px; margin:0; overflow:auto; padding:10px 12px; border-top:1px solid rgba(148,163,184,.16); color:#dbeafe; background:#101923; font:10px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
     .flow-preview-error { padding:14px; color:var(--ink-secondary); font:400 10px/1.5 "Inter",Arial,sans-serif; }
     .flow-history-menu { position:absolute; z-index:50; top:66px; right:20px; width:min(390px,calc(100vw - 28px)); max-height:min(72vh,680px); display:flex; flex-direction:column; overflow:hidden; border:1px solid rgba(255,255,255,.22); border-radius:26px; background:rgba(18,24,31,.88); color:#f8fafc; -webkit-backdrop-filter:blur(32px) saturate(175%); backdrop-filter:blur(32px) saturate(175%); box-shadow:0 24px 80px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.12); }
     .flow-history-menu[hidden] { display:none; }
@@ -1440,6 +1441,10 @@ export const devShawnChatRoute = {
       }
       const policy = "default-src 'none'; img-src data: blob: https:; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://esm.sh; connect-src https://cdn.jsdelivr.net https://unpkg.com https://esm.sh; media-src data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'";
       const securityMeta = '<meta http-equiv="Content-Security-Policy" content="' + policy + '">';
+      const bridgeScript = "(function(){const stringify=function(value){if(typeof value==='string')return value;try{return JSON.stringify(value)}catch(_){return String(value)}};const send=function(level,args){try{parent.postMessage({__flowPreview:true,level:level,text:Array.from(args).map(stringify).join(' ')},'*')}catch(_){}};['log','info','warn','error'].forEach(function(level){const original=console[level];console[level]=function(){if(original)original.apply(console,arguments);send(level,arguments)}});window.addEventListener('error',function(event){send('error',[event.message])});window.addEventListener('unhandledrejection',function(event){send('error',['Unhandled promise rejection',event.reason])});})();";
+      const bridgeTag = "<script>" + bridgeScript + "</script>";
+      if (/<\/head>/i.test(documentText)) documentText = documentText.replace(/<\/head>/i, bridgeTag + "</head>");
+      else documentText = bridgeTag + documentText;
       if (/<head[^>]*>/i.test(documentText)) documentText = documentText.replace(/<head([^>]*)>/i, "<head$1>" + securityMeta);
       else if (/<html[^>]*>/i.test(documentText)) documentText = documentText.replace(/<html([^>]*)>/i, "<html$1><head>" + securityMeta + "</head>");
       else documentText = "<head>" + securityMeta + "</head>" + documentText;
@@ -1530,14 +1535,15 @@ export const devShawnChatRoute = {
         close.type = "button";
         close.className = "flow-code-btn";
         close.textContent = "Close preview";
-        close.addEventListener("click", () => { preview.hidden = true; preview.replaceChildren(); run.textContent = "Run preview"; });
+        let removePreviewBridge = () => {};
+        close.addEventListener("click", () => { removePreviewBridge(); preview.hidden = true; preview.replaceChildren(); run.textContent = "Run preview"; });
         previewHead.append(previewTitle, close);
         const note = document.createElement("p");
         note.className = "flow-preview-note";
         note.textContent = "Runs in an isolated browser frame. App storage and the parent page are not exposed; external requests are limited to common public package CDNs.";
         preview.append(previewHead, note);
         run.addEventListener("click", () => {
-          if (!preview.hidden) { preview.hidden = true; preview.replaceChildren(); run.textContent = "Run preview"; return; }
+          if (!preview.hidden) { removePreviewBridge(); preview.hidden = true; preview.replaceChildren(); run.textContent = "Run preview"; return; }
           const output = buildFlowPreviewDocument(allFiles);
           if (!output || output.length > 180000) {
             preview.hidden = false;
@@ -1556,6 +1562,23 @@ export const devShawnChatRoute = {
           iframe.setAttribute("referrerpolicy", "no-referrer");
           iframe.srcdoc = output;
           preview.appendChild(iframe);
+          const outputConsole = document.createElement("pre");
+          outputConsole.className = "flow-preview-console";
+          outputConsole.textContent = "JavaScript console output will appear here.";
+          preview.appendChild(outputConsole);
+          const onPreviewMessage = (event) => {
+            if (event.source !== iframe.contentWindow || !event.data || event.data.__flowPreview !== true) return;
+            if (outputConsole.dataset.empty !== "false") {
+              outputConsole.textContent = "";
+              outputConsole.dataset.empty = "false";
+            }
+            const level = String(event.data.level || "log").toUpperCase();
+            const messageText = String(event.data.text || "").slice(0, 3000);
+            outputConsole.textContent += (outputConsole.textContent ? "\n" : "") + "[" + level + "] " + messageText;
+            outputConsole.scrollTop = outputConsole.scrollHeight;
+          };
+          window.addEventListener("message", onPreviewMessage);
+          removePreviewBridge = () => window.removeEventListener("message", onPreviewMessage);
           run.textContent = "Restart preview";
         });
         actions.appendChild(run);
