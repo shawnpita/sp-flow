@@ -77,6 +77,10 @@ export function renderProjectAICopilotHTML(project, tools = []) {
         </div>
         <label class="pg-label" for="pg-ai-prompt">Instruction / question</label>
         <textarea id="pg-ai-prompt" class="pg-input pg-textarea" rows="3" placeholder="Ask about this project, improve a prompt, review a selected file, or describe the result you need..."></textarea>
+        <label class="pg-sub" style="display:flex;align-items:flex-start;gap:8px">
+          <input type="checkbox" id="pg-ai-include-drafts" checked style="margin-top:2px" />
+          <span>Include current tool prompts / text drafts when asking the Copilot. Only fields marked for AI context are included.</span>
+        </label>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="pg-pill-btn" id="pg-ai-improve"><i class="fa-solid fa-wand-magic-sparkles"></i> Improve Prompt</button>
           <button type="button" class="pg-primary-btn" id="pg-ai-run"><i class="fa-solid fa-play"></i> Run</button>
@@ -125,7 +129,7 @@ function normalizeProviderText(data) {
   return JSON.stringify(data?.result ?? data, null, 2);
 }
 
-export function mountProjectAICopilot({ host, projectId, projectTools = [], onFilesUpdated = () => {}, onToast = () => {} } = {}) {
+export function mountProjectAICopilot({ host, toolStackHost = null, projectId, projectTools = [], onFilesUpdated = () => {}, onToast = () => {} } = {}) {
   if (!host) return { destroy() {}, refreshFiles() {} };
   const history = [];
   let destroyed = false;
@@ -133,6 +137,7 @@ export function mountProjectAICopilot({ host, projectId, projectTools = [], onFi
   const fileSelect = host.querySelector("#pg-ai-file");
   const actionSelect = host.querySelector("#pg-ai-action");
   const promptInput = host.querySelector("#pg-ai-prompt");
+  const includeDraftsInput = host.querySelector("#pg-ai-include-drafts");
   const resultWrap = host.querySelector("#pg-ai-result-wrap");
   const resultEl = host.querySelector("#pg-ai-result");
   const statusEl = host.querySelector("#pg-ai-status");
@@ -155,10 +160,25 @@ export function mountProjectAICopilot({ host, projectId, projectTools = [], onFi
   };
   const context = () => {
     const latest = getProject(projectId) || {};
+    const toolDrafts = includeDraftsInput?.checked && toolStackHost
+      ? [...toolStackHost.querySelectorAll("[data-ai-prompt], [data-code-area]")]
+        .slice(0, 3)
+        .map((field) => {
+          const slot = field.closest("[data-ws-slot]");
+          const slotIndex = Number(slot?.dataset.wsSlot ?? -1);
+          const tool = Number.isInteger(slotIndex) ? projectTools[slotIndex] : null;
+          return {
+            toolName: String(tool?.name || "Project tool").slice(0, 100),
+            field: field.hasAttribute("data-ai-prompt") ? "prompt" : "text draft",
+            text: String(field.value || "").trim().slice(0, 4000)
+          };
+        })
+        .filter((item) => item.text);
     return {
       project: { id: projectId, name: latest.name || "Untitled", notes: latest.notes || "" },
       tools: projectTools.map((tool) => ({ id: tool.id, name: tool.name, categories: tool.categories || [] })),
-      files: (latest.files || []).slice(0, 40).map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size }))
+      files: (latest.files || []).slice(0, 40).map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size })),
+      toolDrafts
     };
   };
   const showOutput = (value, save = null) => {
