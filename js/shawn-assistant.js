@@ -380,9 +380,10 @@ export function shouldUseFlowResearch(prompt) {
   if (/^(hi|hey|hello|yo|yoo|sup|thanks|thank you|ok|okay|cool|bet|lol|lmao|haha|good morning|good night)[!.?\s]*$/i.test(value)) return false;
   if (/^(how are you|how old are you|what are you|who are you|what are you doing|what's up|how's it going|how have you been)\b/i.test(value)) return false;
   const explicitResearch = /\b(research|search|look up|look into|tell me about|overview of|background on|explain|find sources|sources|citations?|references|verify|fact check|latest|current|today|this week|recent|news|price|pricing|cost|compare|comparison|reviews?|statistics|data|study|studies|papers?|maps?|near me|nearby|directions|best places|top places)\b/i;
-  const personOrEntityLookup = /\b(who\s+is|whois|who's|what do you know about|find out about|look into|profile of|biography|biography of|public figure|content creator|musician|artist|influencer|company profile|about the company)\b/i;
+  const personOrEntityLookup = /\b(who\s+is|whois|who's|what do you know about|find out about|look into|profile of|biography|biography of|public figure|content creator|creator|musician|artist|influencer|company profile|about the company)\b/i.test(value) ||
+    /\b(find|look for|identify|tell me what you can find)\b.*\b(person|creator|artist|musician|profile|account|username|handle|influencer|public figure)\b/i.test(value);
   const identifierLookup = /(?:^|\s)@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*(?:\s|$)/i.test(value);
-  if (explicitResearch.test(value) || personOrEntityLookup.test(value) || identifierLookup) return true;
+  if (explicitResearch.test(value) || personOrEntityLookup || identifierLookup) return true;
   const technicalBuild = /\b(build|create|write|generate|implement|develop|debug|fix|refactor|edit|update|integrate|install|upgrade|use)\b/i.test(value);
   const technicalLookup = /\b(react|next\.js|vue|svelte|angular|node(?:\.js)?|npm|vite|webpack|typescript|javascript|three\.js|supabase|firebase|cloudflare|api|sdk|library|framework|package|dependency|documentation|docs|stack trace|error|bug|version|compatibility)\b/i.test(value);
   if (technicalBuild && technicalLookup) return true;
