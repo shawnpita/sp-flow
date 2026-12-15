@@ -109,7 +109,7 @@ The code proposal action is restricted to supported source-file extensions and b
 
 ## Operational notes
 
-- Replicate and Cloudflare model usage may incur provider charges. Keep tokens private and review current provider pricing/limits.
+- Cloudflare code-proposal model usage may incur provider charges. Keep tokens private and review current provider pricing/limits. The current Audio Remix Studio separation path does not call Replicate.
 - Keep source uploads and separated outputs private. Do not make the audio bucket public.
 - A project restore loads cached stems from private Storage; missing cached output is not silently replaced with heuristic separation.
 - Check GitHub Actions after modifying the browser modules or Supabase Edge Functions.
