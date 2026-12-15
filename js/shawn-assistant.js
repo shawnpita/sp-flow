@@ -2340,6 +2340,198 @@ function ensureFlowPageStyles() {
     }
     body:has(.flow-ai-den-page) .hmpg-hd-menu,
     body:has(.flow-ai-den-page) #hmpg-menu { display:none !important; pointer-events:none !important; }
+    /* Mobile Flow: hide the site's home chrome and keep Flow's own controls. */
+    body:has(.flow-ai-den-page) .hmpg-header,
+    body:has(.flow-ai-den-page) .ftrr-footer,
+    body:has(.flow-ai-den-page) .hmpg-menu {
+      display:none !important;
+      pointer-events:none !important;
+    }
+    body:has(.flow-ai-den-page) .hmpg-main {
+      visibility:hidden !important;
+    }
+
+    @media (max-width:640px) {
+      .flow-ai-den-page {
+        --flow-mobile-edge:12px;
+        min-height:100dvh;
+      }
+      .flow-ai-den-page .pg-head {
+        position:relative;
+        z-index:30;
+        margin:0 0 10px;
+        padding:2px 0;
+      }
+      .flow-ai-den-page .pg-head-left,
+      .flow-ai-den-page .pg-head-right { gap:8px; }
+      .flow-ai-den-page .flow-chat-section {
+        width:100%;
+        padding:6px var(--flow-mobile-edge) 180px !important;
+        overflow-x:auto;
+        overflow-y:auto;
+      }
+      .flow-ai-den-page .flow-chat-layout {
+        width:max-content;
+        min-width:100%;
+        height:auto !important;
+        min-height:calc(100dvh - 170px);
+        align-content:start;
+      }
+
+      /* A single attached chat is shown at a time; every attachment is rotated through. */
+      .flow-linked-rail {
+        width:calc(100vw - 24px) !important;
+        min-width:calc(100vw - 24px) !important;
+        grid-column:1 !important;
+        grid-row:1 !important;
+        gap:5px !important;
+      }
+      .flow-linked-head { padding:2px 4px 4px !important; }
+      .flow-linked-list {
+        display:flex !important;
+        flex-direction:row !important;
+        align-items:stretch;
+        gap:9px !important;
+        width:100% !important;
+        min-height:78px;
+        max-height:84px;
+        overflow-x:auto !important;
+        overflow-y:hidden !important;
+        padding:2px 2px 7px !important;
+        scroll-snap-type:x mandatory;
+        scroll-behavior:smooth;
+        overscroll-behavior-x:contain;
+        scrollbar-width:none;
+        -webkit-overflow-scrolling:touch;
+      }
+      .flow-linked-list::-webkit-scrollbar { display:none; }
+      .flow-linked-item {
+        flex:0 0 calc(100% - 4px) !important;
+        width:calc(100% - 4px) !important;
+        min-width:0 !important;
+        min-height:68px !important;
+        max-height:72px;
+        padding:8px 30px 8px 13px !important;
+        border-radius:18px !important;
+        scroll-snap-align:start;
+      }
+      .flow-linked-item .flow-linked-open {
+        display:flex;
+        flex-direction:column;
+        justify-content:center;
+        min-width:0;
+        width:100%;
+        min-height:100%;
+      }
+      .flow-linked-item .flow-linked-open strong,
+      .flow-linked-item .flow-linked-open small {
+        max-width:100%;
+        overflow:hidden;
+        text-overflow:ellipsis;
+        white-space:nowrap;
+      }
+      .flow-linked-item.is-rotation-active {
+        border-color:rgba(125,211,252,.72);
+        box-shadow:0 0 18px rgba(56,189,248,.18),inset 0 1px 0 rgba(255,255,255,.24);
+      }
+      .flow-linked-count {
+        min-width:44px;
+        text-align:center;
+        font-size:9px !important;
+        font-variant-numeric:tabular-nums;
+      }
+
+      /* Keep the answer card, final execution card and composer on the same mobile width. */
+      .flow-chat-layout:not(.has-attached) .flow-ai-card,
+      .flow-chat-layout.has-attached .flow-ai-card {
+        grid-column:1 !important;
+        width:calc(100vw - 24px) !important;
+        min-width:calc(100vw - 24px) !important;
+        max-width:calc(100vw - 24px) !important;
+      }
+      .flow-execution-map {
+        grid-column:1 !important;
+        width:calc(100vw - 24px) !important;
+        min-width:calc(100vw - 24px) !important;
+        max-width:calc(100vw - 24px) !important;
+        justify-self:start;
+      }
+      .flow-execution-card {
+        width:100% !important;
+        min-width:0 !important;
+        max-width:100% !important;
+        box-sizing:border-box;
+      }
+      .flow-prompt-dock {
+        left:50% !important;
+        bottom:calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+        width:calc(100vw - 24px) !important;
+        max-width:calc(100vw - 24px) !important;
+        transform:translateX(-50%);
+      }
+      .flow-prompt-dock .flow-composer {
+        display:flex;
+        flex-direction:column;
+        gap:8px;
+        padding:10px !important;
+        border-radius:21px;
+      }
+      .flow-prompt-dock .flow-mode-controls {
+        order:0;
+        display:flex;
+        flex-wrap:nowrap;
+        width:100%;
+        gap:6px;
+        margin:0 0 2px;
+        overflow-x:auto;
+        overflow-y:hidden;
+        padding:1px 1px 5px;
+        scrollbar-width:none;
+        -webkit-overflow-scrolling:touch;
+      }
+      .flow-prompt-dock .flow-mode-controls::-webkit-scrollbar { display:none; }
+      .flow-prompt-dock .flow-mode-btn {
+        flex:0 0 auto;
+        min-height:30px;
+        padding:6px 9px;
+        font-size:9.5px;
+      }
+      .flow-prompt-dock .flow-input-row {
+        order:1;
+        display:flex;
+        flex-wrap:nowrap;
+        width:100%;
+        gap:7px;
+      }
+      .flow-prompt-dock .flow-attach-btn {
+        width:36px;
+        height:36px;
+        flex:0 0 36px;
+      }
+      .flow-prompt-dock .flow-input {
+        flex:1 1 0;
+        min-width:0;
+        width:0;
+        padding:10px 12px;
+        font-size:16px;
+      }
+      .flow-prompt-dock .flow-push-btn {
+        flex:0 0 auto;
+        min-width:58px;
+        min-height:38px;
+        padding:0 12px;
+      }
+      .flow-prompt-dock .flow-attachment-box { order:2; max-height:72px; margin-top:0; padding-top:6px; }
+      .flow-prompt-dock .flow-mode-hint,
+      .flow-prompt-dock .flow-processing-status { order:3; margin:0; font-size:9px; }
+      .flow-ai-den-page.is-keyboard-open .flow-prompt-dock {
+        bottom:calc(var(--flow-keyboard-offset,0px) + 8px + env(safe-area-inset-bottom,0px)) !important;
+      }
+      .flow-ai-den-page.is-keyboard-open .flow-chat-section {
+        padding-bottom:calc(var(--flow-keyboard-offset,0px) + 220px) !important;
+      }
+    }
+
     @media (prefers-reduced-motion:reduce) {
       .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *,.flow-chat-layout.is-pulsing *,.flow-ai-den-page.is-background-pulsing::before,.flow-heading-copy h2,.flow-heading-copy h2.is-flowing,.flow-process-label.is-processing::before,.flow-chat-log.is-processing::after,.flow-ai-card.is-switching-next,.flow-ai-card.is-switching-previous,.flow-typing-dot,.flow-empty-wordmark,.flow-empty-rotator span,.flow-cable-stream { animation:none !important; transition:none !important; }
       .flow-empty-rotator span:first-child { opacity:1 !important; transform:none !important; }
@@ -2542,6 +2734,58 @@ export const devShawnChatRoute = {
     const linkedList = page.querySelector("#flow-linked-list");
     const linkedCount = page.querySelector("#flow-linked-count");
     const newChatButton = page.querySelector("#flow-new-chat");
+    let linkedRotationIndex = 0;
+    let linkedRotationPausedUntil = 0;
+    const getMobileLinkedCards = () => [...(linkedList?.querySelectorAll(".flow-linked-item") || [])];
+    const updateLinkedRotationCounter = (count) => {
+      if (!linkedCount) return;
+      if (window.matchMedia("(max-width:640px)").matches && count > 1) {
+        linkedCount.textContent = (linkedRotationIndex + 1) + " / " + count;
+      } else {
+        linkedCount.textContent = count + " / " + MAX_LINKED_CHATS;
+      }
+    };
+    const showLinkedCard = (index, smooth = true) => {
+      const cards = getMobileLinkedCards();
+      if (!cards.length) {
+        linkedRotationIndex = 0;
+        updateLinkedRotationCounter(0);
+        return;
+      }
+      linkedRotationIndex = ((index % cards.length) + cards.length) % cards.length;
+      cards.forEach((card, cardIndex) => card.classList.toggle("is-rotation-active", cardIndex === linkedRotationIndex));
+      updateLinkedRotationCounter(cards.length);
+      if (!window.matchMedia("(max-width:640px)").matches || cards.length < 2 || !linkedList) return;
+      const card = cards[linkedRotationIndex];
+      const offset = card.getBoundingClientRect().left - linkedList.getBoundingClientRect().left + linkedList.scrollLeft;
+      linkedList.scrollTo({ left: Math.max(0, offset), behavior: smooth ? "smooth" : "auto" });
+    };
+    const pauseLinkedRotation = () => { linkedRotationPausedUntil = Date.now() + 9000; };
+    const rotateAttachedChats = () => {
+      if (!linkedList?.isConnected || !window.matchMedia("(max-width:640px)").matches) return;
+      const cards = getMobileLinkedCards();
+      if (cards.length < 2 || Date.now() < linkedRotationPausedUntil) return;
+      showLinkedCard(linkedRotationIndex + 1, true);
+    };
+    const linkedRotationTimer = window.setInterval(rotateAttachedChats, 4200);
+    linkedList?.addEventListener("pointerdown", pauseLinkedRotation, { passive: true });
+    linkedList?.addEventListener("touchstart", pauseLinkedRotation, { passive: true });
+    linkedList?.addEventListener("focusin", pauseLinkedRotation);
+    linkedList?.addEventListener("scroll", () => {
+      if (!window.matchMedia("(max-width:640px)").matches) return;
+      const cards = getMobileLinkedCards();
+      if (cards.length < 2) return;
+      const listRect = linkedList.getBoundingClientRect();
+      let nearest = 0;
+      let nearestDistance = Infinity;
+      cards.forEach((card, index) => {
+        const distance = Math.abs(card.getBoundingClientRect().left - listRect.left);
+        if (distance < nearestDistance) { nearest = index; nearestDistance = distance; }
+      });
+      linkedRotationIndex = nearest;
+      cards.forEach((card, index) => card.classList.toggle("is-rotation-active", index === nearest));
+      updateLinkedRotationCounter(cards.length);
+    }, { passive: true });
 
     let flowAttachments = [];
     const attachBtn = page.querySelector("#flow-attach-btn");
@@ -3528,7 +3772,8 @@ export const devShawnChatRoute = {
       }
       const linked = getNavigationConversations();
       flowLayout?.classList.toggle("has-attached", linked.length > 0);
-      if (linkedCount) linkedCount.textContent = linked.length + " / " + MAX_LINKED_CHATS;
+      if (linkedRotationIndex >= linked.length) linkedRotationIndex = 0;
+      updateLinkedRotationCounter(linked.length);
       if (linkedList) {
         linkedList.dataset.linkedCount = String(linked.length);
         linkedList.replaceChildren();
@@ -3560,6 +3805,7 @@ export const devShawnChatRoute = {
             linkedList.appendChild(card);
           });
         }
+        showLinkedCard(linkedRotationIndex, false);
       }
       if (historyList) {
         historyList.replaceChildren();
@@ -4192,8 +4438,29 @@ export const devShawnChatRoute = {
     };
     send?.addEventListener("click", submit);
     input?.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } });
-    const onResize = () => scheduleCableSync();
+    const syncKeyboardDock = () => {
+      if (!flowPageRoot) return;
+      const mobile = window.matchMedia("(max-width:640px)").matches;
+      const viewport = window.visualViewport;
+      const visibleHeight = viewport?.height || window.innerHeight;
+      const keyboardInset = Math.max(0, window.innerHeight - visibleHeight - (viewport?.offsetTop || 0));
+      const isFocused = document.activeElement === input;
+      const keyboardOpen = mobile && isFocused;
+      flowPageRoot.classList.toggle("is-keyboard-open", keyboardOpen);
+      flowPageRoot.style.setProperty("--flow-keyboard-offset", (keyboardOpen ? keyboardInset : 0) + "px");
+      flowPageRoot.style.setProperty("--flow-visual-height", visibleHeight + "px");
+    };
+    const onResize = () => {
+      syncKeyboardDock();
+      scheduleCableSync();
+    };
+    const onInputFocus = () => syncKeyboardDock();
+    const onInputBlur = () => window.setTimeout(syncKeyboardDock, 180);
     window.addEventListener("resize", onResize);
+    window.visualViewport?.addEventListener("resize", onResize);
+    window.visualViewport?.addEventListener("scroll", onResize);
+    input?.addEventListener("focus", onInputFocus);
+    input?.addEventListener("blur", onInputBlur);
     window.addEventListener("sp:projects-changed", updateContext);
     window.addEventListener("sp:data-changed", updateContext);
     window.addEventListener("sp:profile-changed", updateContext);
@@ -4209,6 +4476,11 @@ export const devShawnChatRoute = {
         if (cableRaf) window.cancelAnimationFrame(cableRaf);
         cableObserver?.disconnect();
         window.removeEventListener("resize", onResize);
+        window.visualViewport?.removeEventListener("resize", onResize);
+        window.visualViewport?.removeEventListener("scroll", onResize);
+        input?.removeEventListener("focus", onInputFocus);
+        input?.removeEventListener("blur", onInputBlur);
+        window.clearInterval(linkedRotationTimer);
         window.removeEventListener("sp:projects-changed", updateContext);
         window.removeEventListener("sp:data-changed", updateContext);
         window.removeEventListener("sp:profile-changed", updateContext);
