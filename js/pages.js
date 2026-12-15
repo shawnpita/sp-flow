@@ -641,7 +641,7 @@ const resources = [
   { icon: "fa-brands fa-github", name: "GitHub", note: "Your repositories", href: "https://github.com" },
 ];
 const devTools = [
-  { icon: "fa-solid fa-robot", name: "Shawn AI Den", note: "Dedicated chat & guidance", route: "dev/shawn-chat" },
+  ...(isAdminProfile() ? [{ icon: "fa-solid fa-robot", name: getProfile().name ? getProfile().name + " AI Den" : "AI Den", note: "Private general-purpose AI assistant", route: "dev/shawn-chat" }] : []),
   { icon: "fa-solid fa-terminal", name: "Console", note: "Run snippets" },
   { icon: "fa-solid fa-palette", name: "Colors", note: "Pick and convert" },
   { icon: "fa-solid fa-bezier-curve", name: "Easing", note: "Curve playground" },
