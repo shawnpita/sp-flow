@@ -266,7 +266,7 @@ const roomCreateRoute = {
         <div class="pg-card pg-form-card">
           <label class="pg-row" style="align-items:flex-start;gap:12px;cursor:pointer">
             <input type="checkbox" id="pg-proj-ai-copilot" checked style="margin-top:4px" />
-            <span><b>Add Project AI Copilot</b><small class="pg-sub" style="display:block;margin-top:4px">Adds a project-aware assistant above the tool stack. It only processes files when you choose an action; AI usage may consume provider quota.</small></span>
+            <span><b>3. Add Project AI Copilot</b><small class="pg-sub" style="display:block;margin-top:4px">Adds a project-aware assistant above the tool stack. It only processes files when you choose an action; AI usage may consume provider quota.</small></span>
           </label>
         </div>
         <div class="pg-card pg-form-card">
