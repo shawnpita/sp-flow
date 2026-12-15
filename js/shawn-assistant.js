@@ -1957,6 +1957,10 @@ export const devShawnChatRoute = {
       { label: "npm packages", url: "https://www.npmjs.com/search?q=" + encodeURIComponent(query) },
       { label: "Stack Overflow", url: "https://stackoverflow.com/search?q=" + encodeURIComponent(query) }
     ];
+    const isRecognizedOpenSourceLicense = (value) => {
+      const license = String(value || "").toUpperCase().replace(/_/g, "-");
+      return /\b(MIT|APACHE-2\.0|BSD-2-CLAUSE|BSD-3-CLAUSE|ISC|0BSD|ZLIB|MPL-2\.0|GPL-2\.0(?:-ONLY|-OR-LATER)?|GPL-3\.0(?:-ONLY|-OR-LATER)?|LGPL-2\.0(?:-ONLY|-OR-LATER)?|LGPL-2\.1(?:-ONLY|-OR-LATER)?|LGPL-3\.0(?:-ONLY|-OR-LATER)?|AGPL-3\.0(?:-ONLY|-OR-LATER)?|CC0-1\.0|UNLICENSE)\b/.test(license);
+    };
     const appendResourceCard = (item) => {
       const card = document.createElement("article");
       card.className = "flow-resource-result";
@@ -2000,7 +2004,7 @@ export const devShawnChatRoute = {
       const found = [];
       if (githubResult.status === "fulfilled") {
         const repos = Array.isArray(githubResult.value?.items) ? githubResult.value.items : [];
-        repos.filter((repo) => repo?.license?.spdx_id && repo.license.spdx_id !== "NOASSERTION")
+        repos.filter((repo) => isRecognizedOpenSourceLicense(repo?.license?.spdx_id))
           .slice(0, 5).forEach((repo) => found.push({
             source: "GitHub",
             title: repo.full_name || repo.name || "Public repository",
@@ -2016,7 +2020,7 @@ export const devShawnChatRoute = {
           const pkg = entry?.package || {};
           const rawLicense = pkg.license;
           const license = typeof rawLicense === "string" ? rawLicense : rawLicense?.type || "";
-          if (!license || /unlicensed|unknown|no.?license/i.test(license)) return;
+          if (!isRecognizedOpenSourceLicense(license)) return;
           found.push({
             source: "npm",
             title: pkg.name || "Package",
