@@ -7,6 +7,7 @@ export const AI_CAPABILITY_DEFINITIONS = Object.freeze([
   { id: "transcribe_audio", label: "Transcribe audio", input: "audio-file", output: "transcript", model: "@cf/openai/whisper", fallbackModel: "@cf/openai/whisper-large-v3-turbo", tools: ["AUD"], extensions: [".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"] },
   { id: "classify_text", label: "Detect text sentiment", input: "plain-text", output: "sentiment-label", model: "@cf/huggingface/distilbert-sst-2-int8", tools: ["DSN", "DEV"], extensions: [".txt", ".md", ".csv"] },
   { id: "review_text", label: "Review / repair text or code", input: "plain-text", output: "revised-text-copy", model: "text-llm", tools: ["DSN", "DEV"] },
+  { id: "draft_code_change", label: "Build a reviewed code change", input: "source-file+instruction", output: "reviewed-code-proposal", model: "Qwen Coder + independent reviewer", tools: ["DEV"], extensions: [".js", ".mjs", ".ts", ".tsx", ".jsx", ".css", ".html", ".json", ".sql", ".py", ".sh", ".yml", ".yaml"] },
   { id: "index_text", label: "Index file for project search", input: "plain-text", output: "local-vector-records", model: "@cf/google/embeddinggemma-300m", tools: [] },
   { id: "search_project", label: "Search indexed project files", input: "text-query", output: "ranked-snippets", model: "@cf/google/embeddinggemma-300m", tools: [] }
 ]);
@@ -39,6 +40,7 @@ export function getCompatibleAIActions(toolCategories = [], file = null) {
     if (item.id === "classify_image") return kind === "image" && item.extensions.includes(ext);
     if (item.id === "transcribe_audio") return kind === "audio";
     if (item.id === "classify_text") return kind === "text" && item.extensions.includes(ext);
+    if (item.id === "draft_code_change") return kind === "text" && item.extensions.includes(ext);
     if (item.id === "review_text" || item.id === "index_text") return kind === "text";
     return false;
   }).map((item) => ({ ...item }));
