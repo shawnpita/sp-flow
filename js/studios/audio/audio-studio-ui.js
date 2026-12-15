@@ -873,6 +873,57 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           stemGrid.appendChild(b);
         }
         stemBox.append(stemHead, stemGrid);
+        if (!availableStemKeys.length) {
+          const separateBtn = document.createElement("button");
+          separateBtn.type = "button";
+          separateBtn.className = "as-mini-btn";
+          separateBtn.textContent = "Separate with AI";
+          separateBtn.title = "Run hosted Demucs source separation for this track";
+          separateBtn.disabled = !t.sourceId || !projectId;
+          separateBtn.addEventListener("click", async () => {
+            if (separateBtn.disabled) return;
+            separateBtn.disabled = true;
+            separateBtn.textContent = "Separating…";
+            try {
+              const record = await getProjectFileRecord(t.sourceId);
+              if (!record?.blob) throw new Error("The original project audio file is missing.");
+              const file = new File([record.blob], record.name || t.name + ".wav", {
+                type: record.type || record.blob.type || "audio/wav"
+              });
+              const model = safeStemModel($(".as-separation-model")?.value || t.stemModel || "htdemucs");
+              const separated = await separateAudioHosted(file, t.sourceId, model, t.clips[0]?.sampleRate || project.sampleRate);
+              const fullStems = separated.stems;
+              history.commit();
+              t.stemModel = separated.stemModel;
+              t.stemLabels = { ...separated.stemLabels };
+              sourceCache.set(t.sourceId, {
+                ...(sourceCache.get(t.sourceId) || {}),
+                stems: fullStems,
+                sampleRate: t.clips[0]?.sampleRate || project.sampleRate
+              });
+              for (const clip of t.clips) {
+                const sourceRate = clip.sampleRate || project.sampleRate;
+                const start = Math.max(0, Math.round((clip.sourceOffsetSec || 0) * sourceRate));
+                const end = start + clip.channels[0].length;
+                clip.stems = Object.fromEntries(Object.entries(fullStems).map(([key, pair]) => [
+                  key,
+                  pair.map((channel) => channel.slice(start, end))
+                ]));
+                const display = mixSelectedStems(clip.channels, clip.stems, t.enabledStems);
+                clip.peaks = computePeaks(display, 360);
+              }
+              edited("Real AI stems are ready for " + t.name + ".");
+              persist(0);
+              status("Demucs created " + Object.keys(fullStems).length + " separate stems for " + t.name + ".", "good");
+              redrawTimeline();
+            } catch (error) {
+              status("Could not separate " + t.name + ": " + error.message, "error");
+              separateBtn.disabled = false;
+              separateBtn.textContent = "Retry separation";
+            }
+          });
+          stemBox.appendChild(separateBtn);
+        }
         panel.appendChild(stemBox);
       }
 
