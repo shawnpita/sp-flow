@@ -37,7 +37,8 @@ function flowDisplayName(item) {
 }
 
 function flowEscapeRegExp(value) {
-  return String(value).replace(/[.*+?^$(){}|[\]\\]/g, "\\function actionOptions(categories, file, vectorsAvailable) {");
+  const special = new Set(["\\", ".", "*", "+", "?", "^", "$", "(", ")", "{", "}", "|", "[", "]"]);
+  return [...String(value)].map((character) => special.has(character) ? "\\" + character : character).join("");
 }
 
 function buildFlowContext(project = {}, tools = [], appData = {}, savedItems = {}) {
@@ -87,7 +88,8 @@ function highlightFlowText(value, terms = []) {
     html += esc(source.slice(cursor, match.index));
     const term = usable.find((item) => item.term.toLowerCase() === match[0].toLowerCase());
     const kind = ["project", "interest", "category", "tool"].includes(term?.kind) ? term.kind : "other";
-    html += '<mark class="flow-keyword flow-keyword-' + kind + '">' + esc(match[0]) + "</mark>";
+    const importance = Number(term?.priority || 0) >= 96 ? " is-primary" : Number(term?.priority || 0) >= 88 ? " is-secondary" : "";
+    html += '<mark class="flow-keyword flow-keyword-' + kind + importance + '">' + esc(match[0]) + "</mark>";
     cursor = match.index + match[0].length;
   }
   html += esc(source.slice(cursor));
@@ -198,8 +200,8 @@ function actionOptions(categories, file, vectorsAvailable) {
     .map((item) => `<option value="${esc(item.id)}">${esc(item.label)}</option>`).join("");
 }
 
-export function renderProjectAIFlowHTML(project, tools = []) {
-  if (!project?.aiFlowEnabled) {
+export function renderProjectAICopilotHTML(project, tools = []) {
+  if (!project?.aiCopilotEnabled) {
     return `
       <section class="pg-section">
         <div class="pg-card" style="padding:18px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
@@ -263,6 +265,7 @@ export function renderProjectAIFlowHTML(project, tools = []) {
             </label>
             <div class="flow-composer-actions">
               <button type="button" class="pg-pill-btn flow-secondary-action" id="pg-ai-improve"><i class="fa-solid fa-wand-magic-sparkles"></i> Shape prompt</button>
+              <button type="button" class="pg-pill-btn flow-save-action" id="pg-ai-save" hidden><i class="fa-solid fa-floppy-disk"></i> Save new file</button>
               <button type="button" class="pg-primary-btn flow-send-action" id="pg-ai-run"><i class="fa-solid fa-arrow-up"></i><span>Send to Flow</span></button>
             </div>
           </div>
@@ -343,7 +346,7 @@ function normalizeProviderText(data) {
   return JSON.stringify(data?.result ?? data, null, 2);
 }
 
-export function mountProjectAIFlow({ host, toolStackHost = null, projectId, projectTools = [], onFilesUpdated = () => {}, onToast = () => {} } = {}) {
+export function mountProjectAICopilot({ host, toolStackHost = null, projectId, projectTools = [], appData = {}, savedItems = {}, onFilesUpdated = () => {}, onToast = () => {} } = {}) {
   if (!host) return { destroy() {}, refreshFiles() {} };
   const history = [];
   let destroyed = false;
