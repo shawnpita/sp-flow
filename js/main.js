@@ -4,6 +4,7 @@ import { defaultData, normalizeAppData, toolMatchesCategory, getToolsForInterest
 import { loadData, readCache, session, signIn } from "./db.js";
 import { getProfile, getProjects, getLastProject, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
+import { initShawnAssistant } from "./shawn-assistant.js";
 
 const cachedAppData = readCache();
 let appData = cachedAppData || normalizeAppData(defaultData);
@@ -21,6 +22,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   setupOmniSearch();
   setupDashboardAuthModal();
   syncProfileEverywhere();
+  initShawnAssistant();
   // Render the last saved configuration immediately when available. On a first visit,
   // wait for the remote configuration so starter slides are never downloaded first.
   if (cachedAppData) applyAppData(cachedAppData);

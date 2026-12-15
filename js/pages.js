@@ -641,6 +641,7 @@ const resources = [
   { icon: "fa-brands fa-github", name: "GitHub", note: "Your repositories", href: "https://github.com" },
 ];
 const devTools = [
+  { icon: "fa-solid fa-robot", name: "Shawn AI Den", note: "Dedicated chat & guidance", route: "dev/shawn-chat" },
   { icon: "fa-solid fa-terminal", name: "Console", note: "Run snippets" },
   { icon: "fa-solid fa-palette", name: "Colors", note: "Pick and convert" },
   { icon: "fa-solid fa-bezier-curve", name: "Easing", note: "Curve playground" },
@@ -648,7 +649,7 @@ const devTools = [
 ];
 const devRoute = {
   parentTab: "dev",
-  render: () => head("Dev") + `<h2 class="pg-h2">Resources</h2><div class="pg-card pg-list">${resources.map((t) => `<a class="pg-row" href="${esc(t.href)}" target="_blank" rel="noopener"><span class="pg-ico"><i class="${esc(t.icon)}"></i></span><span class="pg-grow"><b>${esc(t.name)}</b><small>${esc(t.note)}</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></a>`).join("")}</div><h2 class="pg-h2" style="margin-top:18px">Tools</h2><div class="pg-grid">${devTools.map((t) => `<button type="button" class="pg-card pg-tile"><span class="pg-ico"><i class="${esc(t.icon)}"></i></span><strong>${esc(t.name)}</strong><small>${esc(t.note)}</small><em class="pg-chip">Soon</em></button>`).join("")}</div>`,
+  render: () => head("Dev") + `<h2 class="pg-h2">Resources</h2><div class="pg-card pg-list">${resources.map((t) => `<a class="pg-row" href="${esc(t.href)}" target="_blank" rel="noopener"><span class="pg-ico"><i class="${esc(t.icon)}"></i></span><span class="pg-grow"><b>${esc(t.name)}</b><small>${esc(t.note)}</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></a>`).join("")}</div><h2 class="pg-h2" style="margin-top:18px">Tools & Assistant</h2><div class="pg-grid">${devTools.map((t) => `<button type="button" class="pg-card pg-tile" ${t.route ? `data-go="${t.route}"` : ""}><span class="pg-ico"><i class="${esc(t.icon)}"></i></span><strong>${esc(t.name)}</strong><small>${esc(t.note)}</small>${t.route ? `<em class="pg-chip" style="background:#fc7a00;color:#fff;">Open</em>` : `<em class="pg-chip">Soon</em>`}</button>`).join("")}</div>`,
 };
 
 // 5. PROFILE PAGE
@@ -2878,6 +2879,7 @@ const exploreSavedRoute = {
 };
 
 import { audioStudioRoute } from "./studios/audio/audio-studio-ui.js";
+import { devShawnChatRoute } from "./shawn-assistant.js";
 
 export function registerBuiltInRoutes(registerRoute) {
   registerRoute("explore", exploreRoute);
@@ -2889,6 +2891,7 @@ export function registerBuiltInRoutes(registerRoute) {
   registerRoute("tool", toolPageRoute);
   registerRoute("audio-studio", audioStudioRoute);
   registerRoute("dev", devRoute);
+  registerRoute("dev/shawn-chat", devShawnChatRoute);
   registerRoute("profile", profileRoute);
   registerRoute("profile/admin", adminDashboardRoute);
   registerRoute("notifications", notificationCenterRoute);
