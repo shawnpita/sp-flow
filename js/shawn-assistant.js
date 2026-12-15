@@ -2736,6 +2736,8 @@ export const devShawnChatRoute = {
     const STORAGE_KEY = "sp_flow_conversations_v1";
     const MAX_LINKED_CHATS = 5;
     const MAX_STORED_CHATS = 100;
+    const MAX_PERSISTED_MESSAGE_CHARS = 48_000;
+    const MAX_LOCAL_CHAT_STATE_CHARS = 1_800_000;
     const flowModes = { workWithApp: false, web: true, deepThink: true, flowState: false, innovate: false };
     const makeChatId = () => "flow_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
     const cleanChatTitle = (value) => String(value || "New chat").replace(/\s+/g, " ").trim().slice(0, 48) || "New chat";
@@ -2751,7 +2753,7 @@ export const devShawnChatRoute = {
           linkedChatIds: Array.isArray(item?.linkedChatIds) ? [...new Set(item.linkedChatIds.map(String))].slice(0, MAX_LINKED_CHATS) : [],
           messages: Array.isArray(item?.messages) ? item.messages.slice(-100).map((message) => ({
             role: message?.role === "user" ? "user" : "assistant",
-            content: String(message?.content || "").slice(0, 18000),
+            content: String(message?.content || "").slice(0, MAX_PERSISTED_MESSAGE_CHARS),
             createdAt: Number(message?.createdAt) || Date.now()
           })).filter((message) => message.content) : []
         }));
@@ -2811,12 +2813,44 @@ export const devShawnChatRoute = {
       try {
         conversations.sort((a, b) => b.updatedAt - a.updatedAt);
         conversations = conversations.slice(0, MAX_STORED_CHATS);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        const saved = conversations.map((chat) => ({
+          ...chat,
+          messages: (Array.isArray(chat.messages) ? chat.messages : []).slice(-100).map((message) => ({
+            role: message.role === "user" ? "user" : "assistant",
+            content: String(message.content || "").slice(0, MAX_PERSISTED_MESSAGE_CHARS),
+            createdAt: Number(message.createdAt) || Date.now()
+          }))
+        }));
+        const makePayload = () => JSON.stringify({
           activeId: activeChatId,
           navigationAnchorId: navigationDeck?.anchorId || activeChatId,
-          conversations
-        }));
-      } catch { /* Storage may be full or disabled; current chat remains usable in memory. */ }
+          conversations: saved
+        });
+        let payload = makePayload();
+        while (payload.length > MAX_LOCAL_CHAT_STATE_CHARS) {
+          let oldestChat = null;
+          let oldestMessage = null;
+          for (const chat of saved) {
+            const protectedMessages = chat.id === activeChatId ? 2 : 1;
+            const removable = chat.messages.length - protectedMessages;
+            if (removable <= 0) continue;
+            const candidate = chat.messages[0];
+            if (!oldestMessage || (Number(candidate?.createdAt) || 0) < (Number(oldestMessage.createdAt) || 0)) {
+              oldestChat = chat;
+              oldestMessage = candidate;
+            }
+          }
+          if (oldestChat && oldestMessage) {
+            oldestChat.messages.shift();
+          } else {
+            const oldestInactive = saved.filter((chat) => chat.id !== activeChatId).sort((left, right) => left.updatedAt - right.updatedAt)[0];
+            if (!oldestInactive) break;
+            saved.splice(saved.indexOf(oldestInactive), 1);
+          }
+          payload = makePayload();
+        }
+        localStorage.setItem(STORAGE_KEY, payload);
+      } catch { /* Storage may be full or disabled; the active conversation remains usable in memory. */ }
     };
     const formatChatTime = (value) => {
       const date = new Date(Number(value) || Date.now());
