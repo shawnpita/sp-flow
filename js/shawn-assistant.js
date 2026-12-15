@@ -1,7 +1,7 @@
 // js/shawn-assistant.js — Shawn app-aware assistant, project planner, and navigation guide.
 import { db, readCache, session } from "./db.js";
 import { defaultData } from "./data.js";
-import { getActiveProjectId, getProjects, getToolUsage, getProfile, isAdminProfile } from "./store.js";
+import { getActiveProjectId, getProjects, getToolUsage, getProfile, getSavedItems, createProject, attachToolToProject, isAdminProfile } from "./store.js";
 
 // Use the app images directory, served consistently by GitHub Pages and local hosting.
 const SHAWN_AVATAR = new URL("../images/shawn-avatar.png", import.meta.url).href;
@@ -251,6 +251,10 @@ function getShawnContext() {
 /** Small, privacy-conscious context summary for the private Admin AI Den. */
 export function getAssistantAppContext() {
   const context = getShawnContext();
+  const appData = readCache() || defaultData;
+  const saved = getSavedItems();
+  const savedInterestIds = new Set(saved.interests || []);
+  const savedCategoryIds = new Set(saved.categories || []);
   return {
     profileName: getAssistantName(),
     routeName: String(context.routeName || "home").slice(0, 80),
@@ -263,11 +267,21 @@ export function getAssistantAppContext() {
       name: String(project?.name || "Untitled").slice(0, 100),
       fileCount: Array.isArray(project?.files) ? project.files.length : 0
     })),
+    interests: (Array.isArray(appData.interests) ? appData.interests : [])
+      .filter((item) => savedInterestIds.has(item.id))
+      .slice(0, 10)
+      .map((item) => ({ label: String(item.label || "").slice(0, 80), tagline: String(item.tagline || "").slice(0, 180), categories: Array.isArray(item.categories) ? item.categories.slice(0, 5).map(String) : [] })),
+    savedCategories: (Array.isArray(appData.categories) ? appData.categories : [])
+      .filter((item) => savedCategoryIds.has(item.id))
+      .slice(0, 10)
+      .map((item) => ({ label: String(item.label || "").slice(0, 80), code: String(item.code || "").slice(0, 12) })),
     tools: context.tools.slice(0, 50).map((tool) => ({
+      id: String(tool?.id || "").slice(0, 100),
       name: String(tool?.name || "").slice(0, 100),
       description: String(tool?.description || tool?.summary || "").slice(0, 220),
       categories: Array.isArray(tool?.categories) ? tool.categories.slice(0, 5).map(String) : [],
-      acceptedFiles: String(tool?.acceptedFiles || "").slice(0, 140)
+      acceptedFiles: String(tool?.acceptedFiles || "").slice(0, 140),
+      capabilities: Array.isArray(tool?.capabilities) ? tool.capabilities.slice(0, 12).map(String) : []
     }))
   };
 }
@@ -951,11 +965,13 @@ function ensureFlowPageStyles() {
   const style = document.createElement("style");
   style.id = "flow-page-styles";
   style.textContent = `
-    .flow-ai-den-page .flow-chat-section { width:100%; max-width:820px; margin:0 auto; padding:54px 20px 30px; }
+    .flow-ai-den-page .flow-chat-section { width:100%; max-width:820px; margin:0 auto; padding:42px 20px 30px; }
     .flow-ai-card {
       position:relative; isolation:isolate; overflow:hidden; padding:0 !important;
-      border-radius:26px; border:1px solid rgba(148,163,184,.24);
-      background:var(--glass-surface,rgba(255,255,255,.92));
+      height:min(740px,calc(100dvh - 190px)); min-height:500px; max-height:calc(100dvh - 120px);
+      border-radius:30px; border:1px solid rgba(255,255,255,.28);
+      background:var(--glass-surface,rgba(255,255,255,.62));
+      -webkit-backdrop-filter:blur(30px) saturate(175%); backdrop-filter:blur(30px) saturate(175%);
       --flow-glow-blur:0px; --flow-glow-alpha:0; --flow-warm-alpha:0;
       --flow-inner-blur:0px; --flow-inner-alpha:0;
       box-shadow:var(--glass-shadow,0 20px 50px rgba(15,23,42,.12)),
@@ -980,8 +996,8 @@ function ensureFlowPageStyles() {
       transition:opacity 1.6s ease,filter 1.6s ease;
     }
     @keyframes flowBeamOrbit { to { transform:rotate(1turn); } }
-    .flow-ai-card-content { position:relative; z-index:1; padding:24px; }
-    .flow-chat-heading { display:flex; align-items:center; gap:14px; }
+    .flow-ai-card-content { position:relative; z-index:1; display:flex; flex-direction:column; height:100%; min-height:0; padding:24px; }
+    .flow-chat-heading { display:flex; align-items:center; gap:14px; flex:0 0 auto; margin-bottom:15px; }
     .flow-avatar-frame { width:60px; height:60px; flex:0 0 60px; overflow:hidden; border-radius:50%; border:2px solid rgba(255,255,255,.9); background:linear-gradient(135deg,#fc7a00,#ffb347); box-shadow:0 8px 20px rgba(252,122,0,.24); }
     .flow-avatar-frame img { width:120%; height:120%; object-fit:cover; transform:translateY(3px); }
     .flow-heading-copy { min-width:0; flex:1; }
@@ -990,16 +1006,33 @@ function ensureFlowPageStyles() {
     .flow-presence { display:inline-flex; align-items:center; gap:7px; flex:0 0 auto; color:var(--ink-secondary); font-size:11px; font-weight:650; }
     .flow-presence i { width:7px; height:7px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 4px rgba(34,197,94,.12); }
     .flow-ai-card .pg-divider { margin:18px 0; opacity:.6; }
-    .flow-chat-log { display:flex; flex-direction:column; gap:12px; min-height:290px; max-height:min(52vh,510px); overflow-y:auto; padding:17px; border:1px solid rgba(148,163,184,.14); border-radius:18px; background:rgba(15,23,42,.035); scrollbar-width:thin; overscroll-behavior:contain; }
-    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.035); }
+    .flow-chat-log { display:flex; flex:1 1 auto; flex-direction:column; gap:13px; height:0; min-height:0; max-height:none; overflow-y:auto; padding:18px; border:1px solid rgba(255,255,255,.22); border-radius:25px; background:rgba(255,255,255,.16); -webkit-backdrop-filter:blur(24px) saturate(170%); backdrop-filter:blur(24px) saturate(170%); box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 24px rgba(255,255,255,.035); scrollbar-width:thin; overscroll-behavior:contain; }
+    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.055); border-color:rgba(255,255,255,.13); }
     .flow-chat-log .shawn-msg { display:flex; max-width:88%; }
     .flow-chat-log .shawn-msg.assistant { align-self:flex-start; }
     .flow-chat-log .shawn-msg.user { align-self:flex-end; }
-    .flow-chat-log .shawn-msg-text { padding:11px 14px; border-radius:17px; font-size:13.5px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
-    .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:var(--ink-primary,#0f172a); background:rgba(148,163,184,.15); border-top-left-radius:5px; }
-    .hmpg-dark-mode .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:#f8fafc; background:rgba(255,255,255,.085); }
-    .flow-chat-log .shawn-msg.user .shawn-msg-text { color:#fff; background:#fc7a00; border-top-right-radius:5px; box-shadow:0 4px 12px rgba(252,122,0,.2); }
+    .flow-chat-log .shawn-msg-text { padding:13px 17px; border:1px solid rgba(255,255,255,.22); border-radius:25px; font-family:"Inter",Arial,sans-serif; font-size:13.5px; font-weight:400; line-height:1.62; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-backdrop-filter:blur(18px) saturate(155%); backdrop-filter:blur(18px) saturate(155%); box-shadow:inset 0 1px 0 rgba(255,255,255,.13); }
+    .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:var(--ink-primary,#0f172a); background:rgba(255,255,255,.30); border-top-left-radius:10px; }
+    .hmpg-dark-mode .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:#f8fafc; background:rgba(255,255,255,.085); border-color:rgba(255,255,255,.13); }
+    .flow-chat-log .shawn-msg.user .shawn-msg-text { color:#fff; background:rgba(252,122,0,.82); border-color:rgba(255,255,255,.28); border-top-right-radius:10px; box-shadow:0 5px 18px rgba(252,122,0,.20),inset 0 1px 0 rgba(255,255,255,.24); }
     .flow-composer { margin-top:14px; padding:13px; border:1px solid rgba(148,163,184,.2); border-radius:20px; background:rgba(148,163,184,.055); }
+    .flow-action-card {
+      display:flex; align-items:center; gap:14px; margin-top:12px; padding:14px 16px;
+      border:1px solid rgba(56,189,248,.24); border-radius:22px;
+      background:rgba(255,255,255,.22); -webkit-backdrop-filter:blur(22px) saturate(165%);
+      backdrop-filter:blur(22px) saturate(165%); box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 24px rgba(15,23,42,.055);
+    }
+    .hmpg-dark-mode .flow-action-card { background:rgba(255,255,255,.055); border-color:rgba(125,211,252,.2); }
+    .flow-action-card-copy { min-width:0; flex:1; }
+    .flow-action-card-copy strong { display:block; margin:0 0 4px; color:var(--ink-primary,#0f172a); font:650 12px "Inter",Arial,sans-serif; }
+    .flow-action-card-copy p { margin:0; color:var(--ink-secondary); font:400 11px/1.5 "Inter",Arial,sans-serif; }
+    .flow-action-cta {
+      flex:0 0 auto; min-height:39px; padding:0 14px; border:0; border-radius:999px;
+      color:#fff; background:#fc7a00; font:650 11px "Inter",Arial,sans-serif;
+      cursor:pointer; box-shadow:0 4px 14px rgba(252,122,0,.22); transition:transform .2s ease,opacity .2s ease;
+    }
+    .flow-action-cta:hover:not(:disabled) { transform:translateY(-1px); }
+    .flow-action-cta:disabled { opacity:.58; cursor:wait; }
     .flow-mode-controls { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:11px; }
     .flow-mode-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:7px 11px; border:1px solid rgba(148,163,184,.28); border-radius:999px; background:rgba(148,163,184,.075); color:var(--ink-secondary,#64748b); font:inherit; font-size:11.5px; font-weight:650; white-space:nowrap; cursor:pointer; transition:background .2s ease,border-color .2s ease,color .2s ease,transform .2s ease; }
     .flow-mode-btn:hover { transform:translateY(-1px); }
@@ -1016,10 +1049,14 @@ function ensureFlowPageStyles() {
     .flow-processing-status::before { content:""; width:6px; height:6px; border-radius:50%; background:#fc7a00; box-shadow:0 0 0 4px rgba(252,122,0,.12); animation:flowStatusPulse 1.2s ease-in-out infinite; }
     @keyframes flowStatusPulse { 50% { opacity:.4; transform:scale(.78); } }
     @media (max-width:640px) {
-      .flow-ai-den-page .flow-chat-section { padding:26px 12px 24px; }
+      .flow-ai-den-page .flow-chat-section { padding:20px 12px 24px; }
+      .flow-ai-card { height:calc(100dvh - 190px); min-height:420px; max-height:calc(100dvh - 100px); }
       .flow-ai-card-content { padding:16px; }
-      .flow-chat-log { min-height:250px; max-height:50vh; padding:13px; }
+      .flow-chat-log { height:0; min-height:0; max-height:none; padding:14px; }
       .flow-presence { display:none; }
+      .flow-chat-heading { margin-bottom:12px; }
+      .flow-action-card { align-items:flex-start; flex-direction:column; gap:10px; }
+      .flow-action-cta { width:100%; }
       .flow-mode-controls { gap:6px; }
       .flow-mode-btn { font-size:10.5px; padding:7px 9px; }
       .flow-push-btn { min-width:78px; padding:0 12px; }
@@ -1061,7 +1098,7 @@ export const devShawnChatRoute = {
     <div class="flow-ai-den-page">
     <header class="pg-header">
       <button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button>
-      <div><h1 class="pg-title">Flow</h1><p class="pg-sub">A general-purpose assistant for SP-Flow</p></div>
+      <div><h1 class="pg-title">flow</h1><p class="pg-sub">A general-purpose assistant for SP-Flow</p></div>
     </header>
     <section class="pg-section flow-chat-section">
       <div class="pg-card flow-ai-card" id="flow-ai-card">
@@ -1069,20 +1106,21 @@ export const devShawnChatRoute = {
           <div class="flow-chat-heading">
             <div class="flow-avatar-frame"><img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Flow avatar" /></div>
             <div class="flow-heading-copy">
-              <h2>Flow</h2>
+              <h2>flow</h2>
               <p id="dev-shawn-context">Checking your SP-Flow context…</p>
             </div>
             <span class="flow-presence"><i aria-hidden="true"></i> Ready</span>
           </div>
-          <hr class="pg-divider" />
+
           <div id="dev-shawn-log" class="flow-chat-log" role="log" aria-live="polite">
-            <div class="shawn-msg assistant"><div class="shawn-msg-text">Yo, I'm Flow. What's on your mind? We can keep it casual, or get into your SP-Flow work.</div></div>
+            <div class="shawn-msg assistant"><div class="shawn-msg-text">Yo, I'm flow. What's on your mind? We can keep it casual, or get into your SP-Flow work.</div></div>
           </div>
           <div class="flow-composer">
             <div class="flow-mode-controls" role="group" aria-label="Flow response modes">
               <button type="button" class="flow-mode-btn" data-flow-mode="app" aria-pressed="true" title="Let Flow use your current SP-Flow page, projects and tool catalogue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Work with in-app</button>
               <button type="button" class="flow-mode-btn" data-flow-mode="deepthink" aria-pressed="false" title="Use deeper analysis for complex tasks"><i class="fa-solid fa-brain" aria-hidden="true"></i> DeepThink</button>
               <button type="button" class="flow-mode-btn" data-flow-mode="flowstate" aria-pressed="false" title="Keep your stated priorities, constraints and resources in focus"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Flow State</button>
+              <button type="button" class="flow-mode-btn" data-flow-mode="innovate" aria-pressed="false" title="Find unexpected directions and turn them into practical project ideas"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Innovate</button>
             </div>
             <div class="flow-input-row">
               <input type="text" id="dev-shawn-input" class="flow-input" aria-label="Ask Flow" placeholder="Ask Flow anything — coding, learning, ideas, SP-Flow..." autocomplete="off" />
@@ -1120,6 +1158,7 @@ export const devShawnChatRoute = {
       if (flowModes.workWithApp) active.push("Work with in-app is on");
       if (flowModes.deepThink) active.push("DeepThink is on for more involved tasks");
       if (flowModes.flowState) active.push("Flow State will keep your stated priorities and resources in focus");
+      if (flowModes.innovate) active.push("Innovate will explore unexpected ideas and possible projects");
       if (modeHint) modeHint.textContent = active.length ? active.join(" · ") + "." : "Quick chat stays quick. Turn on a mode only when you need it.";
       if (input) input.placeholder = flowModes.flowState ? "Add a priority, constraint, resource or task for Flow..." : "Ask Flow anything — coding, learning, ideas, SP-Flow...";
     };
@@ -1147,7 +1186,7 @@ export const devShawnChatRoute = {
       if (decelerationTimer) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
       if (completionTimer) { window.clearTimeout(completionTimer); completionTimer = null; }
       if (flowCard) {
-        const startDuration = Math.max(1 / 3, Number.parseFloat(flowCard.style.getPropertyValue("--flow-beam-duration")) || 1.429);
+        const startDuration = Math.max(1 / 4.5, Number.parseFloat(flowCard.style.getPropertyValue("--flow-beam-duration")) || 1.111);
         const startBlur = Number.parseFloat(flowCard.style.getPropertyValue("--flow-glow-blur")) || 8;
         const startGlow = Number.parseFloat(flowCard.style.getPropertyValue("--flow-glow-alpha")) || .16;
         const startWarm = Number.parseFloat(flowCard.style.getPropertyValue("--flow-warm-alpha")) || .07;
@@ -1193,27 +1232,27 @@ export const devShawnChatRoute = {
       if (flowCard) {
         flowCard.classList.remove("is-completing");
         flowCard.classList.add("is-processing");
-        flowCard.style.setProperty("--flow-beam-duration", "1.429s");
-        flowCard.style.setProperty("--flow-glow-blur", "8px");
-        flowCard.style.setProperty("--flow-glow-alpha", ".24");
-        flowCard.style.setProperty("--flow-warm-alpha", ".12");
-        flowCard.style.setProperty("--flow-inner-blur", "10px");
-        flowCard.style.setProperty("--flow-inner-alpha", ".04");
+        flowCard.style.setProperty("--flow-beam-duration", "1.111s");
+        flowCard.style.setProperty("--flow-glow-blur", "10px");
+        flowCard.style.setProperty("--flow-glow-alpha", ".28");
+        flowCard.style.setProperty("--flow-warm-alpha", ".15");
+        flowCard.style.setProperty("--flow-inner-blur", "12px");
+        flowCard.style.setProperty("--flow-inner-alpha", ".05");
       }
       if (processingStatus) { processingStatus.hidden = false; processingStatus.textContent = "Flow's on it…"; }
       const startedAt = Date.now();
       if (progressTimer) window.clearInterval(progressTimer);
       progressTimer = window.setInterval(() => {
         const elapsed = Date.now() - startedAt;
-        // Ramp up to a hard maximum of three full rotations every second.
-        const ramp = Math.min(1, elapsed / 9000);
-        const revolutionsPerSecond = 0.7 + ramp * 2.3;
-        const duration = Math.max(1 / 3, 1 / revolutionsPerSecond);
-        const glowBlur = 8 + ramp * 28;
-        const glowAlpha = 0.24 + ramp * 0.60;
-        const warmAlpha = 0.12 + ramp * 0.52;
-        const innerBlur = 10 + ramp * 24;
-        const innerAlpha = 0.04 + ramp * 0.22;
+        // Ramp up to 4.5 full rotations per second.
+        const ramp = Math.min(1, elapsed / 8200);
+        const revolutionsPerSecond = 0.9 + ramp * 3.6;
+        const duration = Math.max(1 / 4.5, 1 / revolutionsPerSecond);
+        const glowBlur = 10 + ramp * 34;
+        const glowAlpha = 0.28 + ramp * 0.66;
+        const warmAlpha = 0.15 + ramp * 0.66;
+        const innerBlur = 12 + ramp * 32;
+        const innerAlpha = 0.05 + ramp * 0.27;
         flowCard?.style.setProperty("--flow-beam-duration", duration.toFixed(3) + "s");
         flowCard?.style.setProperty("--flow-glow-blur", glowBlur.toFixed(1) + "px");
         flowCard?.style.setProperty("--flow-glow-alpha", glowAlpha.toFixed(2));
@@ -1225,13 +1264,81 @@ export const devShawnChatRoute = {
     };
     const setMode = (button) => {
       const mode = button.dataset.flowMode;
-      const key = mode === "app" ? "workWithApp" : mode === "deepthink" ? "deepThink" : mode === "flowstate" ? "flowState" : "";
+      const key = mode === "app" ? "workWithApp" : mode === "deepthink" ? "deepThink" : mode === "flowstate" ? "flowState" : mode === "innovate" ? "innovate" : "";
       if (!key) return;
       flowModes[key] = !flowModes[key];
       button.setAttribute("aria-pressed", flowModes[key] ? "true" : "false");
       updateContext();
     };
     page.querySelectorAll("[data-flow-mode]").forEach((button) => button.addEventListener("click", () => setMode(button)));
+
+    const appendAction = (decision, brief) => {
+      if (!flowModes.workWithApp || !decision?.target) return;
+      const toolId = String(decision.target.params?.tool || "");
+      const tool = toolId ? getShawnContext().tools.find((item) => item.id === toolId) : null;
+      if (!tool) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "shawn-chip shawn-decision-open";
+        button.textContent = "Open " + (decision.target.label || "destination");
+        button.addEventListener("click", () => openShawnTarget(decision.target));
+        log.appendChild(button);
+        log.scrollTop = log.scrollHeight;
+        return;
+      }
+
+      const card = document.createElement("div");
+      card.className = "flow-action-card";
+      const copy = document.createElement("div");
+      copy.className = "flow-action-card-copy";
+      const title = document.createElement("strong");
+      title.textContent = "Ready to build in SP-Flow?";
+      const detail = document.createElement("p");
+      detail.textContent = tool.name + " is the closest match in your tool catalogue. Confirm to add it to your current project or create a new project, then continue in Room.";
+      copy.append(title, detail);
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "flow-action-cta";
+      button.textContent = "Create project & continue";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        button.textContent = "Setting up…";
+        try {
+          const current = getShawnContext();
+          let project = current.activeProject?.id
+            ? getProjects().find((item) => item.id === current.activeProject.id) || null
+            : null;
+
+          if (project && !(project.toolIds || []).includes(tool.id)) {
+            const attached = attachToolToProject(project.id, tool.id);
+            project = attached && (attached.toolIds || []).includes(tool.id) ? attached : null;
+          }
+
+          if (!project) {
+            const projectBrief = String(brief || "New creative project").replace(/\s+/g, " ").trim();
+            const shortBrief = projectBrief.length > 48 ? projectBrief.slice(0, 45) + "…" : projectBrief;
+            project = await createProject({
+              name: (tool.name + " — " + shortBrief).slice(0, 80),
+              notes: "Created from flow.\n\nBrief: " + projectBrief.slice(0, 2000),
+              toolIds: [tool.id]
+            });
+          }
+
+          if (!project?.id) throw new Error("The project could not be created.");
+          button.textContent = "Opening Room…";
+          if (window.spRouter?.navigate) window.spRouter.navigate("room/workspace", { project: project.id });
+          else location.hash = "room/workspace?project=" + encodeURIComponent(project.id);
+        } catch (error) {
+          button.disabled = false;
+          button.textContent = "Try again";
+          detail.textContent = error?.message || "Could not set up the project.";
+        }
+      });
+      card.append(copy, button);
+      log.appendChild(card);
+      log.scrollTop = log.scrollHeight;
+    };
 
     const submit = async () => {
       const value = input?.value?.trim();
@@ -1241,7 +1348,7 @@ export const devShawnChatRoute = {
       history.push({ role: "user", content: value });
       trimHistory();
 
-      const quickReply = !flowModes.deepThink && !flowModes.flowState ? getFlowQuickReply(value) : "";
+      const quickReply = getFlowQuickReply(value);
       if (quickReply) {
         addBubble("assistant", quickReply);
         history.push({ role: "assistant", content: quickReply });
@@ -1258,21 +1365,13 @@ export const devShawnChatRoute = {
         const reply = await requestGeneralAssistantReply(
           history,
           flowModes.workWithApp ? getAssistantAppContext() : null,
-          { workWithInApp: flowModes.workWithApp, deepThink: flowModes.deepThink, flowState: flowModes.flowState }
+          { workWithInApp: flowModes.workWithApp, deepThink: flowModes.deepThink, flowState: flowModes.flowState, innovate: flowModes.innovate }
         );
         addBubble("assistant", reply);
         history.push({ role: "assistant", content: reply });
         trimHistory();
         const decision = buildShawnDecision(value, getShawnContext());
-        if (decision.target) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "shawn-chip shawn-decision-open";
-          button.textContent = "Open " + (decision.target.label || "destination");
-          button.addEventListener("click", () => openShawnTarget(decision.target));
-          log.appendChild(button);
-          log.scrollTop = log.scrollHeight;
-        }
+        appendAction(decision, value);
       } catch (error) {
         addBubble("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."));
       } finally {
