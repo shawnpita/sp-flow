@@ -1286,6 +1286,19 @@ export const devShawnChatRoute = {
                 <a href="https://www.w3.org/Style/CSS/" target="_blank" rel="noopener noreferrer">CSS Working Group</a>
                 <a href="https://tc39.es/" target="_blank" rel="noopener noreferrer">TC39 JavaScript</a>
                 <a href="https://caniuse.com/" target="_blank" rel="noopener noreferrer">Can I use</a>
+                <a href="https://react.dev/" target="_blank" rel="noopener noreferrer">React</a>
+                <a href="https://vuejs.org/" target="_blank" rel="noopener noreferrer">Vue</a>
+                <a href="https://svelte.dev/" target="_blank" rel="noopener noreferrer">Svelte</a>
+                <a href="https://vite.dev/" target="_blank" rel="noopener noreferrer">Vite</a>
+                <a href="https://threejs.org/" target="_blank" rel="noopener noreferrer">Three.js</a>
+                <a href="https://tailwindcss.com/docs" target="_blank" rel="noopener noreferrer">Tailwind CSS</a>
+                <a href="https://getbootstrap.com/docs/" target="_blank" rel="noopener noreferrer">Bootstrap</a>
+                <a href="https://ui.shadcn.com/" target="_blank" rel="noopener noreferrer">shadcn/ui</a>
+                <a href="https://www.radix-ui.com/" target="_blank" rel="noopener noreferrer">Radix UI</a>
+                <a href="https://lucide.dev/" target="_blank" rel="noopener noreferrer">Lucide Icons</a>
+                <a href="https://www.chartjs.org/" target="_blank" rel="noopener noreferrer">Chart.js</a>
+                <a href="https://d3js.org/" target="_blank" rel="noopener noreferrer">D3.js</a>
+                <a href="https://motion.dev/" target="_blank" rel="noopener noreferrer">Motion</a>
                 <a href="https://github.com/" target="_blank" rel="noopener noreferrer">GitHub</a>
                 <a href="https://www.npmjs.com/" target="_blank" rel="noopener noreferrer">npm</a>
                 <a href="https://www.jsdelivr.com/" target="_blank" rel="noopener noreferrer">jsDelivr</a>
@@ -1338,7 +1351,7 @@ export const devShawnChatRoute = {
           linkedChatIds: Array.isArray(item?.linkedChatIds) ? [...new Set(item.linkedChatIds.map(String))].slice(0, MAX_LINKED_CHATS) : [],
           messages: Array.isArray(item?.messages) ? item.messages.slice(-100).map((message) => ({
             role: message?.role === "user" ? "user" : "assistant",
-            content: String(message?.content || "").slice(0, 18000),
+            content: String(message?.content || "").slice(0, 36000),
             createdAt: Number(message?.createdAt) || Date.now()
           })).filter((message) => message.content) : []
         }));
