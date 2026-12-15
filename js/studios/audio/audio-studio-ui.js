@@ -873,11 +873,11 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           stemGrid.appendChild(b);
         }
         stemBox.append(stemHead, stemGrid);
-        if (!availableStemKeys.length) {
+        if (t.role !== "recording") {
           const separateBtn = document.createElement("button");
           separateBtn.type = "button";
           separateBtn.className = "as-mini-btn";
-          separateBtn.textContent = "Separate with AI";
+          separateBtn.textContent = availableStemKeys.length ? "Re-separate with AI" : "Separate with AI";
           separateBtn.title = "Run hosted Demucs source separation for this track";
           separateBtn.disabled = !t.sourceId || !projectId;
           separateBtn.addEventListener("click", async () => {
