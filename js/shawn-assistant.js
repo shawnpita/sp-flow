@@ -993,8 +993,16 @@ export const devShawnChatRoute = {
 
     const updateContext = () => {
       const context = getShawnContext();
+      const name = getAssistantName();
       const route = SHAWN_ROUTE_LABELS[context.routeName] || context.routeName;
-      if (contextLabel) contextLabel.textContent = getAssistantName() + " · " + route + " · " + context.tools.length + " tools · " + context.projects.length + " projects";
+      if (contextLabel) contextLabel.textContent = name + " · " + route + " · " + context.tools.length + " tools · " + context.projects.length + " projects";
+      const heading = page.querySelector(".pg-header .pg-title");
+      const assistantHeading = page.querySelector("#dev-shawn-log")?.parentElement?.querySelector("h2");
+      const avatar = page.querySelector("#dev-shawn-log")?.parentElement?.querySelector("[data-shawn-avatar]");
+      if (heading) heading.textContent = name + " AI Den";
+      if (assistantHeading) assistantHeading.textContent = name + " Assistant";
+      if (avatar) avatar.alt = name + " avatar";
+      if (input) input.placeholder = "Ask anything — coding, learning, ideas, SP-Flow...";
     };
     const addBubble = (role, text) => {
       const message = document.createElement("div");
