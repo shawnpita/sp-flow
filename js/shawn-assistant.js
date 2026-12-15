@@ -951,8 +951,10 @@ export const devShawnChatRoute = {
   parentTab: "dev",
   render: () => {
     if (!isAdminProfile()) return `
+      <div class="flow-ai-den-page">
       <header class="pg-header"><button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button><div><h1 class="pg-title">Flow</h1><p class="pg-sub">Administrator access required</p></div></header>
-      <section class="pg-section"><div class="pg-card" style="padding:24px"><h2>Admin access required</h2><p>Unlock your Admin Profile to open Flow.</p></div></section>`;
+      <section class="pg-section"><div class="pg-card" style="padding:24px"><h2>Admin access required</h2><p>Unlock your Admin Profile to open Flow.</p></div></section>
+      </div>`;
     return `
     <div class="flow-ai-den-page">
     <header class="pg-header">
@@ -972,7 +974,7 @@ export const devShawnChatRoute = {
         </div>
         <hr class="pg-divider" />
         <div id="dev-shawn-log" style="min-height:260px; max-height:460px; overflow-y:auto; background:rgba(0,0,0,0.04); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:12px;" role="log" aria-live="polite">
-          <div class="shawn-msg assistant"><div class="shawn-msg-text">Welcome. I'm ${assistantName}, your general-purpose assistant. Ask me about anything, or ask for help using SP-Flow.</div></div>
+          <div class="shawn-msg assistant"><div class="shawn-msg-text">Welcome. I'm Flow, your general-purpose assistant. Ask me about anything, or ask for help using SP-Flow.</div></div>
         </div>
         <div style="display:flex; gap:10px;">
           <input type="text" id="dev-shawn-input" aria-label="Ask Flow" placeholder="Ask Flow anything — coding, learning, ideas, SP-Flow..." style="flex:1; min-width:0; padding:12px 16px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(255,255,255,0.6); font-size:14px; outline:none;" />
