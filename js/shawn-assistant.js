@@ -975,7 +975,7 @@ function ensureFlowPageStyles() {
     }
     .flow-ai-card.is-processing::before { opacity:1; animation:flowBeamOrbit var(--flow-beam-duration,1.4s) linear infinite; }
     .flow-ai-card.is-completing::before {
-      opacity:.42; animation:flowBeamOrbit 8.5s linear infinite;
+      opacity:.42; animation:flowBeamOrbit var(--flow-beam-duration,8.5s) linear infinite;
       filter:drop-shadow(0 0 8px rgba(56,189,248,.16)) drop-shadow(0 0 8px rgba(252,122,0,.08));
       transition:opacity 1.6s ease,filter 1.6s ease;
     }
@@ -1111,6 +1111,7 @@ export const devShawnChatRoute = {
     const flowModes = { workWithApp: true, deepThink: false, flowState: false };
     let sending = false;
     let progressTimer = null;
+    let decelerationTimer = null;
     let completionTimer = null;
 
     const trimHistory = () => { if (history.length > 16) history.splice(0, history.length - 16); };
@@ -1143,19 +1144,39 @@ export const devShawnChatRoute = {
     };
     const finishBeam = () => {
       if (progressTimer) { window.clearInterval(progressTimer); progressTimer = null; }
+      if (decelerationTimer) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
+      if (completionTimer) { window.clearTimeout(completionTimer); completionTimer = null; }
       if (flowCard) {
+        const startDuration = Math.max(1 / 3, Number.parseFloat(flowCard.style.getPropertyValue("--flow-beam-duration")) || 1.429);
+        const startBlur = Number.parseFloat(flowCard.style.getPropertyValue("--flow-glow-blur")) || 8;
+        const startGlow = Number.parseFloat(flowCard.style.getPropertyValue("--flow-glow-alpha")) || .16;
+        const startWarm = Number.parseFloat(flowCard.style.getPropertyValue("--flow-warm-alpha")) || .07;
+        const startInnerBlur = Number.parseFloat(flowCard.style.getPropertyValue("--flow-inner-blur")) || 8;
+        const startInnerGlow = Number.parseFloat(flowCard.style.getPropertyValue("--flow-inner-alpha")) || .025;
         flowCard.classList.remove("is-processing");
         flowCard.classList.add("is-completing");
-        flowCard.style.setProperty("--flow-beam-duration", "8.5s");
-        flowCard.style.setProperty("--flow-glow-blur", "8px");
-        flowCard.style.setProperty("--flow-glow-alpha", ".16");
-        flowCard.style.setProperty("--flow-warm-alpha", ".07");
-        flowCard.style.setProperty("--flow-inner-blur", "8px");
-        flowCard.style.setProperty("--flow-inner-alpha", ".025");
+        const decelerationStartedAt = Date.now();
+        decelerationTimer = window.setInterval(() => {
+          const progress = Math.min(1, (Date.now() - decelerationStartedAt) / 950);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          const duration = startDuration + (8.5 - startDuration) * eased;
+          const blur = startBlur + (8 - startBlur) * eased;
+          const glow = startGlow + (.16 - startGlow) * eased;
+          const warm = startWarm + (.07 - startWarm) * eased;
+          const innerBlur = startInnerBlur + (8 - startInnerBlur) * eased;
+          const innerGlow = startInnerGlow + (.025 - startInnerGlow) * eased;
+          flowCard.style.setProperty("--flow-beam-duration", duration.toFixed(3) + "s");
+          flowCard.style.setProperty("--flow-glow-blur", blur.toFixed(1) + "px");
+          flowCard.style.setProperty("--flow-glow-alpha", glow.toFixed(2));
+          flowCard.style.setProperty("--flow-warm-alpha", warm.toFixed(2));
+          flowCard.style.setProperty("--flow-inner-blur", innerBlur.toFixed(1) + "px");
+          flowCard.style.setProperty("--flow-inner-alpha", innerGlow.toFixed(3));
+          if (progress >= 1) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
+        }, 60);
       }
-      if (processingStatus) processingStatus.textContent = "Done.";
-      if (completionTimer) window.clearTimeout(completionTimer);
+      if (processingStatus) processingStatus.textContent = "Done."; 
       completionTimer = window.setTimeout(() => {
+        if (decelerationTimer) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
         flowCard?.classList.remove("is-completing");
         flowCard?.style.removeProperty("--flow-beam-duration");
         flowCard?.style.removeProperty("--flow-glow-blur");
@@ -1164,10 +1185,11 @@ export const devShawnChatRoute = {
         flowCard?.style.removeProperty("--flow-inner-blur");
         flowCard?.style.removeProperty("--flow-inner-alpha");
         if (processingStatus) { processingStatus.hidden = true; processingStatus.textContent = "Flow's on it…"; }
-      }, 1650);
+      }, 1850);
     };
-    const startBeam = () => {
+        const startBeam = () => {
       if (completionTimer) { window.clearTimeout(completionTimer); completionTimer = null; }
+      if (decelerationTimer) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
       if (flowCard) {
         flowCard.classList.remove("is-completing");
         flowCard.classList.add("is-processing");
