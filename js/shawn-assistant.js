@@ -273,10 +273,10 @@ export function getAssistantAppContext() {
 }
 
 /** Calls the authenticated Supabase Edge Function; provider credentials never reach the browser. */
-export async function requestGeneralAssistantReply(messages, appContext = {}) {
+export async function requestGeneralAssistantReply(messages, appContext = null, flowOptions = {}) {
   const client = await db();
   const { data, error } = await client.functions.invoke("sp-assistant", {
-    body: { messages, appContext }
+    body: { messages, appContext, flowOptions }
   });
   if (error) {
     let detail = error.message || "The AI request failed.";
@@ -946,6 +946,85 @@ function setupShawnInteractions() {
   }
 }
 
+function ensureFlowPageStyles() {
+  if (document.getElementById("flow-page-styles")) return;
+  const style = document.createElement("style");
+  style.id = "flow-page-styles";
+  style.textContent = \`
+    .flow-ai-den-page .flow-chat-section { width:100%; max-width:820px; margin:0 auto; padding:54px 20px 30px; }
+    .flow-ai-card { position:relative; isolation:isolate; overflow:hidden; padding:0 !important; border-radius:26px; border:1px solid rgba(148,163,184,.24); background:var(--glass-surface,rgba(255,255,255,.92)); box-shadow:var(--glass-shadow,0 20px 50px rgba(15,23,42,.12)); }
+    .flow-ai-card::before { content:""; position:absolute; z-index:3; inset:-1px; padding:2px; border-radius:inherit; pointer-events:none; opacity:0; background:conic-gradient(from 0deg,transparent 0 72%,rgba(56,189,248,.12) 79%,rgba(255,255,255,.98) 85%,#fc7a00 89%,rgba(56,189,248,.35) 93%,transparent 100%); -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; transition:opacity 1.1s ease; }
+    .flow-ai-card.is-processing::before { opacity:1; animation:flowBeamOrbit var(--flow-beam-duration,6s) linear infinite; }
+    .flow-ai-card.is-completing::before { opacity:.42; animation:flowBeamOrbit 8.5s linear infinite; transition:opacity 1.6s ease; }
+    @keyframes flowBeamOrbit { to { transform:rotate(1turn); } }
+    .flow-ai-card-content { position:relative; z-index:1; padding:24px; }
+    .flow-chat-heading { display:flex; align-items:center; gap:14px; }
+    .flow-avatar-frame { width:60px; height:60px; flex:0 0 60px; overflow:hidden; border-radius:50%; border:2px solid rgba(255,255,255,.9); background:linear-gradient(135deg,#fc7a00,#ffb347); box-shadow:0 8px 20px rgba(252,122,0,.24); }
+    .flow-avatar-frame img { width:120%; height:120%; object-fit:cover; transform:translateY(3px); }
+    .flow-heading-copy { min-width:0; flex:1; }
+    .flow-heading-copy h2 { margin:0 0 4px; font-size:20px; letter-spacing:-.35px; }
+    .flow-heading-copy p { margin:0; color:var(--ink-secondary); font-size:12.5px; line-height:1.4; }
+    .flow-presence { display:inline-flex; align-items:center; gap:7px; flex:0 0 auto; color:var(--ink-secondary); font-size:11px; font-weight:650; }
+    .flow-presence i { width:7px; height:7px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 4px rgba(34,197,94,.12); }
+    .flow-ai-card .pg-divider { margin:18px 0; opacity:.6; }
+    .flow-chat-log { display:flex; flex-direction:column; gap:12px; min-height:290px; max-height:min(52vh,510px); overflow-y:auto; padding:17px; border:1px solid rgba(148,163,184,.14); border-radius:18px; background:rgba(15,23,42,.035); scrollbar-width:thin; overscroll-behavior:contain; }
+    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.035); }
+    .flow-chat-log .shawn-msg { display:flex; max-width:88%; }
+    .flow-chat-log .shawn-msg.assistant { align-self:flex-start; }
+    .flow-chat-log .shawn-msg.user { align-self:flex-end; }
+    .flow-chat-log .shawn-msg-text { padding:11px 14px; border-radius:17px; font-size:13.5px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:var(--ink-primary,#0f172a); background:rgba(148,163,184,.15); border-top-left-radius:5px; }
+    .hmpg-dark-mode .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:#f8fafc; background:rgba(255,255,255,.085); }
+    .flow-chat-log .shawn-msg.user .shawn-msg-text { color:#fff; background:#fc7a00; border-top-right-radius:5px; box-shadow:0 4px 12px rgba(252,122,0,.2); }
+    .flow-composer { margin-top:14px; padding:13px; border:1px solid rgba(148,163,184,.2); border-radius:20px; background:rgba(148,163,184,.055); }
+    .flow-mode-controls { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:11px; }
+    .flow-mode-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:7px 11px; border:1px solid rgba(148,163,184,.28); border-radius:999px; background:rgba(148,163,184,.075); color:var(--ink-secondary,#64748b); font:inherit; font-size:11.5px; font-weight:650; white-space:nowrap; cursor:pointer; transition:background .2s ease,border-color .2s ease,color .2s ease,transform .2s ease; }
+    .flow-mode-btn:hover { transform:translateY(-1px); }
+    .flow-mode-btn[aria-pressed="true"] { color:var(--ink-primary,#0f172a); background:rgba(252,122,0,.12); border-color:rgba(252,122,0,.42); box-shadow:inset 0 0 0 1px rgba(252,122,0,.06); }
+    .flow-input-row { display:flex; align-items:center; gap:9px; }
+    .flow-input { width:100%; min-width:0; flex:1; padding:13px 16px; border:1px solid rgba(148,163,184,.3); border-radius:999px; outline:none; background:var(--glass-surface,rgba(255,255,255,.75)); color:var(--ink-primary,#0f172a); font:inherit; font-size:13.5px; transition:border-color .2s ease,box-shadow .2s ease; }
+    .flow-input:focus { border-color:rgba(252,122,0,.65); box-shadow:0 0 0 3px rgba(252,122,0,.1); }
+    .flow-push-btn { min-width:94px; min-height:44px; padding:0 16px; display:inline-flex; align-items:center; justify-content:center; gap:8px; border:0; border-radius:999px; background:#fc7a00; color:#fff; font:inherit; font-size:13px; font-weight:750; cursor:pointer; box-shadow:0 5px 14px rgba(252,122,0,.23); transition:transform .2s ease,opacity .2s ease; }
+    .flow-push-btn:hover:not(:disabled) { transform:translateY(-1px); }
+    .flow-push-btn:disabled { opacity:.55; cursor:wait; box-shadow:none; }
+    .flow-mode-hint { margin:9px 3px 0; color:var(--ink-secondary); font-size:11px; line-height:1.45; }
+    .flow-processing-status { display:flex; align-items:center; gap:8px; margin:9px 3px 0; color:var(--ink-secondary); font-size:11px; }
+    .flow-processing-status[hidden] { display:none; }
+    .flow-processing-status::before { content:""; width:6px; height:6px; border-radius:50%; background:#fc7a00; box-shadow:0 0 0 4px rgba(252,122,0,.12); animation:flowStatusPulse 1.2s ease-in-out infinite; }
+    @keyframes flowStatusPulse { 50% { opacity:.4; transform:scale(.78); } }
+    @media (max-width:640px) {
+      .flow-ai-den-page .flow-chat-section { padding:26px 12px 24px; }
+      .flow-ai-card-content { padding:16px; }
+      .flow-chat-log { min-height:250px; max-height:50vh; padding:13px; }
+      .flow-presence { display:none; }
+      .flow-mode-controls { gap:6px; }
+      .flow-mode-btn { font-size:10.5px; padding:7px 9px; }
+      .flow-push-btn { min-width:78px; padding:0 12px; }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before { animation:none !important; }
+    }
+  \`;
+  document.head.appendChild(style);
+}
+
+function getFlowQuickReply(value) {
+  const text = String(value || "").toLowerCase().trim().replace(/[.!?]+$/g, "").replace(/\s+/g, " ");
+  const replies = [
+    [/^(hey+|hi+|hello+|yo+|yoo+|sup|wassup|what'?s up|whats up)$/i, "Yoo, what's good?"],
+    [/^(how are you|how'?s it going|you good)$/i, "I'm good — just here. What's up?"],
+    [/^(lol+|lmao+|haha+|😂+|😭+)$/i, "😭 nah fr."],
+    [/^(ok|okay|alright|bet|cool|say less|yep|yeah)$/i, "Bet."],
+    [/^(ah+|ahh+|oh+|ohh+|i see|got it)$/i, "Ahh, got you."],
+    [/^(thanks|thank you|ty|thx)$/i, "Anytime!"],
+    [/^(are you there|you there)$/i, "Yeah, I'm here."],
+    [/^(good morning|morning)$/i, "Morning! What's good?"],
+    [/^(good night|night)$/i, "Night, catch you later."]
+  ];
+  const match = replies.find(([pattern]) => pattern.test(text));
+  return match ? match[1] : "";
+}
+
 // Dedicated Admin-only general-purpose AI chat in the Dev section.
 export const devShawnChatRoute = {
   parentTab: "dev",
@@ -961,24 +1040,34 @@ export const devShawnChatRoute = {
       <button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button>
       <div><h1 class="pg-title">Flow</h1><p class="pg-sub">A general-purpose assistant for SP-Flow</p></div>
     </header>
-    <section class="pg-section" style="max-width:760px; margin:0 auto; padding:20px;">
-      <div class="pg-card" style="padding:24px; display:flex; flex-direction:column; gap:16px;">
-        <div style="display:flex; align-items:center; gap:16px;">
-          <div style="width:64px; height:64px; border-radius:50%; background:linear-gradient(135deg,#fc7a00,#ffb347); overflow:hidden; border:2px solid #fff; box-shadow:0 8px 20px rgba(252,122,0,0.3);">
-            <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Flow avatar" style="width:120%; height:120%; object-fit:cover; transform:translateY(3px);" />
+    <section class="pg-section flow-chat-section">
+      <div class="pg-card flow-ai-card" id="flow-ai-card">
+        <div class="flow-ai-card-content">
+          <div class="flow-chat-heading">
+            <div class="flow-avatar-frame"><img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Flow avatar" /></div>
+            <div class="flow-heading-copy">
+              <h2>Flow</h2>
+              <p id="dev-shawn-context">Checking your SP-Flow context…</p>
+            </div>
+            <span class="flow-presence"><i aria-hidden="true"></i> Ready</span>
           </div>
-          <div>
-            <h2 style="margin:0 0 4px; font-size:20px;">Flow</h2>
-            <p id="dev-shawn-context" style="margin:0; color:var(--ink-secondary); font-size:13.5px;">Checking your local context…</p>
+          <hr class="pg-divider" />
+          <div id="dev-shawn-log" class="flow-chat-log" role="log" aria-live="polite">
+            <div class="shawn-msg assistant"><div class="shawn-msg-text">Yo, I'm Flow. What's on your mind? We can keep it casual, or get into your SP-Flow work.</div></div>
           </div>
-        </div>
-        <hr class="pg-divider" />
-        <div id="dev-shawn-log" style="min-height:260px; max-height:460px; overflow-y:auto; background:rgba(0,0,0,0.04); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:12px;" role="log" aria-live="polite">
-          <div class="shawn-msg assistant"><div class="shawn-msg-text">Welcome. I'm Flow, your general-purpose assistant. Ask me about anything, or ask for help using SP-Flow.</div></div>
-        </div>
-        <div style="display:flex; gap:10px;">
-          <input type="text" id="dev-shawn-input" aria-label="Ask Flow" placeholder="Ask Flow anything — coding, learning, ideas, SP-Flow..." style="flex:1; min-width:0; padding:12px 16px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(255,255,255,0.6); font-size:14px; outline:none;" />
-          <button type="button" id="dev-shawn-send" aria-label="Send message to Flow" style="padding:0 20px; border-radius:999px; border:none; background:#fc7a00; color:#fff; font-weight:600; cursor:pointer;"><i class="fa-solid fa-paper-plane"></i> Send</button>
+          <div class="flow-composer">
+            <div class="flow-mode-controls" role="group" aria-label="Flow response modes">
+              <button type="button" class="flow-mode-btn" data-flow-mode="app" aria-pressed="true" title="Let Flow use your current SP-Flow page, projects and tool catalogue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Work with in-app</button>
+              <button type="button" class="flow-mode-btn" data-flow-mode="deepthink" aria-pressed="false" title="Use deeper analysis for complex tasks"><i class="fa-solid fa-brain" aria-hidden="true"></i> DeepThink</button>
+              <button type="button" class="flow-mode-btn" data-flow-mode="flowstate" aria-pressed="false" title="Keep your stated priorities, constraints and resources in focus"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Flow State</button>
+            </div>
+            <div class="flow-input-row">
+              <input type="text" id="dev-shawn-input" class="flow-input" aria-label="Ask Flow" placeholder="Ask Flow anything — coding, learning, ideas, SP-Flow..." autocomplete="off" />
+              <button type="button" id="dev-shawn-send" class="flow-push-btn" aria-label="Push message to Flow"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Push</button>
+            </div>
+            <p id="flow-mode-hint" class="flow-mode-hint">Work with in-app is on. Flow can use your current SP-Flow context.</p>
+            <p id="flow-processing-status" class="flow-processing-status" role="status" aria-live="polite" hidden>Flow's on it…</p>
+          </div>
         </div>
       </div>
     </section>
@@ -987,25 +1076,36 @@ export const devShawnChatRoute = {
   },
   mount: (page) => {
     if (!isAdminProfile()) return;
+    ensureFlowPageStyles();
     const input = page.querySelector("#dev-shawn-input");
     const send = page.querySelector("#dev-shawn-send");
     const log = page.querySelector("#dev-shawn-log");
     const contextLabel = page.querySelector("#dev-shawn-context");
+    const flowCard = page.querySelector("#flow-ai-card");
+    const modeHint = page.querySelector("#flow-mode-hint");
+    const processingStatus = page.querySelector("#flow-processing-status");
     const history = [];
+    const flowModes = { workWithApp: true, deepThink: false, flowState: false };
     let sending = false;
+    let progressTimer = null;
+    let completionTimer = null;
 
+    const trimHistory = () => { if (history.length > 16) history.splice(0, history.length - 16); };
+    const updateModeHint = () => {
+      const active = [];
+      if (flowModes.workWithApp) active.push("Work with in-app is on");
+      if (flowModes.deepThink) active.push("DeepThink is on for more involved tasks");
+      if (flowModes.flowState) active.push("Flow State will keep your stated priorities and resources in focus");
+      if (modeHint) modeHint.textContent = active.length ? active.join(" · ") + "." : "Quick chat stays quick. Turn on a mode only when you need it.";
+      if (input) input.placeholder = flowModes.flowState ? "Add a priority, constraint, resource or task for Flow..." : "Ask Flow anything — coding, learning, ideas, SP-Flow...";
+    };
     const updateContext = () => {
       const context = getShawnContext();
-      const name = getAssistantName();
       const route = SHAWN_ROUTE_LABELS[context.routeName] || context.routeName;
-      if (contextLabel) contextLabel.textContent = "Flow · " + route + " · " + context.tools.length + " tools · " + context.projects.length + " projects";
-      const heading = page.querySelector(".pg-header .pg-title");
-      const assistantHeading = page.querySelector("#dev-shawn-log")?.parentElement?.querySelector("h2");
-      const avatar = page.querySelector("#dev-shawn-log")?.parentElement?.querySelector("[data-shawn-avatar]");
-      if (heading) heading.textContent = "Flow";
-      if (assistantHeading) assistantHeading.textContent = "Flow";
-      if (avatar) avatar.alt = "Flow avatar";
-      if (input) input.placeholder = "Ask Flow anything — coding, learning, ideas, SP-Flow...";
+      if (contextLabel) contextLabel.textContent = flowModes.workWithApp
+        ? "In SP-Flow · " + route + " · " + context.tools.length + " tools · " + context.projects.length + " projects"
+        : "General chat · Work with in-app is off";
+      updateModeHint();
     };
     const addBubble = (role, text) => {
       const message = document.createElement("div");
@@ -1018,26 +1118,79 @@ export const devShawnChatRoute = {
       log.scrollTop = log.scrollHeight;
       return bubble;
     };
+    const finishBeam = () => {
+      if (progressTimer) { window.clearInterval(progressTimer); progressTimer = null; }
+      if (flowCard) {
+        flowCard.classList.remove("is-processing");
+        flowCard.classList.add("is-completing");
+        flowCard.style.setProperty("--flow-beam-duration", "8.5s");
+      }
+      if (processingStatus) processingStatus.textContent = "Done.";
+      if (completionTimer) window.clearTimeout(completionTimer);
+      completionTimer = window.setTimeout(() => {
+        flowCard?.classList.remove("is-completing");
+        flowCard?.style.removeProperty("--flow-beam-duration");
+        if (processingStatus) { processingStatus.hidden = true; processingStatus.textContent = "Flow's on it…"; }
+      }, 1650);
+    };
+    const startBeam = () => {
+      if (completionTimer) { window.clearTimeout(completionTimer); completionTimer = null; }
+      if (flowCard) {
+        flowCard.classList.remove("is-completing");
+        flowCard.classList.add("is-processing");
+        flowCard.style.setProperty("--flow-beam-duration", "6.8s");
+      }
+      if (processingStatus) { processingStatus.hidden = false; processingStatus.textContent = "Flow's on it…"; }
+      const startedAt = Date.now();
+      if (progressTimer) window.clearInterval(progressTimer);
+      progressTimer = window.setInterval(() => {
+        const elapsed = Date.now() - startedAt;
+        const estimatedProgress = Math.min(.94, 1 - Math.exp(-elapsed / 9500));
+        const duration = 6.8 - estimatedProgress * 5.25;
+        flowCard?.style.setProperty("--flow-beam-duration", duration.toFixed(2) + "s");
+        if (estimatedProgress > .66 && processingStatus) processingStatus.textContent = "Putting the pieces together…";
+      }, 240);
+    };
+    const setMode = (button) => {
+      const mode = button.dataset.flowMode;
+      const key = mode === "app" ? "workWithApp" : mode === "deepthink" ? "deepThink" : mode === "flowstate" ? "flowState" : "";
+      if (!key) return;
+      flowModes[key] = !flowModes[key];
+      button.setAttribute("aria-pressed", flowModes[key] ? "true" : "false");
+      updateContext();
+    };
+    page.querySelectorAll("[data-flow-mode]").forEach((button) => button.addEventListener("click", () => setMode(button)));
+
     const submit = async () => {
       const value = input?.value?.trim();
       if (!value || !log || sending) return;
-      sending = true;
       input.value = "";
       addBubble("user", value);
       history.push({ role: "user", content: value });
-      if (history.length > 16) history.splice(0, history.length - 16);
-      const replyBubble = addBubble("assistant", "Thinking…");
-      if (send) { send.disabled = true; send.dataset.label = send.textContent; send.textContent = "Thinking…"; }
-      if (input) input.disabled = true;
+      trimHistory();
+
+      const quickReply = !flowModes.deepThink && !flowModes.flowState ? getFlowQuickReply(value) : "";
+      if (quickReply) {
+        addBubble("assistant", quickReply);
+        history.push({ role: "assistant", content: quickReply });
+        trimHistory();
+        return;
+      }
+
+      sending = true;
+      if (send) send.disabled = true;
+      startBeam();
       try {
         const activeSession = await session();
-        if (!activeSession?.access_token) {
-          throw new Error("Sign in with your approved Supabase Admin account in Profile → Admin Dashboard to use Flow.");
-        }
-        const reply = await requestGeneralAssistantReply(history, getAssistantAppContext());
-        replyBubble.textContent = reply;
+        if (!activeSession?.access_token) throw new Error("Sign in with your approved Supabase Admin account in Profile → Admin Dashboard to use Flow.");
+        const reply = await requestGeneralAssistantReply(
+          history,
+          flowModes.workWithApp ? getAssistantAppContext() : null,
+          { workWithInApp: flowModes.workWithApp, deepThink: flowModes.deepThink, flowState: flowModes.flowState }
+        );
+        addBubble("assistant", reply);
         history.push({ role: "assistant", content: reply });
-        if (history.length > 16) history.splice(0, history.length - 16);
+        trimHistory();
         const decision = buildShawnDecision(value, getShawnContext());
         if (decision.target) {
           const button = document.createElement("button");
@@ -1046,13 +1199,15 @@ export const devShawnChatRoute = {
           button.textContent = "Open " + (decision.target.label || "destination");
           button.addEventListener("click", () => openShawnTarget(decision.target));
           log.appendChild(button);
+          log.scrollTop = log.scrollHeight;
         }
       } catch (error) {
-        replyBubble.textContent = "I couldn't reach the AI service. " + (error?.message || "Please try again.");
+        addBubble("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."));
       } finally {
         sending = false;
-        if (send) { send.disabled = false; send.textContent = send.dataset.label || "Send"; }
-        if (input) { input.disabled = false; input.focus(); }
+        finishBeam();
+        if (send) send.disabled = false;
+        if (input) input.focus();
         log.scrollTop = log.scrollHeight;
         updateContext();
       }
