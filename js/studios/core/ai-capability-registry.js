@@ -58,6 +58,14 @@ export function splitTextIntoChunks(value, { chunkSize = 1200, overlap = 160, ma
   return chunks;
 }
 
+export function canFitProjectIndex(existingChunks = 0, replacingChunks = 0, incomingChunks = 0, maxChunks = 250) {
+  const existing = Math.max(0, Number(existingChunks) || 0);
+  const replacing = Math.max(0, Number(replacingChunks) || 0);
+  const incoming = Math.max(0, Number(incomingChunks) || 0);
+  const limit = Math.max(1, Number(maxChunks) || 250);
+  return Math.max(0, existing - replacing) + incoming <= limit;
+}
+
 export function cosineSimilarity(a = [], b = []) {
   if (!Array.isArray(a) || !Array.isArray(b) || !a.length || a.length !== b.length) return 0;
   let dot = 0, magA = 0, magB = 0;
