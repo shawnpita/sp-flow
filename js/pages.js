@@ -17,6 +17,7 @@ import {
 } from "./store.js";
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
 import { mountWorkspaceToolStack } from "./studios/core/workspace-tool-stack.js";
+import { mountProjectAICopilot, renderProjectAICopilotHTML } from "./studios/core/project-ai-copilot.js";
 import { toolPageRoute } from "./tool-page-ui.js";
 import { notificationCenterRoute, adminNotificationsRoute } from "./notifications.js";
 import {
@@ -263,7 +264,13 @@ const roomCreateRoute = {
           <textarea id="pg-proj-notes" class="pg-input pg-textarea" rows="2" placeholder="Optional project brief, tempo, notes..."></textarea>
         </div>
         <div class="pg-card pg-form-card">
-          <label class="pg-label">3. Upload Project Files (Saved Locally)</label>
+          <label class="pg-row" style="align-items:flex-start;gap:12px;cursor:pointer">
+            <input type="checkbox" id="pg-proj-ai-copilot" checked style="margin-top:4px" />
+            <span><b>Add Project AI Copilot</b><small class="pg-sub" style="display:block;margin-top:4px">Adds a project-aware assistant above the tool stack. It only processes files when you choose an action; AI usage may consume provider quota.</small></span>
+          </label>
+        </div>
+        <div class="pg-card pg-form-card">
+          <label class="pg-label">4. Upload Project Files (Saved Locally)</label>
           <div class="pg-file-guidance"><i class="fa-solid fa-circle-info"></i><div><strong>Supported for selected tool:</strong> <span id="pg-guidance-text">${esc(info.hintText)}</span></div></div>
           <label class="pg-dropzone" id="pg-dropzone">
             <input type="file" id="pg-proj-files" multiple accept="${esc(info.acceptAttr)}" hidden />
@@ -340,7 +347,10 @@ const roomCreateRoute = {
         if (params?.redirect === "audio-studio" && params?.tool && !toolIds.includes(params.tool) && toolIds.length < MAX_TOOLS_PER_PROJECT) {
           toolIds.unshift(params.tool);
         }
-        const proj = await createProject({ name, notes, toolIds, files: staged });
+        const proj = await createProject({
+          name, notes, toolIds, files: staged,
+          aiCopilotEnabled: Boolean(page.querySelector("#pg-proj-ai-copilot")?.checked)
+        });
         showToast(`Project "${proj.name}" saved locally`);
         const dest = params?.redirect === "audio-studio" ? "audio-studio" : "room/workspace";
         navigate(dest, { project: proj.id }, { evictPrev: true });
@@ -379,6 +389,7 @@ const roomWorkspaceRoute = {
         <div class="pg-ws-title-row"><input id="pg-ws-name" class="pg-ws-title-input" value="${esc(project.name)}" /><button type="button" id="pg-ws-save-meta" class="pg-pill-btn">Save Info</button></div>
         <textarea id="pg-ws-notes" class="pg-input pg-textarea" rows="2" placeholder="Project notes...">${esc(project.notes || "")}</textarea>
       </section>
+      ${renderProjectAICopilotHTML(project, used)}
       <section class="pg-section">
         <div class="pg-sec-head"><div><h2 class="pg-h2">Project Files</h2><p class="pg-sub">Shared across stacked tools &amp; stored offline in IndexedDB</p></div>
           <label class="pg-pill-btn"><i class="fa-solid fa-plus"></i> Add Files<input type="file" id="pg-ws-add-files" multiple hidden /></label></div>
@@ -414,6 +425,8 @@ const roomWorkspaceRoute = {
     const mountedToolSignature = used.map((t) => t.id).join(",");
 
     let stackApi = null;
+    let aiApi = null;
+    const mountedAICopilotEnabled = Boolean(project.aiCopilotEnabled);
     let draftTimer = 0;
     let userEditedDraft = false;
     let destroyed = false;
@@ -489,7 +502,24 @@ const roomWorkspaceRoute = {
         listEl.innerHTML = renderWorkspaceFilesList(files);
         bindFileRowActions();
       }
+      aiApi?.refreshFiles?.().catch(() => {});
     };
+
+    if (project.aiCopilotEnabled) {
+      aiApi = mountProjectAICopilot({
+        host: page.querySelector("#pg-project-ai-panel"),
+        projectId: pid,
+        projectTools: used,
+        onFilesUpdated: (files) => refreshFilesUI(files),
+        onToast: (message, type) => showToast(message, type)
+      });
+    }
+    page.querySelector("#pg-enable-project-ai")?.addEventListener("click", () => {
+      updateProjectInfo(pid, { aiCopilotEnabled: true });
+    });
+    page.querySelector("#pg-disable-project-ai")?.addEventListener("click", () => {
+      updateProjectInfo(pid, { aiCopilotEnabled: false });
+    });
 
     bindFileRowActions();
 
@@ -600,11 +630,16 @@ const roomWorkspaceRoute = {
         setActiveProjectId(pid);
         refreshFilesUI();
         stackApi?.resume?.();
+        aiApi?.refreshFiles?.().catch(() => {});
       },
       onProjectsChanged: () => {
         const latestProj = getProject(pid);
         if (!latestProj) {
           navigate("room", {}, { direction: "back", evictPrev: true });
+          return;
+        }
+        if (Boolean(latestProj.aiCopilotEnabled) !== mountedAICopilotEnabled) {
+          rerender();
           return;
         }
         const latestTools = (latestProj.toolIds || []).slice(0, MAX_TOOLS_PER_PROJECT).join(",");
@@ -627,6 +662,7 @@ const roomWorkspaceRoute = {
         }
         page.removeEventListener("scroll", onPageScroll);
         stackApi?.destroy?.();
+        aiApi?.destroy?.();
       },
     };
   },
