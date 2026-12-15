@@ -950,7 +950,7 @@ function ensureFlowPageStyles() {
   if (document.getElementById("flow-page-styles")) return;
   const style = document.createElement("style");
   style.id = "flow-page-styles";
-  style.textContent = \`
+  style.textContent = `
     .flow-ai-den-page .flow-chat-section { width:100%; max-width:820px; margin:0 auto; padding:54px 20px 30px; }
     .flow-ai-card { position:relative; isolation:isolate; overflow:hidden; padding:0 !important; border-radius:26px; border:1px solid rgba(148,163,184,.24); background:var(--glass-surface,rgba(255,255,255,.92)); box-shadow:var(--glass-shadow,0 20px 50px rgba(15,23,42,.12)); }
     .flow-ai-card::before { content:""; position:absolute; z-index:3; inset:-1px; padding:2px; border-radius:inherit; pointer-events:none; opacity:0; background:conic-gradient(from 0deg,transparent 0 72%,rgba(56,189,248,.12) 79%,rgba(255,255,255,.98) 85%,#fc7a00 89%,rgba(56,189,248,.35) 93%,transparent 100%); -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; transition:opacity 1.1s ease; }
@@ -1004,7 +1004,7 @@ function ensureFlowPageStyles() {
     @media (prefers-reduced-motion:reduce) {
       .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before { animation:none !important; }
     }
-  \`;
+  `;
   document.head.appendChild(style);
 }
 
