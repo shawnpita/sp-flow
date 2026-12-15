@@ -268,6 +268,9 @@ type FlowResearchSource = {
   domain: string;
   provider: string;
   publishedDate?: string;
+  relevanceScore?: number;
+  relevanceNote?: string;
+  matchedTerms?: string[];
 };
 
 function researchText(value: unknown, max = 1200) {
