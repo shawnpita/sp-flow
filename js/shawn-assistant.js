@@ -300,33 +300,47 @@ export function getAssistantAppContext() {
   const saved = getSavedItems();
   const savedInterestIds = new Set(saved.interests || []);
   const savedCategoryIds = new Set(saved.categories || []);
+  const summarizeProjectFile = (file) => ({
+    name: String(file?.name || "Untitled file").slice(0, 160),
+    type: String(file?.type || "").slice(0, 100),
+    size: Math.max(0, Number(file?.size) || 0),
+    status: String(file?.status || "").slice(0, 32)
+  });
+  const summarizeProject = (project) => ({
+    id: String(project?.id || "").slice(0, 100),
+    name: String(project?.name || "Untitled").slice(0, 100),
+    notes: String(project?.notes || "").slice(0, 1200),
+    toolIds: Array.isArray(project?.toolIds) ? project.toolIds.slice(0, 12).map(String) : [],
+    fileCount: Array.isArray(project?.files) ? project.files.length : 0,
+    files: Array.isArray(project?.files) ? project.files.slice(0, 16).map(summarizeProjectFile) : []
+  });
   return {
     profileName: getAssistantName(),
     routeName: String(context.routeName || "home").slice(0, 80),
-    activeProject: context.activeProject ? {
-      name: String(context.activeProject.name || "Untitled").slice(0, 100),
-      toolIds: Array.isArray(context.activeProject.toolIds) ? context.activeProject.toolIds.slice(0, 12).map(String) : []
-    } : null,
+    activeProject: context.activeProject ? summarizeProject(context.activeProject) : null,
     projectCount: context.projects.length,
-    projects: context.projects.slice(0, 8).map((project) => ({
-      name: String(project?.name || "Untitled").slice(0, 100),
-      fileCount: Array.isArray(project?.files) ? project.files.length : 0
-    })),
+    projects: context.projects.slice(0, 12).map(summarizeProject),
     interests: (Array.isArray(appData.interests) ? appData.interests : [])
       .filter((item) => savedInterestIds.has(item.id))
-      .slice(0, 10)
-      .map((item) => ({ label: String(item.label || "").slice(0, 80), tagline: String(item.tagline || "").slice(0, 180), categories: Array.isArray(item.categories) ? item.categories.slice(0, 5).map(String) : [] })),
+      .slice(0, 12)
+      .map((item) => ({
+        label: String(item.label || "").slice(0, 80),
+        tagline: String(item.tagline || "").slice(0, 180),
+        categories: Array.isArray(item.categories) ? item.categories.slice(0, 8).map(String) : []
+      })),
     savedCategories: (Array.isArray(appData.categories) ? appData.categories : [])
       .filter((item) => savedCategoryIds.has(item.id))
-      .slice(0, 10)
-      .map((item) => ({ label: String(item.label || "").slice(0, 80), code: String(item.code || "").slice(0, 12) })),
-    tools: context.tools.slice(0, 50).map((tool) => ({
+      .slice(0, 12)
+      .map((item) => ({ label: String(item.label || "").slice(0, 80), code: String(item.code || "").slice(0, 16) })),
+    tools: context.tools.slice(0, 60).map((tool) => ({
       id: String(tool?.id || "").slice(0, 100),
       name: String(tool?.name || "").slice(0, 100),
-      description: String(tool?.description || tool?.summary || "").slice(0, 220),
-      categories: Array.isArray(tool?.categories) ? tool.categories.slice(0, 5).map(String) : [],
-      acceptedFiles: String(tool?.acceptedFiles || "").slice(0, 140),
-      capabilities: Array.isArray(tool?.capabilities) ? tool.capabilities.slice(0, 12).map(String) : []
+      description: String(tool?.description || tool?.summary || "").slice(0, 420),
+      pageLink: String(tool?.pageLink || tool?.route || "").slice(0, 240),
+      categories: Array.isArray(tool?.categories) ? tool.categories.slice(0, 8).map(String) : [],
+      tags: Array.isArray(tool?.tags) ? tool.tags.slice(0, 14).map(String) : [],
+      acceptedFiles: String(tool?.acceptedFiles || "").slice(0, 180),
+      capabilities: Array.isArray(tool?.capabilities) ? tool.capabilities.slice(0, 16).map(String) : []
     }))
   };
 }
@@ -356,17 +370,50 @@ export async function requestGeneralAssistantReply(messages, appContext = null, 
 /** Use live search for substantive information requests while keeping greetings and pure creative prompts fast. */
 export function shouldUseFlowResearch(prompt) {
   const value = String(prompt || "").trim();
-  if (value.length < 16) return false;
+  if (value.length < 12) return false;
   if (/^(hi|hey|hello|yo|yoo|sup|thanks|thank you|ok|okay|cool|bet|lol|lmao|haha|good morning|good night)[!.?\s]*$/i.test(value)) return false;
   if (/^(how are you|how old are you|what are you|who are you|what are you doing|what's up|how's it going|how have you been)\b/i.test(value)) return false;
-  if (/\b(research|search|look up|look into|tell me about|overview of|background on|explain|find sources|sources|citations?|references|verify|fact check|latest|current|today|this week|recent|news|price|pricing|cost|compare|comparison|reviews?|statistics|data|study|studies|papers?|maps?|near me|nearby|directions|best places|top places)\b/i.test(value)) return true;
+  const explicitResearch = /\b(research|search|look up|look into|tell me about|overview of|background on|explain|find sources|sources|citations?|references|verify|fact check|latest|current|today|this week|recent|news|price|pricing|cost|compare|comparison|reviews?|statistics|data|study|studies|papers?|maps?|near me|nearby|directions|best places|top places)\b/i;
+  const personOrEntityLookup = /\b(who\s+is|whois|who's|what do you know about|find out about|look into|profile of|biography|biography of|public figure|content creator|musician|artist|influencer|company profile|about the company)\b/i;
+  const identifierLookup = /(?:^|\s)@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*(?:\s|$)/i.test(value);
+  if (explicitResearch.test(value) || personOrEntityLookup.test(value) || identifierLookup) return true;
   const technicalBuild = /\b(build|create|write|generate|implement|develop|debug|fix|refactor|edit|update|integrate|install|upgrade|use)\b/i.test(value);
   const technicalLookup = /\b(react|next\.js|vue|svelte|angular|node(?:\.js)?|npm|vite|webpack|typescript|javascript|three\.js|supabase|firebase|cloudflare|api|sdk|library|framework|package|dependency|documentation|docs|stack trace|error|bug|version|compatibility)\b/i.test(value);
   if (technicalBuild && technicalLookup) return true;
-  return value.length >= 16 && /^(who|what|when|where|why|how|which|is|are|was|were|does|do|did|can|should|will)\b/i.test(value);
+  return value.length >= 16 && /^(who|what|when|where|why|which|is|are|was|were|does|do|did|can|should|will)\b/i.test(value);
+}
+/** Retrieves real search results through the authenticated Edge Function; provider keys stay server-side. */
+
+export function buildAssistantResearchContext(research) {
+  if (!research) return "";
+  const records = (research.sources || []).map((source, index) => ({
+    reference: "[" + (index + 1) + "]",
+    title: String(source.title || ""),
+    url: String(source.url || ""),
+    domain: String(source.domain || ""),
+    publicationOrIndexDate: String(source.publishedDate || ""),
+    snippet: String(source.snippet || ""),
+    relevanceScore: Number(source.relevanceScore) || 0,
+    relevanceNote: String(source.relevanceNote || ""),
+    matchedTerms: Array.isArray(source.matchedTerms) ? source.matchedTerms : []
+  }));
+  return JSON.stringify({
+    query: research.query || "",
+    originalPrompt: research.originalPrompt || "",
+    intent: research.intent || "",
+    subjectType: research.subjectType || "",
+    subject: research.subject || "",
+    aliases: research.aliases || [],
+    searchPlan: research.searchPlan || [],
+    provider: research.provider || "",
+    searchedAt: research.searchedAt || "",
+    sources: records,
+    publicLocation: research.publicLocation || null,
+    maps: research.maps || null,
+    note: research.note || ""
+  }).slice(0, 18_000);
 }
 
-/** Retrieves real search results through the authenticated Edge Function; provider keys stay server-side. */
 export async function requestFlowResearch(prompt) {
   const client = await db();
   const { data, error } = await client.functions.invoke("sp-assistant", {
