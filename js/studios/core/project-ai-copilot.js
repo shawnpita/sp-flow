@@ -353,6 +353,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
   let destroyed = false;
   let pendingSave = null;
   let pendingApplyCode = null;
+  let focusedCodeEditor = null;
   const fileSelect = host.querySelector("#pg-ai-file");
   const actionSelect = host.querySelector("#pg-ai-action");
   const promptInput = host.querySelector("#pg-ai-prompt");
@@ -765,6 +766,10 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
       saveBtn.disabled = false;
     }
   };
+  const onToolCodeFocus = (event) => {
+    const field = event.target?.closest?.("[data-code-area]");
+    if (field) focusedCodeEditor = field;
+  };
   const onApplyClick = () => {
     if (!pendingApplyCode?.content || !toolStackHost) {
       setStatus("Open a project tool with a code editor before inserting this proposal.");
@@ -773,10 +778,14 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
     const editors = [...toolStackHost.querySelectorAll("[data-code-area]")].filter((field) =>
       !field.disabled && !field.closest("[hidden]") && field.getClientRects().length
     );
-    const target = editors[0];
+    const target = focusedCodeEditor && editors.includes(focusedCodeEditor)
+      ? focusedCodeEditor
+      : editors.length === 1 ? editors[0] : null;
     if (!target) {
-      setStatus("No visible code editor is available. Save the proposal as a new project file instead.");
-      onToast("Open a code-capable project tool first.", "error");
+      setStatus(editors.length > 1
+        ? "Focus the code editor you want to update, then choose Insert in active tool again."
+        : "No visible code editor is available. Save the proposal as a new project file instead.");
+      onToast(editors.length > 1 ? "Click the intended code editor first." : "Open a code-capable project tool first.", "error");
       return;
     }
     if ("value" in target) target.value = pendingApplyCode.content;
@@ -809,6 +818,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
       onToast("Copy is not available in this browser.", "error");
     }
   };
+  toolStackHost?.addEventListener("focusin", onToolCodeFocus);
   runBtn?.addEventListener("click", onRunClick);
   improveBtn?.addEventListener("click", onImproveClick);
   saveBtn?.addEventListener("click", onSaveClick);
@@ -837,6 +847,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
       finishProgress();
       window.removeEventListener("sp:project-files-changed", onProjectFilesChanged);
       window.removeEventListener("sp:project-info-changed", onProjectInfoChanged);
+      toolStackHost?.removeEventListener("focusin", onToolCodeFocus);
       runBtn?.removeEventListener("click", onRunClick);
       improveBtn?.removeEventListener("click", onImproveClick);
       saveBtn?.removeEventListener("click", onSaveClick);
