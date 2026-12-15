@@ -16,8 +16,8 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
   .pg-page.pg-page-with-header { padding: 98px 24px 124px; }
 }
 @media screen and (min-width: 1024px) {
-  .pg-page { padding: 28px 34px 72px 122px; }
-  .pg-page.pg-page-with-header { padding: 104px 28px 64px 112px; }
+  .pg-page { padding: 28px 34px 104px; }
+  .pg-page.pg-page-with-header { padding: 104px 28px 104px; }
 }
 
 .pg-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }

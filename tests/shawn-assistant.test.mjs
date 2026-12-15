@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFlowCablePath, buildLocalMemberFlowReply, buildShawnDecision, resolveAssistantDisplayName } from "../js/shawn-assistant.js";
+import { buildFlowCablePath, buildLocalMemberFlowReply, buildShawnDecision, devShawnChatRoute, resolveAssistantDisplayName } from "../js/shawn-assistant.js";
 import { isMemberProfile } from "../js/store.js";
 
 const tools = [
@@ -101,5 +101,9 @@ test("Shawn provides Flow-specific guidance when queried on the Flow route", () 
 
   const promptDecision = buildShawnDecision("Focus Flow prompt bar", { tools, projects: [], routeName: "dev/shawn-chat" });
   assert.equal(promptDecision.target?.selector, "#dev-shawn-input");
+});
+test("devShawnChatRoute belongs to the dev parent tab and does not hide navigation footer", () => {
+  assert.equal(devShawnChatRoute.parentTab, "dev");
+  assert.equal(devShawnChatRoute.cacheable, false);
 });
 

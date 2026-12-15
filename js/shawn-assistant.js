@@ -1360,9 +1360,9 @@ function ensureFlowPageStyles() {
     @keyframes flowMessageAura { from { opacity:.35; transform:scale(.985); } to { opacity:.9; transform:scale(1.015); } }
     .hmpg-dark-mode .flow-chat-log { background:#05070a; border-color:rgba(130,156,182,.17); }
     .flow-chat-log > * { position:relative; z-index:1; }
-    .flow-chat-log .shawn-msg { position:relative; z-index:1; display:flex; max-width:88%; }
-    .flow-chat-log .shawn-msg.assistant { align-self:flex-start; }
-    .flow-chat-log .shawn-msg.user { align-self:flex-end; }
+    .flow-chat-log .shawn-msg { position:relative; z-index:1; display:flex; flex-direction:column; max-width:88%; margin-bottom:6px; }
+    .flow-chat-log .shawn-msg.assistant { align-self:flex-start; align-items:flex-start; }
+    .flow-chat-log .shawn-msg.user { align-self:flex-end; align-items:flex-end; }
     .flow-chat-log .shawn-msg-text { padding:14px 18px; border:1px solid rgba(255,255,255,.18); border-radius:30px; font-family:"Inter",Arial,sans-serif; font-size:13.5px; font-weight:400; line-height:1.62; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-backdrop-filter:blur(22px) saturate(170%); backdrop-filter:blur(22px) saturate(170%); box-shadow:inset 0 1px 0 rgba(255,255,255,.12); }
     .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:#e7edf5; background:linear-gradient(135deg,rgba(20,26,34,.94),rgba(11,15,21,.94)); border-color:rgba(167,190,213,.13); border-top-left-radius:13px; }
     .hmpg-dark-mode .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:#e7edf5; background:linear-gradient(135deg,rgba(20,26,34,.94),rgba(11,15,21,.94)); border-color:rgba(167,190,213,.13); }
@@ -1391,8 +1391,7 @@ function ensureFlowPageStyles() {
     }
     .flow-action-cta:hover:not(:disabled) { transform:translateY(-1px); }
     .flow-action-cta:disabled { opacity:.58; cursor:wait; }
-    body:has(.flow-ai-den-page) .ftrr-footer { display:none !important; }
-    .pg-page:has(.flow-ai-den-page) { overflow:hidden !important; padding:12px 20px 8px 20px !important; overscroll-behavior:none; }
+    .pg-page:has(.flow-ai-den-page) { overflow:hidden !important; padding:12px 20px 84px 20px !important; overscroll-behavior:none; }
     .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; max-width:none; }
     .flow-ai-den-page .flow-chat-section { scrollbar-width:none; -ms-overflow-style:none; }
     .flow-ai-den-page .flow-chat-section::-webkit-scrollbar,
@@ -1485,7 +1484,7 @@ function ensureFlowPageStyles() {
     .flow-chat-layout.is-transferring .flow-cable-packet,
     .flow-chat-cable.is-transferring .flow-cable-packet { opacity:1; }
     .flow-ai-card { grid-column:3; grid-row:1; width:100%; min-width:0; }
-    .flow-prompt-dock { position:fixed; z-index:120; left:50%; bottom:max(22px,env(safe-area-inset-bottom)); width:min(780px,calc(100vw - 40px)); max-width:780px; min-width:0; margin:0; transform:translateX(-50%); }
+    .flow-prompt-dock { position:fixed; z-index:120; left:50%; bottom:calc(76px + env(safe-area-inset-bottom, 0px)) !important; width:min(780px,calc(100vw - 40px)); max-width:780px; min-width:0; margin:0; transform:translateX(-50%); }
     .flow-attach-btn {
       width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(148,163,184,0.3);
       background: rgba(148,163,184,0.1); color: inherit; display: flex; align-items: center;
@@ -1506,6 +1505,99 @@ function ensureFlowPageStyles() {
     .flow-attachment-remove { background: none; border: none; color: inherit; cursor: pointer; opacity: 0.7; font-size: 12px; }
     .flow-attachment-remove:hover { opacity: 1; color: #ef4444; }
 
+    /* Compact, Non-Overlay Attachment Popover with Smooth Fade */
+    .flow-attachment-popover {
+      position: absolute;
+      bottom: calc(100% + 10px);
+      left: 12px;
+      z-index: 250;
+      width: 224px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      border-radius: 20px;
+      padding: 10px 10px 8px;
+      color: #f8fafc;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(56, 189, 248, 0.16);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      transform-origin: bottom left;
+      animation: flowPopoverEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    @keyframes flowPopoverEnter {
+      from { opacity: 0; transform: translateY(8px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .flow-attachment-popover.is-fading-out {
+      opacity: 0;
+      transform: translateY(6px) scale(0.96);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      pointer-events: none;
+    }
+    .flow-popover-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 4px 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      margin-bottom: 6px;
+    }
+    .flow-popover-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font: 650 11.5px "Inter", Arial, sans-serif;
+      color: #e0f2fe;
+      letter-spacing: -0.01em;
+    }
+    .flow-popover-title i { color: #38bdf8; font-size: 11px; }
+    .flow-popover-close {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #94a3b8;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      transition: all 0.15s ease;
+    }
+    .flow-popover-close:hover {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+    .flow-popover-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .flow-popover-option {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      padding: 10px 4px;
+      border: 1px solid rgba(125, 211, 252, 0.2);
+      border-radius: 14px;
+      background: rgba(56, 189, 248, 0.07);
+      color: #e0f2fe;
+      font: 600 11px "Inter", Arial, sans-serif;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .flow-popover-option:hover {
+      transform: translateY(-2px);
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(125, 211, 252, 0.55);
+      box-shadow: 0 4px 12px rgba(56, 189, 248, 0.2);
+    }
+    .flow-popover-option i {
+      font-size: 16px;
+      color: #38bdf8;
+    }
+
     /* Modals & Vault */
     .flow-modal-backdrop {
       position: fixed; inset: 0; z-index: 3000; background: rgba(15, 23, 42, 0.7);
@@ -1519,14 +1611,6 @@ function ensureFlowPageStyles() {
     }
     .flow-modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; font-size: 15px; font-weight: 750; }
     .flow-modal-close { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 50%; width: 32px; height: 32px; color: #fff; cursor: pointer; display: grid; place-items: center; }
-    .flow-modal-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-    .flow-modal-option {
-      display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px;
-      border: 1px solid rgba(125, 211, 252, 0.25); border-radius: 18px; background: rgba(56, 189, 248, 0.08);
-      color: #e0f2fe; font: 650 12.5px "Inter", Arial, sans-serif; cursor: pointer; transition: transform 0.2s ease, background 0.2s ease;
-    }
-    .flow-modal-option:hover { transform: translateY(-2px); background: rgba(56, 189, 248, 0.2); border-color: rgba(125, 211, 252, 0.6); }
-    .flow-modal-option i { font-size: 22px; color: #38bdf8; }
     .flow-vault-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; scrollbar-width: none; }
     .flow-vault-list::-webkit-scrollbar { display: none; }
     .flow-vault-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09); }
@@ -1539,13 +1623,46 @@ function ensureFlowPageStyles() {
     .flow-chat-log, .flow-linked-list, .flow-chat-tabs, .flow-history-list { scrollbar-width: none !important; -ms-overflow-style: none !important; }
     .flow-chat-log::-webkit-scrollbar, .flow-linked-list::-webkit-scrollbar, .flow-chat-tabs::-webkit-scrollbar, .flow-history-list::-webkit-scrollbar { display: none !important; }
 
-    /* Message actions */
-    .shawn-msg-actions { display: flex; gap: 6px; margin-top: 6px; }
-    .shawn-msg-action-btn { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 4px 10px; color: #e0f2fe; font: 600 10px "Inter", Arial, sans-serif; cursor: pointer; transition: background 0.2s ease; }
-    .shawn-msg-action-btn:hover { background: rgba(56,189,248,0.22); }
+    /* Modern message actions placed like ChatGPT / Claude / Gemini */
+    .shawn-msg-actions {
+      display: flex; align-items: center; gap: 6px; margin-top: 6px;
+      opacity: 0.88; transition: opacity 0.2s ease;
+    }
+    .shawn-msg:hover .shawn-msg-actions { opacity: 1; }
+    .shawn-msg-actions.assistant-actions { justify-content: flex-start; padding-left: 4px; }
+    .shawn-msg-actions.user-actions { justify-content: flex-end; padding-right: 4px; }
+    .shawn-msg-action-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 9px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(226, 232, 240, 0.78);
+      font: 500 11px/1.2 "Inter", Arial, sans-serif;
+      cursor: pointer; transition: all 0.2s ease;
+      -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    }
+    .shawn-msg-action-btn i { font-size: 11px; }
+    .shawn-msg-action-btn:hover {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.44);
+      color: #e0f2fe;
+      transform: translateY(-1px);
+      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.2);
+    }
+    .shawn-msg-action-btn.edit-btn:hover {
+      background: rgba(252, 122, 0, 0.22);
+      border-color: rgba(252, 122, 0, 0.5);
+      color: #ffedd5;
+      box-shadow: 0 2px 10px rgba(252, 122, 0, 0.25);
+    }
+    .flow-composer.is-editing-pulse {
+      box-shadow: 0 0 28px rgba(252, 122, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+      border-color: rgba(252, 122, 0, 0.7) !important;
+      transition: all 0.3s ease;
+    }
 
     @media screen and (max-width: 767px) {
-      .flow-prompt-dock { bottom: max(68px, env(safe-area-inset-bottom)) !important; }
+      .flow-prompt-dock { bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
     }
     .flow-prompt-dock .flow-composer { margin:0; border-color:rgba(255,255,255,.21); background:rgba(255,255,255,.13); box-shadow:0 12px 32px rgba(15,23,42,.06),inset 0 1px 0 rgba(255,255,255,.16); }
     .hmpg-dark-mode .flow-prompt-dock .flow-composer { background:rgba(255,255,255,.045); }
@@ -1702,9 +1819,9 @@ function ensureFlowPageStyles() {
     @keyframes flowMessageAura { from { opacity:.4; transform:scale(.98); } to { opacity:1; transform:scale(1.02); } }
     .hmpg-dark-mode .flow-chat-log { background:#05070a; border-color:rgba(130,156,182,.17); }
     .flow-chat-log > * { position:relative; z-index:1; }
-    .flow-chat-log .shawn-msg { position:relative; z-index:1; display:flex; max-width:88%; }
-    .flow-chat-log .shawn-msg.assistant { align-self:flex-start; }
-    .flow-chat-log .shawn-msg.user { align-self:flex-end; }
+    .flow-chat-log .shawn-msg { position:relative; z-index:1; display:flex; flex-direction:column; max-width:88%; margin-bottom:6px; }
+    .flow-chat-log .shawn-msg.assistant { align-self:flex-start; align-items:flex-start; }
+    .flow-chat-log .shawn-msg.user { align-self:flex-end; align-items:flex-end; }
     .flow-chat-log .shawn-msg-text { padding:14px 18px; border:1px solid rgba(255,255,255,.18); border-radius:30px; font-family:"Inter",Arial,sans-serif; font-size:13.5px; font-weight:400; line-height:1.62; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-backdrop-filter:blur(22px) saturate(170%); backdrop-filter:blur(22px) saturate(170%); box-shadow:inset 0 1px 0 rgba(255,255,255,.12); }
     .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:#e7edf5; background:linear-gradient(135deg,rgba(20,26,34,.94),rgba(11,15,21,.94)); border-color:rgba(167,190,213,.13); border-top-left-radius:13px; }
     .hmpg-dark-mode .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:#e7edf5; background:linear-gradient(135deg,rgba(20,26,34,.94),rgba(11,15,21,.94)); border-color:rgba(167,190,213,.13); }
@@ -1733,8 +1850,7 @@ function ensureFlowPageStyles() {
     }
     .flow-action-cta:hover:not(:disabled) { transform:translateY(-1px); }
     .flow-action-cta:disabled { opacity:.58; cursor:wait; }
-    body:has(.flow-ai-den-page) .ftrr-footer { display:none !important; }
-    .pg-page:has(.flow-ai-den-page) { overflow:hidden !important; padding:12px 20px 8px 20px !important; overscroll-behavior:none; }
+    .pg-page:has(.flow-ai-den-page) { overflow:hidden !important; padding:12px 20px 84px 20px !important; overscroll-behavior:none; }
     .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; max-width:none; }
     .flow-ai-den-page .flow-chat-section { scrollbar-width:none; -ms-overflow-style:none; }
     .flow-ai-den-page .flow-chat-section::-webkit-scrollbar,
@@ -1828,7 +1944,7 @@ function ensureFlowPageStyles() {
     .flow-chat-layout.is-transferring .flow-cable-packet,
     .flow-chat-cable.is-transferring .flow-cable-packet { opacity:1; }
     .flow-ai-card { grid-column:3; grid-row:1; width:100%; min-width:0; }
-    .flow-prompt-dock { position:fixed; z-index:120; left:50%; bottom:max(16px,env(safe-area-inset-bottom)); width:min(780px,calc(100vw - 40px)); max-width:780px; min-width:0; margin:0; transform:translateX(-50%); }
+    .flow-prompt-dock { position:fixed; z-index:120; left:50%; bottom:calc(76px + env(safe-area-inset-bottom, 0px)) !important; width:min(780px,calc(100vw - 40px)); max-width:780px; min-width:0; margin:0; transform:translateX(-50%); }
     .flow-prompt-dock .flow-composer { margin:0; border-color:rgba(255,255,255,.21); background:rgba(255,255,255,.13); box-shadow:0 12px 32px rgba(15,23,42,.06),inset 0 1px 0 rgba(255,255,255,.16); }
     .hmpg-dark-mode .flow-prompt-dock .flow-composer { background:rgba(255,255,255,.045); }
     .flow-chat-layout.is-fresh { display:flex; align-items:center; justify-content:center; width:100%; height:100%; min-height:0; max-width:none; }
@@ -1986,7 +2102,7 @@ function ensureFlowPageStyles() {
       .flow-push-btn { min-width:74px; padding:0 16px; }
       .flow-head-new-chat { min-height:36px; padding:0 12px; font-size:11px; }
       .flow-history-menu { top:58px; right:6px; }
-      .pg-page:has(.flow-ai-den-page) { padding:8px 12px 14px !important; }
+      .pg-page:has(.flow-ai-den-page) { padding:8px 12px 76px !important; }
       .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; }
       .flow-ai-den-page .flow-chat-section { padding:6px 0 176px; }
       .flow-chat-layout { display:grid; grid-template-columns:minmax(0,calc(100vw - 24px)); grid-template-rows:minmax(0,1fr); column-gap:16px; row-gap:0; width:max-content; min-width:100%; height:100%; align-content:end; align-items:start; }
@@ -1998,7 +2114,7 @@ function ensureFlowPageStyles() {
       .flow-chat-layout:not(.has-attached) .flow-ai-card { grid-column:1; grid-row:1; height:clamp(240px,calc(100dvh - 340px),440px); min-height:240px; max-height:none; }
       .flow-chat-layout.has-attached .flow-ai-card { grid-column:1; grid-row:3; width:100%; height:clamp(190px,calc(100dvh - 460px),320px); min-height:190px; max-height:none; }
       .flow-code-viewport { grid-column:2; grid-row:1 / span 3; width:100%; height:100%; min-height:300px; }
-      .flow-prompt-dock { left:50%; bottom:max(12px,env(safe-area-inset-bottom)); width:calc(100vw - 24px); max-width:none; }
+      .flow-prompt-dock { left:50%; bottom:calc(64px + env(safe-area-inset-bottom, 0px)) !important; width:calc(100vw - 24px); max-width:none; }
       .flow-chat-layout.is-fresh { display:flex; width:100%; height:100%; min-height:0; }
       .flow-chat-layout.is-fresh .flow-prompt-dock { width:calc(100vw - 24px); max-width:none; }
       .flow-chat-layout.is-entering .flow-prompt-dock { animation:flowDockDetach .66s cubic-bezier(.16,1,.3,1) .08s both; }
@@ -2239,49 +2355,75 @@ export const devShawnChatRoute = {
       renderAttachments();
     };
 
-    const openAttachmentModal = () => {
-      let modal = document.getElementById("flow-attachment-modal");
-      if (!modal) {
-        modal = document.createElement("div");
-        modal.id = "flow-attachment-modal";
-        modal.className = "flow-modal-backdrop";
-        modal.innerHTML = `
-          <div class="flow-modal-card" role="dialog" aria-modal="true" aria-label="Add Attachment">
-            <div class="flow-modal-head">
-              <strong>Add Attachment Type</strong>
-              <button type="button" class="flow-modal-close" aria-label="Close modal"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="flow-modal-grid">
-              <button type="button" class="flow-modal-option" data-att-type="image"><i class="fa-regular fa-image"></i><span>Image</span></button>
-              <button type="button" class="flow-modal-option" data-att-type="audio"><i class="fa-solid fa-music"></i><span>Audio</span></button>
-              <button type="button" class="flow-modal-option" data-att-type="file"><i class="fa-regular fa-file-lines"></i><span>File</span></button>
-              <button type="button" class="flow-modal-option" data-att-type="link"><i class="fa-solid fa-link"></i><span>Link</span></button>
-            </div>
-          </div>
-        `;
-        document.body.appendChild(modal);
-        modal.querySelector(".flow-modal-close").addEventListener("click", () => modal.remove());
-        modal.addEventListener("click", (e) => {
-          if (e.target === modal) modal.remove();
-          const opt = e.target.closest("[data-att-type]");
-          if (opt) {
-            const type = opt.dataset.attType;
-            modal.remove();
-            if (type === "link") {
-              const url = window.prompt("Enter web link URL:", "https://");
-              if (url) {
-                flowAttachments.push({ type: "link", name: url, size: 0 });
-                renderAttachments();
-              }
-            } else {
-              if (fileInp) {
-                fileInp.accept = type === "image" ? "image/*" : type === "audio" ? "audio/*" : ".pdf,.txt,.md,.json,.js,.ts,.html,.css";
-                fileInp.click();
-              }
+    const openAttachmentModal = (e) => {
+      e?.stopPropagation?.();
+      const existing = page.querySelector("#flow-attachment-popover");
+      if (existing) {
+        existing.classList.add("is-fading-out");
+        setTimeout(() => existing.remove(), 220);
+        return;
+      }
+      const composerEl = page.querySelector(".flow-composer") || promptDock || document.body;
+      const popover = document.createElement("div");
+      popover.id = "flow-attachment-popover";
+      popover.className = "flow-attachment-popover";
+      popover.setAttribute("role", "dialog");
+      popover.setAttribute("aria-label", "Attachment options");
+      popover.innerHTML = `
+        <div class="flow-popover-head">
+          <span class="flow-popover-title"><i class="fa-solid fa-paperclip" aria-hidden="true"></i> Attach to flow</span>
+          <button type="button" class="flow-popover-close" aria-label="Close attachment options"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="flow-popover-grid">
+          <button type="button" class="flow-popover-option" data-att-type="image"><i class="fa-regular fa-image"></i><span>Image</span></button>
+          <button type="button" class="flow-popover-option" data-att-type="audio"><i class="fa-solid fa-music"></i><span>Audio</span></button>
+          <button type="button" class="flow-popover-option" data-att-type="file"><i class="fa-regular fa-file-lines"></i><span>Document</span></button>
+          <button type="button" class="flow-popover-option" data-att-type="link"><i class="fa-solid fa-link"></i><span>Web Link</span></button>
+        </div>
+      `;
+      composerEl.appendChild(popover);
+
+      const closeWithFade = (cb) => {
+        popover.classList.add("is-fading-out");
+        setTimeout(() => {
+          popover.remove();
+          if (typeof cb === "function") cb();
+        }, 220);
+      };
+
+      popover.querySelector(".flow-popover-close")?.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        closeWithFade();
+      });
+
+      const onDocClick = (evt) => {
+        if (!popover.contains(evt.target) && !attachBtn?.contains(evt.target)) {
+          document.removeEventListener("click", onDocClick);
+          closeWithFade();
+        }
+      };
+      setTimeout(() => document.addEventListener("click", onDocClick), 20);
+
+      popover.addEventListener("click", (evt) => {
+        const opt = evt.target.closest("[data-att-type]");
+        if (!opt) return;
+        evt.stopPropagation();
+        const type = opt.dataset.attType;
+        closeWithFade(() => {
+          if (type === "link") {
+            const url = window.prompt("Enter web link URL:", "https://");
+            if (url && url !== "https://") {
+              flowAttachments.push({ type: "link", name: url, size: 0 });
+              renderAttachments();
+            }
+          } else {
+            if (fileInp) {
+              fileInp.accept = type === "image" ? "image/*" : type === "audio" ? "audio/*" : ".pdf,.txt,.md,.json,.js,.ts,.html,.css";
+              fileInp.click();
             }
           }
         });
-      }
+      });
     };
 
     const openDataVaultModal = () => {
@@ -2604,40 +2746,95 @@ export const devShawnChatRoute = {
       bubble.textContent = parsed.blocks.length ? (parsed.prose || "I've added the generated code to the code viewport.") : String(text || "");
       message.appendChild(bubble);
 
-      if (role === "assistant") {
+      if (role === "user") {
         const actions = document.createElement("div");
-        actions.className = "shawn-msg-actions";
-        
+        actions.className = "shawn-msg-actions user-actions";
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "shawn-msg-action-btn edit-btn";
+        editBtn.title = "Edit message";
+        editBtn.setAttribute("aria-label", "Edit message");
+        editBtn.innerHTML = `<i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span>`;
+        editBtn.addEventListener("click", () => {
+          if (input) {
+            input.value = String(text || "");
+            input.focus();
+            input.setSelectionRange?.(input.value.length, input.value.length);
+            input.scrollIntoView({ behavior: "smooth", block: "center" });
+            const comp = page.querySelector(".flow-composer");
+            comp?.classList.add("is-editing-pulse");
+            setTimeout(() => comp?.classList.remove("is-editing-pulse"), 900);
+          }
+        });
+        actions.appendChild(editBtn);
+
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
-        copyBtn.className = "shawn-msg-action-btn";
-        copyBtn.textContent = "Copy";
+        copyBtn.className = "shawn-msg-action-btn copy-btn";
+        copyBtn.title = "Copy message";
+        copyBtn.setAttribute("aria-label", "Copy message");
+        copyBtn.innerHTML = `<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span>`;
         copyBtn.addEventListener("click", async () => {
           try {
             await navigator.clipboard.writeText(text);
-            copyBtn.textContent = "Copied!";
-            setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = "Copy"; }, 1500);
+            copyBtn.innerHTML = `<i class="fa-solid fa-check" style="color:#22c55e;" aria-hidden="true"></i><span>Copied!</span>`;
+            setTimeout(() => {
+              if (copyBtn.isConnected) copyBtn.innerHTML = `<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span>`;
+            }, 1800);
           } catch {
-            copyBtn.textContent = "Unavailable";
+            copyBtn.innerHTML = `<span>Unavailable</span>`;
           }
         });
         actions.appendChild(copyBtn);
 
-        if (parsed.blocks.length > 0) {
-          const dlBtn = document.createElement("button");
-          dlBtn.type = "button";
-          dlBtn.className = "shawn-msg-action-btn";
-          dlBtn.textContent = "Download File";
-          dlBtn.addEventListener("click", () => {
+        message.appendChild(actions);
+      } else if (role === "assistant") {
+        const actions = document.createElement("div");
+        actions.className = "shawn-msg-actions assistant-actions";
+        
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "shawn-msg-action-btn copy-btn";
+        copyBtn.title = "Copy response";
+        copyBtn.setAttribute("aria-label", "Copy response");
+        copyBtn.innerHTML = `<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span>`;
+        copyBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            copyBtn.innerHTML = `<i class="fa-solid fa-check" style="color:#22c55e;" aria-hidden="true"></i><span>Copied!</span>`;
+            setTimeout(() => {
+              if (copyBtn.isConnected) copyBtn.innerHTML = `<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span>`;
+            }, 1800);
+          } catch {
+            copyBtn.innerHTML = `<span>Unavailable</span>`;
+          }
+        });
+        actions.appendChild(copyBtn);
+
+        const dlBtn = document.createElement("button");
+        dlBtn.type = "button";
+        dlBtn.className = "shawn-msg-action-btn download-btn";
+        dlBtn.title = parsed.blocks.length ? "Download code file" : "Download response";
+        dlBtn.setAttribute("aria-label", "Download response");
+        dlBtn.innerHTML = `<i class="fa-solid fa-download" aria-hidden="true"></i><span>Download</span>`;
+        dlBtn.addEventListener("click", () => {
+          let content = text;
+          let filename = "flow-response.txt";
+          if (parsed.blocks.length > 0) {
             const block = parsed.blocks[0];
-            const blob = new Blob([block.code], { type: "text/plain;charset=utf-8" });
-            const url = URL.createObjectURL(blob);
-            const a = Object.assign(document.createElement("a"), { href: url, download: "flow-output." + (block.language === "html" ? "html" : block.language === "css" ? "css" : block.language === "javascript" ? "js" : "txt") });
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          });
-          actions.appendChild(dlBtn);
-        }
+            content = block.code;
+            const ext = block.language === "html" ? "html" : block.language === "css" ? "css" : (block.language === "javascript" || block.language === "js") ? "js" : (block.language === "typescript" || block.language === "ts") ? "ts" : block.language === "json" ? "json" : "txt";
+            filename = "flow-output." + ext;
+          }
+          const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+        actions.appendChild(dlBtn);
+
         message.appendChild(actions);
       }
 
