@@ -874,40 +874,60 @@ async function semanticallyReviewResearch(plan: FlowResearchPlan, sources: FlowR
 
 
 async function runFlowResearch(prompt: string) {
-  const socialHandleSearch = extractSocialHandleSearch(prompt);
-  if (socialHandleSearch) return await runSocialHandleResearch(socialHandleSearch);
-
-  const query = normalizeResearchQuery(prompt);
-  const [brave, google] = await Promise.all([searchBrave(query), searchGoogleCustom(query)]);
+  const plan = await planFlowResearch(prompt);
+  const queries = uniqueResearchStrings(plan.queries, 6);
   const sources: FlowResearchSource[] = [];
   const providers: string[] = [];
-  const addSources = (items: FlowResearchSource[], provider: string) => {
-    if (!items.length) return;
-    if (!providers.includes(provider)) providers.push(provider);
+  const addSources = (items: FlowResearchSource[]) => {
     for (const item of items) {
-      if (!sources.some((existing) => existing.url === item.url)) sources.push(item);
+      if (!item || sources.some((existing) => existing.url === item.url)) continue;
+      sources.push(item);
+      if (!providers.includes(item.provider)) providers.push(item.provider);
     }
   };
-  addSources(brave, "Brave Search");
-  addSources(google, "Google Custom Search");
-  if (sources.length < 7) {
-    const [duckduckgo, bing] = await Promise.all([searchDuckDuckGo(query), searchBingRss(query)]);
-    addSources(duckduckgo, "DuckDuckGo");
-    addSources(bing, "Bing RSS");
+
+  // Search semantic variants across every configured/free provider. Exact handle
+  // matches are useful signals, but never a hard filter on other relevant evidence.
+  const providerRuns = await Promise.all(queries.map(async (query) => {
+    const [brave, google, duckduckgo, bing] = await Promise.all([
+      searchBrave(query),
+      searchGoogleCustom(query),
+      searchDuckDuckGo(query),
+      searchBingRss(query)
+    ]);
+    return [...brave, ...google, ...duckduckgo, ...bing];
+  }));
+  providerRuns.forEach(addSources);
+
+  if (plan.subjectType === "person" || plan.intent === "organization" || plan.intent === "general") {
+    addSources(await searchWikipedia(plan.subject + (plan.subjectType === "person" ? " biography" : "")));
   }
-  if (sources.length < 4) addSources(await searchWikipedia(query), "Wikipedia");
-  const maps = isMapResearchRequest(query) ? await searchGooglePlaces(query) : null;
+
+  const rankingQuery = [plan.subject, ...plan.aliases, ...queries.slice(0, 3)].join(" ");
+  const locallyRanked = rankResearchSources(sources, rankingQuery);
+  const reviewed = await semanticallyReviewResearch(plan, locallyRanked);
+  const maps = isMapResearchRequest(prompt) ? await searchGooglePlaces(prompt) : null;
+  const finalSources = reviewed.sources.slice(0, 16);
+
   return {
-    query,
+    query: normalizeResearchQuery(prompt),
+    originalPrompt: clean(prompt, 500),
+    intent: plan.intent,
+    subjectType: plan.subjectType,
+    subject: plan.subject,
+    aliases: plan.aliases,
+    searchPlan: queries,
     provider: providers.join(" + ") || "No search provider returned results",
     searchedAt: new Date().toISOString(),
-    sources: sources.slice(0, 10),
+    sources: finalSources,
+    publicLocation: reviewed.publicLocation,
     maps,
-    note: sources.length
-      ? "Search results provide indexed titles and excerpts, not a full review of every linked page. Open original sources to verify authorship, context and publication dates."
-      : "Live search did not return usable sources; current claims cannot be presented as verified."
+    note: finalSources.length
+      ? "Flow expanded the request into multiple queries, searched available providers, and semantically ranked related evidence. Results contain indexed excerpts rather than full-page reviews; open original sources to verify authorship, context and dates."
+      : "The expanded searches returned no usable indexed pages. Flow cannot verify current claims from this search."
   };
 }
+
 function decodeBase64(input: unknown, maxBytes: number) {
   const value = String(input || "").trim();
   if (!value || value.length > Math.ceil(maxBytes * 4 / 3) + 16 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) {
