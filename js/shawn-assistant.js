@@ -1440,8 +1440,9 @@ export const devShawnChatRoute = {
           })).filter((message) => message.content) : []
         }));
         const activeId = conversations.some((item) => item.id === raw.activeId) ? raw.activeId : conversations[0]?.id;
-        return { conversations, activeId };
-      } catch { return { conversations: [], activeId: "" }; }
+        const navigationAnchorId = conversations.some((item) => item.id === raw.navigationAnchorId) ? raw.navigationAnchorId : activeId;
+        return { conversations, activeId, navigationAnchorId };
+      } catch { return { conversations: [], activeId: "", navigationAnchorId: "" }; }
     };
     const stored = loadChatState();
     let conversations = stored.conversations;
@@ -1489,12 +1490,16 @@ export const devShawnChatRoute = {
         .filter(Boolean)
         .slice(0, MAX_LINKED_CHATS + 3);
     };
-    refreshNavigationDeck(activeChatId);
+    refreshNavigationDeck(stored.navigationAnchorId || activeChatId);
     const persistChatState = () => {
       try {
         conversations.sort((a, b) => b.updatedAt - a.updatedAt);
         conversations = conversations.slice(0, MAX_STORED_CHATS);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ activeId: activeChatId, conversations }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          activeId: activeChatId,
+          navigationAnchorId: navigationDeck?.anchorId || activeChatId,
+          conversations
+        }));
       } catch { /* Storage may be full or disabled; current chat remains usable in memory. */ }
     };
     const formatChatTime = (value) => {
@@ -1868,6 +1873,7 @@ export const devShawnChatRoute = {
       if (sending) return;
       createConversation();
       refreshNavigationDeck(activeChatId);
+      persistChatState();
       renderConversation();
       closeHistoryMenu();
       input?.focus();
