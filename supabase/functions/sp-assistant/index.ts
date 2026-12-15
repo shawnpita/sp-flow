@@ -656,6 +656,126 @@ async function searchGooglePlaces(query: string) {
   };
 }
 
+
+
+type FlowResearchPlan = {
+  intent: string;
+  subjectType: string;
+  subject: string;
+  aliases: string[];
+  queries: string[];
+  seekPublicLocation: boolean;
+};
+
+function uniqueResearchStrings(values: unknown[], max = 6): string[] {
+  const seen = new Set<string>();
+  const output: string[] = [];
+  for (const raw of values) {
+    const value = clean(raw, 280).replace(/\s+/g, " ");
+    const key = value.toLowerCase();
+    if (!value || key.length < 3 || seen.has(key)) continue;
+    seen.add(key);
+    output.push(value);
+    if (output.length >= max) break;
+  }
+  return output;
+}
+
+function fallbackFlowResearchPlan(prompt: string): FlowResearchPlan {
+  const normalized = normalizeResearchQuery(prompt);
+  const handleHint = extractSocialHandleSearch(prompt);
+  const personIntent = /\b(who\s+is|whois|person|people|profile|biography|bio|creator|musician|artist|influencer|public\s+figure|background\s+on)\b/i.test(prompt);
+  const subject = handleHint?.handle || normalized
+    .replace(/^\s*(?:who\s+is|whois|what\s+do\s+you\s+know\s+about|tell\s+me\s+about|find\s+out\s+about)\s+/i, "")
+    .trim();
+  const subjectPhrase = subject || normalized;
+  const queries = [normalized, subjectPhrase];
+  if (personIntent || handleHint) {
+    queries.push('"' + subjectPhrase + '" public profile biography work');
+    queries.push(subjectPhrase + " creator artist musician social profiles");
+    queries.push(subjectPhrase + " publicly stated city country based in");
+    if (handleHint) {
+      queries.push('"' + handleHint.handle + '" Instagram TikTok YouTube profile');
+      queries.push('"' + handleHint.handle + '" social media account username');
+    }
+  } else {
+    queries.push(subjectPhrase + " overview background");
+    queries.push(subjectPhrase + " latest information sources");
+  }
+  return {
+    intent: personIntent || handleHint ? "person" : "general",
+    subjectType: personIntent || handleHint ? "person" : "topic",
+    subject: subjectPhrase.slice(0, 150),
+    aliases: handleHint ? [handleHint.handle] : [],
+    queries: uniqueResearchStrings(queries, 6),
+    seekPublicLocation: personIntent || Boolean(handleHint) || /\b(where|location|based|from|city|country|region)\b/i.test(prompt)
+  };
+}
+
+async function planFlowResearch(prompt: string): Promise<FlowResearchPlan> {
+  const fallback = fallbackFlowResearchPlan(prompt);
+  if (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) return fallback;
+  try {
+    const result = await callCloudflare(MODEL, {
+      messages: [
+        {
+          role: "system",
+          content: "You are Flow's search-intent and query-planning engine. Do not answer the user. Interpret meaning, identify the real subject, and create diverse search-engine queries. Return strict JSON only with keys intent, subjectType, subject, aliases, queries, seekPublicLocation. intent must be person, social_profile, organization, product, place, current_event, technical, or general. subjectType must be person, organization, product, place, or topic. Produce 4 to 6 useful, distinct queries rather than superficial word rearrangements. Use exact-name or handle queries as one signal, but also search semantic variants, spacing and punctuation variants, plausible aliases, public work, platform profiles, interviews, organizations, education or public context only when relevant. Keep supplied countries, schools and companies as disambiguation clues. For a person, seek only public professional or creator context and broad publicly disclosed city, region or country when useful. Never request or infer a private home address, real-time whereabouts, private contact details, or movement patterns. Preserve ambiguity and do not invent aliases. Return the whole query as subject if the subject is unclear."
+        },
+        { role: "user", content: clean(prompt, 500) }
+      ],
+      max_tokens: 1100,
+      temperature: 0.1
+    });
+    const fence = String.fromCharCode(96).repeat(3);
+    const candidate = extractModelText(result, 6000)
+      .replace(new RegExp("^" + fence + "(?:json)?\\s*", "i"), "")
+      .replace(new RegExp("\\s*" + fence + "$"), "")
+      .trim();
+    const parsed = record(JSON.parse(candidate));
+    const subject = clean(parsed.subject || fallback.subject, 150) || fallback.subject;
+    const aliases = Array.isArray(parsed.aliases) ? uniqueResearchStrings(parsed.aliases, 8) : fallback.aliases;
+    const modelQueries = Array.isArray(parsed.queries) ? uniqueResearchStrings(parsed.queries, 6) : [];
+    const queries = uniqueResearchStrings([normalizeResearchQuery(prompt), ...modelQueries, ...fallback.queries], 6);
+    const intent = clean(parsed.intent, 32).toLowerCase();
+    const subjectType = clean(parsed.subjectType, 32).toLowerCase();
+    return {
+      intent: ["person", "social_profile", "organization", "product", "place", "current_event", "technical", "general"].includes(intent) ? intent : fallback.intent,
+      subjectType: ["person", "organization", "product", "place", "topic"].includes(subjectType) ? subjectType : fallback.subjectType,
+      subject,
+      aliases,
+      queries: queries.length ? queries : fallback.queries,
+      seekPublicLocation: parsed.seekPublicLocation === true || fallback.seekPublicLocation
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function rankResearchSources(sources: FlowResearchSource[], query: string) {
+  const words = uniqueResearchStrings([query], 1)[0].toLowerCase().split(/\s+/).filter((word) => word.length > 2);
+  return sources.map((source) => {
+    const title = source.title.toLowerCase();
+    const snippet = source.snippet.toLowerCase();
+    const url = source.url.toLowerCase();
+    const matchedTerms: string[] = [];
+    let score = 0;
+    for (const word of words) {
+      if (title.includes(word)) { score += 7; matchedTerms.push(word); }
+      else if (url.includes(word)) { score += 4; matchedTerms.push(word); }
+      else if (snippet.includes(word)) { score += 2; matchedTerms.push(word); }
+    }
+    const queryPhrase = query.toLowerCase().replace(/^["']|["']$/g, "").trim();
+    if (queryPhrase.length >= 5 && (title.includes(queryPhrase) || snippet.includes(queryPhrase))) score += 10;
+    return {
+      ...source,
+      relevanceScore: Math.max(1, Math.min(100, Math.round(score))),
+      matchedTerms: matchedTerms.slice(0, 8)
+    };
+  }).sort((left, right) => Number(right.relevanceScore) - Number(left.relevanceScore));
+}
+
+
 async function runFlowResearch(prompt: string) {
   const socialHandleSearch = extractSocialHandleSearch(prompt);
   if (socialHandleSearch) return await runSocialHandleResearch(socialHandleSearch);
