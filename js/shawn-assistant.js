@@ -1400,6 +1400,7 @@ export const devShawnChatRoute = {
     let decelerationTimer = null;
     let completionTimer = null;
     let pulseTimer = null;
+    let pulseStartTimer = null;
     let entryTimer = null;
 
     const parseFlowCodeBlocks = (value) => {
@@ -1798,11 +1799,16 @@ export const devShawnChatRoute = {
         flowCard?.style.removeProperty("--flow-warm-alpha");
         flowCard?.style.removeProperty("--flow-inner-blur");
         flowCard?.style.removeProperty("--flow-inner-alpha");
-        pulseFlowBackdrop();
+        if (pulseStartTimer) window.clearTimeout(pulseStartTimer);
+        pulseStartTimer = window.setTimeout(() => {
+          pulseFlowBackdrop();
+          pulseStartTimer = null;
+        }, 850);
         if (processingStatus) { processingStatus.hidden = true; processingStatus.textContent = "flow's on it…"; }
       }, 1850);
     };
         const startBeam = () => {
+      if (pulseStartTimer) { window.clearTimeout(pulseStartTimer); pulseStartTimer = null; }
       if (completionTimer) { window.clearTimeout(completionTimer); completionTimer = null; }
       if (decelerationTimer) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
       if (flowCard) {
