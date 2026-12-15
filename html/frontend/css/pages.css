@@ -3134,3 +3134,14 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
 @media (prefers-reduced-motion:reduce) {
   .flow-message,.flow-progress-orb,.flow-capability-card.is-flow-focus::before { animation: none !important; }
 }
+
+/* Flow keyword emphasis follows project-context priority. */
+.flow-keyword.is-primary {
+  font-weight: 850;
+  outline: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  box-shadow: inset 0 -2px color-mix(in srgb, currentColor 45%, transparent), 0 0 9px color-mix(in srgb, currentColor 16%, transparent);
+}
+.flow-keyword.is-secondary {
+  font-weight: 800;
+  box-shadow: inset 0 -1px color-mix(in srgb, currentColor 35%, transparent);
+}
