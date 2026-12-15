@@ -872,14 +872,21 @@ async function semanticallyReviewResearch(plan: FlowResearchPlan, sources: FlowR
         : [];
       const forbidden = /\d|\b(?:street|st|road|rd|avenue|ave|lane|drive|house|apartment|apt|unit|plot|postcode|postal|coordinates?|latitude|longitude)\b/i;
       const acceptedLevel = ["city", "region", "country"].includes(level);
+      const evidencePhrase = clean(location.evidence, 420);
+      const evidenceLower = evidencePhrase.toLowerCase();
       const supportingSources = [...new Set(sourceIds)]
         .map((id) => sources[id - 1])
-        .filter((source) => Boolean(source) && source.snippet.toLowerCase().includes(name.toLowerCase()));
+        .filter((source) =>
+          Boolean(source) &&
+          source.snippet.toLowerCase().includes(name.toLowerCase()) &&
+          evidenceLower.length >= 18 &&
+          source.snippet.toLowerCase().includes(evidenceLower)
+        );
       if (name && acceptedLevel && !forbidden.test(name) && supportingSources.length) {
         publicLocation = {
           name,
           level,
-          evidence: supportingSources[0].snippet.slice(0, 420),
+          evidence: evidencePhrase,
           sourceUrls: supportingSources.map((source) => source.url).slice(0, 3),
           sourceTitles: supportingSources.map((source) => source.title).slice(0, 3),
           note: "This broad location is explicitly mentioned in public indexed material. It is not a live or precise location."
