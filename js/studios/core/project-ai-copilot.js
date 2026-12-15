@@ -763,6 +763,30 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
       saveBtn.disabled = false;
     }
   };
+  const onApplyClick = () => {
+    if (!pendingApplyCode?.content || !toolStackHost) {
+      setStatus("Open a project tool with a code editor before inserting this proposal.");
+      return;
+    }
+    const editors = [...toolStackHost.querySelectorAll("[data-code-area]")].filter((field) =>
+      !field.disabled && !field.closest("[hidden]") && field.getClientRects().length
+    );
+    const target = editors[0];
+    if (!target) {
+      setStatus("No visible code editor is available. Save the proposal as a new project file instead.");
+      onToast("Open a code-capable project tool first.", "error");
+      return;
+    }
+    if ("value" in target) target.value = pendingApplyCode.content;
+    else target.textContent = pendingApplyCode.content;
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.dispatchEvent(new Event("change", { bubbles: true }));
+    pendingApplyCode = null;
+    applyBtn.hidden = true;
+    setStatus("Code inserted into the active tool editor. Review it and use the tool's normal Run action when ready; Flow did not execute it.");
+    onToast("Code inserted into the active editor. Review before running.");
+    target.focus?.();
+  };
   const onPromptKeydown = (event) => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
@@ -786,6 +810,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
   runBtn?.addEventListener("click", onRunClick);
   improveBtn?.addEventListener("click", onImproveClick);
   saveBtn?.addEventListener("click", onSaveClick);
+  applyBtn?.addEventListener("click", onApplyClick);
   promptInput?.addEventListener("keydown", onPromptKeydown);
   resultEl?.addEventListener("click", onFlowCopy);
   actionSelect?.addEventListener("change", () => {
@@ -813,6 +838,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
       runBtn?.removeEventListener("click", onRunClick);
       improveBtn?.removeEventListener("click", onImproveClick);
       saveBtn?.removeEventListener("click", onSaveClick);
+      applyBtn?.removeEventListener("click", onApplyClick);
       promptInput?.removeEventListener("keydown", onPromptKeydown);
       resultEl?.removeEventListener("click", onFlowCopy);
     }
