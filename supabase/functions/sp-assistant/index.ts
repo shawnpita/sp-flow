@@ -347,7 +347,7 @@ Deno.serve(async (request: Request) => {
         : "";
       const recentConversationText = messages.slice(-8).map((item) => item.content).join("\n");
       const latestUserText = [...messages].reverse().find((item) => item.role === "user")?.content || "";
-      const hasWebDevContext = /\b(html|css|javascript|typescript|website|web app|frontend|front-end|react|vue|svelte|node\.?js|three\.js)\b/i.test(recentConversationText);
+      const hasWebDevContext = /\b(html|css|js|javascript|ts|typescript|website|web app|frontend|front-end|react|vue|svelte|node\.?js|three\.js)\b/i.test(recentConversationText);
       const hasImplementationIntent = /\b(build|create|make|write|generate|implement|fix|debug|refactor|update|modify|design|code|develop|execute|present|add|replace|revise|complete|full file)\b/i.test(latestUserText);
       const isWebDevTask = hasWebDevContext && hasImplementationIntent;
       const developerInstructions = isWebDevTask
