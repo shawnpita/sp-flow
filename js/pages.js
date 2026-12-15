@@ -7,7 +7,7 @@ import {
 } from "./data.js";
 import { readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, session, signIn, signOut } from "./db.js";
 import {
-  getProfile, updateProfile, processAvatarFile, isAdminProfile, setAdminLocal, setSupabaseAdminActive,
+  getProfile, updateProfile, processAvatarFile, isAdminProfile, isMemberProfile, setAdminLocal, setSupabaseAdminActive,
   getProjects, getProject, createProject, addFilesToProject, getProjectFileRecord, deleteProjectFile,
   attachToolToProject, removeToolFromProject, MAX_TOOLS_PER_PROJECT, updateProjectInfo, deleteProject, getSuggestedRoomTools,
   getActiveProjectId, setActiveProjectId, loadWorkspaceSession, saveWorkspaceSession,
@@ -680,7 +680,7 @@ const resources = [
   { icon: "fa-brands fa-github", name: "GitHub", note: "Your repositories", href: "https://github.com" },
 ];
 const getDevTools = () => [
-  ...(isAdminProfile() ? [{ icon: "fa-solid fa-wand-magic-sparkles", name: "Flow", note: "Your AI assistant", route: "dev/shawn-chat" }] : []),
+  ...(isMemberProfile() ? [{ icon: "fa-solid fa-wand-magic-sparkles", name: "Flow", note: "Your AI assistant", route: "dev/shawn-chat" }] : []),
   { icon: "fa-solid fa-terminal", name: "Console", note: "Run snippets" },
   { icon: "fa-solid fa-palette", name: "Colors", note: "Pick and convert" },
   { icon: "fa-solid fa-bezier-curve", name: "Easing", note: "Curve playground" },
@@ -688,6 +688,7 @@ const getDevTools = () => [
 ];
 const devRoute = {
   parentTab: "dev",
+  cacheable: false,
   render: () => head("Dev") + `<h2 class="pg-h2">Resources</h2><div class="pg-card pg-list">${resources.map((t) => `<a class="pg-row" href="${esc(t.href)}" target="_blank" rel="noopener"><span class="pg-ico"><i class="${esc(t.icon)}"></i></span><span class="pg-grow"><b>${esc(t.name)}</b><small>${esc(t.note)}</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></a>`).join("")}</div><h2 class="pg-h2" style="margin-top:18px">Tools & Assistant</h2><div class="pg-grid">${getDevTools().map((t) => `<button type="button" class="pg-card pg-tile" ${t.route ? `data-go="${t.route}"` : ""}><span class="pg-ico"><i class="${esc(t.icon)}"></i></span><strong>${esc(t.name)}</strong><small>${esc(t.note)}</small>${t.route ? `<em class="pg-chip" style="background:#fc7a00;color:#fff;">Open</em>` : `<em class="pg-chip">Soon</em>`}</button>`).join("")}</div>`,
 };
 

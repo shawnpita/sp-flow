@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildShawnDecision, resolveAssistantDisplayName } from "../js/shawn-assistant.js";
+import { buildFlowCablePath, buildLocalMemberFlowReply, buildShawnDecision, resolveAssistantDisplayName } from "../js/shawn-assistant.js";
+import { isMemberProfile } from "../js/store.js";
 
 const tools = [
   { id: "audio-remix", name: "Audio Remix Studio", categories: ["AUD"], pageLink: "#room/create?tool=audio-remix", acceptedFiles: ".wav,.mp3,.flac" },
@@ -60,3 +61,31 @@ test("assistant display name has a safe fallback for an empty profile", () => {
   assert.equal(resolveAssistantDisplayName({ name: "" }), "Assistant");
   assert.equal(resolveAssistantDisplayName(null), "Assistant");
 });
+
+test("buildFlowCablePath builds connected horizontal and vertical Bezier paths", () => {
+  const horizontal = buildFlowCablePath({ startX: -2, startY: 50, endX: 68, endY: 240, vertical: false });
+  assert.equal(horizontal, "M -2.0 50.0 C 34.4 50.0, 31.6 240.0, 68.0 240.0");
+
+  const vertical = buildFlowCablePath({ startX: 110, startY: 0, endX: 180, endY: 30, vertical: true });
+  assert.equal(vertical, "M 110.0 0.0 C 110.0 14.4, 180.0 15.6, 180.0 30.0");
+});
+
+test("isMemberProfile permits saved members, admins, and authenticated sessions while gating empty guests", () => {
+  assert.equal(isMemberProfile(null, { name: "", email: "", isAdminLocal: false }), false);
+  assert.equal(isMemberProfile(null, { name: "   ", email: "" }), false);
+  assert.equal(isMemberProfile(null, { name: "Alex Member", email: "", isAdminLocal: false }), true);
+  assert.equal(isMemberProfile(null, { name: "", email: "member@spflow.app", isAdminLocal: false }), true);
+  assert.equal(isMemberProfile(null, { name: "", email: "", isAdminLocal: true }), true);
+  assert.equal(isMemberProfile({ user: { id: "u-1" } }, { name: "", email: "" }), true);
+});
+
+test("buildLocalMemberFlowReply incorporates matched tools and attached conversation context", () => {
+  const context = { tools, projects: [], routeName: "dev/shawn-chat" };
+  const decision = buildShawnDecision("How can I make a beat?", context);
+  const reply = buildLocalMemberFlowReply("How can I make a beat?", context, decision, [{ title: "Drum Loop Ideas" }]);
+  assert.match(reply, /Audio Remix Studio/);
+  assert.match(reply, /Drum Loop Ideas/);
+  assert.match(reply, /Member profile/);
+});
+
+

@@ -305,7 +305,7 @@ Deno.serve(async (request: Request) => {
   catch { return json({ ok: false, error: "Request body must be valid JSON." }, 400, corsState.headers); }
 
   const mode = clean(body.mode || "admin", 20);
-  if (mode !== "admin" && mode !== "project") return json({ ok: false, error: "Unknown AI request mode." }, 400, corsState.headers);
+  if (mode !== "admin" && mode !== "member" && mode !== "project") return json({ ok: false, error: "Unknown AI request mode." }, 400, corsState.headers);
   if (mode === "admin" && !isApprovedAdmin(user)) {
     return json({ ok: false, error: "This account is not approved to use the private Admin AI Den." }, 403, corsState.headers);
   }
@@ -315,7 +315,7 @@ Deno.serve(async (request: Request) => {
 
   const action = clean(body.action || "chat", 40);
   try {
-    if (mode === "admin") {
+    if (mode === "admin" || mode === "member") {
       const messages = cleanMessages(body.messages);
       const flowOptions = record(body.flowOptions);
       const workWithInApp = flowOptions.workWithInApp === true;

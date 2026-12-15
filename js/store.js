@@ -81,6 +81,11 @@ export function setSupabaseAdminActive(flag) {
   if (supabaseAdminActive !== next) { supabaseAdminActive = next; window.dispatchEvent(new CustomEvent("sp:profile-changed", { detail: getProfile() })); }
 }
 export const isAdminProfile = (sbSess = null) => Boolean(sbSess || supabaseAdminActive || getProfile().isAdminLocal);
+export const isMemberProfile = (sbSess = null, profileOverride = null) => {
+  if (sbSess || supabaseAdminActive) return true;
+  const profile = profileOverride && typeof profileOverride === "object" ? profileOverride : getProfile();
+  return Boolean(profile?.isAdminLocal || String(profile?.name || "").trim() || String(profile?.email || "").trim());
+};
 
 export function processAvatarFile(file) {
   return new Promise((resolve, reject) => {
