@@ -1242,6 +1242,7 @@ function ensureFlowPageStyles() {
     }
     @media (prefers-reduced-motion:reduce) {
       .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *, .flow-chat-layout.is-pulsing *, .flow-ai-den-page.is-background-pulsing::before,.flow-heading-copy h2.is-flowing,.flow-typing-dot,.flow-empty-wordmark,.flow-empty-rotator span { animation:none !important; transition:none !important; }
+      .flow-empty-rotator span:first-child { opacity:1 !important; transform:none !important; filter:none !important; }
     }
   `;
   document.head.appendChild(style);
