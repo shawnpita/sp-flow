@@ -22,6 +22,7 @@ jobs:
           node --check js/notifications.js
           node --check js/push-utils.js
           node --check js/pages.js
+          node --check js/shawn-assistant.js
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
