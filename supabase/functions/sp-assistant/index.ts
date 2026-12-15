@@ -209,19 +209,19 @@ async function callCloudflare(model: string, input: unknown, contentType = "appl
   return record(payload).result;
 }
 
-async function runTextModel(messages: Message[], maxTokens = 1400) {
+async function runTextModel(messages: Message[], maxTokens = 1400, preferredModel = MODEL) {
   const run = (model: string) => callCloudflare(model, {
     messages,
     max_tokens: maxTokens,
-    temperature: 0.55
+    temperature: preferredModel === CODE_MODEL ? 0.15 : 0.55
   });
   try {
-    const result = await run(MODEL);
+    const result = await run(preferredModel);
     const primaryChoices = Array.isArray(record(result).choices) ? record(result).choices as unknown[] : [];
     const primaryMessage = record(record(primaryChoices[0]).message);
-    const text = clean(record(result).response || primaryMessage.content || "", 18_000);
+    const text = clean(record(result).response || primaryMessage.content || "", 32_000);
     if (!text) throw new ProviderError("The AI provider returned an empty response.", 502);
-    return { text, model: MODEL, fallbackUsed: false };
+    return { text, model: preferredModel, fallbackUsed: false };
   } catch (error) {
     const status = error instanceof ProviderError ? error.status : 0;
     // Do not make a second billable call when the primary model reports quota exhaustion or a client-side problem.
@@ -230,7 +230,7 @@ async function runTextModel(messages: Message[], maxTokens = 1400) {
     const choices = Array.isArray(record(result).choices) ? record(result).choices as unknown[] : [];
     const firstChoice = record(choices[0]);
     const message = record(firstChoice.message);
-    const text = clean(record(result).response || message.content || "", 18_000);
+    const text = clean(record(result).response || message.content || "", 32_000);
     if (!text) throw new ProviderError("Both text models returned an empty response.", 502);
     return { text, model: FALLBACK_MODEL, fallbackUsed: true };
   }
@@ -268,7 +268,7 @@ function extractModelText(input: unknown) {
   const choices = Array.isArray(value.choices) ? value.choices : [];
   const first = record(choices[0]);
   const message = record(first.message);
-  return clean(value.response || message.content || "", 18_000);
+  return clean(value.response || message.content || "", 32_000);
 }
 
 function normalizeJsonCandidate(value: unknown) {
@@ -335,13 +335,25 @@ Deno.serve(async (request: Request) => {
       const innovationInstructions = innovate
         ? "Innovate is enabled. Act as an inventive creative partner and practical project-starter. Look for unexpected but plausible ways to combine the user's request, saved interests, categories, and available SP-Flow tools into a project worth exploring. Prefer one standout direction plus one alternative over a generic list. Make each suggestion concrete: a memorable concept, what makes it interesting, a small first version or experiment, and the next step. Keep ideas achievable and grounded. When Work with in-app is enabled, prioritize starting points that exist in the supplied tool catalogue. Treat tool categories and accepted file types as routing hints, not proof that a processing feature exists. Never claim an app tool performs an operation unless its listed description or capabilities explicitly support that claim; name any missing capability clearly. Do not manufacture an in-app action or claim that a file has been edited."
         : "";
+      const recentConversationText = messages.slice(-8).map((item) => item.content).join("\n");
+      const latestUserText = [...messages].reverse().find((item) => item.role === "user")?.content || "";
+      const hasWebDevContext = /\b(html|css|javascript|typescript|website|web app|frontend|front-end|react|vue|svelte|node\.?js|three\.js)\b/i.test(recentConversationText);
+      const hasImplementationIntent = /\b(build|create|make|write|generate|implement|fix|debug|refactor|update|modify|design|code|develop|execute|present|add|replace|revise|complete|full file)\b/i.test(latestUserText);
+      const isWebDevTask = hasWebDevContext && hasImplementationIntent;
+      const developerInstructions = isWebDevTask
+        ? "DEVELOPER / WEB IMPLEMENTATION TASK: Use your coding-specialist capability. For a requested HTML, CSS, JavaScript or TypeScript implementation, provide complete, runnable files rather than fragments. Split multi-file work into clearly named sections with headings such as index.html, styles.css and script.js, followed by fenced code blocks with the matching language and a file attribute (for example an HTML fenced block tagged file=index.html). Include every relevant file in full; never use ellipses, TODO placeholders, 'rest unchanged', or silently omit required code. Give a concise file tree and exact setup/run instructions when multiple files or dependencies are involved. Preserve all supplied existing behavior and unrelated code. Do not invent unseen repo files, package scripts, APIs, environment variables or framework versions. Prefer semantic, accessible, responsive HTML/CSS/JS and native browser capabilities where practical; use ARIA, keyboard support, reduced-motion handling and robust error states when relevant. For project integration, ask for or use the actual relevant source files rather than fabricating the current project structure. Prefer maintained free/open-source libraries when dependencies genuinely help; explain why each is used and avoid adding dependencies unnecessarily. Only describe a package licence or version as verified when supplied by the user's Developer Search results or source material. The resource search supports public GitHub repositories and npm packages plus the linked documentation portals; it is not general web browsing. Use its supplied results only when present in conversation context. Never claim you read a repository, verified a live package, ran tests or executed code unless that actually occurred. The chat's Run Preview control executes only browser-ready HTML/CSS/JS in a sandboxed iframe; it is not a shell, Node runtime, Python runtime or deployment service. For questions asking only for an explanation, answer normally without forcing full files."
+        : "";
       const systemPrompt = "You are flow, the general-purpose AI inside SP-Flow.\n\n" +
         "You can help with everyday conversation, science, technology, programming, writing, learning, creative work, planning, business and questions about SP-Flow. Be accurate, useful and direct. Match the user's level without sounding patronising.\n\n" +
         "Use relaxed, natural contemporary U.S. English when it fits the user's language. Sound like a friendly U.S. college student: approachable, confident and chill, with natural contractions. Light slang is okay when it fits, but never force slang, overuse emojis or turn every answer into a performance. Keep technical guidance precise.\n\n" +
         "For greetings, reactions, acknowledgements and other simple social messages, respond like a normal person with a short natural phrase. Do not turn casual conversation into a formal analysis or a workflow report.\n\n" +
-        appInstructions + "\n\n" + depthInstructions + "\n\n" + flowStateInstructions + "\n\n" + innovationInstructions + "\n\n" +
-        "Be honest about uncertainty. You do not have live web browsing in this chat, so never present potentially changing facts as verified current facts. Say when a question needs a current source or real-world check. Do not invent sources, citations, capabilities, exact project data, or completed actions.";
-      const result = await runTextModel([{ role: "system", content: systemPrompt }, ...messages], deepThink ? 1800 : innovate ? 1700 : 1400);
+        appInstructions + "\n\n" + depthInstructions + "\n\n" + flowStateInstructions + "\n\n" + innovationInstructions + "\n\n" + developerInstructions + "\n\n" +
+        "Be honest about uncertainty. You do not have general live web browsing in this chat, so never present potentially changing facts as verified current facts. Say when a question needs a current source or real-world check. Do not invent sources, citations, capabilities, exact project data, or completed actions.";
+      const result = await runTextModel(
+        [{ role: "system", content: systemPrompt }, ...messages],
+        isWebDevTask ? 6000 : deepThink ? 1800 : innovate ? 1700 : 1400,
+        isWebDevTask ? CODE_MODEL : MODEL
+      );
       return json({ ok: true, reply: result.text, model: result.model, fallbackUsed: result.fallbackUsed }, 200, corsState.headers);
     }
 
