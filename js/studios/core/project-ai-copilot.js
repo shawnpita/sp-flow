@@ -583,6 +583,59 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
     }
 
     const text = await textFromRecord(record);
+    if (action === "draft_code_change") {
+      if (text.length > 16000) throw new Error("For the first reviewed code-change workflow, keep the selected source file under 16 KB.");
+      const data = await invokeProjectAI(action, {
+        textContent: text,
+        fileName: record.name,
+        prompt: userPrompt,
+        appContext: context()
+      });
+      let proposal;
+      try {
+        proposal = JSON.parse(normalizeProviderText(data));
+      } catch {
+        throw new Error("Flow could not read the structured code proposal. The original source file was not changed.");
+      }
+      if (!proposal || typeof proposal.content !== "string" || !proposal.content.trim()) {
+        throw new Error("The code model did not provide a complete replacement. The original file was not changed.");
+      }
+      const review = proposal.review || {};
+      const verdict = String(review.verdict || "needs-review").toUpperCase();
+      const changes = Array.isArray(proposal.changeLog) ? proposal.changeLog.map((item) => "- " + String(item)) : [];
+      const checks = Array.isArray(proposal.validationPlan) ? proposal.validationPlan.map((item) => "- " + String(item)) : [];
+      const findings = Array.isArray(review.findings) ? review.findings.map((item) => "- " + String(item)) : [];
+      const extension = String(record.name || "").match(/\.[a-z0-9]{1,10}$/i)?.[0] || ".txt";
+      const outputName = safeFileStem(record.name) + ".flow-proposed" + extension;
+      const summary = [
+        "### Proposed code change",
+        String(proposal.summary || "Flow prepared a replacement for " + record.name + "."),
+        "",
+        "### Independent review · " + verdict,
+        String(review.summary || "Review summary unavailable."),
+        findings.length ? findings.join("\n") : "- No review findings were returned.",
+        "",
+        "### Change summary",
+        changes.length ? changes.join("\n") : "- See the proposed source file.",
+        "",
+        "### Validation plan",
+        checks.length ? checks.join("\n") : "- Review the code and run the project's normal tests.",
+        "",
+        "The original file is unchanged. The proposal has not been executed. The two models provided a generation pass and a separate static review; this is not a compile or runtime test."
+      ].join("\n");
+      showOutput(summary, {
+        name: outputName,
+        content: proposal.content,
+        mime: record.type && record.type !== "application/octet-stream" ? record.type : "text/plain"
+      }, "normal", {
+        name: record.name,
+        content: proposal.content,
+        verdict
+      });
+      return verdict === "APPROVE"
+        ? "Code proposal created and independently reviewed. Insert it into the active editor or save it as a new file; run your normal tests before release."
+        : "Code proposal created. The independent reviewer reported " + verdict + "; inspect the findings carefully before using it.";
+    }
     if (action === "classify_text") {
       const data = await invokeProjectAI(action, { textContent: text.slice(0, 12000) });
       const output = JSON.stringify(data.result ?? data, null, 2);
