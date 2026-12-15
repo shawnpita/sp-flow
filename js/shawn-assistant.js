@@ -965,10 +965,10 @@ function ensureFlowPageStyles() {
   const style = document.createElement("style");
   style.id = "flow-page-styles";
   style.textContent = `
-    .flow-ai-den-page .flow-chat-section { width:100%; max-width:1280px; margin:0 auto; padding:28px 18px 34px; }
+    .flow-ai-den-page .flow-chat-section { flex:1 1 auto; min-height:0; width:100%; max-width:none; margin:0; padding:14px 18px 156px; display:flex; align-items:stretch; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:thin; }
     .flow-ai-card {
       position:relative; isolation:isolate; overflow:hidden; padding:0 !important;
-      height:min(620px,calc(100dvh - 300px)); min-height:420px; max-height:620px;
+      height:min(620px,calc(100dvh - 360px)); min-height:360px; max-height:620px;
       border-radius:40px; border:1px solid rgba(255,255,255,.22);
       background:rgba(255,255,255,.20);
       -webkit-backdrop-filter:blur(34px) saturate(185%); backdrop-filter:blur(34px) saturate(185%);
@@ -1039,7 +1039,14 @@ function ensureFlowPageStyles() {
     }
     .flow-action-cta:hover:not(:disabled) { transform:translateY(-1px); }
     .flow-action-cta:disabled { opacity:.58; cursor:wait; }
-    .flow-ai-den-page { position:relative; }
+    .pg-page:has(.flow-ai-den-page) { overflow:hidden !important; padding:18px 20px 16px 122px !important; overscroll-behavior:none; }
+    .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; }
+    .flow-ai-den-page { position:relative; display:flex; flex-direction:column; height:100%; min-height:0; overflow:visible; }
+    .flow-ai-den-page::before { content:""; position:absolute; z-index:0; inset:-12%; pointer-events:none; opacity:0; background:radial-gradient(ellipse at 49% 48%,rgba(56,189,248,.18),transparent 36%),radial-gradient(ellipse at 76% 58%,rgba(252,122,0,.12),transparent 40%),radial-gradient(ellipse at 18% 24%,rgba(168,85,247,.10),transparent 36%); transform:scale(.985); }
+    .flow-ai-den-page.is-background-pulsing::before { animation:flowBackgroundPump 1.05s cubic-bezier(.2,.72,.2,1) both; }
+    @keyframes flowBackgroundPump { 0% { opacity:0; transform:scale(.985); filter:blur(8px); } 32% { opacity:.9; transform:scale(1.015); filter:blur(0); } 68% { opacity:.42; transform:scale(1.035); filter:blur(2px); } 100% { opacity:0; transform:scale(1.06); filter:blur(8px); } }
+    .flow-ai-den-page .pg-head, .flow-ai-den-page .flow-chat-section { position:relative; z-index:1; }
+    .flow-ai-den-page .pg-head { flex:0 0 auto; }
     .flow-ai-den-page .pg-head { position:relative; z-index:30; padding-left:0; padding-right:0; }
     .flow-ai-den-page .pg-head-left { gap:13px; }
     .flow-ai-den-page .pg-back-btn { width:62px; min-width:62px; height:46px; margin-left:-18px; padding-left:0; border-radius:0 17px 17px 0; }
@@ -1047,7 +1054,8 @@ function ensureFlowPageStyles() {
     .flow-ai-den-page .pg-head-right { display:flex; align-items:center; gap:10px; margin-right:-14px; transform:translateX(10px); }
     .flow-head-new-chat { display:inline-flex; align-items:center; gap:8px; min-height:38px; padding:0 14px; border:1px solid rgba(148,163,184,.24); border-radius:999px; background:rgba(255,255,255,.08); color:inherit; font:600 11px "Inter",Arial,sans-serif; cursor:pointer; }
     .flow-head-new-chat:hover { border-color:rgba(56,189,248,.45); background:rgba(255,255,255,.13); }
-    .flow-chat-layout { position:relative; display:grid; grid-template-columns:188px 56px minmax(0,900px); grid-template-rows:auto auto; justify-content:center; align-items:start; gap:0; width:100%; max-width:1200px; margin:0 auto; }
+    .flow-chat-layout { position:relative; display:grid; grid-template-columns:188px 56px minmax(0,900px); grid-template-rows:minmax(0,1fr); justify-content:center; align-items:center; gap:0; width:max-content; min-width:100%; max-width:none; height:100%; min-height:0; margin:0 auto; }
+    .flow-chat-layout.has-code { grid-template-columns:188px 56px minmax(760px,900px) minmax(520px,680px); }
     .flow-linked-rail { position:relative; z-index:2; display:flex; flex-direction:column; gap:9px; align-self:start; min-width:0; height:auto; min-height:0; padding:12px 0 12px 2px; }
     .flow-linked-head { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 8px 8px; color:var(--ink-secondary); font:700 9px "Inter",Arial,sans-serif; letter-spacing:.13em; text-transform:uppercase; }
     .flow-linked-count { color:#38bdf8; font-size:9px; letter-spacing:.04em; }
@@ -1063,25 +1071,47 @@ function ensureFlowPageStyles() {
     .flow-linked-item strong { display:block; max-width:100%; overflow:hidden; padding-right:8px; color:var(--ink-primary); font:700 10px/1.35 "Inter",Arial,sans-serif; text-overflow:ellipsis; white-space:nowrap; }
     .flow-linked-item small { display:-webkit-box; margin-top:6px; overflow:hidden; color:var(--ink-secondary); font:400 9px/1.45 "Inter",Arial,sans-serif; white-space:normal; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
     .flow-linked-unlink { position:absolute; z-index:2; top:7px; right:7px; display:grid; place-items:center; width:20px; height:20px; border:1px solid rgba(255,255,255,.15); border-radius:50%; color:var(--ink-secondary); background:rgba(15,23,42,.20); cursor:pointer; }
-    .flow-chat-cable { position:relative; z-index:1; grid-column:2; grid-row:1; width:56px; height:min(620px,calc(100dvh - 300px)); min-height:420px; overflow:visible; pointer-events:none; filter:drop-shadow(0 0 4px rgba(56,189,248,.42)) drop-shadow(0 0 11px rgba(56,189,248,.20)); }
+    .flow-chat-cable { position:relative; z-index:1; grid-column:2; grid-row:1; width:56px; height:min(620px,calc(100dvh - 360px)); min-height:360px; overflow:visible; pointer-events:none; filter:drop-shadow(0 0 4px rgba(56,189,248,.42)) drop-shadow(0 0 11px rgba(56,189,248,.20)); }
     .flow-chat-cable path { fill:none; stroke:url(#flow-cable-gradient); stroke-width:2.1; stroke-linecap:round; opacity:.78; transform-box:fill-box; transform-origin:center; }
     .flow-ai-card { grid-column:3; grid-row:1; width:100%; min-width:0; }
-    .flow-prompt-dock { position:relative; z-index:4; grid-column:3; grid-row:2; width:100%; max-width:900px; min-width:0; margin:16px 0 0; }
+    .flow-prompt-dock { position:fixed; z-index:120; left:50%; bottom:max(18px,env(safe-area-inset-bottom)); width:min(780px,calc(100vw - 40px)); max-width:780px; min-width:0; margin:0; transform:translateX(-50%); }
     .flow-prompt-dock .flow-composer { margin:0; border-color:rgba(255,255,255,.21); background:rgba(255,255,255,.13); box-shadow:0 12px 32px rgba(15,23,42,.06),inset 0 1px 0 rgba(255,255,255,.16); }
     .hmpg-dark-mode .flow-prompt-dock .flow-composer { background:rgba(255,255,255,.045); }
-    .flow-chat-layout.is-fresh { display:flex; align-items:center; justify-content:center; min-height:calc(100dvh - 230px); max-width:980px; }
+    .flow-chat-layout.is-fresh { display:flex; align-items:center; justify-content:center; width:100%; height:100%; min-height:0; max-width:none; }
     .flow-chat-layout.is-fresh .flow-linked-rail,.flow-chat-layout.is-fresh .flow-chat-cable,.flow-chat-layout.is-fresh .flow-ai-card { display:none; }
-    .flow-chat-layout.is-fresh .flow-prompt-dock { width:min(780px,100%); max-width:780px; margin:0 auto; }
+    .flow-chat-layout.is-fresh .flow-prompt-dock { width:min(780px,calc(100vw - 40px)); max-width:780px; margin:0; }
     .flow-chat-layout.is-fresh .flow-prompt-dock .flow-composer { padding:18px; border-radius:30px; background:rgba(255,255,255,.19); box-shadow:0 22px 65px rgba(15,23,42,.10),0 0 34px rgba(56,189,248,.08),inset 0 1px 0 rgba(255,255,255,.23); }
     .hmpg-dark-mode .flow-chat-layout.is-fresh .flow-prompt-dock .flow-composer { background:rgba(255,255,255,.065); }
     .flow-chat-layout.is-entering .flow-ai-card { animation:flowCardArrive .95s cubic-bezier(.2,.78,.2,1) both; }
     .flow-chat-layout.is-entering .flow-linked-rail { animation:flowRailArrive .9s cubic-bezier(.2,.78,.2,1) both; }
     .flow-chat-layout.is-entering .flow-chat-cable { animation:flowCableArrive .85s ease-out both; }
-    .flow-chat-layout.is-entering .flow-prompt-dock { animation:flowDockSettle .9s cubic-bezier(.2,.78,.2,1) both; }
+    .flow-chat-layout.is-entering .flow-prompt-dock { animation:flowDockDetach .95s cubic-bezier(.2,.78,.2,1) both; }
+    @keyframes flowDockDetach { 0% { opacity:.72; transform:translate(-50%,-24px) scale(1.035); filter:blur(4px); } 70% { opacity:1; transform:translate(-50%,3px) scale(.995); filter:blur(0); } 100% { opacity:1; transform:translate(-50%,0) scale(1); filter:blur(0); } }
     .flow-chat-layout::before { content:""; position:absolute; z-index:0; inset:-22px -16px; pointer-events:none; opacity:0; border-radius:44px; background:radial-gradient(ellipse at 54% 46%,rgba(56,189,248,.15),transparent 42%),radial-gradient(ellipse at 82% 56%,rgba(252,122,0,.09),transparent 38%); }
     .flow-chat-layout.is-pulsing::before { animation:flowLayoutPulse .82s ease-out both; }
     .flow-chat-layout.is-pulsing .flow-chat-cable { filter:drop-shadow(0 0 8px rgba(56,189,248,.75)) drop-shadow(0 0 20px rgba(252,122,0,.24)); }
     .flow-chat-layout.is-pulsing .flow-chat-cable path { animation:flowCablePump .82s ease-out both; }
+    .flow-code-viewport { grid-column:4; grid-row:1; display:flex; flex-direction:column; height:min(620px,calc(100dvh - 360px)); min-height:360px; min-width:0; overflow:hidden; border:1px solid rgba(255,255,255,.2); border-radius:34px; color:var(--ink-primary); background:rgba(255,255,255,.14); -webkit-backdrop-filter:blur(30px) saturate(175%); backdrop-filter:blur(30px) saturate(175%); box-shadow:0 20px 50px rgba(15,23,42,.10),inset 0 1px 0 rgba(255,255,255,.18); }
+    .flow-code-viewport[hidden] { display:none !important; }
+    .hmpg-dark-mode .flow-code-viewport { background:rgba(10,15,20,.62); border-color:rgba(255,255,255,.13); }
+    .flow-code-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:17px 18px 13px; border-bottom:1px solid rgba(148,163,184,.18); }
+    .flow-code-heading { display:flex; flex-direction:column; gap:4px; min-width:0; }
+    .flow-code-kicker { color:#38bdf8; font:750 8px "Inter",Arial,sans-serif; letter-spacing:.15em; }
+    .flow-code-heading strong { color:var(--ink-primary); font:750 14px "Inter",Arial,sans-serif; }
+    .flow-code-heading small { color:var(--ink-secondary); font:400 10px "Inter",Arial,sans-serif; }
+    .flow-code-actions { display:flex; align-items:center; gap:7px; flex:0 0 auto; }
+    .flow-code-action { min-height:32px; padding:0 11px; border:1px solid rgba(148,163,184,.28); border-radius:999px; color:var(--ink-primary); background:rgba(255,255,255,.08); font:650 10px "Inter",Arial,sans-serif; cursor:pointer; }
+    .flow-code-action.primary { border-color:rgba(56,189,248,.32); color:#e0f2fe; background:rgba(14,165,233,.18); }
+    .flow-code-action:disabled { opacity:.36; cursor:not-allowed; }
+    .flow-code-tabs { display:flex; flex:0 0 auto; gap:6px; overflow-x:auto; padding:10px 14px 8px; scrollbar-width:thin; }
+    .flow-code-tab { flex:0 0 auto; min-height:29px; padding:0 11px; border:1px solid rgba(148,163,184,.2); border-radius:999px; color:var(--ink-secondary); background:rgba(148,163,184,.07); font:650 9px "Inter",Arial,sans-serif; cursor:pointer; }
+    .flow-code-tab[aria-selected="true"] { color:#e0f2fe; border-color:rgba(56,189,248,.45); background:rgba(14,165,233,.18); }
+    .flow-code-content { position:relative; flex:1 1 auto; min-height:0; overflow:hidden; padding:0 13px 12px; }
+    .flow-code-pre { width:100%; height:100%; min-height:0; margin:0; overflow:auto; padding:16px; border:1px solid rgba(148,163,184,.16); border-radius:19px; color:#dbeafe; background:rgba(8,14,24,.91); font:11px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace; tab-size:2; white-space:pre; scrollbar-width:thin; }
+    .flow-code-pre code { font:inherit; }
+    .flow-code-preview { display:block; width:100%; height:100%; min-height:0; border:1px solid rgba(148,163,184,.20); border-radius:19px; background:#fff; }
+    .flow-code-foot { flex:0 0 auto; padding:0 17px 13px; color:var(--ink-secondary); font:400 9px/1.5 "Inter",Arial,sans-serif; }
+    .hmpg-dark-mode .flow-code-foot { color:rgba(226,232,240,.58); }
     .flow-history-menu { position:absolute; z-index:50; top:66px; right:20px; width:min(390px,calc(100vw - 28px)); max-height:min(72vh,680px); display:flex; flex-direction:column; overflow:hidden; border:1px solid rgba(255,255,255,.22); border-radius:26px; background:rgba(18,24,31,.88); color:#f8fafc; -webkit-backdrop-filter:blur(32px) saturate(175%); backdrop-filter:blur(32px) saturate(175%); box-shadow:0 24px 80px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.12); }
     .flow-history-menu[hidden] { display:none; }
     .flow-history-menu-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:17px 18px 13px; border-bottom:1px solid rgba(255,255,255,.10); }
@@ -1152,6 +1182,23 @@ function ensureFlowPageStyles() {
       .flow-head-new-chat { min-width:38px; padding:0 10px; }
       .flow-head-new-chat span { display:none; }
       .flow-history-menu { top:58px; right:6px; }
+      .pg-page:has(.flow-ai-den-page) { padding:10px 12px 96px !important; }
+      .pg-page:has(.flow-ai-den-page) .pg-inner { height:100%; min-height:0; }
+      .flow-ai-den-page .flow-chat-section { padding:10px 0 12px; }
+      .flow-chat-layout { display:grid; grid-template-columns:minmax(0,calc(100vw - 32px)); grid-template-rows:auto minmax(300px,1fr); column-gap:18px; row-gap:10px; width:max-content; min-width:100%; height:100%; align-items:stretch; }
+      .flow-chat-layout.has-code { grid-template-columns:minmax(0,calc(100vw - 32px)) minmax(0,calc(100vw - 32px)); grid-template-rows:auto minmax(300px,1fr); }
+      .flow-linked-rail { grid-column:1; grid-row:1; width:100%; height:auto; min-height:0; padding:0; gap:6px; }
+      .flow-ai-card { grid-column:1; grid-row:2; width:100%; height:clamp(300px,calc(100dvh - 430px),480px); min-height:300px; max-height:none; }
+      .flow-code-viewport { grid-column:2; grid-row:1 / span 2; width:100%; height:100%; min-height:300px; }
+      .flow-prompt-dock { left:50%; bottom:calc(82px + env(safe-area-inset-bottom)); width:calc(100vw - 24px); max-width:none; }
+      .flow-chat-layout.is-fresh { display:flex; width:100%; height:100%; min-height:0; }
+      .flow-chat-layout.is-fresh .flow-prompt-dock { width:calc(100vw - 24px); max-width:none; }
+      .flow-chat-layout.is-entering .flow-prompt-dock { animation:flowDockDetach .95s cubic-bezier(.2,.78,.2,1) both; }
+      .flow-code-head { padding:14px 13px 11px; }
+      .flow-code-actions { gap:5px; }
+      .flow-code-action { min-height:30px; padding:0 9px; }
+      .flow-code-content { padding:0 10px 10px; }
+      .flow-code-pre { padding:12px; font-size:10px; }
     }
     @media (prefers-reduced-motion:reduce) {
       .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *, .flow-chat-layout.is-pulsing * { animation:none !important; transition:none !important; }
@@ -1250,6 +1297,7 @@ export const devShawnChatRoute = {
                 </div>
               </div>
             </div>
+            <aside class="flow-code-viewport" id="flow-code-viewport" aria-label="Generated code viewport" hidden></aside>
           </div>
         </section>
       </div>
@@ -1264,6 +1312,8 @@ export const devShawnChatRoute = {
     const contextLabel = page.querySelector("#dev-shawn-context");
     const flowCard = page.querySelector("#flow-ai-card");
     const flowLayout = page.querySelector(".flow-chat-layout");
+    const flowPageRoot = page.querySelector(".flow-ai-den-page");
+    const codeViewport = page.querySelector("#flow-code-viewport");
     const composer = page.querySelector(".flow-composer");
     let promptDock = page.querySelector("#flow-prompt-dock");
     if (composer && flowLayout && !promptDock) {
@@ -1344,12 +1394,146 @@ export const devShawnChatRoute = {
     let pulseTimer = null;
     let entryTimer = null;
 
+    const parseFlowCodeBlocks = (value) => {
+      const blocks = [];
+      const fence = String.fromCharCode(96).repeat(3);
+      const pattern = new RegExp("([a-zA-Z0-9_+#.-]*)[ \\t]*\\r?\\n([\\s\\S]*?)" + fence, "g");
+      const prose = String(value || "").replace(new RegExp(fence + pattern.source, "g"), (_match, language, code) => {
+        blocks.push({ language: String(language || "text").toLowerCase(), code: String(code || "").replace(/\\s+$/, "") });
+        return "\n[Code is available in the code viewport.]\n";
+      });
+      return { prose: prose.replace(/\\n{3,}/g, "\n\n").trim(), blocks };
+    };
+    const renderCodeWorkspace = (chat) => {
+      if (!codeViewport) return;
+      let blocks = [];
+      for (let index = (chat?.messages || []).length - 1; index >= 0; index--) {
+        const message = chat.messages[index];
+        if (message.role !== "assistant") continue;
+        const parsed = parseFlowCodeBlocks(message.content);
+        if (parsed.blocks.length) { blocks = parsed.blocks; break; }
+      }
+      codeViewport.replaceChildren();
+      codeViewport.hidden = blocks.length === 0;
+      flowLayout?.classList.toggle("has-code", blocks.length > 0);
+      if (!blocks.length) return;
+
+      let activeIndex = 0;
+      const header = document.createElement("div");
+      header.className = "flow-code-head";
+      const heading = document.createElement("div");
+      heading.className = "flow-code-heading";
+      const kicker = document.createElement("span");
+      kicker.className = "flow-code-kicker";
+      kicker.textContent = "FLOW OUTPUT";
+      const title = document.createElement("strong");
+      title.textContent = "Code viewport";
+      const description = document.createElement("small");
+      description.textContent = blocks.length + (blocks.length === 1 ? " generated code block" : " generated code blocks");
+      heading.append(kicker, title, description);
+
+      const actions = document.createElement("div");
+      actions.className = "flow-code-actions";
+      const previewButton = document.createElement("button");
+      previewButton.type = "button";
+      previewButton.className = "flow-code-action primary";
+      previewButton.textContent = "Preview";
+      const copyButton = document.createElement("button");
+      copyButton.type = "button";
+      copyButton.className = "flow-code-action";
+      copyButton.textContent = "Copy code";
+      actions.append(previewButton, copyButton);
+      header.append(heading, actions);
+
+      const tabs = document.createElement("div");
+      tabs.className = "flow-code-tabs";
+      tabs.setAttribute("role", "tablist");
+      tabs.setAttribute("aria-label", "Generated code blocks");
+      const body = document.createElement("div");
+      body.className = "flow-code-content";
+      const pre = document.createElement("pre");
+      pre.className = "flow-code-pre";
+      const code = document.createElement("code");
+      pre.appendChild(code);
+      const frame = document.createElement("iframe");
+      frame.className = "flow-code-preview";
+      frame.title = "Isolated HTML code preview";
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.hidden = true;
+      body.append(pre, frame);
+      const footer = document.createElement("div");
+      footer.className = "flow-code-foot";
+      footer.textContent = "HTML previews run in an isolated frame. The app's data and session are not shared with the preview.";
+      codeViewport.append(header, tabs, body, footer);
+
+      const showCodeBlock = (index) => {
+        activeIndex = index;
+        const block = blocks[activeIndex];
+        code.textContent = block.code;
+        pre.hidden = false;
+        frame.hidden = true;
+        frame.removeAttribute("srcdoc");
+        const canPreview = /^(html|htm)$/i.test(block.language);
+        previewButton.hidden = !canPreview;
+        previewButton.disabled = !canPreview;
+        previewButton.textContent = "Preview";
+        copyButton.textContent = "Copy code";
+        [...tabs.children].forEach((tab, tabIndex) => tab.setAttribute("aria-selected", tabIndex === index ? "true" : "false"));
+      };
+      blocks.forEach((block, index) => {
+        const tab = document.createElement("button");
+        tab.type = "button";
+        tab.className = "flow-code-tab";
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", index === 0 ? "true" : "false");
+        tab.textContent = (block.language || "code").toUpperCase() + " " + (index + 1);
+        tab.addEventListener("click", () => showCodeBlock(index));
+        tabs.appendChild(tab);
+      });
+      previewButton.addEventListener("click", () => {
+        const block = blocks[activeIndex];
+        if (!/^(html|htm)$/i.test(block.language)) return;
+        const showingPreview = !frame.hidden;
+        pre.hidden = !showingPreview;
+        frame.hidden = showingPreview;
+        if (!showingPreview) {
+          frame.srcdoc = block.code;
+          previewButton.textContent = "View code";
+        } else {
+          frame.removeAttribute("srcdoc");
+          previewButton.textContent = "Preview";
+        }
+      });
+      copyButton.addEventListener("click", async () => {
+        const block = blocks[activeIndex];
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(block.code);
+          } else {
+            const temporary = document.createElement("textarea");
+            temporary.value = block.code;
+            temporary.style.position = "fixed";
+            temporary.style.opacity = "0";
+            document.body.appendChild(temporary);
+            temporary.select();
+            document.execCommand("copy");
+            temporary.remove();
+          }
+          copyButton.textContent = "Copied";
+          window.setTimeout(() => { if (copyButton.isConnected) copyButton.textContent = "Copy code"; }, 1200);
+        } catch {
+          copyButton.textContent = "Copy unavailable";
+        }
+      });
+      showCodeBlock(0);
+    };
     const renderBubble = (role, text, targetLog = log) => {
       const message = document.createElement("div");
       message.className = "shawn-msg " + role;
       const bubble = document.createElement("div");
       bubble.className = "shawn-msg-text";
-      bubble.textContent = String(text || "");
+      const parsed = role === "assistant" ? parseFlowCodeBlocks(text) : { prose: String(text || ""), blocks: [] };
+      bubble.textContent = parsed.blocks.length ? (parsed.prose || "I've added the generated code to the code viewport.") : String(text || "");
       message.appendChild(bubble);
       targetLog.appendChild(message);
       return bubble;
@@ -1363,6 +1547,7 @@ export const devShawnChatRoute = {
       if (role === "user" && (chat.title === "New chat" || !chat.title)) chat.title = cleanChatTitle(content.length > 48 ? content.slice(0, 45) + "…" : content);
       if (chat.id === activeChatId) {
         renderBubble(role, content);
+        if (role !== "user") renderCodeWorkspace(chat);
         log.scrollTop = log.scrollHeight;
       }
       persistChatState();
@@ -1382,6 +1567,7 @@ export const devShawnChatRoute = {
         chat.messages.forEach((item) => renderBubble(item.role, item.content));
       }
       log.scrollTop = log.scrollHeight;
+      renderCodeWorkspace(chat);
       renderHistorySurfaces();
     };
     const renderHistorySurfaces = () => {
@@ -1548,18 +1734,21 @@ export const devShawnChatRoute = {
       closeHistoryMenu();
     });
         const pulseFlowBackdrop = () => {
-      if (!flowLayout) return;
+      if (!flowLayout && !flowPageRoot) return;
       if (pulseTimer) window.clearTimeout(pulseTimer);
-      flowLayout.classList.remove("is-pulsing");
-      void flowLayout.offsetWidth;
-      flowLayout.classList.add("is-pulsing");
+      flowLayout?.classList.remove("is-pulsing");
+      flowPageRoot?.classList.remove("is-background-pulsing");
+      const pulseTarget = flowPageRoot || flowLayout;
+      if (pulseTarget) void pulseTarget.offsetWidth;
+      flowLayout?.classList.add("is-pulsing");
+      flowPageRoot?.classList.add("is-background-pulsing");
       pulseTimer = window.setTimeout(() => {
-        flowLayout.classList.remove("is-pulsing");
+        flowLayout?.classList.remove("is-pulsing");
+        flowPageRoot?.classList.remove("is-background-pulsing");
         pulseTimer = null;
-      }, 900);
+      }, 1200);
     };
     const finishBeam = () => {
-      pulseFlowBackdrop();
       if (progressTimer) { window.clearInterval(progressTimer); progressTimer = null; }
       if (decelerationTimer) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
       if (completionTimer) { window.clearTimeout(completionTimer); completionTimer = null; }
@@ -1601,6 +1790,7 @@ export const devShawnChatRoute = {
         flowCard?.style.removeProperty("--flow-warm-alpha");
         flowCard?.style.removeProperty("--flow-inner-blur");
         flowCard?.style.removeProperty("--flow-inner-alpha");
+        pulseFlowBackdrop();
         if (processingStatus) { processingStatus.hidden = true; processingStatus.textContent = "flow's on it…"; }
       }, 1850);
     };
