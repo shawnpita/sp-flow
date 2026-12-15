@@ -1146,68 +1146,77 @@ export const devShawnChatRoute = {
   render: () => {
     if (!isAdminProfile()) return `
       <div class="flow-ai-den-page">
-      <header class="pg-head">
-      <div class="pg-head-left">
-        <button class="pg-icon-btn pg-back-btn" type="button" data-action="back" aria-label="Go back"><i class="fa-solid fa-chevron-left"></i></button>
-        <div><h1 class="pg-title">flow</h1><p class="pg-sub">A general-purpose assistant for SP-Flow</p></div>
-      </div>
-      <div class="pg-head-right">
-        <button type="button" class="flow-head-new-chat" id="flow-new-chat" aria-label="Start a new chat"><i class="fa-solid fa-plus"></i><span>New chat</span></button>
-        <button type="button" class="pg-icon-btn" id="flow-menu-toggle" aria-label="Open flow menu" aria-expanded="false" aria-controls="flow-history-menu"><i class="fa-solid fa-bars"></i></button>
-      </div>
-    </header>
-
-    <div class="flow-history-menu" id="flow-history-menu" role="dialog" aria-label="flow chat history" hidden>
-      <div class="flow-history-menu-head">
-        <div><strong>Chat history</strong><small>Open a conversation or connect it to this one.</small></div>
-        <button type="button" class="flow-history-menu-close" id="flow-menu-close" aria-label="Close menu"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <button type="button" class="flow-history-menu-new" id="flow-menu-new-chat"><i class="fa-solid fa-plus"></i> Start a new chat</button>
-      <div class="flow-history-list" id="flow-history-list"><p class="flow-history-empty">Your conversations will appear here.</p></div>
-    </div>
-
-    <section class="pg-section flow-chat-section">
-      <div class="flow-chat-layout">
-        <aside class="flow-linked-rail" aria-label="Connected conversations">
-          <div class="flow-linked-head"><span>Connected chats</span><span class="flow-linked-count" id="flow-linked-count">0 / 3</span></div>
-          <div class="flow-linked-list" id="flow-linked-list"><p class="flow-linked-empty">Connect up to three previous chats from the menu to give this conversation more context.</p></div>
-        </aside>
-        <svg class="flow-chat-cable" viewBox="0 0 58 600" preserveAspectRatio="none" aria-hidden="true">
-          <defs><linearGradient id="flow-cable-gradient" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38bdf8" stop-opacity=".06"/><stop offset=".5" stop-color="#7dd3fc" stop-opacity=".96"/><stop offset="1" stop-color="#fc7a00" stop-opacity=".5"/></linearGradient></defs>
-          <path d="M0 86 C38 86 16 300 58 300" />
-          <path d="M0 300 C30 300 34 300 58 300" />
-          <path d="M0 514 C38 514 16 300 58 300" />
-        </svg>
-        <div class="pg-card flow-ai-card" id="flow-ai-card">
-          <div class="flow-ai-card-content">
-            <div class="flow-chat-heading">
-              <div class="flow-avatar-frame"><img src="${SHAWN_AVATAR}" data-shawn-avatar alt="flow avatar" /></div>
-              <div class="flow-heading-copy">
-                <h2>flow</h2>
-                <p id="dev-shawn-context">Checking your SP-Flow context…</p>
+        <header class="pg-head">
+          <div class="pg-head-left">
+            <button class="pg-icon-btn pg-back-btn" type="button" data-action="back" aria-label="Go back"><i class="fa-solid fa-chevron-left"></i></button>
+            <div><h1 class="pg-title">flow</h1><p class="pg-sub">Administrator access required</p></div>
+          </div>
+        </header>
+        <section class="pg-section"><div class="pg-card" style="padding:24px"><h2>Admin access required</h2><p>Unlock your Admin Profile to open flow.</p></div></section>
+      </div>`;
+    return `
+      <div class="flow-ai-den-page">
+        <header class="pg-head">
+          <div class="pg-head-left">
+            <button class="pg-icon-btn pg-back-btn" type="button" data-action="back" aria-label="Go back"><i class="fa-solid fa-chevron-left"></i></button>
+            <div><h1 class="pg-title">flow</h1><p class="pg-sub">A general-purpose assistant for SP-Flow</p></div>
+          </div>
+          <div class="pg-head-right">
+            <button type="button" class="flow-head-new-chat" id="flow-new-chat" aria-label="Start a new chat"><i class="fa-solid fa-plus"></i><span>New chat</span></button>
+            <button type="button" class="pg-icon-btn" id="flow-menu-toggle" aria-label="Open flow menu" aria-expanded="false" aria-controls="flow-history-menu"><i class="fa-solid fa-bars"></i></button>
+          </div>
+        </header>
+        <div class="flow-history-menu" id="flow-history-menu" role="dialog" aria-label="flow chat history" hidden>
+          <div class="flow-history-menu-head">
+            <div><strong>Chat history</strong><small>Open a conversation or connect it to this one.</small></div>
+            <button type="button" class="flow-history-menu-close" id="flow-menu-close" aria-label="Close menu"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <button type="button" class="flow-history-menu-new" id="flow-menu-new-chat"><i class="fa-solid fa-plus"></i> Start a new chat</button>
+          <div class="flow-history-list" id="flow-history-list"><p class="flow-history-empty">Your conversations will appear here.</p></div>
+        </div>
+        <section class="pg-section flow-chat-section">
+          <div class="flow-chat-layout">
+            <aside class="flow-linked-rail" aria-label="Connected conversations">
+              <div class="flow-linked-head"><span>Connected chats</span><span class="flow-linked-count" id="flow-linked-count">0 / 3</span></div>
+              <div class="flow-linked-list" id="flow-linked-list"><p class="flow-linked-empty">Connect up to three previous chats from the menu to give this conversation more context.</p></div>
+            </aside>
+            <svg class="flow-chat-cable" viewBox="0 0 58 600" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="flow-cable-gradient" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38bdf8" stop-opacity=".06"/><stop offset=".5" stop-color="#7dd3fc" stop-opacity=".96"/><stop offset="1" stop-color="#fc7a00" stop-opacity=".5"/></linearGradient></defs>
+              <path d="M0 86 C38 86 16 300 58 300" />
+              <path d="M0 300 C30 300 34 300 58 300" />
+              <path d="M0 514 C38 514 16 300 58 300" />
+            </svg>
+            <div class="pg-card flow-ai-card" id="flow-ai-card">
+              <div class="flow-ai-card-content">
+                <div class="flow-chat-heading">
+                  <div class="flow-avatar-frame"><img src="${SHAWN_AVATAR}" data-shawn-avatar alt="flow avatar" /></div>
+                  <div class="flow-heading-copy">
+                    <h2>flow</h2>
+                    <p id="dev-shawn-context">Checking your SP-Flow context…</p>
+                  </div>
+                  <span class="flow-presence"><i aria-hidden="true"></i> Ready</span>
+                </div>
+                <div id="dev-shawn-log" class="flow-chat-log" role="log" aria-live="polite"></div>
+                <div class="flow-composer">
+                  <div class="flow-mode-controls" role="group" aria-label="flow response modes">
+                    <button type="button" class="flow-mode-btn" data-flow-mode="app" aria-pressed="true" title="Let flow use your current SP-Flow page, projects and tool catalogue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Work with in-app</button>
+                    <button type="button" class="flow-mode-btn" data-flow-mode="deepthink" aria-pressed="false" title="Use deeper analysis for complex tasks"><i class="fa-solid fa-brain" aria-hidden="true"></i> DeepThink</button>
+                    <button type="button" class="flow-mode-btn" data-flow-mode="flowstate" aria-pressed="false" title="Keep your stated priorities, constraints and resources in focus"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Flow State</button>
+                    <button type="button" class="flow-mode-btn" data-flow-mode="innovate" aria-pressed="false" title="Find unexpected directions and turn them into practical project ideas"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Innovate</button>
+                  </div>
+                  <div class="flow-input-row">
+                    <input type="text" id="dev-shawn-input" class="flow-input" aria-label="Ask flow" placeholder="Ask flow anything — coding, learning, ideas, SP-Flow..." autocomplete="off" />
+                    <button type="button" id="dev-shawn-send" class="flow-push-btn" aria-label="Push message to flow"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Push</button>
+                  </div>
+                  <p id="flow-mode-hint" class="flow-mode-hint">Work with in-app is on. flow can use your current SP-Flow context.</p>
+                  <p id="flow-processing-status" class="flow-processing-status" role="status" aria-live="polite" hidden>flow's on it…</p>
+                </div>
               </div>
-              <span class="flow-presence"><i aria-hidden="true"></i> Ready</span>
-            </div>
-            <div id="dev-shawn-log" class="flow-chat-log" role="log" aria-live="polite"></div>
-            <div class="flow-composer">
-              <div class="flow-mode-controls" role="group" aria-label="flow response modes">
-                <button type="button" class="flow-mode-btn" data-flow-mode="app" aria-pressed="true" title="Let flow use your current SP-Flow page, projects and tool catalogue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Work with in-app</button>
-                <button type="button" class="flow-mode-btn" data-flow-mode="deepthink" aria-pressed="false" title="Use deeper analysis for complex tasks"><i class="fa-solid fa-brain" aria-hidden="true"></i> DeepThink</button>
-                <button type="button" class="flow-mode-btn" data-flow-mode="flowstate" aria-pressed="false" title="Keep your stated priorities, constraints and resources in focus"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Flow State</button>
-                <button type="button" class="flow-mode-btn" data-flow-mode="innovate" aria-pressed="false" title="Find unexpected directions and turn them into practical project ideas"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Innovate</button>
-              </div>
-              <div class="flow-input-row">
-                <input type="text" id="dev-shawn-input" class="flow-input" aria-label="Ask flow" placeholder="Ask flow anything — coding, learning, ideas, SP-Flow..." autocomplete="off" />
-                <button type="button" id="dev-shawn-send" class="flow-push-btn" aria-label="Push message to flow"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Push</button>
-              </div>
-              <p id="flow-mode-hint" class="flow-mode-hint">Work with in-app is on. flow can use your current SP-Flow context.</p>
-              <p id="flow-processing-status" class="flow-processing-status" role="status" aria-live="polite" hidden>flow's on it…</p>
             </div>
           </div>
-        </div>
+        </section>
       </div>
-    </section>    </div>
-  `;
+    `;
   },
   mount: (page) => {
     if (!isAdminProfile()) return;
