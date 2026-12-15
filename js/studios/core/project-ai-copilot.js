@@ -5,7 +5,7 @@ import {
   getProjectAIEmbeddings, saveProjectAIEmbeddings
 } from "../../store.js";
 import {
-  getCompatibleAIActions, splitTextIntoChunks, cosineSimilarity, getProjectFileKind
+  getCompatibleAIActions, splitTextIntoChunks, cosineSimilarity, getProjectFileKind, canFitProjectIndex
 } from "./ai-capability-registry.js";
 
 const MAX_TEXT_BYTES = 80 * 1024;
@@ -290,6 +290,11 @@ export function mountProjectAICopilot({ host, projectId, projectTools = [], onFi
     if (action === "index_text") {
       const chunks = splitTextIntoChunks(text, { maxChunks: 12 });
       if (!chunks.length) throw new Error("This file has no text to index.");
+      const currentIndex = await getProjectAIEmbeddings(projectId);
+      const currentForFile = currentIndex.filter((item) => item.fileId === record.id).length;
+      if (!canFitProjectIndex(currentIndex.length, currentForFile, chunks.length, 250)) {
+        throw new Error("This project's local search index is limited to 250 passages. Remove older indexed files before adding more.");
+      }
       const vectorRecords = [];
       for (let i = 0; i < chunks.length; i += 8) {
         const batch = chunks.slice(i, i + 8);
