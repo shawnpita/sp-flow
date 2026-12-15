@@ -40,7 +40,9 @@ const SHAWN_ROUTE_LABELS = {
   home: "Home", explore: "Explore", "explore/saved": "Saved Tools",
   room: "Studio Room", "room/create": "Create Project", "room/workspace": "Project Workspace",
   "audio-studio": "Audio Remix Studio", dev: "Dev Lab", "dev/shawn-chat": "Flow",
-  profile: "Profile", notifications: "Notifications"
+  profile: "Profile", "profile/admin": "Admin Dashboard",
+  "profile/admin-home": "Edit Home & Explore", "profile/admin-notifications": "Push Notifications",
+  "profile/pouch": "Admin File Pouch", notifications: "Notifications"
 };
 const SHAWN_STOP_WORDS = new Set([
   "a","an","and","are","can","could","do","for","from","get","give","help","i","in","is",
@@ -240,11 +242,15 @@ export function buildShawnDecision(query, context = {}) {
 
   const routeCommands = [
     { pattern: /\b(flow|shawn chat|ai chat)\b/, route: "dev/shawn-chat", summary: "I'll open the Flow AI workspace." },
-    { pattern: /\b(saved|bookmarks?)\b/, route: "explore/saved", summary: "I'll open the items you've saved." },
-    { pattern: /\b(explore|discover)\b/, route: "explore", summary: "I'll open Explore so you can browse tools and categories." },
-    { pattern: /\b(studio room|room|workspace)\b/, route: "room", summary: "I'll open Studio Room, where you can organise project tools." },
+    { pattern: /\b(saved|bookmarks?|favourites?|favorites?)\b/, route: "explore/saved", summary: "I'll open the items you've saved." },
+    { pattern: /\b(explore|discover|browse tools|browse categories)\b/, route: "explore", summary: "I'll open Explore so you can browse tools and categories." },
+    { pattern: /\b(studio room|room|workspace)\b/, route: "room", summary: "I'll open Studio Room, where you can organise tool projects." },
     { pattern: /\b(dev lab|developer area|development area)\b/, route: "dev", summary: "I'll open Dev Lab." },
-    { pattern: /\b(profile|account settings)\b/, route: "profile", summary: "I'll open your profile." },
+    { pattern: /\b(admin dashboard|admin panel|admin control center)\b/, route: "profile/admin", summary: "I'll open the Admin Dashboard. Admin access is still checked by the app." },
+    { pattern: /\b(edit home|home editor|edit explore|edit categories|edit tools)\b/, route: "profile/admin-home", summary: "I'll open the Home & Explore editor. Admin access is still checked by the app." },
+    { pattern: /\b(file pouch|admin pouch|private pouch|pouch files)\b/, route: "profile/pouch", summary: "I'll open the Admin File Pouch. Admin access is still checked by the app." },
+    { pattern: /\b(push notifications|notification manager|manage notifications)\b/, route: "profile/admin-notifications", summary: "I'll open the notification manager. Admin access is still checked by the app." },
+    { pattern: /\b(profile|account settings|my account)\b/, route: "profile", summary: "I'll open your profile." },
     { pattern: /\b(notifications|alerts)\b/, route: "notifications", summary: "I'll open your notifications." },
     { pattern: /\b(home|homepage)\b/, route: "home", summary: "I'll return you to Home." }
   ];
@@ -385,7 +391,8 @@ export function shouldUseFlowResearch(prompt) {
 /** Detects commands that need current SP-Flow navigation, projects or tool catalogue context. */
 export function shouldUseFlowAppContext(prompt) {
   const value = String(prompt || "").trim();
-  return /\b(open|go to|take me to|navigate to|visit|show me|highlight|point me to|where is|where can i|find the button|create project|start project|new project|continue project|resume project|my projects|my files|attached chats|work with in-app|flow modes|tool catalogue|tools in flow|studio room|audio studio|profile|settings|saved tools|this app|sp-flow)\b/i.test(value);
+  return /\b(open|go to|take me to|navigate to|visit|show me|highlight|point me to|where is|where can i|find the button|create project|start project|new project|continue project|resume project|my projects|my files|attached chats|work with in-app|flow modes|tool catalogue|tools in flow|find a tool|recommend a tool|which tool|tool|studio|workspace|audio remix|audio studio|profile|settings|saved tools|admin dashboard|file pouch|this app|sp-flow)\b/i.test(value) ||
+    /\b(make|create|edit|remix|animate|render|design|build)\b.*\b(beat|song|audio|video|animation|image|photo|3d|website|web app|software|plugin|graphic|model)\b/i.test(value);
 }
 
 /** Retrieves real search results through the authenticated Edge Function; provider keys stay server-side. */
