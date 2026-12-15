@@ -1068,6 +1068,7 @@ function ensureFlowPageStyles() {
     .flow-resource-search-btn:disabled { opacity:.5; cursor:wait; }
     .flow-resource-status { min-height:18px; margin:10px 3px 3px; color:var(--ink-secondary); font:400 10px/1.5 "Inter",Arial,sans-serif; }
     .flow-resource-results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:9px; }
+    .flow-resource-search-link { display:inline-flex; align-items:center; min-height:34px; padding:0 10px; border:1px solid rgba(148,163,184,.20); border-radius:12px; color:var(--ink-secondary); background:rgba(255,255,255,.10); font:600 9px "Inter",Arial,sans-serif; text-decoration:none; }
     .flow-resource-result { min-width:0; padding:12px; border:1px solid rgba(148,163,184,.18); border-radius:17px; background:rgba(255,255,255,.16); }
     .hmpg-dark-mode .flow-resource-result { background:rgba(255,255,255,.035); }
     .flow-resource-result a { display:block; overflow:hidden; color:var(--ink-primary); font:650 11px/1.45 "Inter",Arial,sans-serif; text-decoration:none; text-overflow:ellipsis; }
@@ -1314,6 +1315,11 @@ export const devShawnChatRoute = {
     const linkedList = page.querySelector("#flow-linked-list");
     const linkedCount = page.querySelector("#flow-linked-count");
     const newChatButton = page.querySelector("#flow-new-chat");
+    const resourceQuery = page.querySelector("#flow-resource-query");
+    const resourceSearchButton = page.querySelector("#flow-resource-search");
+    const resourceStatus = page.querySelector("#flow-resource-status");
+    const resourceResults = page.querySelector("#flow-resource-results");
+    const resourceUseButton = page.querySelector("#flow-resource-use");
     const STORAGE_KEY = "sp_flow_conversations_v1";
     const MAX_LINKED_CHATS = 3;
     const MAX_STORED_CHATS = 100;
@@ -1927,6 +1933,118 @@ export const devShawnChatRoute = {
       log.appendChild(card);
       log.scrollTop = log.scrollHeight;
     };
+
+    const resourceSearchLinks = (query) => [
+      { label: "MDN search", url: "https://developer.mozilla.org/en-US/search?q=" + encodeURIComponent(query) },
+      { label: "Can I use", url: "https://caniuse.com/?search=" + encodeURIComponent(query) },
+      { label: "GitHub repositories", url: "https://github.com/search?q=" + encodeURIComponent(query) + "&type=repositories" },
+      { label: "npm packages", url: "https://www.npmjs.com/search?q=" + encodeURIComponent(query) },
+      { label: "Stack Overflow", url: "https://stackoverflow.com/search?q=" + encodeURIComponent(query) }
+    ];
+    const appendResourceCard = (item) => {
+      const card = document.createElement("article");
+      card.className = "flow-resource-result";
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.title;
+      const description = document.createElement("p");
+      description.textContent = item.description || "Open the project or package details for documentation and usage.";
+      const meta = document.createElement("div");
+      meta.className = "flow-resource-meta";
+      meta.textContent = [item.source, item.license ? "License: " + item.license : "License not disclosed", item.extra || ""].filter(Boolean).join(" · ");
+      card.append(link, description, meta);
+      resourceResults?.appendChild(card);
+    };
+    const searchFlowResources = async () => {
+      const query = String(resourceQuery?.value || "").trim().slice(0, 140);
+      if (!query || !resourceResults || !resourceSearchButton) return;
+      resourceSearchButton.disabled = true;
+      if (resourceUseButton) { resourceUseButton.classList.remove("is-ready"); resourceUseButton.disabled = true; resourceUseButton.textContent = "Use these results in chat"; }
+      pendingResourceContext = [];
+      resourceResults.replaceChildren();
+      if (resourceStatus) resourceStatus.textContent = "Searching public GitHub repositories and npm packages…";
+      const githubUrl = "https://api.github.com/search/repositories?q=" + encodeURIComponent(query + " is:public") + "&sort=stars&order=desc&per_page=8";
+      const npmUrl = "https://registry.npmjs.org/-/v1/search?text=" + encodeURIComponent(query) + "&size=8&quality=0.25&popularity=0.5&maintenance=0.25";
+      const getJson = async (url, headers = {}) => {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 9000);
+        try {
+          const response = await fetch(url, { headers, signal: controller.signal });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return await response.json();
+        } finally { window.clearTimeout(timeout); }
+      };
+      const [githubResult, npmResult] = await Promise.allSettled([
+        getJson(githubUrl, { Accept: "application/vnd.github+json" }),
+        getJson(npmUrl, { Accept: "application/json" })
+      ]);
+      const found = [];
+      if (githubResult.status === "fulfilled") {
+        const repos = Array.isArray(githubResult.value?.items) ? githubResult.value.items : [];
+        repos.filter((repo) => repo?.license?.spdx_id && repo.license.spdx_id !== "NOASSERTION")
+          .slice(0, 5).forEach((repo) => found.push({
+            source: "GitHub",
+            title: repo.full_name || repo.name || "Public repository",
+            url: repo.html_url,
+            description: String(repo.description || "Open-source project repository.").slice(0, 280),
+            license: repo.license.spdx_id,
+            extra: Number(repo.stargazers_count || 0).toLocaleString() + " stars"
+          }));
+      }
+      if (npmResult.status === "fulfilled") {
+        const packages = Array.isArray(npmResult.value?.objects) ? npmResult.value.objects : [];
+        packages.forEach((entry) => {
+          const pkg = entry?.package || {};
+          const rawLicense = pkg.license;
+          const license = typeof rawLicense === "string" ? rawLicense : rawLicense?.type || "";
+          if (!license || /unlicensed|unknown|no.?license/i.test(license)) return;
+          found.push({
+            source: "npm",
+            title: pkg.name || "Package",
+            url: "https://www.npmjs.com/package/" + encodeURIComponent(pkg.name || ""),
+            description: String(pkg.description || "JavaScript package from the npm registry.").slice(0, 280),
+            license: String(license).slice(0, 40),
+            extra: "v" + String(pkg.version || "latest")
+          });
+        });
+      }
+      const unique = found.filter((item, index, list) => item.url && list.findIndex((other) => other.url === item.url) === index).slice(0, 10);
+      unique.forEach(appendResourceCard);
+      pendingResourceContext = unique.map((item) => ({ source: item.source, title: item.title, url: item.url, description: item.description, license: item.license }));
+      resourceSearchLinks(query).forEach((item) => {
+        const link = document.createElement("a");
+        link.className = "flow-resource-search-link";
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = item.label;
+        link.title = "Open " + item.label + " results for " + query;
+        resourceResults.appendChild(link);
+      });
+      if (resourceUseButton && pendingResourceContext.length) {
+        resourceUseButton.classList.add("is-ready");
+        resourceUseButton.disabled = false;
+      }
+      const failures = [githubResult, npmResult].filter((result) => result.status === "rejected").length;
+      if (resourceStatus) {
+        resourceStatus.textContent = unique.length
+          ? unique.length + " results with a declared licence found. GitHub search is rate-limited for unauthenticated use; npm results depend on package metadata." + (failures ? " One source could not be reached." : "")
+          : "No licence-disclosed results were found from the live sources." + (failures ? " One or more sources could not be reached; use the direct search links below." : " Try a broader search or open the documentation links.");
+      }
+      resourceSearchButton.disabled = false;
+    };
+    resourceSearchButton?.addEventListener("click", searchFlowResources);
+    resourceQuery?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") { event.preventDefault(); searchFlowResources(); }
+    });
+    resourceUseButton?.addEventListener("click", () => {
+      if (!pendingResourceContext.length) return;
+      if (resourceStatus) resourceStatus.textContent = pendingResourceContext.length + " search results attached to Flow’s next message.";
+      resourceUseButton.textContent = "Added to next message";
+      resourceUseButton.disabled = true;
+    });
 
     const submit = async () => {
       const value = input?.value?.trim();
