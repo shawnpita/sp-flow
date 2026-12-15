@@ -1002,18 +1002,47 @@ function ensureFlowPageStyles() {
     @keyframes flowDockSettle { 0% { opacity:.78; transform:translateY(-44px) scale(1.025); } 100% { opacity:1; transform:translateY(0) scale(1); } }
     @keyframes flowLayoutPulse { 0% { opacity:0; transform:scale(.985); } 35% { opacity:1; transform:scale(1.008); } 100% { opacity:0; transform:scale(1.025); } }
     @keyframes flowCablePump { 0% { opacity:.78; stroke-width:2.1; } 35% { opacity:1; stroke-width:4.3; } 100% { opacity:.78; stroke-width:2.1; } }
+    @keyframes flowWordFlow { 0%,100% { letter-spacing:-.8px; transform:translateY(0); filter:drop-shadow(0 0 5px rgba(56,189,248,.2)); } 50% { letter-spacing:-.25px; transform:translateY(-1px); filter:drop-shadow(0 0 12px rgba(56,189,248,.56)); } }
+    @keyframes flowTypingBounce { 0%,60%,100% { transform:translateY(0); opacity:.48; } 30% { transform:translateY(-4px); opacity:1; } }
+    @keyframes flowChatSwitch { 0% { opacity:.48; transform:translateX(20px) scale(.988); filter:blur(5px); } 72% { opacity:1; transform:translateX(-2px) scale(1.002); filter:blur(0); } 100% { opacity:1; transform:translateX(0) scale(1); filter:blur(0); } }
+    @keyframes flowEmptyBreath { 0%,100% { transform:translateY(0) scale(1); filter:drop-shadow(0 0 12px rgba(56,189,248,.2)); } 50% { transform:translateY(-5px) scale(1.015); filter:drop-shadow(0 0 30px rgba(56,189,248,.4)); } }
+    @keyframes flowPromptCycle { 0%,4% { opacity:0; transform:translateY(11px); filter:blur(4px); } 9%,25% { opacity:1; transform:translateY(0); filter:blur(0); } 33%,100% { opacity:0; transform:translateY(-11px); filter:blur(4px); } }
     .flow-ai-card-content { position:relative; z-index:1; display:flex; flex-direction:column; height:100%; min-height:0; padding:24px; }
+    .flow-ai-card.is-switching { animation:flowChatSwitch .48s cubic-bezier(.2,.78,.2,1) both; }
+    .flow-empty-state { position:absolute; z-index:5; inset:0 0 164px; display:none; flex-direction:column; align-items:center; justify-content:center; gap:13px; padding:12px 20px; text-align:center; pointer-events:auto; }
+    .flow-chat-layout.is-fresh .flow-empty-state,.flow-chat-layout.is-entering .flow-empty-state { display:flex; }
+    .flow-empty-wordmark { margin:0; color:transparent; background:linear-gradient(110deg,#f8fbff 3%,#bae6fd 30%,#67e8f9 57%,#fdba74 83%,#f8fbff 100%); background-size:220% auto; background-clip:text; -webkit-background-clip:text; font:900 clamp(76px,12vw,144px)/.86 "Inter",Arial,sans-serif; letter-spacing:-.105em; text-shadow:none; animation:flowEmptyBreath 4.2s ease-in-out infinite,flowPromptShimmer 7s linear infinite; }
+    @keyframes flowPromptShimmer { to { background-position:220% center; } }
+    .flow-empty-tagline { margin:0; color:var(--ink-secondary); font:500 12px/1.5 "Inter",Arial,sans-serif; letter-spacing:.04em; }
+    .flow-empty-rotator { position:relative; display:block; width:min(360px,90vw); height:28px; overflow:hidden; color:var(--ink-primary); font:650 15px/28px "Inter",Arial,sans-serif; }
+    .flow-empty-rotator span { position:absolute; inset:0; display:block; opacity:0; animation:flowPromptCycle 9s ease-in-out infinite; }
+    .flow-empty-rotator span:nth-child(2) { animation-delay:-6s; }
+    .flow-empty-rotator span:nth-child(3) { animation-delay:-3s; }
+    .flow-empty-seeds { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:3px; }
+    .flow-empty-seed { min-height:34px; padding:0 13px; border:1px solid rgba(148,163,184,.24); border-radius:999px; color:var(--ink-secondary); background:rgba(255,255,255,.08); font:600 10px "Inter",Arial,sans-serif; cursor:pointer; transition:transform .2s ease,border-color .2s ease,background .2s ease; }
+    .flow-empty-seed:hover { transform:translateY(-2px); border-color:rgba(56,189,248,.48); background:rgba(56,189,248,.09); }
+    .hmpg-dark-mode .flow-empty-seed { background:rgba(255,255,255,.045); }
+    .flow-chat-layout.is-entering .flow-empty-state { animation:flowEmptyLeave .55s ease both; pointer-events:none; }
+    @keyframes flowEmptyLeave { to { opacity:0; transform:translateY(-16px) scale(.98); filter:blur(7px); } }
     .flow-chat-heading { display:flex; align-items:center; gap:14px; flex:0 0 auto; margin-bottom:15px; }
     .flow-avatar-frame { width:60px; height:60px; flex:0 0 60px; overflow:hidden; border-radius:50%; border:2px solid rgba(255,255,255,.9); background:linear-gradient(135deg,#fc7a00,#ffb347); box-shadow:0 8px 20px rgba(252,122,0,.24); }
     .flow-avatar-frame img { width:120%; height:120%; object-fit:cover; transform:translateY(3px); }
     .flow-heading-copy { min-width:0; flex:1; }
     .flow-heading-copy h2 { margin:0 0 4px; font-size:22px; font-weight:850; letter-spacing:-.8px; color:#f8fbff; text-shadow:0 0 9px rgba(56,189,248,.48),0 0 18px rgba(56,189,248,.24),0 0 26px rgba(252,122,0,.13); }
     .flow-heading-copy p { margin:0; color:var(--ink-secondary); font-size:12.5px; line-height:1.4; }
+    .flow-heading-copy h2 { transition:letter-spacing .35s ease,transform .35s ease,filter .35s ease; }
+    .flow-heading-copy h2.is-flowing { animation:flowWordFlow 1.8s ease-in-out infinite; }
+    .flow-chat-tabs { display:flex; flex:0 0 auto; align-items:center; gap:7px; max-width:100%; margin:0 0 13px; padding:1px 1px 7px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; overscroll-behavior-x:contain; }
+    .flow-chat-tab { display:inline-flex; flex:0 0 auto; align-items:center; gap:8px; max-width:min(250px,58vw); min-height:31px; padding:0 11px; border:1px solid rgba(148,163,184,.23); border-radius:999px; color:var(--ink-secondary); background:rgba(255,255,255,.055); font:600 9px "Inter",Arial,sans-serif; cursor:pointer; transition:background .25s ease,border-color .25s ease,color .25s ease,transform .25s ease,box-shadow .25s ease; }
+    .flow-chat-tab:hover { transform:translateY(-1px); border-color:rgba(56,189,248,.42); }
+    .flow-chat-tab[aria-pressed="true"] { color:var(--ink-primary); border-color:rgba(56,189,248,.52); background:rgba(56,189,248,.13); box-shadow:0 3px 14px rgba(56,189,248,.09),inset 0 1px 0 rgba(255,255,255,.12); }
+    .flow-chat-tab-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .flow-chat-tab-state { flex:0 0 auto; color:#38bdf8; font-size:7px; font-weight:800; letter-spacing:.1em; }
     .flow-presence { display:inline-flex; align-items:center; gap:7px; flex:0 0 auto; color:var(--ink-secondary); font-size:11px; font-weight:650; }
     .flow-presence i { width:7px; height:7px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 4px rgba(34,197,94,.12); }
     .flow-ai-card .pg-divider { margin:18px 0; opacity:.6; }
-    .flow-chat-log { display:flex; flex:1 1 auto; flex-direction:column; gap:13px; height:0; min-height:0; max-height:none; overflow-y:auto; padding:20px; border:1px solid rgba(255,255,255,.18); border-radius:34px; background:rgba(255,255,255,.075); -webkit-backdrop-filter:blur(28px) saturate(185%); backdrop-filter:blur(28px) saturate(185%); box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 0 24px rgba(255,255,255,.025); scrollbar-width:thin; overscroll-behavior:contain; }
-    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.035); border-color:rgba(255,255,255,.10); }
+    .flow-chat-log { display:flex; flex:1 1 auto; flex-direction:column; gap:13px; height:0; min-height:0; max-height:none; overflow-y:auto; padding:20px; border:1px solid rgba(255,255,255,.18); border-radius:34px; background:rgba(255,255,255,.13); -webkit-backdrop-filter:blur(28px) saturate(185%); backdrop-filter:blur(28px) saturate(185%); box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 0 24px rgba(255,255,255,.025); scrollbar-width:thin; overscroll-behavior:contain; }
+    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.045); border-color:rgba(255,255,255,.10); }
     .flow-chat-log .shawn-msg { display:flex; max-width:88%; }
     .flow-chat-log .shawn-msg.assistant { align-self:flex-start; }
     .flow-chat-log .shawn-msg.user { align-self:flex-end; }
@@ -1021,6 +1050,12 @@ function ensureFlowPageStyles() {
     .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:var(--ink-primary,#0f172a); background:rgba(255,255,255,.16); border-top-left-radius:13px; }
     .hmpg-dark-mode .flow-chat-log .shawn-msg.assistant .shawn-msg-text { color:#f8fafc; background:rgba(255,255,255,.055); border-color:rgba(255,255,255,.10); }
     .flow-chat-log .shawn-msg.user .shawn-msg-text { color:#fff; background:rgba(252,122,0,.68); border-color:rgba(255,255,255,.22); border-top-right-radius:13px; box-shadow:0 5px 18px rgba(252,122,0,.15),inset 0 1px 0 rgba(255,255,255,.18); }
+    .flow-chat-log .flow-typing-indicator { max-width:88%; align-self:flex-start; }
+    .flow-typing-bubble { display:inline-flex; align-items:center; gap:5px; min-width:60px; padding:14px 17px; border:1px solid rgba(255,255,255,.18); border-radius:27px 27px 27px 12px; background:rgba(255,255,255,.13); box-shadow:inset 0 1px 0 rgba(255,255,255,.12); }
+    .hmpg-dark-mode .flow-typing-bubble { background:rgba(255,255,255,.045); border-color:rgba(255,255,255,.10); }
+    .flow-typing-dot { width:6px; height:6px; border-radius:50%; background:#38bdf8; box-shadow:0 0 8px rgba(56,189,248,.42); animation:flowTypingBounce 1.15s ease-in-out infinite; }
+    .flow-typing-dot:nth-child(2) { animation-delay:.16s; }
+    .flow-typing-dot:nth-child(3) { animation-delay:.32s; }
     .flow-composer { flex:0 0 auto; margin-top:14px; padding:14px; border:1px solid rgba(255,255,255,.16); border-radius:28px; background:rgba(255,255,255,.055); -webkit-backdrop-filter:blur(20px) saturate(155%); backdrop-filter:blur(20px) saturate(155%); }
     .flow-action-card {
       display:flex; align-items:center; gap:14px; margin-top:12px; padding:14px 16px;
@@ -1049,9 +1084,9 @@ function ensureFlowPageStyles() {
     .flow-ai-den-page .pg-head { flex:0 0 auto; }
     .flow-ai-den-page .pg-head { position:relative; z-index:30; padding-left:0; padding-right:0; }
     .flow-ai-den-page .pg-head-left { gap:13px; }
-    .flow-ai-den-page .pg-back-btn { width:62px; min-width:62px; height:46px; margin-left:-18px; padding-left:0; border-radius:0 17px 17px 0; }
+    .flow-ai-den-page .pg-back-btn { width:50px; min-width:50px; height:46px; margin-left:0; padding-left:0; border-radius:15px; }
     .flow-ai-den-page .pg-head .pg-title { margin:0; font-size:29px; font-weight:900; letter-spacing:-1.35px; line-height:1; color:transparent; background:linear-gradient(105deg,#f8fbff 0%,#bae6fd 36%,#67e8f9 62%,#fdba74 100%); background-clip:text; -webkit-background-clip:text; text-shadow:0 0 8px rgba(56,189,248,.36),0 0 20px rgba(56,189,248,.19),0 0 25px rgba(252,122,0,.12); filter:drop-shadow(0 0 5px rgba(56,189,248,.20)); }
-    .flow-ai-den-page .pg-head-right { display:flex; align-items:center; gap:10px; margin-right:-14px; transform:translateX(10px); }
+    .flow-ai-den-page .pg-head-right { display:flex; align-items:center; gap:10px; margin-right:0; transform:none; }
     .flow-head-new-chat { display:inline-flex; align-items:center; gap:8px; min-height:38px; padding:0 14px; border:1px solid rgba(148,163,184,.24); border-radius:999px; background:rgba(255,255,255,.08); color:inherit; font:600 11px "Inter",Arial,sans-serif; cursor:pointer; }
     .flow-head-new-chat:hover { border-color:rgba(56,189,248,.45); background:rgba(255,255,255,.13); }
     .flow-chat-layout { position:relative; display:grid; grid-template-columns:188px 56px minmax(0,900px); grid-template-rows:minmax(0,1fr); justify-content:center; align-items:center; gap:0; width:max-content; min-width:100%; max-width:none; height:100%; min-height:0; margin:0 auto; }
@@ -1130,7 +1165,7 @@ function ensureFlowPageStyles() {
     .flow-history-link:disabled,.flow-head-new-chat:disabled { opacity:.4; cursor:not-allowed; }
     .flow-history-empty { padding:16px 10px; color:rgba(226,232,240,.62); text-align:center; font:400 10px/1.6 "Inter",Arial,sans-serif; }
     .hmpg-dark-mode .flow-ai-card { background:rgba(10,15,20,.22); border-color:rgba(255,255,255,.14); }
-    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.025); }
+    .hmpg-dark-mode .flow-chat-log { background:rgba(255,255,255,.045); }
     .flow-mode-controls { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:11px; }
     .flow-mode-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:7px 11px; border:1px solid rgba(148,163,184,.28); border-radius:999px; background:rgba(148,163,184,.075); color:var(--ink-secondary,#64748b); font:inherit; font-size:11.5px; font-weight:650; white-space:nowrap; cursor:pointer; transition:background .2s ease,border-color .2s ease,color .2s ease,transform .2s ease; }
     .flow-mode-btn:hover { transform:translateY(-1px); }
@@ -1155,7 +1190,7 @@ function ensureFlowPageStyles() {
     }
     @media (max-width:640px) {
       .flow-ai-den-page .pg-head-right { gap:6px; margin-right:0; transform:none; }
-      .flow-ai-den-page .pg-back-btn { width:54px; min-width:54px; height:42px; margin-left:-12px; }
+      .flow-ai-den-page .pg-back-btn { width:46px; min-width:46px; height:42px; margin-left:0; }
       .flow-ai-den-page .pg-head .pg-title { font-size:26px; }
       .flow-ai-den-page .flow-chat-section { padding:16px 12px 26px; }
       .flow-chat-layout { display:flex; flex-direction:column; gap:10px; }
@@ -1172,7 +1207,12 @@ function ensureFlowPageStyles() {
       .flow-prompt-dock .flow-composer { padding:12px; border-radius:24px; }
       .flow-chat-layout.is-fresh .flow-prompt-dock { width:100%; max-width:none; }
       .flow-chat-layout.is-fresh .flow-prompt-dock .flow-composer { padding:16px; border-radius:26px; }
-      .flow-presence { display:none; }
+      .flow-presence { display:inline-flex; gap:5px; font-size:10px; }
+      .flow-chat-tabs { margin-bottom:10px; padding-bottom:5px; }
+      .flow-empty-state { inset:0 0 150px; gap:11px; padding:8px 12px; }
+      .flow-empty-wordmark { font-size:clamp(72px,24vw,112px); }
+      .flow-empty-rotator { font-size:13px; }
+      .flow-empty-seed { min-height:32px; padding:0 10px; font-size:9px; }
       .flow-chat-heading { margin-bottom:12px; }
       .flow-action-card { align-items:flex-start; flex-direction:column; gap:10px; }
       .flow-action-cta { width:100%; }
@@ -1201,7 +1241,7 @@ function ensureFlowPageStyles() {
       .flow-code-pre { padding:12px; font-size:10px; }
     }
     @media (prefers-reduced-motion:reduce) {
-      .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *, .flow-chat-layout.is-pulsing *, .flow-ai-den-page.is-background-pulsing::before { animation:none !important; transition:none !important; }
+      .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *, .flow-chat-layout.is-pulsing *, .flow-ai-den-page.is-background-pulsing::before,.flow-heading-copy h2.is-flowing,.flow-typing-dot,.flow-empty-wordmark,.flow-empty-rotator span { animation:none !important; transition:none !important; }
     }
   `;
   document.head.appendChild(style);
@@ -1260,6 +1300,20 @@ export const devShawnChatRoute = {
         </div>
         <section class="pg-section flow-chat-section">
           <div class="flow-chat-layout">
+            <div class="flow-empty-state" id="flow-empty-state" aria-hidden="false">
+              <h2 class="flow-empty-wordmark">flow</h2>
+              <p class="flow-empty-tagline">A clear space for whatever you're imagining.</p>
+              <div class="flow-empty-rotator" aria-live="polite">
+                <span>I want an app</span>
+                <span>How to make a beat</span>
+                <span>Create a new project for me</span>
+              </div>
+              <div class="flow-empty-seeds" aria-label="Try a prompt">
+                <button type="button" class="flow-empty-seed" data-flow-seed="I want to create an app">Build an app</button>
+                <button type="button" class="flow-empty-seed" data-flow-seed="How can I make a beat?">Make a beat</button>
+                <button type="button" class="flow-empty-seed" data-flow-seed="Create a new project for me">Start a project</button>
+              </div>
+            </div>
             <aside class="flow-linked-rail" aria-label="Connected conversations">
               <div class="flow-linked-head"><span>Connected chats</span><span class="flow-linked-count" id="flow-linked-count">0 / 3</span></div>
               <div class="flow-linked-list" id="flow-linked-list"><p class="flow-linked-empty">Connect up to three previous chats from the menu to give this conversation more context.</p></div>
@@ -1272,13 +1326,14 @@ export const devShawnChatRoute = {
             </svg>
             <div class="pg-card flow-ai-card" id="flow-ai-card">
               <div class="flow-ai-card-content">
+                <div class="flow-chat-tabs" id="flow-chat-tabs" aria-label="Recent chats"></div>
                 <div class="flow-chat-heading">
                   <div class="flow-avatar-frame"><img src="${SHAWN_AVATAR}" data-shawn-avatar alt="flow avatar" /></div>
                   <div class="flow-heading-copy">
-                    <h2>flow</h2>
+                    <h2 id="flow-title">flow</h2>
                     <p id="dev-shawn-context">Checking your SP-Flow context…</p>
                   </div>
-                  <span class="flow-presence"><i aria-hidden="true"></i> Ready</span>
+                  <span class="flow-presence"><i aria-hidden="true"></i> Active</span>
                 </div>
                 <div id="dev-shawn-log" class="flow-chat-log" role="log" aria-live="polite"></div>
                 <div class="flow-composer">
@@ -1313,6 +1368,9 @@ export const devShawnChatRoute = {
     const flowCard = page.querySelector("#flow-ai-card");
     const flowLayout = page.querySelector(".flow-chat-layout");
     const flowPageRoot = page.querySelector(".flow-ai-den-page");
+    const flowEmptyState = page.querySelector("#flow-empty-state");
+    const flowTitle = page.querySelector("#flow-title");
+    const chatTabs = page.querySelector("#flow-chat-tabs");
     const codeViewport = page.querySelector("#flow-code-viewport");
     const flowScrollArea = page.querySelector(".flow-chat-section");
     flowScrollArea?.addEventListener("wheel", (event) => {
@@ -1537,6 +1595,7 @@ export const devShawnChatRoute = {
       showCodeBlock(0);
     };
     const renderBubble = (role, text, targetLog = log) => {
+      if (role !== "user") targetLog.querySelector(".flow-typing-indicator")?.remove();
       const message = document.createElement("div");
       message.className = "shawn-msg " + role;
       const bubble = document.createElement("div");
@@ -1546,6 +1605,23 @@ export const devShawnChatRoute = {
       message.appendChild(bubble);
       targetLog.appendChild(message);
       return bubble;
+    };
+    const addTypingIndicator = () => {
+      if (!log || log.querySelector(".flow-typing-indicator")) return;
+      const message = document.createElement("div");
+      message.className = "shawn-msg assistant flow-typing-indicator";
+      message.setAttribute("role", "status");
+      message.setAttribute("aria-label", "Flow is processing");
+      const bubble = document.createElement("div");
+      bubble.className = "flow-typing-bubble";
+      for (let index = 0; index < 3; index++) {
+        const dot = document.createElement("span");
+        dot.className = "flow-typing-dot";
+        bubble.appendChild(dot);
+      }
+      message.appendChild(bubble);
+      log.appendChild(message);
+      log.scrollTop = log.scrollHeight;
     };
     const addMessage = (role, text, chat = getActiveConversation()) => {
       if (!chat) return;
@@ -1566,6 +1642,7 @@ export const devShawnChatRoute = {
       const chat = getActiveConversation();
       if (!chat || !log) return;
       const hasStarted = chat.messages.some((item) => item.role === "user");
+      flowEmptyState?.setAttribute("aria-hidden", hasStarted ? "true" : "false");
       flowLayout?.classList.toggle("is-fresh", !hasStarted);
       flowLayout?.classList.remove("is-entering");
       if (entryTimer) { window.clearTimeout(entryTimer); entryTimer = null; }
@@ -1582,6 +1659,30 @@ export const devShawnChatRoute = {
     const renderHistorySurfaces = () => {
       const active = getActiveConversation();
       if (!active) return;
+      if (chatTabs) {
+        chatTabs.replaceChildren();
+        const recent = [...conversations]
+          .filter((item) => item.id !== activeChatId)
+          .sort((a, b) => b.updatedAt - a.updatedAt);
+        const ordered = [active, ...recent].slice(0, 12);
+        ordered.forEach((item) => {
+          const tab = document.createElement("button");
+          tab.type = "button";
+          tab.className = "flow-chat-tab" + (item.id === activeChatId ? " is-active" : "");
+          tab.dataset.flowOpenChat = item.id;
+          tab.disabled = sending;
+          tab.setAttribute("aria-pressed", item.id === activeChatId ? "true" : "false");
+          tab.title = item.title;
+          const title = document.createElement("span");
+          title.className = "flow-chat-tab-title";
+          title.textContent = item.title;
+          const state = document.createElement("span");
+          state.className = "flow-chat-tab-state";
+          state.textContent = item.id === activeChatId ? "ACTIVE" : "PAST";
+          tab.append(title, state);
+          chatTabs.appendChild(tab);
+        });
+      }
       const linked = getLinkedConversations(active);
       if (linkedCount) linkedCount.textContent = linked.length + " / " + MAX_LINKED_CHATS;
       if (linkedList) {
@@ -1660,7 +1761,14 @@ export const devShawnChatRoute = {
       if (sending || !conversations.some((item) => item.id === id)) return;
       activeChatId = id;
       persistChatState();
+      if (flowCard) {
+        flowCard.classList.remove("is-switching");
+        void flowCard.offsetWidth;
+        flowCard.classList.add("is-switching");
+        window.setTimeout(() => flowCard.classList.remove("is-switching"), 520);
+      }
       renderConversation();
+      if (chatTabs) chatTabs.scrollTo({ left: 0, behavior: "smooth" });
       closeHistoryMenu();
     };
     const connectConversation = (id) => {
@@ -1680,6 +1788,7 @@ export const devShawnChatRoute = {
     const closeHistoryMenu = () => openHistoryMenu(false);
     const animateFlowEntry = () => {
       if (!flowLayout || !flowLayout.classList.contains("is-fresh")) return false;
+      flowEmptyState?.setAttribute("aria-hidden", "true");
       flowLayout.classList.remove("is-fresh", "is-entering");
       void flowLayout.offsetWidth;
       flowLayout.classList.add("is-entering");
@@ -1715,6 +1824,15 @@ export const devShawnChatRoute = {
       updateModeHint();
     };
     menuToggle?.addEventListener("click", () => openHistoryMenu(historyMenu?.hidden));
+    chatTabs?.addEventListener("click", (event) => {
+      const open = event.target.closest("[data-flow-open-chat]");
+      if (open) switchConversation(open.dataset.flowOpenChat);
+    });
+    page.querySelectorAll("[data-flow-seed]").forEach((button) => button.addEventListener("click", () => {
+      if (!input) return;
+      input.value = button.dataset.flowSeed || "";
+      input.focus();
+    }));
     page.querySelector("#flow-menu-close")?.addEventListener("click", closeHistoryMenu);
     newChatButton?.addEventListener("click", startNewChat);
     page.querySelector("#flow-menu-new-chat")?.addEventListener("click", startNewChat);
@@ -1789,7 +1907,11 @@ export const devShawnChatRoute = {
           if (progress >= 1) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
         }, 60);
       }
-      if (processingStatus) processingStatus.textContent = "Done."; 
+      if (processingStatus) processingStatus.textContent = "Done.";
+      if (flowTitle) {
+        flowTitle.textContent = "flow";
+        flowTitle.classList.remove("is-flowing");
+      } 
       completionTimer = window.setTimeout(() => {
         if (decelerationTimer) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
         flowCard?.classList.remove("is-completing");
@@ -1822,6 +1944,10 @@ export const devShawnChatRoute = {
         flowCard.style.setProperty("--flow-inner-alpha", ".05");
       }
       if (processingStatus) { processingStatus.hidden = false; processingStatus.textContent = "flow's on it…"; }
+      if (flowTitle) {
+        flowTitle.textContent = "flowing";
+        flowTitle.classList.add("is-flowing");
+      }
       const startedAt = Date.now();
       if (progressTimer) window.clearInterval(progressTimer);
       progressTimer = window.setInterval(() => {
@@ -1934,6 +2060,7 @@ export const devShawnChatRoute = {
       if (isFirstPrompt) animateFlowEntry();
       input.value = "";
       addMessage("user", value, conversation);
+      addTypingIndicator();
 
       const quickReply = getFlowQuickReply(value);
       if (quickReply) {
@@ -1970,6 +2097,7 @@ export const devShawnChatRoute = {
         addMessage("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."), conversation);
       } finally {
         sending = false;
+        log.querySelector(".flow-typing-indicator")?.remove();
         finishBeam();
         renderHistorySurfaces();
         if (input) input.focus();
