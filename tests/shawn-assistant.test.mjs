@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFlowCablePath, buildLocalMemberFlowReply, buildShawnDecision, devShawnChatRoute, resolveAssistantDisplayName } from "../js/shawn-assistant.js";
+import { buildFlowCablePath, buildLocalMemberFlowReply, buildShawnDecision, devShawnChatRoute, resolveAssistantDisplayName, shouldUseFlowAppContext, shouldUseFlowResearch } from "../js/shawn-assistant.js";
 import { isMemberProfile } from "../js/store.js";
 
 const tools = [
@@ -107,3 +107,20 @@ test("devShawnChatRoute belongs to the dev parent tab and does not hide navigati
   assert.equal(devShawnChatRoute.cacheable, false);
 });
 
+
+
+test("Flow research intent detects handles and natural person lookups without requiring a literal search command", () => {
+  assert.equal(shouldUseFlowResearch("remiboi494"), true);
+  assert.equal(shouldUseFlowResearch("@remiboi494"), true);
+  assert.equal(shouldUseFlowResearch("whois shawnpita from Uganda SPENA"), true);
+  assert.equal(shouldUseFlowResearch("tell me what you can find about this creator"), true);
+  assert.equal(shouldUseFlowResearch("search for jazz guitar techniques"), true);
+  assert.equal(shouldUseFlowResearch("hey bro"), false);
+});
+
+test("Flow app context is attached for explicit app commands and kept off for unrelated questions", () => {
+  assert.equal(shouldUseFlowAppContext("Open Audio Remix Studio"), true);
+  assert.equal(shouldUseFlowAppContext("create a new project for this track"), true);
+  assert.equal(shouldUseFlowAppContext("where are my attached chats"), true);
+  assert.equal(shouldUseFlowAppContext("explain how photosynthesis works"), false);
+});
