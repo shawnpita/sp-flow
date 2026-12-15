@@ -1,5 +1,5 @@
 // js/shawn-assistant.js — Shawn app-aware assistant, project planner, and navigation guide.
-import { db, readCache } from "./db.js";
+import { db, readCache, session } from "./db.js";
 import { defaultData } from "./data.js";
 import { getActiveProjectId, getProjects, getToolUsage, getProfile, isAdminProfile } from "./store.js";
 
