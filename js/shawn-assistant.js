@@ -1263,7 +1263,7 @@ function setupShawnInteractions() {
       const target = decision.target;
       const toolId = String(target.params?.tool || "");
       const tool = toolId ? getShawnContext().tools.find((item) => String(item.id) === toolId) : null;
-      const explicitlyNavigating = /\b(open|go to|take me to|navigate to|visit)\b/i.test(query);
+      const explicitlyNavigating = /\b(open|go to|take me to|navigate to|visit|show me)\b/i.test(query);
       const explicitlyHighlighting = /\b(where is|where can i|show me|highlight|point me to|find the button)\b/i.test(query);
 
       if (target.route && !tool && explicitlyNavigating) {
@@ -4849,7 +4849,7 @@ export const devShawnChatRoute = {
       if (!enabled || !decision?.target) return;
       const toolId = String(decision.target.params?.tool || "");
       const tool = toolId ? getShawnContext().tools.find((item) => item.id === toolId) : null;
-      const directNavigation = decision.target.route && !tool && /\b(open|go to|take me to|navigate to|visit|return|back)\b/i.test(String(brief || ""));
+      const directNavigation = decision.target.route && !tool && /\b(open|go to|take me to|navigate to|visit|show me|return|back)\b/i.test(String(brief || ""));
       const directHighlight = decision.target.selector && /\b(where is|where can i|show me|highlight|point me to|find the button)\b/i.test(String(brief || ""));
       if (directNavigation || directHighlight) {
         openShawnTarget(decision.target);
