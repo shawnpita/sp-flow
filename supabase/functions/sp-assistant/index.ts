@@ -122,10 +122,19 @@ function projectContextSummary(input: unknown) {
     const file = record(item);
     return { name: clean(file.name, 140), type: clean(file.type, 100), size: Math.max(0, Number(file.size) || 0) };
   }) : [];
+  const toolDrafts = Array.isArray(value.toolDrafts) ? value.toolDrafts.slice(0, 3).map((item) => {
+    const draft = record(item);
+    return {
+      toolName: clean(draft.toolName, 100),
+      field: clean(draft.field, 30),
+      text: clean(draft.text, 4000)
+    };
+  }).filter((draft) => draft.text) : [];
   return {
     project: { name: clean(project.name, 100), notes: clean(project.notes, 2400) },
     tools,
-    files
+    files,
+    toolDrafts
   };
 }
 
