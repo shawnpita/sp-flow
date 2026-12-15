@@ -5,7 +5,7 @@ import { computePeaks, drawWaveform } from "./audio-waveform.js";
 import { STEM_KEYS, STEM_META, mixSelectedStems, activeStemCount, createDefaultStemMask } from "./audio-stems.js";
 import { encodeWav } from "./audio-export.js";
 import { computeMasteringMetrics } from "./audio-renderer.js";
-import { separateDemucsInBrowser, disposeDemucsBrowserWorker } from "./audio-stem-local.js";
+import { separateSCNetInBrowser, disposeSCNetWorker } from "./audio-stem-local.js";
 import { db, session } from "../../db.js";
 import { adapters, tools } from "../core/tool-registry.js";
 import { createScheduler } from "../core/task-scheduler.js";
@@ -186,7 +186,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     `</section>` +
     `<section class="as-panel as-workbar"><div class="as-arrange"><div><span class="as-control-label">Arrangement</span><div class="as-mode-switch"><button type="button" class="as-mode is-active" data-mode="layer">Layered mix</button><button type="button" class="as-mode" data-mode="sequence">Song sequence</button></div></div>` +
       `<label class="as-crossfade"><span class="as-control-label">Crossfade</span><span class="as-crossfade-row"><input class="as-crossfade-input" type="range" min="0" max="20" step="0.5" value="4"><output class="as-crossfade-value">4s</output></span></label>` +
-      `<label class="as-crossfade as-stem-model-label" title="Local HT-Demucs separation. The model downloads once; your source audio is processed on this device."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="htdemucs">4 stems · Demucs (166 MB)</option><option value="htdemucs_6s">6 stems · Demucs (136 MB)</option></select></label>` +
+      `<label class="as-crossfade as-stem-model-label" title="Local SCNet AI separation. The smaller model downloads once; your source audio stays on this device."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="scnet">4 stems · SCNet (about 45 MB)</option></select></label>` +
       `<label class="as-ai-toggle" title="Auto-align tempo & polish edited seams on Play"><input type="checkbox" class="as-ai-check" checked><span>2-Pass AI Blend</span></label></div>` +
       `<div class="as-transport">` +
       `<button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>` +
@@ -276,7 +276,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   const stemLabelsForModel = (model) => model === "htdemucs_6s"
     ? { mainVoice: "Vocals", drums: "Drums", bass: "Bass", guitarKeys: "Other Instruments", backingVoice: "Guitar", piano: "Piano" }
     : { mainVoice: "Vocals", drums: "Drums", bass: "Bass", guitarKeys: "Other Instruments" };
-  const safeStemModel = (value) => value === "htdemucs_6s" ? "htdemucs_6s" : "htdemucs";
+  const safeStemModel = () => "scnet";
   const stemAssetPath = (userId, sourceId, model, stem) =>
     userId + "/" + projectId + "/" + sourceId + "/" + model + "/stems/" + stem + ".wav";
 
@@ -332,7 +332,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
   const separateAudioLocal = async (file, sourceId, model, targetSampleRate) => {
     if (!sourceId || !projectId) throw new Error("Save the source song into this project before separating it.");
-    if (file.size > 50 * 1024 * 1024) throw new Error("Local Demucs currently accepts source audio files up to 50 MB.");
+    if (file.size > 50 * 1024 * 1024) throw new Error("Local SCNet currently accepts source audio files up to 50 MB.");
     const activeSession = await session();
     if (!activeSession?.user?.id) throw new Error("Sign in to SP-Flow to save separated stems to your private project storage.");
 
@@ -357,7 +357,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     }
 
     if (!decoded || !Number.isFinite(decoded.duration)) throw new Error("The browser could not read this audio file.");
-    if (decoded.duration > 8 * 60) throw new Error("Local Demucs currently supports tracks up to 8 minutes so each saved WAV stays within the project's 100 MB file limit.");
+    if (decoded.duration > 8 * 60) throw new Error("Local SCNet currently supports tracks up to 8 minutes so each saved WAV stays within the project's 100 MB file limit.");
 
     // Keep one transferable copy only; release the decoded AudioBuffer before
     // model inference so the browser does not hold duplicate full-song PCM.
@@ -367,18 +367,16 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       : sourceLeft.slice();
     const modelChannels = resampleChannels([sourceLeft, sourceRight], decoded.sampleRate, MODEL_SAMPLE_RATE);
     decoded = null;
-    const modelSize = model === "htdemucs_6s" ? "136 MB" : "166 MB";
-    const modelLabel = model === "htdemucs_6s" ? "six-stem" : "four-stem";
-    status("Preparing local Demucs " + modelLabel + " separation…", "working");
+    const modelSize = "about 45 MB";
+    status("Preparing local SCNet four-stem separation…", "working");
 
-    const result = await separateDemucsInBrowser(modelChannels, model, (progress) => {
+    const result = await separateSCNetInBrowser(modelChannels, (progress) => {
       if (progress.stage === "model") {
-        const memoryWarning = Number(navigator.deviceMemory) > 0 && Number(navigator.deviceMemory) <= 4
-          ? " This device reports 4 GB RAM or less; close other tabs and apps before continuing."
-          : "";
-        status("Loading the Demucs model (" + modelSize + "). First use downloads it; later runs may use the browser cache." + memoryWarning, "working");
-      } else if (progress.stage === "chunk") {
-        status("Separating locally with Demucs · chunk " + progress.chunk + "/" + progress.total + "…", "working");
+        status("Loading the SCNet model (" + modelSize + "). First use downloads it; later runs may use the browser cache.", "working");
+      } else if (progress.stage === "stft") {
+        status("Preparing audio for SCNet · chunk " + progress.chunk + "/" + progress.total + "…", "working");
+      } else if (progress.stage === "inference") {
+        status("Separating locally with SCNet · chunk " + progress.chunk + "/" + progress.total + "…", "working");
       }
     });
 
@@ -387,7 +385,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     const mappedStems = {};
     for (const name of names) {
       const pair = result.stems[name];
-      if (!pair || !pair[0] || !pair[1]) throw new Error("Demucs did not return the expected " + name + " stem.");
+      if (!pair || !pair[0] || !pair[1]) throw new Error("SCNet did not return the expected " + name + " stem.");
       status("Saving the " + name + " stem to your private project storage…", "working");
       const wav = encodeWav(pair, MODEL_SAMPLE_RATE);
       const blob = new Blob([wav], { type: "audio/wav" });
@@ -866,7 +864,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           separateBtn.type = "button";
           separateBtn.className = "as-mini-btn";
           separateBtn.textContent = availableStemKeys.length ? "Re-separate with AI" : "Separate with AI";
-          separateBtn.title = "Run local HT-Demucs in this browser. First use downloads a model; the source song stays on this device.";
+          separateBtn.title = "Run local SCNet in this browser. First use downloads a smaller model; the source song stays on this device.";
           separateBtn.disabled = !t.sourceId || !projectId;
           separateBtn.addEventListener("click", async () => {
             if (separateBtn.disabled) return;
@@ -902,7 +900,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               }
               edited("Real AI stems are ready for " + t.name + ".");
               persist(0);
-              status("Local Demucs created " + Object.keys(fullStems).length + " separate stems for " + t.name + ".", "good");
+              status("Local SCNet created " + Object.keys(fullStems).length + " separate stems for " + t.name + ".", "good");
               redrawTimeline();
             } catch (error) {
               status("Could not separate " + t.name + ": " + error.message, "error");
@@ -1046,20 +1044,20 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     const track = project.addTrack(file.name.replace(/\.[^.]+$/, ""), { role });
     track.sourceId = id || "";
     const clip = project.addClip(track, { channels, sampleRate: buffer.sampleRate, delay: role === "recording" ? offset : 0 });
-    const selectedStemModel = safeStemModel(stemModel || $(".as-separation-model")?.value || "htdemucs");
+    const selectedStemModel = safeStemModel(stemModel || $(".as-separation-model")?.value || "scnet");
     track.stemModel = selectedStemModel;
 
     if (role !== "recording") {
       try {
         let separated = null;
-        if (id && stemModel) separated = await loadSavedStemAssets(id, selectedStemModel, buffer.sampleRate);
+        if (id && stemModel) separated = await loadSavedStemAssets(id, stemModel, buffer.sampleRate);
         if (!separated && autoSeparate) separated = await separateAudioLocal(file, id, selectedStemModel, buffer.sampleRate);
         if (separated) {
           clip.stems = separated.stems;
           track.stemModel = separated.stemModel;
           track.stemLabels = { ...separated.stemLabels };
           clip.peaks = computePeaks(mixSelectedStems(channels, clip.stems, track.enabledStems), 360);
-          status("Local Demucs separated " + Object.keys(clip.stems).length + " real stems for " + track.name + "; saved privately to this project.", "good");
+          status("Local SCNet separated " + Object.keys(clip.stems).length + " real stems for " + track.name + "; saved privately to this project.", "good");
         } else {
           clip.peaks = computePeaks(channels, 360);
           status(autoSeparate ? "Song loaded without separated stems." : "Song loaded. Use Separate with AI on its track to create real stems.");
@@ -1711,7 +1709,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     },
     destroy() {
       destroyed = true;
-      disposeDemucsBrowserWorker();
+      disposeSCNetWorker();
       if (saveTimer) {
         clearTimeout(saveTimer);
         saveTimer = 0;
