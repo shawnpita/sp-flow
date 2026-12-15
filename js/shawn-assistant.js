@@ -3886,6 +3886,23 @@ export const devShawnChatRoute = {
           const decision = buildShawnDecision(value, getShawnContext());
           appendAction(decision, value);
         } else {
+          if (shouldUseFlowResearch(value)) {
+            const researchState = {
+              visible: true,
+              busy: false,
+              error: true,
+              status: "Sign in to enable live web research",
+              provider: "",
+              sources: [],
+              maps: null,
+              note: "Flow can still answer offline, but live web sources and authenticated Maps lookup require a signed-in account."
+            };
+            researchByConversation.set(conversation.id, researchState);
+            renderResearchWorkspace(researchState);
+          } else {
+            renderResearchWorkspace(null);
+            researchByConversation.delete(conversation.id);
+          }
           await new Promise((resolve) => window.setTimeout(resolve, 260));
           const context = getShawnContext();
           const decision = buildShawnDecision(value, context);
