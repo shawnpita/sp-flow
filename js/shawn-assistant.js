@@ -541,11 +541,10 @@ function injectShawnStyles() {
     .shawn-widget:hover {
       transform: scale(1.10) translateY(-3px);
     }
-    .shawn-widget.is-flow-idle,
-    body:has(.flow-ai-den-page) .shawn-widget:not(.is-flow-notice) {
-      opacity: 0;
-      transform: scale(0.84) translateY(12px);
-      pointer-events: none;
+    .shawn-widget {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      pointer-events: auto;
     }
     .shawn-widget.is-flow-notice {
       opacity: 1;
