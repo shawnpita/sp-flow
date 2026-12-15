@@ -844,8 +844,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         const btnAll = document.createElement("button"); btnAll.type = "button"; btnAll.textContent = "All";
         btnAll.addEventListener("click", () => applyStemMask({ ...createDefaultStemMask(false), ...Object.fromEntries(availableStemKeys.map((key) => [key, true])) }, `${t.name}: all stems active.`));
         const btnInst = document.createElement("button"); btnInst.type = "button"; btnInst.textContent = "Inst";
-        btnInst.title = "Guitar/Keys + Bass + Drums only (remove vocals)";
-        btnInst.addEventListener("click", () => applyStemMask({ ...createDefaultStemMask(false), ...Object.fromEntries(availableStemKeys.filter((key) => !["mainVoice", "backingVoice"].includes(key)).map((key) => [key, true])) }, `${t.name}: instrumental stems selected.`));
+        btnInst.title = "Keep available instrument stems active and mute vocals";
+        btnInst.addEventListener("click", () => applyStemMask({ ...createDefaultStemMask(false), ...Object.fromEntries(availableStemKeys.filter((key) => key !== "mainVoice" && (key !== "backingVoice" || t.stemLabels?.[key] === "Guitar")).map((key) => [key, true])) }, `${t.name}: instrumental stems selected.`));
         stemQuick.append(btnAll, btnInst);
         stemHead.append(stemLabel, stemQuick);
 
