@@ -1,11 +1,25 @@
 // js/shawn-assistant.js — Shawn app-aware assistant, project planner, and navigation guide.
-import { readCache } from "./db.js";
+import { db, readCache } from "./db.js";
 import { defaultData } from "./data.js";
-import { getActiveProjectId, getProjects, getToolUsage } from "./store.js";
+import { getActiveProjectId, getProjects, getToolUsage, getProfile, isAdminProfile } from "./store.js";
 
 // Use the app images directory, served consistently by GitHub Pages and local hosting.
 const SHAWN_AVATAR = new URL("../images/shawn-avatar.png", import.meta.url).href;
 const SHAWN_AVATAR_FALLBACK = new URL("../images/icon.png", import.meta.url).href;
+
+export function resolveAssistantDisplayName(profile = {}) {
+  const name = String(profile?.name || "").trim().replace(/\\s+/g, " ");
+  return name ? name.slice(0, 48) : "Assistant";
+}
+
+function getAssistantName() {
+  return resolveAssistantDisplayName(getProfile());
+}
+
+function assistantEscapeHtml(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
 
 
 const SHAWN_CATEGORY_TERMS = {
@@ -25,7 +39,7 @@ const SHAWN_CATEGORY_LABELS = {
 const SHAWN_ROUTE_LABELS = {
   home: "Home", explore: "Explore", "explore/saved": "Saved Tools",
   room: "Studio Room", "room/create": "Create Project", "room/workspace": "Project Workspace",
-  "audio-studio": "Audio Remix Studio", dev: "Dev Lab", "dev/shawn-chat": "Shawn AI Den",
+  "audio-studio": "Audio Remix Studio", dev: "Dev Lab", "dev/shawn-chat": "AI Den",
   profile: "Profile", notifications: "Notifications"
 };
 const SHAWN_STOP_WORDS = new Set([
@@ -229,7 +243,55 @@ function getShawnContext() {
   let routeName = "home";
   try { routeName = window.spRouter?.getRoute?.()?.name || (location.hash.replace(/^#/, "").split("?")[0] || "home"); }
   catch { /* keep home */ }
-  return { routeName, projects, activeProject, tools: Array.isArray(appData?.tools) ? appData.tools : defaultData.tools, toolUsage };
+  return { routeName, projects, activeProject, tools: Array.isArray(appData?.tools) ? appData.tools : defaultData.tools, toolUsage, profile: getProfile() };
+}
+
+
+
+/** Small, privacy-conscious context summary for the private Admin AI Den. */
+export function getAssistantAppContext() {
+  const context = getShawnContext();
+  return {
+    profileName: getAssistantName(),
+    routeName: String(context.routeName || "home").slice(0, 80),
+    activeProject: context.activeProject ? {
+      name: String(context.activeProject.name || "Untitled").slice(0, 100),
+      toolIds: Array.isArray(context.activeProject.toolIds) ? context.activeProject.toolIds.slice(0, 12).map(String) : []
+    } : null,
+    projectCount: context.projects.length,
+    projects: context.projects.slice(0, 8).map((project) => ({
+      name: String(project?.name || "Untitled").slice(0, 100),
+      fileCount: Array.isArray(project?.files) ? project.files.length : 0
+    })),
+    tools: context.tools.slice(0, 50).map((tool) => ({
+      name: String(tool?.name || "").slice(0, 100),
+      description: String(tool?.description || tool?.summary || "").slice(0, 220),
+      categories: Array.isArray(tool?.categories) ? tool.categories.slice(0, 5).map(String) : [],
+      acceptedFiles: String(tool?.acceptedFiles || "").slice(0, 140)
+    }))
+  };
+}
+
+/** Calls the authenticated Supabase Edge Function; provider credentials never reach the browser. */
+export async function requestGeneralAssistantReply(messages, appContext = {}) {
+  const client = await db();
+  const { data, error } = await client.functions.invoke("sp-assistant", {
+    body: { messages, appContext }
+  });
+  if (error) {
+    let detail = error.message || "The AI request failed.";
+    try {
+      const response = error.context;
+      if (response && typeof response.clone === "function") {
+        const payload = await response.clone().json();
+        detail = String(payload?.error || payload?.message || detail);
+      }
+    } catch { /* keep the SDK's error message */ }
+    throw new Error(detail);
+  }
+  const reply = String(data?.reply || "").trim();
+  if (!reply) throw new Error("The AI service returned an empty answer.");
+  return reply;
 }
 
 function shawnClosestElement(target, selector) {
@@ -263,9 +325,9 @@ export function initShawnAssistant() {
   const root = document.createElement("div");
   root.id = "shawn-assistant-root";
   root.innerHTML = `
-    <div id="shawn-widget" class="shawn-widget" aria-label="Open Shawn AI Assistant" aria-haspopup="dialog" aria-controls="shawn-chat-panel" aria-expanded="false" role="button" tabindex="0">
+    <div id="shawn-widget" class="shawn-widget" aria-label="Open AI Assistant" aria-haspopup="dialog" aria-controls="shawn-chat-panel" aria-expanded="false" role="button" tabindex="0">
       <div id="shawn-head" class="shawn-head-3d">
-        <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Shawn 3D Avatar" class="shawn-avatar-3d-img" decoding="async" />
+        <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Assistant 3D Avatar" class="shawn-avatar-3d-img" decoding="async" />
       </div>
       <div id="shawn-speech-bubble" class="shawn-speech-bubble-left" style="display:none;" aria-live="polite"></div>
     </div>
@@ -274,10 +336,10 @@ export function initShawnAssistant() {
       <div class="shawn-chat-header">
         <div class="shawn-chat-title-wrap">
           <div class="shawn-avatar-mini-3d">
-            <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Shawn" decoding="async" />
+            <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Assistant" decoding="async" />
           </div>
           <div>
-            <h3 id="shawn-chat-title">Shawn AI Guide</h3>
+            <h3 id="shawn-chat-title">AI Guide</h3>
             <span id="shawn-chat-context" class="shawn-chat-subtitle">Checking your SP-Flow context…</span>
           </div>
         </div>
@@ -285,7 +347,7 @@ export function initShawnAssistant() {
       </div>
       <div id="shawn-chat-messages" class="shawn-chat-messages" role="log" aria-live="polite">
         <div class="shawn-msg assistant">
-          <div class="shawn-msg-text">Hey there! I'm Shawn. I'll guide you step-by-step across SP Flow. Click any prompt below or ask me what to do next, and I'll highlight the destination for you!</div>
+          <div class="shawn-msg-text">Hey there! I'm your SP-Flow guide. I'll guide you step-by-step across SP Flow. Click any prompt below or ask me what to do next, and I'll highlight the destination for you!</div>
         </div>
       </div>
       <div class="shawn-chat-suggestions">
@@ -296,12 +358,14 @@ export function initShawnAssistant() {
       </div>
       <div class="shawn-chat-input-bar">
         <button type="button" id="shawn-mic-btn" class="shawn-mic-btn" title="Enable Microphone & Talk" aria-label="Enable Microphone"><i class="fa-solid fa-microphone"></i></button>
-        <input type="text" id="shawn-chat-input" placeholder="Ask Shawn where to go next..." autocomplete="off" />
+        <input type="text" id="shawn-chat-input" placeholder="Ask the assistant where to go next..." autocomplete="off" />
         <button type="button" id="shawn-send-btn" class="shawn-send-btn" aria-label="Send message"><i class="fa-solid fa-paper-plane"></i></button>
       </div>
     </div>
   `;
   document.body.appendChild(root);
+  updateAssistantLabels(root);
+  window.addEventListener("sp:profile-changed", () => updateAssistantLabels(root));
 
   // Log the exact URL if the avatar fails and fall back to a known app icon.
   root.querySelectorAll("[data-shawn-avatar]").forEach((image) => {
@@ -316,6 +380,19 @@ export function initShawnAssistant() {
 
   injectShawnStyles();
   setupShawnInteractions();
+}
+
+function updateAssistantLabels(root = document) {
+  const name = getAssistantName();
+  const widget = root.querySelector?.("#shawn-widget");
+  const title = root.querySelector?.("#shawn-chat-title");
+  const input = root.querySelector?.("#shawn-chat-input");
+  if (widget) widget.setAttribute("aria-label", "Open " + name + " Assistant");
+  if (title) title.textContent = name + " Assistant";
+  if (input) input.placeholder = "Ask " + name + " where to go next...";
+  root.querySelectorAll?.("[data-shawn-avatar]").forEach((image) => {
+    image.alt = name + " avatar";
+  });
 }
 
 function injectShawnStyles() {
@@ -688,7 +765,7 @@ function setupShawnInteractions() {
 
     const useText = getButtonUseDescription(target);
     if (useText && speechBubble) {
-      speechBubble.textContent = `Shawn: Click here to ${useText}`;
+      speechBubble.textContent = `${getAssistantName()}: Click here to ${useText}`;
       speechBubble.style.display = "block";
     }
   }, true);
@@ -869,80 +946,111 @@ function setupShawnInteractions() {
   }
 }
 
-// Dedicated Dev Section Shawn Chat Page Route
+// Dedicated Admin-only general-purpose AI chat in the Dev section.
 export const devShawnChatRoute = {
   parentTab: "dev",
-  render: () => `
+  render: () => {
+    if (!isAdminProfile()) return `
+      <header class="pg-header"><button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button><div><h1 class="pg-title">AI Den</h1><p class="pg-sub">Administrator access required</p></div></header>
+      <section class="pg-section"><div class="pg-card" style="padding:24px"><h2>Admin access required</h2><p>Unlock your Admin Profile to open the private AI Den.</p></div></section>`;
+    const assistantName = assistantEscapeHtml(getAssistantName());
+    return `
     <header class="pg-header">
       <button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button>
-      <div><h1 class="pg-title">Shawn AI Den Chat</h1><p class="pg-sub">App-aware project guidance and tool recommendations</p></div>
+      <div><h1 class="pg-title">${assistantName} AI Den</h1><p class="pg-sub">General-purpose AI · SP-Flow context aware</p></div>
     </header>
     <section class="pg-section" style="max-width:760px; margin:0 auto; padding:20px;">
       <div class="pg-card" style="padding:24px; display:flex; flex-direction:column; gap:16px;">
         <div style="display:flex; align-items:center; gap:16px;">
           <div style="width:64px; height:64px; border-radius:50%; background:linear-gradient(135deg,#fc7a00,#ffb347); overflow:hidden; border:2px solid #fff; box-shadow:0 8px 20px rgba(252,122,0,0.3);">
-            <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Shawn" style="width:120%; height:120%; object-fit:cover; transform:translateY(3px);" />
+            <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="${assistantName} avatar" style="width:120%; height:120%; object-fit:cover; transform:translateY(3px);" />
           </div>
           <div>
-            <h2 style="margin:0 0 4px; font-size:20px;">Shawn AI Den Assistant</h2>
+            <h2 style="margin:0 0 4px; font-size:20px;">${assistantName} Assistant</h2>
             <p id="dev-shawn-context" style="margin:0; color:var(--ink-secondary); font-size:13.5px;">Checking your local context…</p>
           </div>
         </div>
         <hr class="pg-divider" />
         <div id="dev-shawn-log" style="min-height:260px; max-height:460px; overflow-y:auto; background:rgba(0,0,0,0.04); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:12px;" role="log" aria-live="polite">
-          <div class="shawn-msg assistant"><div class="shawn-msg-text">Welcome to the Den. Tell me what you're trying to create, and I'll compare it with your available tools and projects.</div></div>
+          <div class="shawn-msg assistant"><div class="shawn-msg-text">Welcome. I'm ${assistantName}, your general-purpose assistant. Ask me about anything, or ask for help using SP-Flow.</div></div>
         </div>
         <div style="display:flex; gap:10px;">
-          <input type="text" id="dev-shawn-input" aria-label="Ask Shawn" placeholder="What are you trying to make?" style="flex:1; min-width:0; padding:12px 16px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(255,255,255,0.6); font-size:14px; outline:none;" />
-          <button type="button" id="dev-shawn-send" aria-label="Send request to Shawn" style="padding:0 20px; border-radius:999px; border:none; background:#fc7a00; color:#fff; font-weight:600; cursor:pointer;"><i class="fa-solid fa-paper-plane"></i> Send</button>
+          <input type="text" id="dev-shawn-input" aria-label="Ask ${assistantName}" placeholder="Ask anything — coding, learning, ideas, SP-Flow..." style="flex:1; min-width:0; padding:12px 16px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(255,255,255,0.6); font-size:14px; outline:none;" />
+          <button type="button" id="dev-shawn-send" aria-label="Send message to ${assistantName}" style="padding:0 20px; border-radius:999px; border:none; background:#fc7a00; color:#fff; font-weight:600; cursor:pointer;"><i class="fa-solid fa-paper-plane"></i> Send</button>
         </div>
       </div>
     </section>
-  `,
+  `;
+  },
   mount: (page) => {
+    if (!isAdminProfile()) return;
     const input = page.querySelector("#dev-shawn-input");
     const send = page.querySelector("#dev-shawn-send");
     const log = page.querySelector("#dev-shawn-log");
     const contextLabel = page.querySelector("#dev-shawn-context");
+    const history = [];
+    let sending = false;
+
     const updateContext = () => {
       const context = getShawnContext();
       const route = SHAWN_ROUTE_LABELS[context.routeName] || context.routeName;
-      contextLabel.textContent = "On " + route + " · " + context.tools.length + " tools · " + context.projects.length + " projects";
+      if (contextLabel) contextLabel.textContent = getAssistantName() + " · " + route + " · " + context.tools.length + " tools · " + context.projects.length + " projects";
     };
-    const submit = () => {
-      const value = input?.value?.trim();
-      if (!value || !log) return;
-      const user = document.createElement("div");
-      user.className = "shawn-msg user";
-      const userText = document.createElement("div");
-      userText.className = "shawn-msg-text";
-      userText.textContent = value;
-      user.appendChild(userText);
-      log.appendChild(user);
-      input.value = "";
-      const decision = buildShawnDecision(value, getShawnContext());
-      const reply = document.createElement("div");
-      reply.className = "shawn-msg assistant";
+    const addBubble = (role, text) => {
+      const message = document.createElement("div");
+      message.className = "shawn-msg " + role;
       const bubble = document.createElement("div");
       bubble.className = "shawn-msg-text";
-      bubble.textContent = [decision.title, decision.summary, ...(decision.steps || []), decision.reason].filter(Boolean).join("\n");
-      reply.appendChild(bubble);
-      log.appendChild(reply);
-      if (decision.target) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "shawn-chip shawn-decision-open";
-        button.textContent = "Open " + (decision.target.label || "destination");
-        button.addEventListener("click", () => openShawnTarget(decision.target));
-        log.appendChild(button);
-      }
+      bubble.textContent = String(text || "");
+      message.appendChild(bubble);
+      log.appendChild(message);
       log.scrollTop = log.scrollHeight;
-      updateContext();
+      return bubble;
+    };
+    const submit = async () => {
+      const value = input?.value?.trim();
+      if (!value || !log || sending) return;
+      sending = true;
+      input.value = "";
+      addBubble("user", value);
+      history.push({ role: "user", content: value });
+      if (history.length > 16) history.splice(0, history.length - 16);
+      const replyBubble = addBubble("assistant", "Thinking…");
+      if (send) { send.disabled = true; send.dataset.label = send.textContent; send.textContent = "Thinking…"; }
+      if (input) input.disabled = true;
+      try {
+        const activeSession = await session();
+        if (!activeSession?.access_token) {
+          throw new Error("Sign in with your approved Supabase Admin account in Profile → Admin Dashboard to use the AI Den.");
+        }
+        const reply = await requestGeneralAssistantReply(history, getAssistantAppContext());
+        replyBubble.textContent = reply;
+        history.push({ role: "assistant", content: reply });
+        if (history.length > 16) history.splice(0, history.length - 16);
+        const decision = buildShawnDecision(value, getShawnContext());
+        if (decision.target) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "shawn-chip shawn-decision-open";
+          button.textContent = "Open " + (decision.target.label || "destination");
+          button.addEventListener("click", () => openShawnTarget(decision.target));
+          log.appendChild(button);
+        }
+      } catch (error) {
+        replyBubble.textContent = "I couldn't reach the AI service. " + (error?.message || "Please try again.");
+      } finally {
+        sending = false;
+        if (send) { send.disabled = false; send.textContent = send.dataset.label || "Send"; }
+        if (input) { input.disabled = false; input.focus(); }
+        log.scrollTop = log.scrollHeight;
+        updateContext();
+      }
     };
     send?.addEventListener("click", submit);
-    input?.addEventListener("keydown", (event) => { if (event.key === "Enter") submit(); });
+    input?.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } });
     window.addEventListener("sp:projects-changed", updateContext);
     window.addEventListener("sp:data-changed", updateContext);
+    window.addEventListener("sp:profile-changed", updateContext);
     updateContext();
   }
 };
