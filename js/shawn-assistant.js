@@ -536,7 +536,7 @@ export function initShawnAssistant() {
       </div>
       <div id="shawn-chat-messages" class="shawn-chat-messages" role="log" aria-live="polite">
         <div class="shawn-msg assistant" data-shawn-welcome="true">
-          <div class="shawn-msg-text">Hey there! I'm your SP-Flow guide. I'll guide you step-by-step across SP Flow. Click any prompt below or ask me what to do next, and I'll highlight the destination for you!</div>
+          <div class="shawn-msg-text">I'm Flow Guide — the same assistant that powers the main Flow chat. Ask questions, research topics, find tools, understand projects, or ask me to navigate and highlight supported app features.</div>
         </div>
       </div>
       <div class="shawn-chat-suggestions" id="shawn-chat-suggestions"></div>
@@ -1110,9 +1110,11 @@ function setupShawnInteractions() {
 
   chatClose?.addEventListener("click", closeChat);
 
+  let guideBusy = false;
+
   const handleSend = () => {
     const text = chatInput?.value?.trim();
-    if (!text) return;
+    if (!text || guideBusy) return;
     appendMessage(text, "user");
     chatInput.value = "";
     processShawnAIResponse(text);
@@ -1156,7 +1158,7 @@ function setupShawnInteractions() {
     const welcomeText = messagesEl?.querySelector("[data-shawn-welcome] .shawn-msg-text");
     if (welcomeText && messagesEl.children.length === 1) {
       welcomeText.textContent = isFlow
-        ? "You're inside Flow. Ask me how attached chats, response modes, or starting a new flow work — I can highlight the controls right on this page."
+        ? "Flow Guide shares the same AI engine as the main Flow chat. Ask about anything, run web research, explore your projects and tools, or ask me to open and highlight supported parts of SP-Flow."
         : "Hey there! I'm your SP-Flow guide. I'll guide you step-by-step across SP Flow. Click any prompt below or ask me what to do next, and I'll highlight the destination for you!";
     }
   };
@@ -1231,28 +1233,141 @@ function setupShawnInteractions() {
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
-  function processShawnAIResponse(query) {
-    const decision = buildShawnDecision(query, getShawnContext());
-    const details = [decision.title, decision.summary].filter(Boolean);
-    if (decision.steps?.length) details.push("Plan:\n" + decision.steps.map((step, index) => (index + 1) + ". " + step).join("\n"));
-    if (decision.reason) details.push(decision.reason);
-    setTimeout(() => {
-      appendMessage(details.join("\n\n"), "assistant");
-      if (decision.target) {
-        const action = document.createElement("button");
-        action.type = "button";
-        action.className = "shawn-chip shawn-decision-open";
-        const actionVerb = decision.target.route ? "Open " : "Highlight ";
-        action.textContent = actionVerb + (decision.target.label || "destination");
-        action.addEventListener("click", () => openShawnTarget(decision.target));
-        messagesEl?.appendChild(action);
-        if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
-      }
-      if (decision.target?.selector) highlightTargetElement(decision.target.selector);
-      updateContextLabel();
-    }, 150);
-  }
+  async function processShawnAIResponse(query) {
+    if (guideBusy || !messagesEl) return;
+    guideBusy = true;
+    if (sendBtn) sendBtn.disabled = true;
+    const typing = document.createElement("div");
+    typing.className = "shawn-msg assistant flow-guide-typing";
+    typing.setAttribute("role", "status");
+    typing.setAttribute("aria-live", "polite");
+    typing.innerHTML = '<div class="shawn-msg-text">Flow is checking the app context and working through your request…</div>';
+    messagesEl.appendChild(typing);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
 
+    const appendGuideAction = (decision) => {
+      if (!decision?.target || !messagesEl) return;
+      const target = decision.target;
+      const toolId = String(target.params?.tool || "");
+      const tool = toolId ? getShawnContext().tools.find((item) => String(item.id) === toolId) : null;
+      const explicitlyNavigating = /\b(open|go to|take me to|navigate to|visit)\b/i.test(query);
+      const explicitlyHighlighting = /\b(where is|where can i|show me|highlight|point me to|find the button)\b/i.test(query);
+
+      if (target.route && !tool && explicitlyNavigating) {
+        openShawnTarget(target);
+        return;
+      }
+      if (target.selector && explicitlyHighlighting) {
+        openShawnTarget(target);
+        return;
+      }
+
+      const action = document.createElement("button");
+      action.type = "button";
+      action.className = "shawn-chip shawn-decision-open";
+      action.textContent = tool
+        ? "Set up " + tool.name + " in a project"
+        : (target.route ? "Open " : "Highlight ") + (target.label || "destination");
+      action.addEventListener("click", async () => {
+        if (!tool) {
+          openShawnTarget(target);
+          return;
+        }
+        action.disabled = true;
+        action.textContent = "Setting up…";
+        try {
+          const current = getShawnContext();
+          let project = current.activeProject?.id
+            ? getProjects().find((item) => item.id === current.activeProject.id) || null
+            : null;
+          if (project && !(project.toolIds || []).includes(tool.id)) {
+            const attached = attachToolToProject(project.id, tool.id);
+            project = attached && (attached.toolIds || []).includes(tool.id) ? attached : null;
+          }
+          if (!project) {
+            const brief = String(query || "New creative project").replace(/\s+/g, " ").trim();
+            project = await createProject({
+              name: (tool.name + " — " + brief.slice(0, 42)).slice(0, 80),
+              notes: "Created from Flow Guide.\n\nBrief: " + brief.slice(0, 1800),
+              toolIds: [tool.id]
+            });
+          }
+          if (!project?.id) throw new Error("The project could not be created.");
+          action.textContent = "Opening project…";
+          if (window.spRouter?.navigate) window.spRouter.navigate("room/workspace", { project: project.id });
+          else location.hash = "room/workspace?project=" + encodeURIComponent(project.id);
+        } catch (error) {
+          action.disabled = false;
+          action.textContent = "Try again";
+          appendMessage(error?.message || "I couldn't prepare that project.", "assistant");
+        }
+      });
+      messagesEl.appendChild(action);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    };
+
+    try {
+      const history = Array.from(messagesEl.querySelectorAll(".shawn-msg"))
+        .map((item) => {
+          const content = item.querySelector(".shawn-msg-text")?.textContent?.trim() || "";
+          if (!content) return null;
+          return {
+            role: item.classList.contains("user") ? "user" : "assistant",
+            content
+          };
+        })
+        .filter(Boolean)
+        .slice(-14);
+      if (!history.length || history[history.length - 1].role !== "user") {
+        history.push({ role: "user", content: String(query || "") });
+      }
+
+      let researchContext = "";
+      if (shouldUseFlowResearch(query)) {
+        try {
+          const research = await requestFlowResearch(query);
+          researchContext = buildAssistantResearchContext(research);
+        } catch (researchError) {
+          researchContext = JSON.stringify({
+            originalPrompt: query,
+            sources: [],
+            note: "Live research could not be completed: " + String(researchError?.message || "provider unavailable")
+          });
+        }
+      }
+
+      const reply = await requestGeneralAssistantReply(
+        history,
+        getAssistantAppContext(),
+        {
+          workWithInApp: true,
+          guideMode: true,
+          webResearch: true,
+          deepThink: Boolean(researchContext),
+          researchContext
+        }
+      );
+      typing.remove();
+      appendMessage(reply, "assistant");
+
+      const decision = buildShawnDecision(query, getShawnContext());
+      appendGuideAction(decision);
+      updateContextLabel();
+    } catch (error) {
+      typing.remove();
+      const detail = String(error?.message || "The shared AI service is unavailable.");
+      appendMessage("I couldn't reach Flow's shared AI engine just now. " + detail + " Your message is still here; try sending it again once the connection is back.", "assistant");
+      const decision = buildShawnDecision(query, getShawnContext());
+      if (decision.target) appendGuideAction(decision);
+    } finally {
+      guideBusy = false;
+      if (sendBtn) sendBtn.disabled = false;
+      if (chatInput) {
+        try { chatInput.focus({ preventScroll: true }); } catch { chatInput.focus(); }
+      }
+      if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+  }
   function updateContextLabel() {
     const label = document.getElementById("shawn-chat-context");
     if (!label) return;
