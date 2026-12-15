@@ -382,6 +382,12 @@ export function shouldUseFlowResearch(prompt) {
   if (technicalBuild && technicalLookup) return true;
   return value.length >= 16 && /^(who|what|when|where|why|which|is|are|was|were|does|do|did|can|should|will)\b/i.test(value);
 }
+/** Detects commands that need current SP-Flow navigation, projects or tool catalogue context. */
+export function shouldUseFlowAppContext(prompt) {
+  const value = String(prompt || "").trim();
+  return /\b(open|go to|take me to|navigate to|visit|show me|highlight|point me to|where is|where can i|find the button|create project|start project|new project|continue project|resume project|my projects|my files|attached chats|work with in-app|flow modes|tool catalogue|tools in flow|studio room|audio studio|profile|settings|saved tools|this app|sp-flow)\b/i.test(value);
+}
+
 /** Retrieves real search results through the authenticated Edge Function; provider keys stay server-side. */
 
 export function buildAssistantResearchContext(research) {
@@ -4651,10 +4657,16 @@ export const devShawnChatRoute = {
     };
     page.querySelectorAll("[data-flow-mode]").forEach((button) => button.addEventListener("click", () => setMode(button)));
 
-    const appendAction = (decision, brief) => {
-      if (!flowModes.workWithApp || !decision?.target) return;
+    const appendAction = (decision, brief, enabled = flowModes.workWithApp) => {
+      if (!enabled || !decision?.target) return;
       const toolId = String(decision.target.params?.tool || "");
       const tool = toolId ? getShawnContext().tools.find((item) => item.id === toolId) : null;
+      const directNavigation = decision.target.route && !tool && /\b(open|go to|take me to|navigate to|visit|return|back)\b/i.test(String(brief || ""));
+      const directHighlight = decision.target.selector && /\b(where is|where can i|show me|highlight|point me to|find the button)\b/i.test(String(brief || ""));
+      if (directNavigation || directHighlight) {
+        openShawnTarget(decision.target);
+        return;
+      }
       if (!tool) {
         const button = document.createElement("button");
         button.type = "button";
@@ -4722,30 +4734,7 @@ export const devShawnChatRoute = {
       (activeExecutionLog || log).scrollTop = (activeExecutionLog || log).scrollHeight;
     };
 
-    const buildResearchContext = (research) => {
-      if (!research) return "";
-      const records = (research.sources || []).map((source, index) => ({
-        reference: "[" + (index + 1) + "]",
-        title: String(source.title || ""),
-        url: String(source.url || ""),
-        domain: String(source.domain || ""),
-        publicationOrIndexDate: String(source.publishedDate || ""),
-        snippet: String(source.snippet || "")
-      }));
-      return JSON.stringify({
-        query: research.query || "",
-        searchType: research.searchType || "",
-        target: research.target || "",
-        platform: research.platform || "",
-        exactMatchCount: Number(research.exactMatchCount) || 0,
-        provider: research.provider || "",
-        searchedAt: research.searchedAt || "",
-        sources: records,
-        maps: research.maps || null,
-        emptyMessage: research.emptyMessage || "",
-        note: research.note || ""
-      }).slice(0, 15_500);
-    };
+    const buildResearchContext = (research) => buildAssistantResearchContext(research);
     const waitForResearchTransfer = () => new Promise((resolve) => window.setTimeout(resolve, 170));
     const addResearchSource = async (chat, state, source, label) => {
       const isActive = chat?.id === activeChatId;
@@ -4896,11 +4885,12 @@ export const devShawnChatRoute = {
             if (conversation.id === activeChatId) renderResearchWorkspace(null);
             researchByConversation.delete(conversation.id);
           }
+          const useInAppContext = flowModes.workWithApp || shouldUseFlowAppContext(typedValue || value);
           const reply = await requestGeneralAssistantReply(
             requestMessages,
-            flowModes.workWithApp ? getAssistantAppContext() : null,
+            useInAppContext ? getAssistantAppContext() : null,
             {
-              workWithInApp: flowModes.workWithApp,
+              workWithInApp: useInAppContext,
               webResearch: flowModes.web,
               deepThink: flowModes.deepThink,
               flowState: flowModes.flowState,
@@ -4910,7 +4900,7 @@ export const devShawnChatRoute = {
           );
           addMessage("assistant", reply, conversation);
           const decision = buildShawnDecision(typedValue || value, getShawnContext());
-          appendAction(decision, typedValue || value);
+          appendAction(decision, typedValue || value, useInAppContext);
         } else {
           if (flowModes.web && shouldUseFlowResearch(typedValue)) {
             const researchState = {
