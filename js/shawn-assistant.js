@@ -2400,6 +2400,8 @@ export const devShawnChatRoute = {
     const cableTransferGrad = page.querySelector("#flow-cable-transfer-gradient");
     const chatTabs = page.querySelector("#flow-chat-tabs");
     const codeViewport = page.querySelector("#flow-code-viewport");
+    const researchViewport = page.querySelector("#flow-research-viewport");
+    const researchCable = page.querySelector("#flow-research-cable");
     const flowScrollArea = page.querySelector(".flow-chat-section");
     flowScrollArea?.addEventListener("wheel", (event) => {
       if (!flowLayout?.classList.contains("has-code")) return;
@@ -2714,6 +2716,7 @@ export const devShawnChatRoute = {
     let pulseTimer = null;
     let pulseStartTimer = null;
     let entryTimer = null;
+    const researchByConversation = new Map();
 
     const parseFlowCodeBlocks = (value) => {
       const blocks = [];
@@ -2846,8 +2849,146 @@ export const devShawnChatRoute = {
           copyButton.textContent = "Copy unavailable";
         }
       });
+
       showCodeBlock(0);
     };
+
+    const safeResearchUrl = (value) => {
+      try {
+        const parsed = new URL(String(value || ""));
+        return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
+      } catch { return ""; }
+    };
+    const makeResearchLink = (value, label) => {
+      const url = safeResearchUrl(value);
+      if (!url) return null;
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = label;
+      return link;
+    };
+    const renderResearchWorkspace = (state = null) => {
+      if (!researchViewport) return;
+      researchViewport.replaceChildren();
+      const visible = Boolean(state);
+      researchViewport.hidden = !visible;
+      if (researchCable) researchCable.hidden = !visible;
+      flowLayout?.classList.toggle("has-research", visible);
+      if (!visible) return;
+
+      const header = document.createElement("div");
+      header.className = "flow-research-head";
+      const titleWrap = document.createElement("div");
+      titleWrap.className = "flow-research-title";
+      const kicker = document.createElement("span");
+      kicker.className = "flow-research-kicker";
+      kicker.textContent = "LIVE RESEARCH";
+      const title = document.createElement("strong");
+      title.textContent = "Research workspace";
+      const subtitle = document.createElement("small");
+      subtitle.textContent = state.provider ? "Searching with " + state.provider : "Sources and context appear as they are found";
+      titleWrap.append(kicker, title, subtitle);
+      const count = document.createElement("span");
+      count.className = "flow-research-count";
+      const sourceCount = Array.isArray(state.sources) ? state.sources.length : 0;
+      count.textContent = sourceCount + (sourceCount === 1 ? " source" : " sources");
+      header.append(titleWrap, count);
+
+      const status = document.createElement("div");
+      status.className = "flow-research-status" + (state.busy ? " is-busy" : "") + (state.error ? " is-error" : "");
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      status.textContent = String(state.status || "Preparing research");
+      const results = document.createElement("div");
+      results.className = "flow-research-results";
+
+      (state.sources || []).forEach((source, index) => {
+        const card = document.createElement("article");
+        card.className = "flow-research-source";
+        const meta = document.createElement("div");
+        meta.className = "flow-research-source-head";
+        const reference = document.createElement("small");
+        reference.textContent = "[" + (index + 1) + "]";
+        const domain = document.createElement("small");
+        domain.textContent = String(source.domain || source.provider || "Web source");
+        meta.append(reference, domain);
+        const link = makeResearchLink(source.url, String(source.title || "Open source"));
+        if (link) {
+          const titleText = document.createElement("strong");
+          titleText.appendChild(link);
+          card.append(meta, titleText);
+        } else {
+          const titleText = document.createElement("strong");
+          titleText.textContent = String(source.title || "Untitled source");
+          card.append(meta, titleText);
+        }
+        if (source.snippet) {
+          const snippet = document.createElement("p");
+          snippet.textContent = String(source.snippet);
+          card.appendChild(snippet);
+        }
+        if (source.publishedDate) {
+          const date = document.createElement("p");
+          date.textContent = "Published / indexed: " + String(source.publishedDate);
+          card.appendChild(date);
+        }
+        results.appendChild(card);
+      });
+
+      const maps = state.maps;
+      if (maps) {
+        const mapCard = document.createElement("section");
+        mapCard.className = "flow-research-map";
+        const mapTitle = document.createElement("strong");
+        mapTitle.textContent = "Location research";
+        mapCard.appendChild(mapTitle);
+        const mapLink = makeResearchLink(maps.mapUrl, "Open Google Maps");
+        if (mapLink) mapCard.appendChild(mapLink);
+        (maps.places || []).forEach((place) => {
+          const placeWrap = document.createElement("div");
+          placeWrap.className = "flow-research-place";
+          const placeTitle = document.createElement("strong");
+          const placeLink = makeResearchLink(place.mapsUrl, String(place.name || "Place"));
+          if (placeLink) placeTitle.appendChild(placeLink);
+          else placeTitle.textContent = String(place.name || "Place");
+          placeWrap.appendChild(placeTitle);
+          const details = document.createElement("small");
+          details.textContent = [place.address, place.rating ? "Rating " + place.rating : ""].filter(Boolean).join(" · ");
+          placeWrap.appendChild(details);
+          const website = makeResearchLink(place.website, "Website");
+          if (website) {
+            website.style.display = "inline-block";
+            website.style.marginTop = "5px";
+            placeWrap.appendChild(website);
+          }
+          mapCard.appendChild(placeWrap);
+        });
+        const mapNote = document.createElement("p");
+        mapNote.className = "flow-research-note";
+        mapNote.textContent = String(maps.note || "Open Maps for location details.");
+        mapCard.appendChild(mapNote);
+        results.appendChild(mapCard);
+      }
+
+      if (!sourceCount && !maps) {
+        const empty = document.createElement("p");
+        empty.className = "flow-research-empty";
+        empty.textContent = state.emptyMessage || (state.busy
+          ? "Flow is searching public sources. Verified links will appear here as they arrive."
+          : "No source records were returned for this request.");
+        results.appendChild(empty);
+      }
+      researchViewport.append(header, status, results);
+      if (state.note) {
+        const note = document.createElement("p");
+        note.className = "flow-research-note";
+        note.textContent = String(state.note);
+        researchViewport.appendChild(note);
+      }
+    };
+
     const renderBubble = (role, text, targetLog = log) => {
       if (role !== "user") targetLog.querySelector(".flow-typing-indicator")?.remove();
       const message = document.createElement("div");
