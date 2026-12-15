@@ -1884,7 +1884,7 @@ export const devShawnChatRoute = {
     const updateContext = () => {
       const context = getShawnContext();
       const route = SHAWN_ROUTE_LABELS[context.routeName] || context.routeName;
-      if (contextLabel && !sending) {
+      if (contextLabel && !sending && !completionTimer) {
         contextLabel.textContent = "Ready for your next idea";
         contextLabel.classList.remove("is-processing");
       }
@@ -2041,6 +2041,7 @@ export const devShawnChatRoute = {
         if (processingStatus) { processingStatus.hidden = true; processingStatus.textContent = "Working on it"; }
         log?.classList.remove("is-processing");
         if (contextLabel) contextLabel.textContent = "Ready for your next idea";
+        completionTimer = null;
       }, 1850);
     };
         const startBeam = () => {
