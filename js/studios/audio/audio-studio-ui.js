@@ -860,7 +860,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           b.dataset.stemKey = key;
           b.dataset.trackId = t.id;
           b.setAttribute("aria-pressed", isOn ? "true" : "false");
-          b.title = `Toggle ${info.label} stem on ${t.name}`;
+          b.title = `Toggle ${t.stemLabels?.[key] || info.label} stem on ${t.name}`;
           b.innerHTML = `<i class="as-stem-led"></i><span>${htmlEscape(t.stemLabels?.[key] || info.label)}</span>`;
           b.addEventListener("click", () => {
             history.commit();
