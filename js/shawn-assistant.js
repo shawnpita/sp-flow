@@ -8,7 +8,7 @@ const SHAWN_AVATAR = new URL("../images/shawn-avatar.png", import.meta.url).href
 const SHAWN_AVATAR_FALLBACK = new URL("../images/icon.png", import.meta.url).href;
 
 export function resolveAssistantDisplayName(profile = {}) {
-  const name = String(profile?.name || "").trim().replace(/\\s+/g, " ");
+  const name = String(profile?.name || "").trim().replace(/\s+/g, " ");
   return name ? name.slice(0, 48) : "Assistant";
 }
 
