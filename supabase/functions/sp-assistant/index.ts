@@ -14,6 +14,10 @@ const AUDIO_MODEL = "@cf/openai/whisper";
 const AUDIO_FALLBACK_MODEL = "@cf/openai/whisper-large-v3-turbo";
 const SENTIMENT_MODEL = "@cf/huggingface/distilbert-sst-2-int8";
 const EMBEDDING_MODEL = "@cf/google/embeddinggemma-300m";
+const BRAVE_SEARCH_API_KEY = Deno.env.get("BRAVE_SEARCH_API_KEY") || "";
+const GOOGLE_SEARCH_API_KEY = Deno.env.get("GOOGLE_SEARCH_API_KEY") || "";
+const GOOGLE_SEARCH_ENGINE_ID = Deno.env.get("GOOGLE_SEARCH_ENGINE_ID") || "";
+const GOOGLE_MAPS_API_KEY = Deno.env.get("GOOGLE_MAPS_API_KEY") || "";
 const rateBuckets = new Map();
 
 function cors(origin: string) {
@@ -234,6 +238,252 @@ async function runTextModel(messages: Message[], maxTokens = 1400) {
     if (!text) throw new ProviderError("Both text models returned an empty response.", 502);
     return { text, model: FALLBACK_MODEL, fallbackUsed: true };
   }
+}
+
+
+type FlowResearchSource = {
+  title: string;
+  url: string;
+  snippet: string;
+  domain: string;
+  provider: string;
+  publishedDate?: string;
+};
+
+function researchText(value: unknown, max = 1200) {
+  return String(value ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&#x27;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
+function normalizeResearchSource(
+  input: Record<string, unknown>,
+  provider: string
+): FlowResearchSource | null {
+  const rawUrl = clean(input.url || input.link, 1800);
+  const title = researchText(input.title, 240);
+  const snippet = researchText(input.snippet || input.content || input.description, 1200);
+  if (!title || !rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return null;
+    return {
+      title,
+      url: parsed.href,
+      snippet,
+      domain: host.replace(/^www\\./, ""),
+      provider,
+      ...(input.publishedDate || input.page_age || input.date
+        ? { publishedDate: clean(input.publishedDate || input.page_age || input.date, 48) }
+        : {})
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchResearchJson(url: string, init: RequestInit = {}, timeoutMs = 8500) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    if (!response.ok) return null;
+    return await response.json().catch(() => null);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function searchBrave(query: string): Promise<FlowResearchSource[]> {
+  if (!BRAVE_SEARCH_API_KEY) return [];
+  const url = new URL("https://api.search.brave.com/res/v1/web/search");
+  url.searchParams.set("q", query.slice(0, 560));
+  url.searchParams.set("count", "8");
+  url.searchParams.set("country", "ALL");
+  url.searchParams.set("search_lang", "en");
+  const payload = await fetchResearchJson(url.href, {
+    headers: { "X-Subscription-Token": BRAVE_SEARCH_API_KEY, Accept: "application/json" }
+  });
+  const web = record(record(payload).web);
+  const results = Array.isArray(web.results) ? web.results : [];
+  return results.map((item) => {
+    const entry = record(item);
+    return normalizeResearchSource({
+      title: entry.title,
+      url: entry.url,
+      snippet: entry.description,
+      publishedDate: entry.page_age
+    }, "Brave Search");
+  }).filter((item): item is FlowResearchSource => Boolean(item));
+}
+
+async function searchGoogleCustom(query: string): Promise<FlowResearchSource[]> {
+  if (!GOOGLE_SEARCH_API_KEY || !GOOGLE_SEARCH_ENGINE_ID) return [];
+  const url = new URL("https://www.googleapis.com/customsearch/v1");
+  url.searchParams.set("key", GOOGLE_SEARCH_API_KEY);
+  url.searchParams.set("cx", GOOGLE_SEARCH_ENGINE_ID);
+  url.searchParams.set("q", query.slice(0, 500));
+  url.searchParams.set("num", "8");
+  const payload = await fetchResearchJson(url.href);
+  const items = Array.isArray(record(payload).items) ? record(payload).items as unknown[] : [];
+  return items.map((item) => {
+    const entry = record(item);
+    return normalizeResearchSource({ title: entry.title, url: entry.link, snippet: entry.snippet }, "Google Search");
+  }).filter((item): item is FlowResearchSource => Boolean(item));
+}
+
+async function searchDuckDuckGo(query: string): Promise<FlowResearchSource[]> {
+  const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8500);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        Accept: "text/html,application/xhtml+xml",
+        "Accept-Language": "en-US,en;q=0.9",
+        "User-Agent": "Mozilla/5.0 (compatible; SP-FlowResearch/1.0; +https://shawnpita.github.io)"
+      }
+    });
+    if (!response.ok) return [];
+    const html = (await response.text()).slice(0, 1_200_000);
+    const results: FlowResearchSource[] = [];
+    const anchorPattern = /<a\\b([^>]+)>([\\s\\S]*?)<\\/a>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = anchorPattern.exec(html)) && results.length < 8) {
+      const attributes = match[1] || "";
+      if (!/class=["'][^"']*result__a/i.test(attributes)) continue;
+      const hrefMatch = attributes.match(/href=["']([^"']+)["']/i);
+      if (!hrefMatch) continue;
+      let resultUrl = researchText(hrefMatch[1], 1800);
+      try {
+        const parsed = new URL(resultUrl, "https://duckduckgo.com");
+        resultUrl = parsed.searchParams.get("uddg") || parsed.href;
+      } catch {
+        continue;
+      }
+      const after = html.slice(anchorPattern.lastIndex, Math.min(html.length, anchorPattern.lastIndex + 1800));
+      const snippetMatch = after.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+      const source = normalizeResearchSource({
+        title: researchText(match[2], 240),
+        url: resultUrl,
+        snippet: snippetMatch ? researchText(snippetMatch[1], 1200) : ""
+      }, "DuckDuckGo");
+      if (source && !results.some((item) => item.url === source.url)) results.push(source);
+    }
+    return results;
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function searchWikipedia(query: string): Promise<FlowResearchSource[]> {
+  const url = new URL("https://en.wikipedia.org/w/api.php");
+  url.searchParams.set("action", "query");
+  url.searchParams.set("list", "search");
+  url.searchParams.set("srsearch", query.slice(0, 300));
+  url.searchParams.set("srlimit", "5");
+  url.searchParams.set("format", "json");
+  url.searchParams.set("origin", "*");
+  const payload = await fetchResearchJson(url.href, {
+    headers: { Accept: "application/json", "User-Agent": "SP-FlowResearch/1.0 (https://shawnpita.github.io)" }
+  });
+  const queryData = record(record(payload).query);
+  const items = Array.isArray(queryData.search) ? queryData.search as unknown[] : [];
+  return items.map((item) => {
+    const entry = record(item);
+    const title = researchText(entry.title, 240);
+    return normalizeResearchSource({
+      title,
+      url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_")),
+      snippet: entry.snippet
+    }, "Wikipedia");
+  }).filter((item): item is FlowResearchSource => Boolean(item));
+}
+
+function isMapResearchRequest(prompt: string) {
+  return /\\b(google\\s+maps?|maps?|directions|route|near me|nearby|around me|closest|nearest|places near|restaurants near|hotels near|hospitals near|pharmacies near|shops near|stores near|schools near|universities near|fuel stations near|atms near)\\b/i.test(prompt);
+}
+
+async function searchGooglePlaces(query: string) {
+  const mapUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query.slice(0, 300));
+  if (!GOOGLE_MAPS_API_KEY) {
+    return {
+      provider: "Google Maps search",
+      mapUrl,
+      places: [],
+      note: "Open Google Maps for live place results and directions. Detailed place cards require an optional Google Maps Places API key."
+    };
+  }
+  const payload = await fetchResearchJson("https://places.googleapis.com/v1/places:searchText", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": GOOGLE_MAPS_API_KEY,
+      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.rating,places.websiteUri,places.googleMapsUri,places.types"
+    },
+    body: JSON.stringify({ textQuery: query.slice(0, 300), pageSize: 6 })
+  });
+  const places = Array.isArray(record(payload).places) ? record(payload).places as unknown[] : [];
+  return {
+    provider: "Google Maps Places",
+    mapUrl,
+    places: places.map((item) => {
+      const place = record(item);
+      const displayName = record(place.displayName);
+      return {
+        name: clean(displayName.text || place.id, 160),
+        address: clean(place.formattedAddress, 320),
+        rating: Number(place.rating) || null,
+        website: clean(place.websiteUri, 1000),
+        mapsUrl: clean(place.googleMapsUri, 1600) || mapUrl,
+        types: Array.isArray(place.types) ? place.types.slice(0, 5).map((value) => clean(value, 60)) : []
+      };
+    }),
+    note: places.length ? "Place details were returned by Google Maps Places." : "Google Maps did not return matching place details."
+  };
+}
+
+async function runFlowResearch(prompt: string) {
+  const query = clean(prompt, 500);
+  const [brave, google] = await Promise.all([searchBrave(query), searchGoogleCustom(query)]);
+  let sources: FlowResearchSource[] = brave.length ? brave : google;
+  let provider = brave.length ? "Brave Search" : google.length ? "Google Custom Search" : "";
+  if (!sources.length) {
+    sources = await searchDuckDuckGo(query);
+    if (sources.length) provider = "DuckDuckGo";
+  }
+  if (sources.length < 3) {
+    const wikipedia = await searchWikipedia(query);
+    for (const source of wikipedia) {
+      if (!sources.some((existing) => existing.url === source.url)) sources.push(source);
+    }
+  }
+  const maps = isMapResearchRequest(query) ? await searchGooglePlaces(query) : null;
+  return {
+    query,
+    provider: provider || "No search provider returned results",
+    searchedAt: new Date().toISOString(),
+    sources: sources.slice(0, 10),
+    maps,
+    note: sources.length
+      ? "These are live search matches. Open original pages to verify context and publication dates."
+      : "Live search did not return usable sources; current claims cannot be presented as verified."
+  };
 }
 
 function decodeBase64(input: unknown, maxBytes: number) {
