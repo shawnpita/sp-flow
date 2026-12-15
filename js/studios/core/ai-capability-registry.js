@@ -1,7 +1,7 @@
 // Typed AI capability contracts for project-scoped workflows.
 // Compatibility is decided from both the selected project tools and the selected file.
 export const AI_CAPABILITY_DEFINITIONS = Object.freeze([
-  { id: "chat", label: "Ask project copilot", input: "text+project-context", output: "text", model: "text-llm", tools: [] },
+  { id: "chat", label: "Ask Flow", input: "text+project-context", output: "text", model: "text-llm", tools: [] },
   { id: "improve_prompt", label: "Improve my prompt", input: "text", output: "text", model: "text-llm", tools: [] },
   { id: "classify_image", label: "Classify image objects", input: "bitmap-image", output: "labels", model: "@cf/microsoft/resnet-50", tools: ["IMG", "VFX"], extensions: [".png", ".jpg", ".jpeg", ".webp"] },
   { id: "transcribe_audio", label: "Transcribe audio", input: "audio-file", output: "transcript", model: "@cf/openai/whisper", fallbackModel: "@cf/openai/whisper-large-v3-turbo", tools: ["AUD"], extensions: [".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"] },

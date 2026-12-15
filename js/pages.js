@@ -511,6 +511,8 @@ const roomWorkspaceRoute = {
         toolStackHost: stackHost,
         projectId: pid,
         projectTools: used,
+        appData: data,
+        savedItems: getSavedItems(),
         onFilesUpdated: (files) => refreshFilesUI(files),
         onToast: (message, type) => showToast(message, type)
       });
