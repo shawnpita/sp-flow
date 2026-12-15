@@ -3015,6 +3015,8 @@ export const devShawnChatRoute = {
     const codeViewport = page.querySelector("#flow-code-viewport");
     const researchViewport = page.querySelector("#flow-research-viewport");
     const researchCable = page.querySelector("#flow-research-cable");
+    const researchCablePaths = page.querySelector("#flow-research-cable-paths");
+    const researchCableGrad = page.querySelector("#flow-research-wire-gradient");
     const executionMap = page.querySelector("#flow-execution-map");
     let activeExecutionLog = log;
     let activeExecutionCard = flowCard;
@@ -3024,7 +3026,10 @@ export const devShawnChatRoute = {
       flowScrollArea.scrollLeft += event.deltaY;
       event.preventDefault();
     }, { passive: false });
-    flowScrollArea?.addEventListener("scroll", () => scheduleCableSync(), { passive: true });
+    flowScrollArea?.addEventListener("scroll", () => {
+      scheduleCableSync();
+      scheduleResearchCableSync();
+    }, { passive: true });
     const composer = page.querySelector(".flow-composer");
     let promptDock = page.querySelector("#flow-prompt-dock");
     if (composer && flowLayout && !promptDock) {
@@ -4214,6 +4219,99 @@ export const devShawnChatRoute = {
       });
     };
 
+    let researchCableRaf = 0;
+    const syncResearchCableGeometry = () => {
+      if (!researchCable || !researchCablePaths || !flowCard || !researchViewport) return;
+      const visible = !researchViewport.hidden && flowLayout?.classList.contains("has-research");
+      if (!visible) {
+        researchCable.classList.add("is-standby");
+        researchCablePaths.replaceChildren();
+        return;
+      }
+      const cableRect = researchCable.getBoundingClientRect();
+      const sourceRect = flowCard.getBoundingClientRect();
+      const targetRect = researchViewport.getBoundingClientRect();
+      if (cableRect.width <= 0 || cableRect.height <= 0 || sourceRect.width <= 0 || targetRect.width <= 0) {
+        researchCablePaths.replaceChildren();
+        return;
+      }
+
+      const width = Math.max(1, Math.round(cableRect.width));
+      const height = Math.max(1, Math.round(cableRect.height));
+      researchCable.setAttribute("viewBox", "0 0 " + width + " " + height);
+      const vertical = targetRect.top >= sourceRect.bottom - 3 && targetRect.left < sourceRect.right;
+      let startX; let startY; let endX; let endY;
+      if (vertical) {
+        startX = sourceRect.left + sourceRect.width * 0.5 - cableRect.left;
+        startY = sourceRect.bottom - cableRect.top - 1;
+        endX = targetRect.left + targetRect.width * 0.5 - cableRect.left;
+        endY = targetRect.top - cableRect.top + 1;
+      } else {
+        startX = sourceRect.right - cableRect.left - 1;
+        startY = sourceRect.top + sourceRect.height * 0.5 - cableRect.top;
+        endX = targetRect.left - cableRect.left + 1;
+        endY = targetRect.top + targetRect.height * 0.5 - cableRect.top;
+      }
+      startX = Math.max(1, Math.min(width - 1, startX));
+      endX = Math.max(1, Math.min(width - 1, endX));
+      startY = Math.max(1, Math.min(height - 1, startY));
+      endY = Math.max(1, Math.min(height - 1, endY));
+
+      if (researchCableGrad) {
+        researchCableGrad.setAttribute("gradientUnits", "userSpaceOnUse");
+        researchCableGrad.setAttribute("x1", "0");
+        researchCableGrad.setAttribute("y1", "0");
+        researchCableGrad.setAttribute("x2", vertical ? "0" : String(width));
+        researchCableGrad.setAttribute("y2", vertical ? String(height) : "0");
+      }
+
+      const path = buildFlowCablePath({
+        startX, startY, endX, endY, vertical
+      });
+      const makePath = (className) => {
+        const element = document.createElementNS(SVG_NS, "path");
+        element.setAttribute("d", path);
+        element.setAttribute("class", className);
+        return element;
+      };
+      const makeCircle = (x, y, radius) => {
+        const element = document.createElementNS(SVG_NS, "circle");
+        element.setAttribute("cx", x.toFixed(1));
+        element.setAttribute("cy", y.toFixed(1));
+        element.setAttribute("r", String(radius));
+        element.setAttribute("class", "flow-research-wire-node");
+        return element;
+      };
+      const fragment = document.createDocumentFragment();
+      fragment.append(
+        makePath("flow-research-wire-sheath"),
+        makePath("flow-research-wire-core"),
+        makePath("flow-research-wire-stream"),
+        makeCircle(startX, startY, 3),
+        makeCircle(endX, endY, 3.8)
+      );
+      const packet = document.createElementNS(SVG_NS, "circle");
+      packet.setAttribute("r", "2.8");
+      packet.setAttribute("class", "flow-research-wire-packet");
+      const motion = document.createElementNS(SVG_NS, "animateMotion");
+      motion.setAttribute("dur", "1.45s");
+      motion.setAttribute("repeatCount", "indefinite");
+      motion.setAttribute("path", path);
+      packet.appendChild(motion);
+      fragment.appendChild(packet);
+      researchCablePaths.replaceChildren(fragment);
+      researchCable.classList.remove("is-standby");
+    };
+
+    const scheduleResearchCableSync = () => {
+      if (researchCableRaf) window.cancelAnimationFrame(researchCableRaf);
+      researchCableRaf = window.requestAnimationFrame(() => {
+        researchCableRaf = 0;
+        syncResearchCableGeometry();
+      });
+    };
+
+
     const renderConversation = () => {
       const chat = getActiveConversation();
       if (!chat || !log) return;
@@ -5013,6 +5111,7 @@ export const devShawnChatRoute = {
     const onResize = () => {
       syncKeyboardDock();
       scheduleCableSync();
+      scheduleResearchCableSync();
     };
     const onInputFocus = () => syncKeyboardDock();
     const onInputBlur = () => window.setTimeout(syncKeyboardDock, 180);
@@ -5028,14 +5127,15 @@ export const devShawnChatRoute = {
     window.addEventListener("sp:profile-changed", updateContext);
     let cableObserver = null;
     if (typeof ResizeObserver === "function") {
-      cableObserver = new ResizeObserver(() => scheduleCableSync());
-      [flowLayout, linkedList, flowCard, cableSvg].forEach((el) => { if (el) cableObserver.observe(el); });
+      cableObserver = new ResizeObserver(() => { scheduleCableSync(); scheduleResearchCableSync(); });
+      [flowLayout, linkedList, flowCard, cableSvg, researchCable, researchViewport].forEach((el) => { if (el) cableObserver.observe(el); });
     }
     page._spLifecycle = {
       flush: () => {},
       suspend: () => {},
       destroy: () => {
         if (cableRaf) window.cancelAnimationFrame(cableRaf);
+        if (researchCableRaf) window.cancelAnimationFrame(researchCableRaf);
         cableObserver?.disconnect();
         window.removeEventListener("resize", onResize);
         window.visualViewport?.removeEventListener("resize", onResize);
