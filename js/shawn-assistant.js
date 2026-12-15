@@ -1,12 +1,261 @@
-// js/shawn-assistant.js — Shawn the AI Guide Assistant with 3D Realistic Asset Avatar, Left-Side Speech Guidance, and Dev Chat Page
+// js/shawn-assistant.js — Shawn app-aware assistant, project planner, and navigation guide.
+import { readCache } from "./db.js";
+import { defaultData } from "./data.js";
+import { getActiveProjectId, getProjects, getToolUsage } from "./store.js";
 
-// Resolve the avatar relative to this file, not to the domain root. A root-relative
-// "/assets/..." path breaks on GitHub Pages (the app lives under /sp-flow/) and the
-// image itself sits in public/assets/. This works on Pages, localhost and any base path.
-const SHAWN_AVATAR = new URL(
-  "../public/assets/aistudio/673618b0-5545-43ab-b7c3-752a735a1f7a_removalai_preview_a17b1336.png",
-  import.meta.url
-).href;
+// Use the app images directory, served consistently by GitHub Pages and local hosting.
+const SHAWN_AVATAR = new URL("../images/shawn-avatar.png", import.meta.url).href;
+const SHAWN_AVATAR_FALLBACK = new URL("../images/icon.png", import.meta.url).href;
+
+
+const SHAWN_CATEGORY_TERMS = {
+  AUD: ["audio", "music", "sound", "song", "beat", "remix", "mix", "mixing", "stem", "voice"],
+  VFX: ["vfx", "visual", "motion", "animation", "animate", "shader", "effects"],
+  VID: ["video", "film", "clip", "footage", "editing"],
+  IMG: ["image", "photo", "picture", "thumbnail", "graphic", "background", "retouch"],
+  "3D": ["3d", "blender", "model", "spatial", "render", "mesh"],
+  DEV: ["code", "coding", "website", "web", "programming", "html", "css", "javascript", "developer", "script"],
+  DSN: ["design", "ui", "ux", "layout", "figma", "interface", "mockup"],
+  CLD: ["cloud", "deploy", "hosting", "server", "publish"]
+};
+const SHAWN_CATEGORY_LABELS = {
+  AUD: "audio", VFX: "visual effects", VID: "video", IMG: "image",
+  "3D": "3D", DEV: "development", DSN: "design", CLD: "cloud"
+};
+const SHAWN_ROUTE_LABELS = {
+  home: "Home", explore: "Explore", "explore/saved": "Saved Tools",
+  room: "Studio Room", "room/create": "Create Project", "room/workspace": "Project Workspace",
+  "audio-studio": "Audio Remix Studio", dev: "Dev Lab", "dev/shawn-chat": "Shawn AI Den",
+  profile: "Profile", notifications: "Notifications"
+};
+const SHAWN_STOP_WORDS = new Set([
+  "a","an","and","are","can","could","do","for","from","get","give","help","i","in","is",
+  "it","me","my","of","on","please","should","show","some","that","the","this","to","use",
+  "using","want","what","when","where","which","with","you","your","best","good","right",
+  "find","open","make","build","create","need","tool","tools"
+]);
+function shawnNormalize(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9.+#_-]+/g, " ").trim();
+}
+function shawnTokens(value) {
+  return shawnNormalize(value).split(/\s+/).filter((word) => word && !SHAWN_STOP_WORDS.has(word));
+}
+function rankShawnTools(query, tools = [], usage = {}) {
+  const normalized = shawnNormalize(query);
+  const tokens = shawnTokens(query);
+  if (!Array.isArray(tools)) return [];
+  return tools.map((tool) => {
+    const name = shawnNormalize(tool?.name || "");
+    const id = shawnNormalize(tool?.id || "");
+    const detail = shawnNormalize([
+      tool?.description, tool?.summary, tool?.acceptedFiles,
+      ...(Array.isArray(tool?.tags) ? tool.tags : [])
+    ].filter(Boolean).join(" "));
+    const categories = Array.isArray(tool?.categories) ? tool.categories.map((x) => String(x).toUpperCase()) : [];
+    let score = 0;
+    const reasons = [];
+    if (name && normalized.length > 3 && name.includes(normalized)) {
+      score += 14;
+      reasons.push("name match");
+    }
+    for (const token of tokens) {
+      if (name.split(" ").includes(token)) score += 5;
+      else if (id.includes(token)) score += 2;
+      else if (detail.includes(token)) score += 1;
+    }
+    for (const [code, terms] of Object.entries(SHAWN_CATEGORY_TERMS)) {
+      const matchingTerms = terms.filter((term) => normalized.includes(term));
+      if (categories.includes(code) && matchingTerms.length) {
+        score += 5 + Math.min(3, matchingTerms.length);
+        reasons.push((SHAWN_CATEGORY_LABELS[code] || code) + " category");
+      }
+    }
+    const history = usage?.[tool?.id] || {};
+    if (history.count) score += Math.min(2, Number(history.count) / 5);
+    if (history.lastUsedAt) score += 0.25;
+    return { tool, score, reasons: [...new Set(reasons)], categories: categories.map((x) => SHAWN_CATEGORY_LABELS[x] || x) };
+  }).filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score || Number(b.tool?.createdAt || 0) - Number(a.tool?.createdAt || 0))
+    .slice(0, 3);
+}
+function shawnToolTarget(tool) {
+  const id = String(tool?.id || "").trim();
+  const raw = String(tool?.pageLink || "").replace(/^#/, "");
+  const [route, search = ""] = raw.split("?");
+  const allowedRoutes = new Set(["room/create", "room", "audio-studio", "tool"]);
+  if (id && allowedRoutes.has(route)) {
+    const params = Object.fromEntries(new URLSearchParams(search).entries());
+    params.tool = id;
+    return { route, params, label: tool.name || "Recommended Tool" };
+  }
+  return { route: "room/create", params: id ? { tool: id } : {}, label: tool?.name || "Create Project" };
+}
+function shawnRouteDecision(route, summary) {
+  return {
+    title: "Let's go there",
+    summary,
+    steps: ["Open " + (SHAWN_ROUTE_LABELS[route] || route) + ".", "Continue from that destination."],
+    reason: "I matched your request to an existing SP-Flow route.",
+    target: { route, params: {}, label: SHAWN_ROUTE_LABELS[route] || route }
+  };
+}
+
+/** Offline-capable decision support using SP-Flow's current tool and project data. */
+export function buildShawnDecision(query, context = {}) {
+  const text = shawnNormalize(query);
+  const tools = Array.isArray(context.tools) ? context.tools : [];
+  const projects = Array.isArray(context.projects) ? context.projects : [];
+  const project = context.activeProject || projects[0] || null;
+  const routeName = String(context.routeName || "home");
+  const routeLabel = SHAWN_ROUTE_LABELS[routeName] || routeName.replace(/[/-]/g, " ");
+  const ranked = rankShawnTools(query, tools, context.toolUsage || {});
+  const best = ranked[0] || null;
+
+  if (!text) return {
+    title: "What are you trying to create?",
+    summary: "Describe the result you want. I'll compare it with the SP-Flow tools and suggest a project route.",
+    steps: ["Tell me what you want to make.", "Mention which files you already have.", "I'll recommend a suitable tool and next step."],
+    reason: "I can use the current tool catalogue and projects stored on this device."
+  };
+
+  if (/\b(where am i|what page|what screen|what section|current page)\b/.test(text)) {
+    return {
+      title: "Your current SP-Flow context",
+      summary: "You're on " + routeLabel + "." + (project ? " Current project: " + project.name + "." : " No active project is selected."),
+      steps: ["Available tools: " + tools.length + ".", "Saved projects: " + projects.length + ".",
+        project ? "Current project has " + (project.files || []).length + " attached files." : "Create a project to keep your tools and files together."],
+      reason: "This comes from the active app route and local project data."
+    };
+  }
+
+  if (/\b(my projects|list projects|show projects|project list|recent projects)\b/.test(text)) {
+    const names = projects.slice(0, 5).map((item, index) =>
+      (index + 1) + ". " + String(item.name || "Untitled Project") +
+      ((item.files || []).length ? " — " + item.files.length + " files" : "")
+    );
+    return {
+      title: "Your saved projects",
+      summary: projects.length ? names.join("\n") : "There are no saved projects on this device yet.",
+      steps: projects.length
+        ? ["Continue your latest project or open Studio Room to choose another."]
+        : ["Create a project first.", "Add the tools and files you'll use.", "Your project will appear here."],
+      reason: "Project names and file counts are read locally.",
+      target: projects.length
+        ? { route: "room", params: {}, label: "Studio Room" }
+        : { route: "room/create", params: {}, label: "Create Project" }
+    };
+  }
+
+  if (/\b(new|create|start)\s+(?:a\s+)?(?:new\s+)?(?:project|workspace)\b/.test(text)) {
+    const steps = ["Open project setup.", "Choose a project name and add your source files."];
+    if (best) steps.push("Add " + best.tool.name + " as the starting tool.");
+    steps.push("Save the project, then continue in its workspace.");
+    return {
+      title: "A project-first route",
+      summary: best
+        ? "I'd start with " + best.tool.name + " because it matches the " + (best.categories.join(", ") || "requested") + " part of your brief."
+        : "Create the project before opening a studio tool so your work has somewhere to be saved.",
+      steps,
+      reason: best
+        ? "This suggestion uses the tool name, categories, accepted files and recent local usage."
+        : "I couldn't confidently match a tool, so I'm avoiding a random recommendation.",
+      target: best ? shawnToolTarget(best.tool) : { route: "room/create", params: {}, label: "Create Project" }
+    };
+  }
+
+  if (/\b(continue|resume|return to|last project|recent project)\b/.test(text) ||
+      (/\b(project|workspace)\b/.test(text) && /\b(open|continue|resume)\b/.test(text))) {
+    return project?.id ? {
+      title: "Continue your latest project",
+      summary: "Your latest available project is " + project.name + ".",
+      steps: ["Open its workspace.", "Review its attached tools and files.", "Continue working and save your changes."],
+      reason: "I use the active project when available, otherwise the most recently updated local project.",
+      target: { route: "room/workspace", params: { project: project.id }, label: project.name || "Project Workspace" }
+    } : {
+      title: "No project to resume yet",
+      summary: "I couldn't find a saved project on this device.",
+      steps: ["Create a project.", "Add a tool and your source files.", "Save it to make it available here."],
+      reason: "I checked the local project list.",
+      target: { route: "room/create", params: {}, label: "Create Project" }
+    };
+  }
+
+  const routeCommands = [
+    { pattern: /\b(saved|bookmarks?)\b/, route: "explore/saved", summary: "I'll open the items you've saved." },
+    { pattern: /\b(explore|discover)\b/, route: "explore", summary: "I'll open Explore so you can browse tools and categories." },
+    { pattern: /\b(studio room|room|workspace)\b/, route: "room", summary: "I'll open Studio Room, where you can organise project tools." },
+    { pattern: /\b(dev lab|developer area|development area)\b/, route: "dev", summary: "I'll open Dev Lab." },
+    { pattern: /\b(profile|account settings)\b/, route: "profile", summary: "I'll open your profile." },
+    { pattern: /\b(notifications|alerts)\b/, route: "notifications", summary: "I'll open your notifications." },
+    { pattern: /\b(home|homepage)\b/, route: "home", summary: "I'll return you to Home." }
+  ];
+  const routeCommand = routeCommands.find((item) => item.pattern.test(text));
+  if (routeCommand && /\b(open|go|take|show|visit|navigate|back|return)\b/.test(text)) {
+    return shawnRouteDecision(routeCommand.route, routeCommand.summary);
+  }
+
+  if (best && best.score >= 4) {
+    const alternatives = ranked.slice(1).map((item) => item.tool.name).filter(Boolean);
+    return {
+      title: "Recommended tool: " + best.tool.name,
+      summary: "This is the strongest match in your current SP-Flow tool catalogue.",
+      steps: [
+        "Open " + best.tool.name + " from project setup.",
+        "Add the source files the tool accepts.",
+        "Preview the result, then save or export it."
+      ].concat(alternatives.length ? ["Other possible matches: " + alternatives.join(", ") + "."] : []),
+      reason: best.reasons.length
+        ? "Why: " + best.tool.name + " matched " + best.reasons.join(" and ") + "."
+        : "Why: it matched the wording and details in your tool catalogue.",
+      target: shawnToolTarget(best.tool)
+    };
+  }
+
+  return {
+    title: "Let's narrow it down",
+    summary: "I'm on " + routeLabel + " and can see " + tools.length + " tools and " + projects.length + " saved projects. I couldn't confidently identify the right tool yet.",
+    steps: ["Tell me what you want to produce (a beat, video, image, 3D model or website).", "Tell me which files you have.", "I'll compare those needs with tool categories and accepted file types."],
+    reason: "I prefer asking for a missing requirement instead of recommending an unrelated tool."
+  };
+}
+
+function getShawnContext() {
+  let appData = defaultData, projects = [], toolUsage = {}, activeProjectId = "";
+  try { appData = readCache() || defaultData; } catch { /* use built-in catalogue */ }
+  try { projects = getProjects(); } catch { /* local storage may be unavailable */ }
+  try { activeProjectId = getActiveProjectId(); } catch { /* no active project */ }
+  try { toolUsage = getToolUsage(); } catch { /* usage is optional */ }
+  const activeProject = projects.find((item) => item.id === activeProjectId) || null;
+  let routeName = "home";
+  try { routeName = window.spRouter?.getRoute?.()?.name || (location.hash.replace(/^#/, "").split("?")[0] || "home"); }
+  catch { /* keep home */ }
+  return { routeName, projects, activeProject, tools: Array.isArray(appData?.tools) ? appData.tools : defaultData.tools, toolUsage };
+}
+
+function shawnClosestElement(target, selector) {
+  const element = target instanceof Element ? target : target?.parentElement;
+  return element?.closest?.(selector) || null;
+}
+
+function openShawnTarget(target) {
+  if (!target) return;
+  if (target.route) {
+    if (window.spRouter?.navigate) window.spRouter.navigate(target.route, target.params || {});
+    else {
+      const query = new URLSearchParams(target.params || {}).toString();
+      location.hash = target.route + (query ? "?" + query : "");
+    }
+    return;
+  }
+  if (target.selector) {
+    const element = document.querySelector(target.selector);
+    if (element) {
+      element.classList.add("shawn-highlight-move");
+      element.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      element.focus?.({ preventScroll: true });
+    }
+  }
+}
 
 export function initShawnAssistant() {
   if (document.getElementById("shawn-assistant-root")) return;
@@ -14,22 +263,22 @@ export function initShawnAssistant() {
   const root = document.createElement("div");
   root.id = "shawn-assistant-root";
   root.innerHTML = `
-    <div id="shawn-widget" class="shawn-widget" aria-label="Shawn AI Assistant" role="button" tabindex="0">
+    <div id="shawn-widget" class="shawn-widget" aria-label="Open Shawn AI Assistant" aria-haspopup="dialog" aria-controls="shawn-chat-panel" aria-expanded="false" role="button" tabindex="0">
       <div id="shawn-head" class="shawn-head-3d">
-        <img src="${SHAWN_AVATAR}" alt="Shawn 3D Avatar" class="shawn-avatar-3d-img" />
+        <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Shawn 3D Avatar" class="shawn-avatar-3d-img" decoding="async" />
       </div>
       <div id="shawn-speech-bubble" class="shawn-speech-bubble-left" style="display:none;" aria-live="polite"></div>
     </div>
 
-    <div id="shawn-chat-panel" class="shawn-chat-panel" aria-hidden="true" inert>
+    <div id="shawn-chat-panel" class="shawn-chat-panel" role="dialog" aria-modal="false" aria-labelledby="shawn-chat-title" aria-hidden="true" inert>
       <div class="shawn-chat-header">
         <div class="shawn-chat-title-wrap">
           <div class="shawn-avatar-mini-3d">
-            <img src="${SHAWN_AVATAR}" alt="Shawn" />
+            <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Shawn" decoding="async" />
           </div>
           <div>
-            <h3>Shawn AI Guide</h3>
-            <span class="shawn-chat-subtitle">Step-by-step guidance & click-to-destination</span>
+            <h3 id="shawn-chat-title">Shawn AI Guide</h3>
+            <span id="shawn-chat-context" class="shawn-chat-subtitle">Checking your SP-Flow context…</span>
           </div>
         </div>
         <button type="button" id="shawn-chat-close" class="shawn-chat-close" aria-label="Close chat"><i class="fa-solid fa-xmark"></i></button>
@@ -423,7 +672,7 @@ function setupShawnInteractions() {
   const interactiveSelector = "button, a, [data-go], .hmpg-tool-card, .hmpg-category-item";
   document.addEventListener("pointerenter", (e) => {
     if (window.matchMedia("(max-width: 767px)").matches) return;
-    const target = e.target.closest(interactiveSelector);
+    const target = shawnClosestElement(e.target, interactiveSelector);
     if (!target || target.closest("#shawn-assistant-root")) return;
 
     const useText = getButtonUseDescription(target);
@@ -435,21 +684,36 @@ function setupShawnInteractions() {
 
   document.addEventListener("pointerleave", (e) => {
     if (window.matchMedia("(max-width: 767px)").matches) return;
-    const target = e.target.closest(interactiveSelector);
+    const target = shawnClosestElement(e.target, interactiveSelector);
     if (target && speechBubble) {
       speechBubble.style.display = "none";
     }
   }, true);
 
-  widget.addEventListener("click", async () => {
-    await requestMicrophoneAndOpenChat();
-  });
-
-  chatClose?.addEventListener("click", () => {
+  const openChat = () => {
+    chatPanel.inert = false;
+    chatPanel.removeAttribute("aria-hidden");
+    chatPanel.classList.add("shawn-chat-open");
+    widget.setAttribute("aria-expanded", "true");
+    updateContextLabel();
+    setTimeout(() => chatInput?.focus(), 100);
+  };
+  const closeChat = () => {
     chatPanel.classList.remove("shawn-chat-open");
     chatPanel.inert = true;
     chatPanel.setAttribute("aria-hidden", "true");
+    widget.setAttribute("aria-expanded", "false");
+    widget.focus({ preventScroll: true });
+  };
+  widget.addEventListener("click", openChat);
+  widget.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openChat(); }
   });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && chatPanel.classList.contains("shawn-chat-open")) closeChat();
+  });
+
+  chatClose?.addEventListener("click", closeChat);
 
   const handleSend = () => {
     const text = chatInput?.value?.trim();
@@ -464,6 +728,11 @@ function setupShawnInteractions() {
     if (e.key === "Enter") handleSend();
   });
 
+  window.addEventListener("sp:route-changed", updateContextLabel);
+  window.addEventListener("sp:projects-changed", updateContextLabel);
+  window.addEventListener("sp:data-changed", updateContextLabel);
+  updateContextLabel();
+
   document.querySelectorAll("[data-shawn-ask]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const q = btn.getAttribute("data-shawn-ask");
@@ -474,32 +743,58 @@ function setupShawnInteractions() {
     });
   });
 
-  micBtn?.addEventListener("click", async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      micBtn.classList.add("is-active");
-      appendMessage("Microphone active! I'm listening to your guidance needs.", "assistant");
-      setTimeout(() => stream.getTracks().forEach((t) => t.stop()), 2000);
-    } catch {
-      appendMessage("Microphone unavailable, but you can type or click destinations below!", "assistant");
+  let voiceRecognition = null;
+  micBtn?.setAttribute("aria-label", "Start voice input");
+  micBtn?.setAttribute("aria-pressed", "false");
+  micBtn?.addEventListener("click", () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (voiceRecognition) { try { voiceRecognition.stop(); } catch { /* ignore */ } return; }
+    if (!SpeechRecognition) {
+      appendMessage("Voice dictation is not supported in this browser. Type here or use your device keyboard dictation.", "assistant");
+      return;
     }
+    const voice = new SpeechRecognition();
+    voice.lang = "en-US";
+    voice.interimResults = true;
+    voice.continuous = false;
+    voice.maxAlternatives = 1;
+    let finalText = "";
+    voice.onstart = () => {
+      voiceRecognition = voice;
+      micBtn.classList.add("is-active");
+      micBtn.setAttribute("aria-pressed", "true");
+      micBtn.setAttribute("aria-label", "Stop voice input");
+    };
+    voice.onresult = (event) => {
+      let interim = "";
+      let finalFound = false;
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) { finalText += event.results[i][0].transcript + " "; finalFound = true; }
+        else interim += event.results[i][0].transcript;
+      }
+      if (chatInput) chatInput.value = (finalText + interim).trim();
+      if (finalFound && chatInput?.value.trim()) handleSend();
+    };
+    voice.onerror = (event) => {
+      if (event.error !== "aborted" && event.error !== "no-speech") appendMessage("Voice input failed (" + event.error + "). Please type instead.", "assistant");
+    };
+    voice.onend = () => {
+      voiceRecognition = null;
+      micBtn.classList.remove("is-active");
+      micBtn.setAttribute("aria-pressed", "false");
+      micBtn.setAttribute("aria-label", "Start voice input");
+    };
+    try { voice.start(); }
+    catch { appendMessage("The microphone could not start. Check your browser microphone permissions.", "assistant"); }
   });
 
-  async function requestMicrophoneAndOpenChat() {
+  function requestMicrophoneAndOpenChat() {
     chatPanel.inert = false;
     chatPanel.removeAttribute("aria-hidden");
     chatPanel.classList.add("shawn-chat-open");
+    widget.setAttribute("aria-expanded", "true");
+    updateContextLabel();
     setTimeout(() => chatInput?.focus(), 100);
-
-    try {
-      if (navigator.mediaDevices?.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        micBtn?.classList.add("is-active");
-        stream.getTracks().forEach((t) => t.stop());
-      }
-    } catch {
-      // ignore
-    }
   }
 
   function appendMessage(text, sender) {
@@ -512,31 +807,32 @@ function setupShawnInteractions() {
   }
 
   function processShawnAIResponse(query) {
-    const q = query.toLowerCase();
-    let reply = "I'm routing you to your destination...";
-    let selector = null;
-
-    if (q.includes("project") || q.includes("new") || q.includes("create")) {
-      reply = "Step 1: Click the highlighted 'New Project' button to start your project!";
-      selector = '[data-go="room/create"], .hmpg-hd-bag, [data-page="room/create"]';
-    } else if (q.includes("audio") || q.includes("music") || q.includes("remix")) {
-      reply = "Step 2: Click the highlighted Audio Remix Studio tool card to enter the audio suite.";
-      selector = '[data-tool-id="audio-studio"], [data-go*="audio-studio"]';
-    } else if (q.includes("explore") || q.includes("saved")) {
-      reply = "Explore Hub & Saved: Click the highlighted Explore button to view saved tools.";
-      selector = '[data-action="explore"], [data-page="explore"]';
-    } else if (q.includes("room")) {
-      reply = "Studio Room: Click to open your multi-tool workspace.";
-      selector = '[data-action="heavyduty"], [data-page="room"]';
-    } else {
-      reply = "Check out the Dev Lab / Den section for a dedicated Shawn Chat page, or search tools above!";
-      selector = '#hmpg-search-input';
-    }
-
+    const decision = buildShawnDecision(query, getShawnContext());
+    const details = [decision.title, decision.summary].filter(Boolean);
+    if (decision.steps?.length) details.push("Plan:\n" + decision.steps.map((step, index) => (index + 1) + ". " + step).join("\n"));
+    if (decision.reason) details.push(decision.reason);
     setTimeout(() => {
-      appendMessage(reply, "assistant");
-      if (selector) highlightTargetElement(selector);
-    }, 450);
+      appendMessage(details.join("\n\n"), "assistant");
+      if (decision.target) {
+        const action = document.createElement("button");
+        action.type = "button";
+        action.className = "shawn-chip shawn-decision-open";
+        action.textContent = "Open " + (decision.target.label || "destination");
+        action.addEventListener("click", () => openShawnTarget(decision.target));
+        messagesEl?.appendChild(action);
+        if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+      if (decision.target?.selector) highlightTargetElement(decision.target.selector);
+      updateContextLabel();
+    }, 150);
+  }
+
+  function updateContextLabel() {
+    const label = document.getElementById("shawn-chat-context");
+    if (!label) return;
+    const context = getShawnContext();
+    const route = SHAWN_ROUTE_LABELS[context.routeName] || context.routeName;
+    label.textContent = "On " + route + (context.activeProject?.name ? " · " + context.activeProject.name : "") + " · " + context.tools.length + " tools";
   }
 
   function highlightTargetElement(selector) {
@@ -568,26 +864,26 @@ export const devShawnChatRoute = {
   render: () => `
     <header class="pg-header">
       <button type="button" class="pg-back-btn" data-go="dev" aria-label="Back to Dev"><i class="fa-solid fa-arrow-left"></i></button>
-      <div><h1 class="pg-title">Shawn AI Den Chat</h1><p class="pg-sub">Dedicated dev-room chat & step-by-step navigation guidance</p></div>
+      <div><h1 class="pg-title">Shawn AI Den Chat</h1><p class="pg-sub">App-aware project guidance and tool recommendations</p></div>
     </header>
     <section class="pg-section" style="max-width:760px; margin:0 auto; padding:20px;">
       <div class="pg-card" style="padding:24px; display:flex; flex-direction:column; gap:16px;">
         <div style="display:flex; align-items:center; gap:16px;">
           <div style="width:64px; height:64px; border-radius:50%; background:linear-gradient(135deg,#fc7a00,#ffb347); overflow:hidden; border:2px solid #fff; box-shadow:0 8px 20px rgba(252,122,0,0.3);">
-            <img src="${SHAWN_AVATAR}" alt="Shawn" style="width:120%; height:120%; object-fit:cover; transform:translateY(3px);" />
+            <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Shawn" style="width:120%; height:120%; object-fit:cover; transform:translateY(3px);" />
           </div>
           <div>
             <h2 style="margin:0 0 4px; font-size:20px;">Shawn AI Den Assistant</h2>
-            <p style="margin:0; color:var(--ink-secondary); font-size:13.5px;">Ask questions, inspect app routes, or trigger step-by-step UI highlights.</p>
+            <p id="dev-shawn-context" style="margin:0; color:var(--ink-secondary); font-size:13.5px;">Checking your local context…</p>
           </div>
         </div>
         <hr class="pg-divider" />
-        <div id="dev-shawn-log" style="height:320px; overflow-y:auto; background:rgba(0,0,0,0.04); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:12px;">
-          <div class="shawn-msg assistant"><div class="shawn-msg-text">Welcome to the Den! I am Shawn. Use this dedicated space to plan your next app build steps, test voice/text queries, and jump straight to any studio tool.</div></div>
+        <div id="dev-shawn-log" style="min-height:260px; max-height:460px; overflow-y:auto; background:rgba(0,0,0,0.04); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:12px;" role="log" aria-live="polite">
+          <div class="shawn-msg assistant"><div class="shawn-msg-text">Welcome to the Den. Tell me what you're trying to create, and I'll compare it with your available tools and projects.</div></div>
         </div>
         <div style="display:flex; gap:10px;">
-          <input type="text" id="dev-shawn-input" placeholder="Ask Shawn a guidance question..." style="flex:1; padding:12px 16px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(255,255,255,0.6); font-size:14px; outline:none;" />
-          <button type="button" id="dev-shawn-send" style="padding:0 20px; border-radius:999px; border:none; background:#fc7a00; color:#fff; font-weight:600; cursor:pointer;"><i class="fa-solid fa-paper-plane"></i> Send</button>
+          <input type="text" id="dev-shawn-input" aria-label="Ask Shawn" placeholder="What are you trying to make?" style="flex:1; min-width:0; padding:12px 16px; border-radius:999px; border:1px solid rgba(148,163,184,0.3); background:rgba(255,255,255,0.6); font-size:14px; outline:none;" />
+          <button type="button" id="dev-shawn-send" aria-label="Send request to Shawn" style="padding:0 20px; border-radius:999px; border:none; background:#fc7a00; color:#fff; font-weight:600; cursor:pointer;"><i class="fa-solid fa-paper-plane"></i> Send</button>
         </div>
       </div>
     </section>
@@ -596,27 +892,46 @@ export const devShawnChatRoute = {
     const input = page.querySelector("#dev-shawn-input");
     const send = page.querySelector("#dev-shawn-send");
     const log = page.querySelector("#dev-shawn-log");
-
-    const submit = () => {
-      const val = input?.value?.trim();
-      if (!val || !log) return;
-      const uMsg = document.createElement("div");
-      uMsg.className = "shawn-msg user";
-      uMsg.innerHTML = `<div class="shawn-msg-text">${val}</div>`;
-      log.appendChild(uMsg);
-      input.value = "";
-      log.scrollTop = log.scrollHeight;
-
-      setTimeout(() => {
-        const aMsg = document.createElement("div");
-        aMsg.className = "shawn-msg assistant";
-        aMsg.innerHTML = `<div class="shawn-msg-text">Den Guidance: I've noted "${val}". To proceed, use the top navigation or explore categories to click your destination!</div>`;
-        log.appendChild(aMsg);
-        log.scrollTop = log.scrollHeight;
-      }, 500);
+    const contextLabel = page.querySelector("#dev-shawn-context");
+    const updateContext = () => {
+      const context = getShawnContext();
+      const route = SHAWN_ROUTE_LABELS[context.routeName] || context.routeName;
+      contextLabel.textContent = "On " + route + " · " + context.tools.length + " tools · " + context.projects.length + " projects";
     };
-
+    const submit = () => {
+      const value = input?.value?.trim();
+      if (!value || !log) return;
+      const user = document.createElement("div");
+      user.className = "shawn-msg user";
+      const userText = document.createElement("div");
+      userText.className = "shawn-msg-text";
+      userText.textContent = value;
+      user.appendChild(userText);
+      log.appendChild(user);
+      input.value = "";
+      const decision = buildShawnDecision(value, getShawnContext());
+      const reply = document.createElement("div");
+      reply.className = "shawn-msg assistant";
+      const bubble = document.createElement("div");
+      bubble.className = "shawn-msg-text";
+      bubble.textContent = [decision.title, decision.summary, ...(decision.steps || []), decision.reason].filter(Boolean).join("\n");
+      reply.appendChild(bubble);
+      log.appendChild(reply);
+      if (decision.target) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "shawn-chip shawn-decision-open";
+        button.textContent = "Open " + (decision.target.label || "destination");
+        button.addEventListener("click", () => openShawnTarget(decision.target));
+        log.appendChild(button);
+      }
+      log.scrollTop = log.scrollHeight;
+      updateContext();
+    };
     send?.addEventListener("click", submit);
-    input?.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    input?.addEventListener("keydown", (event) => { if (event.key === "Enter") submit(); });
+    window.addEventListener("sp:projects-changed", updateContext);
+    window.addEventListener("sp:data-changed", updateContext);
+    updateContext();
   }
 };
