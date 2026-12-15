@@ -2850,6 +2850,7 @@ function ensureFlowPageStyles() {
     .flow-research-plan summary { cursor:pointer; color:var(--ink-primary); font-weight:650; }
     .flow-research-plan ul { display:grid; gap:5px; margin:8px 0 2px; padding-left:17px; }
     .flow-research-plan li { overflow-wrap:anywhere; }
+    .flow-research-relevance { display:block; margin-top:7px; color:var(--ink-secondary); font:400 8px/1.45 "Inter",Arial,sans-serif; }
     .flow-research-location { display:grid; gap:7px; margin:10px 12px; padding:13px; border:1px solid rgba(56,189,248,.24); border-radius:16px; background:linear-gradient(135deg,rgba(56,189,248,.07),rgba(167,139,250,.045)); }
     .flow-research-location > strong { color:var(--ink-primary); font:700 10px "Inter",Arial,sans-serif; letter-spacing:.02em; }
     .flow-research-location-name { color:var(--ink-primary); font:650 13px "Inter",Arial,sans-serif; }
@@ -3828,8 +3829,9 @@ export const devShawnChatRoute = {
       header.append(titleWrap, count);
 
       const searchPlan = Array.isArray(state.searchPlan) ? state.searchPlan : [];
+      let planDetails = null;
       if (searchPlan.length) {
-        const planDetails = document.createElement("details");
+        planDetails = document.createElement("details");
         planDetails.className = "flow-research-plan";
         const planSummary = document.createElement("summary");
         planSummary.textContent = "Search plan · " + searchPlan.length + " queries";
@@ -3840,7 +3842,6 @@ export const devShawnChatRoute = {
           planList.appendChild(item);
         });
         planDetails.append(planSummary, planList);
-        researchViewport.appendChild(planDetails);
       }
 
       const status = document.createElement("div");
@@ -3860,7 +3861,10 @@ export const devShawnChatRoute = {
         reference.textContent = "[" + (index + 1) + "]";
         const domain = document.createElement("small");
         domain.textContent = String(source.domain || source.provider || "Web source");
+        const relevance = document.createElement("small");
+        relevance.textContent = source.relevanceScore ? "Relevance " + Math.round(Number(source.relevanceScore)) : "";
         meta.append(reference, domain);
+        if (relevance.textContent) meta.appendChild(relevance);
         const link = makeResearchLink(source.url, String(source.title || "Open source"));
         if (link) {
           const titleText = document.createElement("strong");
@@ -3875,6 +3879,12 @@ export const devShawnChatRoute = {
           const snippet = document.createElement("p");
           snippet.textContent = String(source.snippet);
           card.appendChild(snippet);
+        }
+        if (source.relevanceNote) {
+          const why = document.createElement("small");
+          why.className = "flow-research-relevance";
+          why.textContent = "Why this result: " + String(source.relevanceNote);
+          card.appendChild(why);
         }
         if (source.publishedDate) {
           const date = document.createElement("p");
@@ -3954,7 +3964,9 @@ export const devShawnChatRoute = {
           : "No source records were returned for this request.");
         results.appendChild(empty);
       }
-      researchViewport.append(header, status, results);
+      researchViewport.appendChild(header);
+      if (planDetails) researchViewport.appendChild(planDetails);
+      researchViewport.append(status, results);
       if (state.note) {
         const note = document.createElement("p");
         note.className = "flow-research-note";
