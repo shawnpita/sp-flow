@@ -24,9 +24,9 @@ function assistantEscapeHtml(value) {
 
 const SHAWN_CATEGORY_TERMS = {
   AUD: ["audio", "music", "sound", "song", "beat", "remix", "mix", "mixing", "stem", "voice"],
-  VFX: ["vfx", "visual", "motion", "animation", "animate", "shader", "effects"],
+  VFX: ["vfx", "visual", "motion", "animation", "animate", "shader", "effects", "background removal", "remove background", "cutout", "sticker", "composite"],
   VID: ["video", "film", "clip", "footage", "editing"],
-  IMG: ["image", "photo", "picture", "thumbnail", "graphic", "background", "retouch"],
+  IMG: ["image", "photo", "picture", "thumbnail", "graphic", "background", "retouch", "sticker", "collage"],
   "3D": ["3d", "blender", "model", "spatial", "render", "mesh"],
   DEV: ["code", "coding", "website", "web", "programming", "html", "css", "javascript", "developer", "script"],
   DSN: ["design", "ui", "ux", "layout", "figma", "interface", "mockup"],
