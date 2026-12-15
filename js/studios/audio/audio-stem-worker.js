@@ -1,4 +1,4 @@
-import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.min.mjs";
+import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.wasm.min.mjs";
 
 const SAMPLE_RATE = 44100;
 const N_FFT = 4096;
