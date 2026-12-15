@@ -303,6 +303,17 @@ export function initShawnAssistant() {
   `;
   document.body.appendChild(root);
 
+  // Log the exact URL if the avatar fails and fall back to a known app icon.
+  root.querySelectorAll("[data-shawn-avatar]").forEach((image) => {
+    image.addEventListener("error", () => {
+      const failedUrl = image.currentSrc || image.src;
+      console.error("[Shawn] Avatar failed to load:", failedUrl);
+      if (image.dataset.fallbackApplied === "true") return;
+      image.dataset.fallbackApplied = "true";
+      image.src = SHAWN_AVATAR_FALLBACK;
+    });
+  });
+
   injectShawnStyles();
   setupShawnInteractions();
 }
