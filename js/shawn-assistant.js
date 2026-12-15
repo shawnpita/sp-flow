@@ -2231,6 +2231,110 @@ function ensureFlowPageStyles() {
       .flow-chat-layout.has-code.has-research:not(.has-attached) .flow-code-viewport { grid-column:4; grid-row:1; }
       .flow-chat-layout.has-attached.has-code.has-research .flow-code-viewport { grid-column:4; grid-row:1 / span 3; }
     }
+    /* Flow execution map: preserve the first prompt and stack later executions underneath. */
+    .flow-ai-den-page .flow-chat-section {
+      align-items:flex-start; overflow-x:auto; overflow-y:auto; overscroll-behavior:contain;
+      padding-bottom:190px; scrollbar-width:thin;
+    }
+    .flow-chat-layout {
+      grid-template-columns:minmax(0,760px); grid-template-rows:auto auto;
+      height:auto; min-height:100%; align-content:start; align-items:start;
+    }
+    .flow-chat-layout.has-attached { grid-template-columns:204px 68px minmax(0,760px); }
+    .flow-chat-layout.has-code { grid-template-columns:minmax(0,760px) minmax(400px,520px); gap:16px; }
+    .flow-chat-layout.has-attached.has-code { grid-template-columns:204px 68px minmax(0,760px) minmax(400px,520px); gap:0; }
+    .flow-chat-layout.has-research { grid-template-columns:minmax(0,760px) 44px minmax(400px,500px); gap:0; }
+    .flow-chat-layout.has-attached.has-research { grid-template-columns:204px 68px minmax(0,760px) 44px minmax(400px,500px); gap:0; }
+    .flow-chat-layout.has-code.has-research { grid-template-columns:minmax(0,760px) 44px minmax(400px,500px) minmax(400px,520px); gap:0; }
+    .flow-chat-layout.has-attached.has-code.has-research { grid-template-columns:204px 68px minmax(0,760px) 44px minmax(400px,500px) minmax(400px,520px); gap:0; }
+    .flow-ai-card { height:min(520px,calc(100dvh - 360px)); min-height:300px; max-height:520px; border-radius:32px; }
+    .flow-ai-card-content { padding:20px; }
+    .flow-code-viewport,.flow-research-viewport { height:min(520px,calc(100dvh - 360px)); min-height:300px; border-radius:28px; }
+    .flow-chat-cable {
+      position:absolute !important; z-index:1 !important; inset:0 !important;
+      grid-column:1 / -1 !important; grid-row:1 / -1 !important;
+      width:100% !important; height:100% !important; min-height:0 !important;
+      overflow:visible !important; pointer-events:none !important;
+    }
+    .flow-linked-rail,.flow-ai-card,.flow-research-viewport,.flow-code-viewport,.flow-execution-map { position:relative; z-index:2; }
+    .flow-execution-map {
+      grid-column:1 / -1; grid-row:2; justify-self:center; align-self:start;
+      display:flex; flex-direction:column; gap:18px;
+      width:min(760px,calc(100vw - 72px)); min-width:0; margin:28px 0 180px;
+    }
+    .flow-execution-card {
+      position:relative; display:flex; flex-direction:column; gap:12px;
+      width:100%; min-width:0; padding:20px;
+      border:1px solid rgba(125,211,252,.28); border-radius:28px;
+      color:var(--ink-primary); background:linear-gradient(145deg,rgba(255,255,255,.19),rgba(255,255,255,.09));
+      -webkit-backdrop-filter:blur(24px) saturate(165%); backdrop-filter:blur(24px) saturate(165%);
+      box-shadow:0 14px 36px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.22);
+      animation:flowExecutionArrive .42s cubic-bezier(.16,1,.3,1) both;
+    }
+    .hmpg-dark-mode .flow-execution-card { background:linear-gradient(145deg,rgba(15,23,42,.78),rgba(15,23,42,.58)); border-color:rgba(125,211,252,.2); }
+    .flow-execution-card[data-state="processing"] { border-color:rgba(56,189,248,.58); box-shadow:0 0 24px rgba(56,189,248,.13),inset 0 1px 0 rgba(255,255,255,.18); }
+    .flow-execution-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
+    .flow-execution-heading { display:flex; flex-direction:column; gap:4px; min-width:0; }
+    .flow-execution-kicker { color:#38bdf8; font:750 8px "Inter",Arial,sans-serif; letter-spacing:.16em; }
+    .flow-execution-heading strong { color:var(--ink-primary); font:750 13px "Inter",Arial,sans-serif; }
+    .flow-execution-heading small { color:var(--ink-secondary); font:450 10px/1.45 "Inter",Arial,sans-serif; overflow-wrap:anywhere; }
+    .flow-execution-state { flex:0 0 auto; padding:5px 9px; border:1px solid rgba(56,189,248,.25); border-radius:999px; color:#7dd3fc; background:rgba(56,189,248,.08); font:750 8px "Inter",Arial,sans-serif; letter-spacing:.08em; }
+    .flow-execution-card[data-state="complete"] .flow-execution-state { color:#86efac; border-color:rgba(134,239,172,.22); background:rgba(34,197,94,.08); }
+    .flow-execution-log { display:flex; flex-direction:column; gap:13px; min-width:0; }
+    .flow-execution-log .shawn-msg { max-width:100%; }
+    .flow-execution-log .shawn-msg-text { max-width:min(100%,720px); overflow-wrap:anywhere; }
+    .flow-execution-archive-note { margin:0; padding:10px 14px; color:var(--ink-secondary); font:450 10px/1.5 "Inter",Arial,sans-serif; text-align:center; }
+    @keyframes flowExecutionArrive { from { opacity:0; transform:translateY(18px) scale(.99); filter:blur(4px); } to { opacity:1; transform:translateY(0) scale(1); filter:blur(0); } }
+    .flow-chat-layout.is-pulsing .flow-chat-cable { filter:drop-shadow(0 0 8px rgba(56,189,248,.66)) drop-shadow(0 0 18px rgba(252,122,0,.2)); }
+    @media (max-width:900px) {
+      .flow-chat-layout { grid-template-columns:minmax(0,620px); }
+      .flow-chat-layout.has-attached { grid-template-columns:160px 42px minmax(0,620px); }
+      .flow-chat-layout.has-code { grid-template-columns:minmax(0,620px) minmax(360px,460px); }
+      .flow-chat-layout.has-attached.has-code { grid-template-columns:160px 42px minmax(0,620px) minmax(360px,460px); }
+      .flow-chat-layout.has-research { grid-template-columns:minmax(0,620px) 38px minmax(360px,440px); }
+      .flow-chat-layout.has-attached.has-research { grid-template-columns:160px 42px minmax(0,620px) 38px minmax(360px,440px); }
+      .flow-chat-layout.has-code.has-research { grid-template-columns:minmax(0,620px) 38px minmax(360px,440px) minmax(360px,460px); }
+      .flow-chat-layout.has-attached.has-code.has-research { grid-template-columns:160px 42px minmax(0,620px) 38px minmax(360px,440px) minmax(360px,460px); }
+      .flow-execution-map { width:min(620px,calc(100vw - 48px)); }
+      .flow-chat-cable { width:100% !important; }
+    }
+    @media (max-width:640px) {
+      .flow-ai-den-page .flow-chat-section {
+        padding:6px 12px 180px; overflow-x:auto; overflow-y:auto;
+        align-items:flex-start; -webkit-overflow-scrolling:touch;
+      }
+      .flow-chat-layout {
+        height:auto !important; min-height:calc(100dvh - 210px);
+        grid-template-rows:auto auto; align-content:start; align-items:start;
+        padding-bottom:90px;
+      }
+      .flow-chat-layout.is-fresh {
+        display:flex; height:100% !important; min-height:calc(100dvh - 190px);
+        justify-content:center; padding-bottom:0;
+      }
+      .flow-empty-state { justify-content:flex-start; align-items:center; gap:10px; padding:30px 12px 20px; }
+      .flow-empty-wordmark { font-size:clamp(76px,22vw,108px); }
+      .flow-empty-rotator { width:min(340px,90vw); margin-top:0; }
+      .flow-ai-card { height:clamp(250px,calc(100dvh - 390px),380px); min-height:250px; max-height:none; border-radius:26px; }
+      .flow-ai-card-content { padding:14px; }
+      .flow-chat-log { padding:12px; border-radius:22px; }
+      .flow-code-viewport,.flow-research-viewport { height:clamp(280px,56dvh,420px); min-height:280px; }
+      .flow-execution-map { grid-column:1 / -1; grid-row:4; width:100%; min-width:0; margin:22px 0 190px; gap:13px; }
+      .flow-chat-layout:not(.has-attached) .flow-execution-map { grid-row:2; }
+      .flow-chat-layout:not(.has-attached).has-research .flow-execution-map,
+      .flow-chat-layout:not(.has-attached).has-code .flow-execution-map { grid-row:2; }
+      .flow-execution-card { padding:15px; border-radius:23px; gap:10px; }
+      .flow-execution-log { gap:10px; }
+      .flow-execution-head { gap:8px; }
+      .flow-execution-heading small { font-size:9px; }
+      .flow-execution-state { font-size:7px; padding:4px 7px; }
+      .flow-mode-controls { gap:6px; }
+      .flow-mode-btn { min-height:30px; font-size:10px; padding:6px 8px; }
+      .flow-chat-layout.has-attached .flow-ai-card { grid-row:3; }
+      .flow-chat-layout.has-attached.has-research .flow-ai-card { grid-row:3; }
+      .flow-chat-layout.has-attached.has-research .flow-research-viewport { grid-row:1 / span 3; }
+      .flow-chat-layout.has-attached.has-code.has-research .flow-code-viewport { grid-row:1 / span 3; }
+    }
     @media (prefers-reduced-motion:reduce) {
       .flow-ai-card.is-processing::before,.flow-ai-card.is-completing::before,.flow-processing-status::before,.flow-chat-layout.is-entering *,.flow-chat-layout.is-pulsing *,.flow-ai-den-page.is-background-pulsing::before,.flow-heading-copy h2,.flow-heading-copy h2.is-flowing,.flow-process-label.is-processing::before,.flow-chat-log.is-processing::after,.flow-ai-card.is-switching-next,.flow-ai-card.is-switching-previous,.flow-typing-dot,.flow-empty-wordmark,.flow-empty-rotator span,.flow-cable-stream { animation:none !important; transition:none !important; }
       .flow-empty-rotator span:first-child { opacity:1 !important; transform:none !important; }
@@ -2350,8 +2454,9 @@ export const devShawnChatRoute = {
                 <div id="dev-shawn-log" class="flow-chat-log" role="log" aria-live="polite"></div>
                 <div class="flow-composer">
                   <div class="flow-mode-controls" role="group" aria-label="flow response modes">
-                    <button type="button" class="flow-mode-btn" data-flow-mode="app" aria-pressed="true" title="Let flow use your current SP-Flow page, projects and tool catalogue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Work with in-app</button>
-                    <button type="button" class="flow-mode-btn" data-flow-mode="deepthink" aria-pressed="false" title="Use deeper analysis for complex tasks"><i class="fa-solid fa-brain" aria-hidden="true"></i> DeepThink</button>
+                    <button type="button" class="flow-mode-btn" data-flow-mode="web" aria-pressed="true" title="Use live web sources for factual and current tasks"><i class="fa-solid fa-globe" aria-hidden="true"></i> Web</button>
+                    <button type="button" class="flow-mode-btn" data-flow-mode="app" aria-pressed="false" title="Let Flow use your current SP-Flow page, projects and tool catalogue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Work with in-app</button>
+                    <button type="button" class="flow-mode-btn" data-flow-mode="deepthink" aria-pressed="true" title="Use deeper analysis for complex tasks"><i class="fa-solid fa-brain" aria-hidden="true"></i> DeepThink</button>
                     <button type="button" class="flow-mode-btn" data-flow-mode="flowstate" aria-pressed="false" title="Keep your stated priorities, constraints and resources in focus"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Flow State</button>
                     <button type="button" class="flow-mode-btn" data-flow-mode="innovate" aria-pressed="false" title="Find unexpected directions and turn them into practical project ideas"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Innovate</button>
                   </div>
@@ -2374,6 +2479,7 @@ export const devShawnChatRoute = {
             </svg>
             <aside class="flow-research-viewport" id="flow-research-viewport" aria-label="Live research workspace" hidden></aside>
             <aside class="flow-code-viewport" id="flow-code-viewport" aria-label="Generated code viewport" hidden></aside>
+            <div class="flow-execution-map" id="flow-execution-map" aria-label="Flow execution map"></div>
           </div>
         </section>
       </div>
@@ -2403,14 +2509,16 @@ export const devShawnChatRoute = {
     const codeViewport = page.querySelector("#flow-code-viewport");
     const researchViewport = page.querySelector("#flow-research-viewport");
     const researchCable = page.querySelector("#flow-research-cable");
+    const executionMap = page.querySelector("#flow-execution-map");
+    let activeExecutionLog = log;
+    let activeExecutionCard = flowCard;
     const flowScrollArea = page.querySelector(".flow-chat-section");
     flowScrollArea?.addEventListener("wheel", (event) => {
-      if (!flowLayout?.classList.contains("has-code") && !flowLayout?.classList.contains("has-research")) return;
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-      if (shawnClosestElement(event.target, ".flow-chat-log, .flow-code-pre, .flow-code-tabs, .flow-research-results, .flow-history-menu")) return;
+      if (!event.shiftKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
       flowScrollArea.scrollLeft += event.deltaY;
       event.preventDefault();
     }, { passive: false });
+    flowScrollArea?.addEventListener("scroll", () => scheduleCableSync(), { passive: true });
     const composer = page.querySelector(".flow-composer");
     let promptDock = page.querySelector("#flow-prompt-dock");
     if (composer && flowLayout && !promptDock) {
@@ -2623,7 +2731,7 @@ export const devShawnChatRoute = {
     const STORAGE_KEY = "sp_flow_conversations_v1";
     const MAX_LINKED_CHATS = 5;
     const MAX_STORED_CHATS = 100;
-    const flowModes = { workWithApp: true, deepThink: false, flowState: false, innovate: false };
+    const flowModes = { workWithApp: false, web: true, deepThink: true, flowState: false, innovate: false };
     const makeChatId = () => "flow_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
     const cleanChatTitle = (value) => String(value || "New chat").replace(/\s+/g, " ").trim().slice(0, 48) || "New chat";
     const loadChatState = () => {
@@ -3095,8 +3203,40 @@ export const devShawnChatRoute = {
       targetLog.appendChild(message);
       return bubble;
     };
+    const createExecutionNode = (turnNumber, prompt = "") => {
+      if (!executionMap) return { card: flowCard, log };
+      const card = document.createElement("article");
+      card.className = "flow-execution-card";
+      card.dataset.flowTurn = String(turnNumber);
+      card.dataset.state = "processing";
+      const head = document.createElement("div");
+      head.className = "flow-execution-head";
+      const heading = document.createElement("div");
+      heading.className = "flow-execution-heading";
+      const kicker = document.createElement("span");
+      kicker.className = "flow-execution-kicker";
+      kicker.textContent = "FLOW MAP · EXECUTION " + String(turnNumber).padStart(2, "0");
+      const title = document.createElement("strong");
+      title.textContent = "Processing this prompt";
+      const summary = document.createElement("small");
+      summary.textContent = String(prompt || "").replace(/\s+/g, " ").trim().slice(0, 180);
+      heading.append(kicker, title, summary);
+      const state = document.createElement("span");
+      state.className = "flow-execution-state";
+      state.textContent = "PROCESSING";
+      head.append(heading, state);
+      const turnLog = document.createElement("div");
+      turnLog.className = "flow-execution-log";
+      card.append(head, turnLog);
+      executionMap.appendChild(card);
+      activeExecutionCard = card;
+      activeExecutionLog = turnLog;
+      scheduleCableSync();
+      return { card, log: turnLog };
+    };
     const addTypingIndicator = () => {
-      if (!log || log.querySelector(".flow-typing-indicator")) return;
+      const targetLog = activeExecutionLog || log;
+      if (!targetLog || targetLog.querySelector(".flow-typing-indicator")) return;
       const message = document.createElement("div");
       message.className = "shawn-msg assistant flow-typing-indicator";
       message.setAttribute("role", "status");
@@ -3109,8 +3249,8 @@ export const devShawnChatRoute = {
         bubble.appendChild(dot);
       }
       message.appendChild(bubble);
-      log.appendChild(message);
-      log.scrollTop = log.scrollHeight;
+      targetLog.appendChild(message);
+      targetLog.scrollTop = targetLog.scrollHeight;
     };
     const addMessage = (role, text, chat = getActiveConversation()) => {
       if (!chat) return;
@@ -3120,9 +3260,24 @@ export const devShawnChatRoute = {
       chat.updatedAt = Date.now();
       if (role === "user" && (chat.title === "New chat" || !chat.title)) chat.title = cleanChatTitle(content.length > 48 ? content.slice(0, 45) + "…" : content);
       if (chat.id === activeChatId) {
-        renderBubble(role, content);
-        if (role !== "user") renderCodeWorkspace(chat);
-        log.scrollTop = log.scrollHeight;
+        if (role === "user") {
+          const turnNumber = chat.messages.filter((item) => item.role === "user").length;
+          if (turnNumber <= 1) {
+            activeExecutionLog = log;
+            activeExecutionCard = flowCard;
+          } else {
+            createExecutionNode(turnNumber, content);
+          }
+        }
+        renderBubble(role, content, activeExecutionLog || log);
+        if (role === "assistant") {
+          const state = activeExecutionCard?.querySelector(".flow-execution-state");
+          if (state) state.textContent = "COMPLETE";
+          if (activeExecutionCard?.classList.contains("flow-execution-card")) activeExecutionCard.dataset.state = "complete";
+          renderCodeWorkspace(chat);
+        }
+        if (activeExecutionLog) activeExecutionLog.scrollTop = activeExecutionLog.scrollHeight;
+        scheduleCableSync();
       }
       persistChatState();
       renderHistorySurfaces();
@@ -3136,8 +3291,7 @@ export const devShawnChatRoute = {
         return;
       }
       const cableRect = cableSvg.getBoundingClientRect();
-      const cardRect = flowCard.getBoundingClientRect();
-      if (cableRect.width <= 0 || cableRect.height <= 0 || cardRect.width <= 0 || cardRect.height <= 0) {
+      if (cableRect.width <= 0 || cableRect.height <= 0) {
         cablePaths.replaceChildren();
         return;
       }
@@ -3154,69 +3308,65 @@ export const devShawnChatRoute = {
         grad.setAttribute("y2", isMobileVertical ? String(h) : "0");
       });
 
-      const attachedItems = [...linkedList.querySelectorAll(".flow-linked-item")];
-      const isStandby = attachedItems.length === 0;
-      cableSvg.classList.toggle("is-standby", isStandby);
-      const sourceItems = isStandby ? [linkedList.querySelector(".flow-linked-empty")].filter(Boolean) : attachedItems;
+      const sourceItems = [...linkedList.querySelectorAll(".flow-linked-item")];
+      cableSvg.classList.toggle("is-standby", sourceItems.length === 0);
       if (!sourceItems.length) {
+        cablePaths.replaceChildren();
+        return;
+      }
+      const targetCards = [flowCard, ...(executionMap ? [...executionMap.querySelectorAll(".flow-execution-card")] : [])]
+        .filter((card) => card && card.getClientRects().length);
+      if (!targetCards.length) {
         cablePaths.replaceChildren();
         return;
       }
 
       const frag = document.createDocumentFragment();
-      const count = sourceItems.length;
-      const cardTopRel = cardRect.top - cableRect.top;
-      const cardBottomRel = cardRect.bottom - cableRect.top;
-      const cardMidY = (cardTopRel + cardBottomRel) * 0.5;
-      const cardLeftRel = cardRect.left - cableRect.left;
-      const cardMidX = cardLeftRel + cardRect.width * 0.5;
-      const spreadY = Math.min(44, Math.max(22, cardRect.height * 0.08));
-      const spreadX = Math.min(36, Math.max(18, cardRect.width * 0.08));
+      const makeEl = (tag, attrs = {}) => {
+        const el = document.createElementNS(SVG_NS, tag);
+        Object.entries(attrs).forEach(([key, val]) => el.setAttribute(key, String(val)));
+        return el;
+      };
 
-      sourceItems.forEach((item, index) => {
-        const rect = item.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
-        let sx; let sy; let ex; let ey;
-        if (isMobileVertical) {
-          sx = Math.max(20, Math.min(w - 20, rect.left + rect.width * 0.5 - cableRect.left));
-          sy = rect.bottom - cableRect.top - 1.5;
-          const rawEx = count === 1 ? cardMidX : cardMidX + (index - (count - 1) / 2) * spreadX;
-          ex = Math.max(36, Math.min(w - 36, rawEx));
-          ey = cardTopRel + 1.5;
-        } else {
-          sx = rect.right - cableRect.left - 1.5;
-          sy = rect.top + rect.height * 0.5 - cableRect.top;
-          ex = cardLeftRel + 1.5;
-          const rawEy = count === 1 ? cardMidY : cardMidY + (index - (count - 1) / 2) * spreadY + (index >= 3 ? 24 : 0);
-          ey = Math.max(cardTopRel + 52, Math.min(cardBottomRel - 52, rawEy));
-        }
-        const d = buildFlowCablePath({ startX: sx, startY: sy, endX: ex, endY: ey, vertical: isMobileVertical });
-
-        const makeEl = (tag, attrs = {}) => {
-          const el = document.createElementNS(SVG_NS, tag);
-          Object.entries(attrs).forEach(([key, val]) => el.setAttribute(key, String(val)));
-          return el;
-        };
-
-        frag.appendChild(makeEl("path", { d, class: "flow-cable-sheath" }));
-        frag.appendChild(makeEl("path", { d, class: "flow-cable-core" }));
-        frag.appendChild(makeEl("path", { d, class: "flow-cable-stream" }));
-        frag.appendChild(makeEl("circle", { cx: sx.toFixed(1), cy: sy.toFixed(1), r: "3.4", class: "flow-cable-node" }));
-        frag.appendChild(makeEl("circle", { cx: ex.toFixed(1), cy: ey.toFixed(1), r: "4.1", class: "flow-cable-node" }));
-
-        [0, 0.45].forEach((offset) => {
-          const packet = makeEl("circle", { r: isStandby ? "2.6" : "3.4", class: "flow-cable-packet" });
-          const motion = makeEl("animateMotion", {
-            dur: "0.9s",
-            repeatCount: "indefinite",
-            begin: `${offset + index * 0.15}s`,
-            path: d
-          });
-          packet.appendChild(motion);
-          frag.appendChild(packet);
+      targetCards.forEach((target, targetIndex) => {
+        const targetRect = target.getBoundingClientRect();
+        if (targetRect.width <= 0 || targetRect.height <= 0) return;
+        sourceItems.forEach((item, sourceIndex) => {
+          const sourceRect = item.getBoundingClientRect();
+          if (sourceRect.width <= 0 || sourceRect.height <= 0) return;
+          let sx; let sy; let ex; let ey;
+          if (isMobileVertical) {
+            sx = sourceRect.left + sourceRect.width * 0.5 - cableRect.left;
+            sy = sourceRect.bottom - cableRect.top - 1.5;
+            ex = targetRect.left + targetRect.width * 0.5 - cableRect.left;
+            ey = targetRect.top - cableRect.top + 1.5;
+          } else {
+            sx = sourceRect.right - cableRect.left - 1.5;
+            sy = sourceRect.top + sourceRect.height * 0.5 - cableRect.top;
+            ex = targetRect.left - cableRect.left + 1.5;
+            ey = targetIndex === 0
+              ? targetRect.top + targetRect.height * 0.5 - cableRect.top
+              : targetRect.top + Math.min(34, targetRect.height * 0.28) - cableRect.top;
+          }
+          const d = buildFlowCablePath({ startX: sx, startY: sy, endX: ex, endY: ey, vertical: isMobileVertical });
+          frag.appendChild(makeEl("path", { d, class: "flow-cable-sheath" }));
+          frag.appendChild(makeEl("path", { d, class: "flow-cable-core" }));
+          frag.appendChild(makeEl("path", { d, class: "flow-cable-stream" }));
+          frag.appendChild(makeEl("circle", { cx: sx.toFixed(1), cy: sy.toFixed(1), r: "3.4", class: "flow-cable-node" }));
+          frag.appendChild(makeEl("circle", { cx: ex.toFixed(1), cy: ey.toFixed(1), r: "4.1", class: "flow-cable-node" }));
+          if (targetIndex === 0 || targetIndex === targetCards.length - 1) {
+            const packet = makeEl("circle", { r: "3.1", class: "flow-cable-packet" });
+            const motion = makeEl("animateMotion", {
+              dur: "1.15s",
+              repeatCount: "indefinite",
+              begin: `${sourceIndex * 0.12}s`,
+              path: d
+            });
+            packet.appendChild(motion);
+            frag.appendChild(packet);
+          }
         });
       });
-
       cablePaths.replaceChildren(frag);
     };
     const scheduleCableSync = () => {
@@ -3230,16 +3380,52 @@ export const devShawnChatRoute = {
     const renderConversation = () => {
       const chat = getActiveConversation();
       if (!chat || !log) return;
-      const hasStarted = chat.messages.some((item) => item.role === "user");
+      const turns = [];
+      let currentTurn = null;
+      (chat.messages || []).forEach((item) => {
+        if (item.role === "user") {
+          if (currentTurn) turns.push(currentTurn);
+          currentTurn = [item];
+        } else if (currentTurn) currentTurn.push(item);
+      });
+      if (currentTurn) turns.push(currentTurn);
+      const hasStarted = turns.length > 0;
       flowEmptyState?.setAttribute("aria-hidden", hasStarted ? "true" : "false");
       flowLayout?.classList.toggle("is-fresh", !hasStarted);
       flowLayout?.classList.remove("is-entering");
       if (entryTimer) { window.clearTimeout(entryTimer); entryTimer = null; }
       log.replaceChildren();
-      if (!chat.messages.length) {
-        renderBubble("assistant", "Yo, I'm flow. What's on your mind? We can keep it casual, or get into your SP-Flow work.");
+      executionMap?.replaceChildren();
+      activeExecutionLog = log;
+      activeExecutionCard = flowCard;
+      if (!turns.length) {
+        renderBubble("assistant", "Yo, I'm flow. What's on your mind? We can keep it casual, or get into your SP-Flow work.", log);
       } else {
-        chat.messages.forEach((item) => renderBubble(item.role, item.content));
+        turns[0].forEach((item) => renderBubble(item.role, item.content, log));
+        const maxMapTurns = 20;
+        const visibleTurns = turns.slice(1).slice(-maxMapTurns);
+        if (turns.length > maxMapTurns + 1 && executionMap) {
+          const note = document.createElement("p");
+          note.className = "flow-execution-archive-note";
+          note.textContent = "Earlier executions remain saved in this conversation. Showing the latest " + maxMapTurns + " map nodes.";
+          executionMap.appendChild(note);
+        }
+        visibleTurns.forEach((turn, index) => {
+          const prompt = turn.find((item) => item.role === "user")?.content || "";
+          const offset = Math.max(0, turns.length - maxMapTurns - 1);
+          const node = createExecutionNode(index + 2 + offset, prompt);
+          turn.forEach((item) => renderBubble(item.role, item.content, node.log));
+          const state = node.card?.querySelector(".flow-execution-state");
+          if (state && turn.some((item) => item.role === "assistant")) state.textContent = "COMPLETE";
+          if (node.card) node.card.dataset.state = turn.some((item) => item.role === "assistant") ? "complete" : "processing";
+        });
+      }
+      if (!turns.length) {
+        activeExecutionLog = log;
+        activeExecutionCard = flowCard;
+      } else if (executionMap?.lastElementChild?.classList.contains("flow-execution-card")) {
+        activeExecutionCard = executionMap.lastElementChild;
+        activeExecutionLog = activeExecutionCard.querySelector(".flow-execution-log") || log;
       }
       log.scrollTop = log.scrollHeight;
       renderCodeWorkspace(chat);
@@ -3431,8 +3617,9 @@ export const devShawnChatRoute = {
     };
     const updateModeHint = () => {
       const active = [];
+      if (flowModes.web) active.push("Web mode is on for live sources when a prompt needs them");
       if (flowModes.workWithApp) active.push("Work with in-app is on");
-      if (flowModes.deepThink) active.push("DeepThink is on for more involved tasks");
+      if (flowModes.deepThink) active.push("DeepThink is on for higher-effort answers");
       if (flowModes.flowState) active.push("Flow State will keep your stated priorities and resources in focus");
       if (flowModes.innovate) active.push("Innovate will explore unexpected ideas and possible projects");
       if (modeHint) modeHint.textContent = active.length ? active.join(" · ") + "." : "Quick chat stays quick. Turn on a mode only when you need it.";
@@ -3666,7 +3853,7 @@ export const devShawnChatRoute = {
     };
     const setMode = (button) => {
       const mode = button.dataset.flowMode;
-      const key = mode === "app" ? "workWithApp" : mode === "deepthink" ? "deepThink" : mode === "flowstate" ? "flowState" : mode === "innovate" ? "innovate" : "";
+      const key = mode === "app" ? "workWithApp" : mode === "web" ? "web" : mode === "deepthink" ? "deepThink" : mode === "flowstate" ? "flowState" : mode === "innovate" ? "innovate" : "";
       if (!key) return;
       flowModes[key] = !flowModes[key];
       button.setAttribute("aria-pressed", flowModes[key] ? "true" : "false");
@@ -3685,8 +3872,8 @@ export const devShawnChatRoute = {
         button.className = "shawn-chip shawn-decision-open";
         button.textContent = "Open " + (decision.target.label || "destination");
         button.addEventListener("click", () => openShawnTarget(decision.target));
-        log.appendChild(button);
-        log.scrollTop = log.scrollHeight;
+        (activeExecutionLog || log).appendChild(button);
+        (activeExecutionLog || log).scrollTop = (activeExecutionLog || log).scrollHeight;
         return;
       }
 
@@ -3742,8 +3929,8 @@ export const devShawnChatRoute = {
         }
       });
       card.append(copy, button);
-      log.appendChild(card);
-      log.scrollTop = log.scrollHeight;
+      (activeExecutionLog || log).appendChild(card);
+      (activeExecutionLog || log).scrollTop = (activeExecutionLog || log).scrollHeight;
     };
 
     const buildResearchContext = (research) => {
@@ -3836,7 +4023,7 @@ export const devShawnChatRoute = {
             ...conversation.messages.slice(-15).map((message) => ({ role: message.role, content: message.content }))
           ];
           let researchContext = "";
-          if (shouldUseFlowResearch(value)) {
+          if (flowModes.web && shouldUseFlowResearch(value)) {
             const researchState = {
               visible: true,
               busy: true,
@@ -3889,6 +4076,7 @@ export const devShawnChatRoute = {
             flowModes.workWithApp ? getAssistantAppContext() : null,
             {
               workWithInApp: flowModes.workWithApp,
+              webResearch: flowModes.web,
               deepThink: flowModes.deepThink,
               flowState: flowModes.flowState,
               innovate: flowModes.innovate,
@@ -3899,7 +4087,7 @@ export const devShawnChatRoute = {
           const decision = buildShawnDecision(value, getShawnContext());
           appendAction(decision, value);
         } else {
-          if (shouldUseFlowResearch(value)) {
+          if (flowModes.web && shouldUseFlowResearch(value)) {
             const researchState = {
               visible: true,
               busy: false,
@@ -3928,11 +4116,11 @@ export const devShawnChatRoute = {
         addMessage("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."), conversation);
       } finally {
         sending = false;
-        log.querySelector(".flow-typing-indicator")?.remove();
+        (activeExecutionLog || log).querySelector(".flow-typing-indicator")?.remove();
         finishBeam();
         renderHistorySurfaces();
         if (input) input.focus();
-        log.scrollTop = log.scrollHeight;
+        if (activeExecutionLog) activeExecutionLog.scrollTop = activeExecutionLog.scrollHeight;
         updateContext();
       }
     };
