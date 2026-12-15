@@ -1104,7 +1104,7 @@ export const devShawnChatRoute = {
       <div class="pg-card flow-ai-card" id="flow-ai-card">
         <div class="flow-ai-card-content">
           <div class="flow-chat-heading">
-            <div class="flow-avatar-frame"><img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Flow avatar" /></div>
+            <div class="flow-avatar-frame"><img src="${SHAWN_AVATAR}" data-shawn-avatar alt="flow avatar" /></div>
             <div class="flow-heading-copy">
               <h2>flow</h2>
               <p id="dev-shawn-context">Checking your SP-Flow context…</p>
@@ -1116,18 +1116,18 @@ export const devShawnChatRoute = {
             <div class="shawn-msg assistant"><div class="shawn-msg-text">Yo, I'm flow. What's on your mind? We can keep it casual, or get into your SP-Flow work.</div></div>
           </div>
           <div class="flow-composer">
-            <div class="flow-mode-controls" role="group" aria-label="Flow response modes">
-              <button type="button" class="flow-mode-btn" data-flow-mode="app" aria-pressed="true" title="Let Flow use your current SP-Flow page, projects and tool catalogue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Work with in-app</button>
+            <div class="flow-mode-controls" role="group" aria-label="flow response modes">
+              <button type="button" class="flow-mode-btn" data-flow-mode="app" aria-pressed="true" title="Let flow use your current SP-Flow page, projects and tool catalogue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Work with in-app</button>
               <button type="button" class="flow-mode-btn" data-flow-mode="deepthink" aria-pressed="false" title="Use deeper analysis for complex tasks"><i class="fa-solid fa-brain" aria-hidden="true"></i> DeepThink</button>
               <button type="button" class="flow-mode-btn" data-flow-mode="flowstate" aria-pressed="false" title="Keep your stated priorities, constraints and resources in focus"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Flow State</button>
               <button type="button" class="flow-mode-btn" data-flow-mode="innovate" aria-pressed="false" title="Find unexpected directions and turn them into practical project ideas"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Innovate</button>
             </div>
             <div class="flow-input-row">
-              <input type="text" id="dev-shawn-input" class="flow-input" aria-label="Ask Flow" placeholder="Ask Flow anything — coding, learning, ideas, SP-Flow..." autocomplete="off" />
+              <input type="text" id="dev-shawn-input" class="flow-input" aria-label="Ask flow" placeholder="Ask flow anything — coding, learning, ideas, SP-Flow..." autocomplete="off" />
               <button type="button" id="dev-shawn-send" class="flow-push-btn" aria-label="Push message to Flow"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Push</button>
             </div>
-            <p id="flow-mode-hint" class="flow-mode-hint">Work with in-app is on. Flow can use your current SP-Flow context.</p>
-            <p id="flow-processing-status" class="flow-processing-status" role="status" aria-live="polite" hidden>Flow's on it…</p>
+            <p id="flow-mode-hint" class="flow-mode-hint">Work with in-app is on. flow can use your current SP-Flow context.</p>
+            <p id="flow-processing-status" class="flow-processing-status" role="status" aria-live="polite" hidden>flow's on it…</p>
           </div>
         </div>
       </div>
@@ -1223,7 +1223,7 @@ export const devShawnChatRoute = {
         flowCard?.style.removeProperty("--flow-warm-alpha");
         flowCard?.style.removeProperty("--flow-inner-blur");
         flowCard?.style.removeProperty("--flow-inner-alpha");
-        if (processingStatus) { processingStatus.hidden = true; processingStatus.textContent = "Flow's on it…"; }
+        if (processingStatus) { processingStatus.hidden = true; processingStatus.textContent = "flow's on it…"; }
       }, 1850);
     };
         const startBeam = () => {
@@ -1239,7 +1239,7 @@ export const devShawnChatRoute = {
         flowCard.style.setProperty("--flow-inner-blur", "12px");
         flowCard.style.setProperty("--flow-inner-alpha", ".05");
       }
-      if (processingStatus) { processingStatus.hidden = false; processingStatus.textContent = "Flow's on it…"; }
+      if (processingStatus) { processingStatus.hidden = false; processingStatus.textContent = "flow's on it…"; }
       const startedAt = Date.now();
       if (progressTimer) window.clearInterval(progressTimer);
       progressTimer = window.setInterval(() => {
@@ -1294,13 +1294,16 @@ export const devShawnChatRoute = {
       const title = document.createElement("strong");
       title.textContent = "Ready to build in SP-Flow?";
       const detail = document.createElement("p");
-      detail.textContent = tool.name + " is the closest match in your tool catalogue. Confirm to add it to your current project or create a new project, then continue in Room.";
+      detail.textContent = tool.name + " is the closest match in your tool catalogue. Confirm to add it to your current project or create a new one, then continue in Room. The workspace will only run operations it actually supports.";
       copy.append(title, detail);
 
       const button = document.createElement("button");
       button.type = "button";
       button.className = "flow-action-cta";
-      button.textContent = "Create project & continue";
+      const startingProject = getShawnContext().activeProject;
+      button.textContent = startingProject?.toolIds?.includes(tool.id)
+        ? "Continue in Room"
+        : startingProject ? "Add to project & continue" : "Create project & continue";
       button.addEventListener("click", async () => {
         button.disabled = true;
         button.textContent = "Setting up…";
@@ -1361,7 +1364,7 @@ export const devShawnChatRoute = {
       startBeam();
       try {
         const activeSession = await session();
-        if (!activeSession?.access_token) throw new Error("Sign in with your approved Supabase Admin account in Profile → Admin Dashboard to use Flow.");
+        if (!activeSession?.access_token) throw new Error("Sign in with your approved Supabase Admin account in Profile → Admin Dashboard to use flow.");
         const reply = await requestGeneralAssistantReply(
           history,
           flowModes.workWithApp ? getAssistantAppContext() : null,
