@@ -1314,6 +1314,14 @@ export const devShawnChatRoute = {
     const flowLayout = page.querySelector(".flow-chat-layout");
     const flowPageRoot = page.querySelector(".flow-ai-den-page");
     const codeViewport = page.querySelector("#flow-code-viewport");
+    const flowScrollArea = page.querySelector(".flow-chat-section");
+    flowScrollArea?.addEventListener("wheel", (event) => {
+      if (!flowLayout?.classList.contains("has-code")) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      if (event.target instanceof Element && event.target.closest(".flow-chat-log, .flow-code-pre, .flow-code-tabs, .flow-history-menu")) return;
+      flowScrollArea.scrollLeft += event.deltaY;
+      event.preventDefault();
+    }, { passive: false });
     const composer = page.querySelector(".flow-composer");
     let promptDock = page.querySelector("#flow-prompt-dock");
     if (composer && flowLayout && !promptDock) {
@@ -1733,7 +1741,7 @@ export const devShawnChatRoute = {
       if (event.target.closest("#flow-history-menu, #flow-menu-toggle")) return;
       closeHistoryMenu();
     });
-        const pulseFlowBackdrop = () => {
+    const pulseFlowBackdrop = () => {
       if (!flowLayout && !flowPageRoot) return;
       if (pulseTimer) window.clearTimeout(pulseTimer);
       flowLayout?.classList.remove("is-pulsing");
