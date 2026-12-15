@@ -561,12 +561,20 @@ function cleanFileMime(value: unknown) {
   return clean(value, 100).toLowerCase();
 }
 
-function extractModelText(input: unknown) {
+function extractModelText(input: unknown, maxChars = 18_000) {
   const value = record(input);
   const choices = Array.isArray(value.choices) ? value.choices : [];
   const first = record(choices[0]);
   const message = record(first.message);
-  return clean(value.response || message.content || "", 18_000);
+  return clean(value.response || message.content || "", maxChars);
+}
+
+function isCodeGenerationRequest(prompt: string) {
+  const value = String(prompt || "").toLowerCase();
+  if (!value.trim()) return false;
+  const technicalTarget = /\b(code|coding|program|script|app|application|website|web site|web app|frontend|front-end|backend|back-end|api|component|function|database|html|css|javascript|typescript|react|vue|svelte|node|python|sql|three\.js|game|tool|plugin|extension|software|debug|bug|error|refactor|repository|repo|terminal|runtime|browser preview)\b/;
+  const buildVerb = /\b(build|create|write|generate|implement|develop|program|code|debug|fix|refactor|edit|update|integrate|make)\b/;
+  return technicalTarget.test(value) && buildVerb.test(value);
 }
 
 function normalizeJsonCandidate(value: unknown) {
@@ -650,6 +658,26 @@ Deno.serve(async (request: Request) => {
         "For greetings, reactions, acknowledgements and other simple social messages, respond like a normal person with a short natural phrase. Do not turn casual conversation into a formal analysis or a workflow report.\n\n" +
         appInstructions + "\n\n" + depthInstructions + "\n\n" + flowStateInstructions + "\n\n" + innovationInstructions + "\n\n" + researchInstructions + "\n\n" +
         "Be honest about uncertainty. Do not invent sources, citations, capabilities, exact project data, or completed actions."
+      const latestPrompt = messages[messages.length - 1]?.content || "";
+      if (isCodeGenerationRequest(latestPrompt)) {
+        const codeSystem = systemPrompt + "\n\nYou are also operating in Flow's dedicated software-engineering mode. Prefer complete, runnable implementations over fragments. When a task spans multiple files, return each complete file in its own fenced code block with the exact relative file path as a heading. Keep imports, filenames and APIs consistent across files. Include setup and run commands where needed, explain assumptions, and do not claim to have executed or tested code unless an execution tool actually did so. For large applications, prioritize a coherent working foundation and clearly identify any remaining implementation stages instead of silently truncating output. Do not omit essential code with ellipses or placeholders.";
+        let codeResult;
+        try {
+          codeResult = await callCloudflare(CODE_MODEL, {
+            messages: [{ role: "system", content: codeSystem }, ...messages],
+            max_tokens: 6000,
+            temperature: 0.18
+          });
+        } catch (codeError) {
+          const status = codeError instanceof ProviderError ? codeError.status : 0;
+          if (status === 429 || (status > 0 && status < 500)) throw codeError;
+          const fallback = await runTextModel([{ role: "system", content: codeSystem }, ...messages], 3000);
+          return json({ ok: true, reply: fallback.text, model: fallback.model, fallbackUsed: true, codeMode: true }, 200, corsState.headers);
+        }
+        const codeReply = extractModelText(codeResult, 48_000);
+        if (!codeReply) throw new ProviderError("The coding model returned an empty response.", 502);
+        return json({ ok: true, reply: codeReply, model: CODE_MODEL, fallbackUsed: false, codeMode: true }, 200, corsState.headers);
+      }
       const result = await runTextModel([{ role: "system", content: systemPrompt }, ...messages], deepThink ? 2400 : innovate ? 2000 : 1800);
       return json({ ok: true, reply: result.text, model: result.model, fallbackUsed: result.fallbackUsed }, 200, corsState.headers);
     }
