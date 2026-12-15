@@ -9,6 +9,7 @@ const ADMIN_EMAILS = (Deno.env.get("SP_FLOW_ADMIN_EMAILS") || "")
   .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
 const IMAGE_MODEL = "@cf/microsoft/resnet-50";
 const AUDIO_MODEL = "@cf/openai/whisper";
+const AUDIO_FALLBACK_MODEL = "@cf/openai/whisper-large-v3-turbo";
 const SENTIMENT_MODEL = "@cf/huggingface/distilbert-sst-2-int8";
 const EMBEDDING_MODEL = "@cf/google/embeddinggemma-300m";
 const rateBuckets = new Map();
@@ -323,10 +324,26 @@ Deno.serve(async (request: Request) => {
       const mime = cleanFileMime(body.mimeType);
       if (!mime.startsWith("audio/")) return json({ ok: false, error: "Choose an audio file. Video and other file types cannot be sent to the transcription model." }, 415, corsState.headers);
       const bytes = decodeBase64(body.audioBase64, 4 * 1024 * 1024);
-      const result = await callCloudflare(AUDIO_MODEL, bytes, mime || "application/octet-stream");
-      const transcript = clean(record(result).text || record(result).transcription || "", 18_000);
+      let result: Record<string, unknown>;
+      let usedModel = AUDIO_MODEL;
+      let fallbackUsed = false;
+      try {
+        result = record(await callCloudflare(AUDIO_MODEL, bytes, mime || "application/octet-stream"));
+      } catch (error) {
+        const status = error instanceof ProviderError ? error.status : 0;
+        if (status === 429 || (status > 0 && status < 500)) throw error;
+        // Whisper Large v3 Turbo is a second ASR model with the same audio-to-text task contract.
+        result = record(await callCloudflare(AUDIO_FALLBACK_MODEL, {
+          audio: Array.from(bytes),
+          task: "transcribe"
+        }));
+        usedModel = AUDIO_FALLBACK_MODEL;
+        fallbackUsed = true;
+      }
+      const transcriptionInfo = record(result.transcription_info);
+      const transcript = clean(result.text || result.transcription || transcriptionInfo.text || "", 18_000);
       if (!transcript) return json({ ok: false, error: "The transcription model returned no readable transcript." }, 502, corsState.headers);
-      return json({ ok: true, action, reply: transcript, result, model: AUDIO_MODEL }, 200, corsState.headers);
+      return json({ ok: true, action, reply: transcript, result, model: usedModel, fallbackUsed }, 200, corsState.headers);
     }
 
     if (action === "classify_image") {
