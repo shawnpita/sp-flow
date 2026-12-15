@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  getProjectFileKind, getCompatibleAIActions, splitTextIntoChunks, cosineSimilarity
+  getProjectFileKind, getCompatibleAIActions, splitTextIntoChunks, cosineSimilarity, canFitProjectIndex
 } from "../js/studios/core/ai-capability-registry.js";
 
 const actionIds = (categories, file) => getCompatibleAIActions(categories, file).map((item) => item.id);
@@ -44,4 +44,10 @@ test("chunking is bounded and overlaps adjacent chunks", () => {
 test("cosine similarity ranks matching vectors and rejects incompatible vectors", () => {
   assert.ok(cosineSimilarity([1, 0], [0.9, 0.1]) > cosineSimilarity([1, 0], [0, 1]));
   assert.equal(cosineSimilarity([1, 2], [1]), 0);
+});
+
+test("project vector index stays within its 250-passage cap when a file is reindexed", () => {
+  assert.equal(canFitProjectIndex(240, 12, 12, 250), true);
+  assert.equal(canFitProjectIndex(245, 0, 12, 250), false);
+  assert.equal(canFitProjectIndex(250, 12, 12, 250), true);
 });
