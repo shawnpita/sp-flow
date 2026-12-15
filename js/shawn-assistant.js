@@ -1263,6 +1263,17 @@ export const devShawnChatRoute = {
     const log = page.querySelector("#dev-shawn-log");
     const contextLabel = page.querySelector("#dev-shawn-context");
     const flowCard = page.querySelector("#flow-ai-card");
+    const flowLayout = page.querySelector(".flow-chat-layout");
+    const composer = page.querySelector(".flow-composer");
+    let promptDock = page.querySelector("#flow-prompt-dock");
+    if (composer && flowLayout && !promptDock) {
+      promptDock = document.createElement("div");
+      promptDock.className = "flow-prompt-dock";
+      promptDock.id = "flow-prompt-dock";
+      composer.parentElement?.removeChild(composer);
+      promptDock.appendChild(composer);
+      flowCard?.after(promptDock);
+    }
     const modeHint = page.querySelector("#flow-mode-hint");
     const processingStatus = page.querySelector("#flow-processing-status");
     const historyMenu = page.querySelector("#flow-history-menu");
@@ -1330,6 +1341,8 @@ export const devShawnChatRoute = {
     let progressTimer = null;
     let decelerationTimer = null;
     let completionTimer = null;
+    let pulseTimer = null;
+    let entryTimer = null;
 
     const renderBubble = (role, text, targetLog = log) => {
       const message = document.createElement("div");
@@ -1358,6 +1371,10 @@ export const devShawnChatRoute = {
     const renderConversation = () => {
       const chat = getActiveConversation();
       if (!chat || !log) return;
+      const hasStarted = chat.messages.some((item) => item.role === "user");
+      flowLayout?.classList.toggle("is-fresh", !hasStarted);
+      flowLayout?.classList.remove("is-entering");
+      if (entryTimer) { window.clearTimeout(entryTimer); entryTimer = null; }
       log.replaceChildren();
       if (!chat.messages.length) {
         renderBubble("assistant", "Yo, I'm flow. What's on your mind? We can keep it casual, or get into your SP-Flow work.");
@@ -1385,14 +1402,18 @@ export const devShawnChatRoute = {
             card.className = "flow-linked-item";
             const open = document.createElement("button");
             open.type = "button";
+            open.className = "flow-linked-open";
             open.dataset.flowOpenChat = item.id;
-            open.style.cssText = "display:block;width:100%;padding:0;border:0;background:transparent;text-align:left;color:inherit;cursor:pointer;";
+            open.setAttribute("aria-label", "Open connected chat: " + item.title);
+            const label = document.createElement("span");
+            label.className = "flow-linked-label";
+            label.textContent = "CONNECTED CHAT";
             const title = document.createElement("strong");
             title.textContent = item.title;
             const meta = document.createElement("small");
             const last = item.messages[item.messages.length - 1]?.content || "No messages yet";
             meta.textContent = formatChatTime(item.updatedAt) + " · " + String(last).slice(0, 48);
-            open.append(title, meta);
+            open.append(label, title, meta);
             const unlink = document.createElement("button");
             unlink.type = "button";
             unlink.className = "flow-linked-unlink";
@@ -1462,6 +1483,18 @@ export const devShawnChatRoute = {
       menuToggle?.setAttribute("aria-expanded", open ? "true" : "false");
     };
     const closeHistoryMenu = () => openHistoryMenu(false);
+    const animateFlowEntry = () => {
+      if (!flowLayout || !flowLayout.classList.contains("is-fresh")) return false;
+      flowLayout.classList.remove("is-fresh", "is-entering");
+      void flowLayout.offsetWidth;
+      flowLayout.classList.add("is-entering");
+      if (entryTimer) window.clearTimeout(entryTimer);
+      entryTimer = window.setTimeout(() => {
+        flowLayout.classList.remove("is-entering");
+        entryTimer = null;
+      }, 1250);
+      return true;
+    };
     const startNewChat = () => {
       if (sending) return;
       createConversation();
@@ -1514,7 +1547,19 @@ export const devShawnChatRoute = {
       if (event.target.closest("#flow-history-menu, #flow-menu-toggle")) return;
       closeHistoryMenu();
     });
-        const finishBeam = () => {
+        const pulseFlowBackdrop = () => {
+      if (!flowLayout) return;
+      if (pulseTimer) window.clearTimeout(pulseTimer);
+      flowLayout.classList.remove("is-pulsing");
+      void flowLayout.offsetWidth;
+      flowLayout.classList.add("is-pulsing");
+      pulseTimer = window.setTimeout(() => {
+        flowLayout.classList.remove("is-pulsing");
+        pulseTimer = null;
+      }, 900);
+    };
+    const finishBeam = () => {
+      pulseFlowBackdrop();
       if (progressTimer) { window.clearInterval(progressTimer); progressTimer = null; }
       if (decelerationTimer) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
       if (completionTimer) { window.clearTimeout(completionTimer); completionTimer = null; }
@@ -1681,12 +1726,16 @@ export const devShawnChatRoute = {
       if (!value || !log || sending) return;
       const conversation = getActiveConversation();
       if (!conversation) return;
+      const isFirstPrompt = !conversation.messages.some((message) => message.role === "user");
+      if (isFirstPrompt) animateFlowEntry();
       input.value = "";
       addMessage("user", value, conversation);
 
       const quickReply = getFlowQuickReply(value);
       if (quickReply) {
+        startBeam();
         addMessage("assistant", quickReply, conversation);
+        window.setTimeout(finishBeam, 360);
         return;
       }
 
