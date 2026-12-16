@@ -453,6 +453,10 @@ export function buildAssistantResearchContext(research) {
     subject: research.subject || "",
     aliases: research.aliases || [],
     searchPlan: research.searchPlan || [],
+    searchType: research.searchType || "",
+    platform: research.platform || "",
+    exactMatchCount: Number(research.exactMatchCount) || 0,
+    discoveryMatchCount: Number(research.discoveryMatchCount) || 0,
     provider: research.provider || "",
     searchedAt: research.searchedAt || "",
     sources: records,
@@ -4219,6 +4223,18 @@ export const devShawnChatRoute = {
           renderCodeWorkspace(chat);
         }
         if (activeExecutionLog) activeExecutionLog.scrollTop = activeExecutionLog.scrollHeight;
+        if (role === "user") {
+          requestAnimationFrame(() => {
+            const section = flowScrollArea;
+            const card = activeExecutionCard;
+            if (!section || !card || !section.isConnected || !card.isConnected) return;
+            const sectionRect = section.getBoundingClientRect();
+            const cardRect = card.getBoundingClientRect();
+            const centeredTop = section.scrollTop + cardRect.top - sectionRect.top -
+              Math.max(0, (section.clientHeight - cardRect.height) / 2);
+            section.scrollTo({ top: Math.max(0, centeredTop), behavior: "smooth" });
+          });
+        }
         scheduleCableSync();
       }
       persistChatState();
@@ -5201,7 +5217,14 @@ export const devShawnChatRoute = {
               return "ATTACHED CHAT RESOURCE — " + item.title + "\n" + excerpt;
             }).join("\n\n");
           const historyLimit = Math.max(1, 15 - attachmentMessages.length);
-          const savedMemories = await searchFlowMemory(typedValue).catch(() => []);
+          // Simple factual lookups do not need a separate memory round-trip.
+          // Keep retrieval for longer requests and prompts that depend on saved app context.
+          const needsMemoryContext = typedValue.length > 38 ||
+            shouldUseFlowAppContext(typedValue) ||
+            /\b(remember|memory|my preferences|my project|my projects)\b/i.test(typedValue);
+          const savedMemories = needsMemoryContext
+            ? await searchFlowMemory(typedValue).catch(() => [])
+            : [];
           const memoryReference = savedMemories.slice(0, 6).map((item) =>
             String(item.title || "Saved memory") + ": " + String(item.content || "").slice(0, 800)
           ).join("\n");
