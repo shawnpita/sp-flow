@@ -5,6 +5,7 @@ import { getActiveProjectId, getProjects, getToolUsage, getProfile, getSavedItem
 import { getFlowAgentIdentity, searchFlowMemory, planFlowActions, executeFlowAction } from "./studios/core/flow-agent-client.js";
 
 let resolvedFlowRole = "";
+let resolvedFlowRoleAt = 0;
 let flowRoleRequest = null;
 async function resolveFlowAIMode(forceRefresh = false) {
   const active = await session();
@@ -13,16 +14,18 @@ async function resolveFlowAIMode(forceRefresh = false) {
     setSupabaseAdminActive(false);
     return "member";
   }
-  if (!forceRefresh && resolvedFlowRole) return resolvedFlowRole;
+  if (!forceRefresh && resolvedFlowRole && Date.now() - resolvedFlowRoleAt < 60000) return resolvedFlowRole;
   if (!flowRoleRequest) {
     flowRoleRequest = getFlowAgentIdentity()
       .then((identity) => {
         resolvedFlowRole = identity && identity.isAdmin === true ? "admin" : "member";
+        resolvedFlowRoleAt = Date.now();
         setSupabaseAdminActive(resolvedFlowRole === "admin");
         return resolvedFlowRole;
       })
       .catch(() => {
         resolvedFlowRole = "member";
+        resolvedFlowRoleAt = Date.now();
         setSupabaseAdminActive(false);
         return "member";
       })
@@ -2248,6 +2251,9 @@ function ensureFlowPageStyles() {
     .flow-research-source a:hover { text-decoration:underline; }
     .flow-research-source strong { display:block; font:700 11px/1.45 "Inter",Arial,sans-serif; }
     .flow-research-source p { margin:7px 0 0; color:var(--ink-secondary); font:400 10px/1.55 "Inter",Arial,sans-serif; overflow-wrap:anywhere; }
+    .flow-research-fulltext { margin-top:9px; padding-top:8px; border-top:1px solid rgba(148,163,184,.14); color:var(--ink-secondary); font:450 10px/1.6 "Inter",Arial,sans-serif; }
+    .flow-research-fulltext summary { cursor:pointer; color:#7dd3fc; font-weight:700; }
+    .flow-research-fulltext p { white-space:pre-wrap; max-height:260px; overflow:auto; }
     .flow-research-map { padding:12px; border:1px solid rgba(167,139,250,.24); border-radius:17px; background:rgba(139,92,246,.055); }
     .flow-research-map > strong { display:block; margin-bottom:7px; color:var(--ink-primary); font:750 11px "Inter",Arial,sans-serif; }
     .flow-research-map > a { display:inline-flex; align-items:center; gap:6px; color:#a5b4fc; font:700 10px "Inter",Arial,sans-serif; text-decoration:none; }
@@ -3939,6 +3945,16 @@ export const devShawnChatRoute = {
           date.textContent = "Published / indexed: " + String(source.publishedDate);
           card.appendChild(date);
         }
+        if (source.fullText) {
+          const full = document.createElement("details");
+          full.className = "flow-research-fulltext";
+          const summary = document.createElement("summary");
+          summary.textContent = "Read extracted page text";
+          const body = document.createElement("p");
+          body.textContent = String(source.fullText);
+          full.append(summary, body);
+          card.appendChild(full);
+        }
         results.appendChild(card);
       });
 
@@ -5256,8 +5272,8 @@ export const devShawnChatRoute = {
           );
           addMessage("assistant", reply, conversation);
           const decision = buildShawnDecision(typedValue || value, getShawnContext());
-          appendAction(decision, typedValue || value, useInAppContext);
           const needsActions = /\b(create|set up|start|open|navigate|attach|remember|save this|save to memory|delete memory|read (?:this|that)|fetch|publish announcement)\b/i.test(typedValue || value);
+          if (!needsActions) appendAction(decision, typedValue || value, useInAppContext);
           if (needsActions) {
             try {
               const plan = await planFlowActions(typedValue || value, getAssistantAppContext());
