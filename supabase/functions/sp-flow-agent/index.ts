@@ -1,7 +1,6 @@
 const APP_ORIGIN = "https://shawnpita.github.io";
 const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const CF_ACCOUNT = Deno.env.get("CLOUDFLARE_ACCOUNT_ID") || "";
 const CF_TOKEN = Deno.env.get("CLOUDFLARE_API_TOKEN") || "";
 const MODEL = Deno.env.get("SP_FLOW_AI_MODEL") || "@cf/google/gemma-4-26b-a4b-it";
@@ -197,13 +196,20 @@ async function executeTool(name, args, user, token, admin) {
     return { ok: true, result: { service, url: url.href, data: JSON.parse((await r.text()).slice(0, 18000)) } };
   }
   if (name === "admin.publish_announcement") {
-    if (!SERVICE_ROLE_KEY) throw new Error("Supabase service role key is not configured for the admin announcement tool.");
     const title = clean(args.title, 140), body = clean(args.body, 4000);
     if (!title || !body) throw new Error("Announcement title and body are required.");
-    const r = await fetchWithTimeout(PROJECT_URL + "/rest/v1/flow_ai_announcements", { method: "POST", headers: { apikey: SERVICE_ROLE_KEY, Authorization: "Bearer " + SERVICE_ROLE_KEY, "Content-Type": "application/json", Prefer: "return=representation" }, body: JSON.stringify({ created_by: user.id, title, body, status: "published", published_at: new Date().toISOString() }) });
-    if (!r.ok) throw new Error("Announcement could not be published.");
-    const data = await r.json();
-    return { ok: true, result: Array.isArray(data) ? data[0] : data };
+    const r = await fetchWithTimeout(PROJECT_URL + "/rest/v1/rpc/publish_flow_ai_announcement", {
+      method: "POST",
+      headers: { apikey: ANON_KEY, Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_title: title, p_body: body })
+    });
+    if (!r.ok) {
+      const detail = await r.text().catch(() => "");
+      throw new Error(detail.includes("administrator role claim")
+        ? "Publishing announcements requires the Supabase administrator role claim."
+        : "The administrator announcement could not be published.");
+    }
+    return { ok: true, result: await r.json() };
   }
   throw new Error("No executor is registered for this action.");
 }
