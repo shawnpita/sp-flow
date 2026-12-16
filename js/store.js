@@ -80,7 +80,7 @@ export function setSupabaseAdminActive(flag) {
   const next = Boolean(flag);
   if (supabaseAdminActive !== next) { supabaseAdminActive = next; window.dispatchEvent(new CustomEvent("sp:profile-changed", { detail: getProfile() })); }
 }
-export const isAdminProfile = (sbSess = null) => Boolean(supabaseAdminActive || getProfile().isAdminLocal || String(sbSess?.user?.app_metadata?.role || "").toLowerCase() === "admin");
+export const isAdminProfile = (sbSess = null) => Boolean(supabaseAdminActive || String(sbSess?.user?.app_metadata?.role || "").toLowerCase() === "admin");
 export const isMemberProfile = (sbSess = null, profileOverride = null) => {
   if (sbSess || supabaseAdminActive) return true;
   const profile = profileOverride && typeof profileOverride === "object" ? profileOverride : getProfile();
