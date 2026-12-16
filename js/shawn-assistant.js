@@ -415,7 +415,8 @@ export function shouldUseFlowResearch(prompt) {
   const personOrEntityLookup = /\b(who\s+is|whois|who's|what do you know about|find out about|look into|profile of|biography|biography of|public figure|content creator|creator|musician|artist|influencer|company profile|about the company)\b/i.test(value) ||
     /\b(find|look for|identify|tell me what you can find)\b.*\b(person|creator|artist|musician|profile|account|username|handle|influencer|public figure)\b/i.test(value);
   const identifierLookup = /(?:^|\s)@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*(?:\s|$)/i.test(value);
-  if (explicitResearch.test(value) || personOrEntityLookup || identifierLookup) return true;
+  const spacedIdentifierLookup = /^@?[a-z][a-z0-9._-]{2,24}\s+\d{2,8}$/i.test(value);
+  if (explicitResearch.test(value) || personOrEntityLookup || identifierLookup || spacedIdentifierLookup) return true;
   const technicalBuild = /\b(build|create|write|generate|implement|develop|debug|fix|refactor|edit|update|integrate|install|upgrade|use)\b/i.test(value);
   const technicalLookup = /\b(react|next\.js|vue|svelte|angular|node(?:\.js)?|npm|vite|webpack|typescript|javascript|three\.js|supabase|firebase|cloudflare|api|sdk|library|framework|package|dependency|documentation|docs|stack trace|error|bug|version|compatibility)\b/i.test(value);
   if (technicalBuild && technicalLookup) return true;
