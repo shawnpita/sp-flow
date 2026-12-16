@@ -26,11 +26,15 @@ function getWorker() {
 
     if (message.type === "progress") {
       item.stage = message.stage || item.stage;
+      if (message.stage === "model-ready") item.metrics.modelLoadMs = Number(message.elapsedMs) || 0;
+      if (message.stage === "stft-ready") item.metrics.stftMs += Number(message.elapsedMs) || 0;
+      if (message.stage === "inference-ready") item.metrics.inferenceMs += Number(message.elapsedMs) || 0;
       item.onProgress?.(message);
       return;
     }
 
     if (message.type === "chunk") {
+      const mergeStartedAt = performance.now();
       try {
         const weights = new Float32Array(message.weights);
         for (const name of item.sources) {
@@ -50,6 +54,7 @@ function getWorker() {
           item.weights[message.start + sample] += weights[sample];
         }
         item.chunksReceived++;
+        item.metrics.mergeMs += performance.now() - mergeStartedAt;
         item.onProgress?.({
           stage: "merge",
           chunk: item.chunksReceived,
@@ -84,7 +89,14 @@ function getWorker() {
         item.resolve({
           model: "scnet",
           sampleRate: message.sampleRate,
-          stems: item.stems
+          stems: item.stems,
+          metrics: {
+            ...(message.metrics || {}),
+            ...item.metrics,
+            totalElapsedMs: performance.now() - item.startedAt,
+            audioDurationMs: (item.totalLength / message.sampleRate) * 1000,
+            realTimeFactor: (performance.now() - item.startedAt) / Math.max(1, (item.totalLength / message.sampleRate) * 1000)
+          }
         });
       } catch (error) {
         item.reject(error);
@@ -148,7 +160,9 @@ export function separateSCNetInBrowser(channels, onProgress = null) {
       totalLength,
       chunkCount,
       chunksReceived: 0,
-      stage: "startup"
+      stage: "startup",
+      startedAt: performance.now(),
+      metrics: { modelLoadMs: 0, stftMs: 0, inferenceMs: 0, mergeMs: 0 }
     });
     try {
       getWorker().postMessage({
