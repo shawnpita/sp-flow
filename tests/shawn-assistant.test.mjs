@@ -112,6 +112,9 @@ test("devShawnChatRoute belongs to the dev parent tab and does not hide navigati
 test("Flow research intent detects handles and natural person lookups without requiring a literal search command", () => {
   assert.equal(shouldUseFlowResearch("remiboi494"), true);
   assert.equal(shouldUseFlowResearch("@remiboi494"), true);
+  assert.equal(shouldUseFlowResearch("remiboy 494"), true);
+  assert.equal(shouldUseFlowResearch("who is remiboy 494"), true);
+  assert.equal(shouldUseFlowResearch("who is Max Verstappen"), false);
   assert.equal(shouldUseFlowResearch("whois shawnpita from Uganda SPENA"), true);
   assert.equal(shouldUseFlowResearch("tell me what you can find about this creator"), true);
   assert.equal(shouldUseFlowResearch("search for jazz guitar techniques"), true);
