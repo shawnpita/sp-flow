@@ -38,8 +38,12 @@ const send = (id, type, fields = {}, transfer = []) => {
 };
 
 async function getSession(id) {
-  if (modelSession) return modelSession;
+  if (modelSession) {
+    send(id, "progress", { stage: "model-ready", elapsedMs: 0, cached: true, executionProvider: activeExecutionProvider });
+    return modelSession;
+  }
 
+  const modelStartedAt = performance.now();
   send(id, "progress", { stage: "model" });
   ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/";
   ort.env.wasm.simd = true;
@@ -76,6 +80,12 @@ async function getSession(id) {
     throw new Error("The SCNet model does not expose the expected spectrogram/separated tensors.");
   }
   modelSession = nextSession;
+  send(id, "progress", {
+    stage: "model-ready",
+    elapsedMs: performance.now() - modelStartedAt,
+    cached: false,
+    executionProvider: activeExecutionProvider
+  });
   return modelSession;
 }
 
@@ -213,9 +223,12 @@ async function separateJob(job) {
     throw new Error("The source audio is empty or has mismatched channels.");
   }
 
+  const workerStartedAt = performance.now();
   const session = await getSession(id);
   const totalLength = left.length;
   const chunkCount = Math.max(1, Math.ceil((totalLength - CHUNK_SIZE) / STRIDE) + 1);
+  let totalStftMs = 0;
+  let totalInferenceMs = 0;
 
   for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
     const start = chunkIndex * STRIDE;
@@ -232,10 +245,19 @@ async function separateJob(job) {
       total: chunkCount
     });
 
+    const stftStartedAt = performance.now();
     const leftStft = stft(leftPad);
     const rightStft = stft(rightPad);
     const modelInput = makeModelInput(leftStft, rightStft);
     const inputTensor = new ort.Tensor("float32", modelInput.data, modelInput.dims);
+    const stftMs = performance.now() - stftStartedAt;
+    totalStftMs += stftMs;
+    send(id, "progress", {
+      stage: "stft-ready",
+      chunk: chunkIndex + 1,
+      total: chunkCount,
+      elapsedMs: stftMs
+    });
 
     send(id, "progress", {
       stage: "inference",
@@ -244,11 +266,20 @@ async function separateJob(job) {
     });
 
     let result;
+    const inferenceStartedAt = performance.now();
     try {
       result = await session.run({ spectrogram: inputTensor });
     } finally {
       inputTensor.dispose?.();
     }
+    const inferenceMs = performance.now() - inferenceStartedAt;
+    totalInferenceMs += inferenceMs;
+    send(id, "progress", {
+      stage: "inference-ready",
+      chunk: chunkIndex + 1,
+      total: chunkCount,
+      elapsedMs: inferenceMs
+    });
 
     const separated = result?.separated;
     const frameCount = leftStft.nFrames;
@@ -299,7 +330,19 @@ async function separateJob(job) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
-  send(id, "done", { model: "scnet", executionProvider: activeExecutionProvider, sampleRate: SAMPLE_RATE, totalLength });
+  send(id, "done", {
+    model: "scnet",
+    executionProvider: activeExecutionProvider,
+    sampleRate: SAMPLE_RATE,
+    totalLength,
+    metrics: {
+      workerElapsedMs: performance.now() - workerStartedAt,
+      stftMs: totalStftMs,
+      inferenceMs: totalInferenceMs,
+      chunkCount,
+      modelCached: totalStftMs >= 0 && !Number.isNaN(totalStftMs)
+    }
+  });
   activeJobId = null;
 }
 
