@@ -87,7 +87,7 @@ const registry = [
   { name: "memory.delete", role: "member", execution: "server", description: "Delete the current user's memory." },
   { name: "browser.read", role: "member", execution: "server", description: "Read a public HTTPS webpage through Jina Reader." },
   { name: "api.get", role: "member", execution: "server", description: "GET from a fixed public API: github_repo, github_issues, openlibrary_search or restcountries." },
-  { name: "admin.publish_announcement", role: "admin", execution: "server", description: "Publish an SP-Flow announcement. Admin only." }
+  { name: "admin.publish_announcement", role: "admin", execution: "server", description: "Send an SP-Flow push announcement to opted-in members. Admin only." }
 ];
 const allowedRoutes = ["home", "explore", "explore/saved", "room", "room/create", "room/workspace", "audio-studio", "dev", "dev/shawn-chat", "profile", "notifications"];
 
@@ -129,9 +129,14 @@ function validateSteps(raw, context, admin) {
       if (!["github_repo", "github_issues", "openlibrary_search", "restcountries"].includes(service)) continue;
       args = { service, owner: clean(a.owner, 60), repo: clean(a.repo, 100), query: clean(a.query, 200), name: clean(a.name, 100), limit: Math.min(20, Math.max(1, Number(a.limit) || 8)) };
     } else if (name === "admin.publish_announcement") {
-      const title = clean(a.title, 140), body = clean(a.body, 3500);
-      if (!title || !body) continue;
-      args = { title, body };
+      const title = clean(a.title, 80), body = clean(a.body, 240);
+      const kind = clean(a.kind || "announcements", 24);
+      const audience = clean(a.audience || "interested", 16);
+      const pushKinds = ["announcements", "new-tools", "studio", "audio", "maintenance", "account"];
+      if (title.length < 3 || body.length < 3 || !pushKinds.includes(kind) || !["all", "interested"].includes(audience)) continue;
+      const url = clean(a.url || "#notifications", 180);
+      if (/^(?:https?:|javascript:|data:|\/\/)/i.test(url)) continue;
+      args = { title, body, kind, audience, url };
     }
     steps.push({ id: crypto.randomUUID(), tool: name, args, label: clean(item.label || spec.description, 150), explanation: clean(item.explanation, 240), execution: spec.execution, role: spec.role, confirmation: spec.execution === "server" || name === "app.create_project" || name === "app.attach_tool" || name === "app.open_route" });
   }
@@ -196,20 +201,23 @@ async function executeTool(name, args, user, token, admin) {
     return { ok: true, result: { service, url: url.href, data: JSON.parse((await r.text()).slice(0, 18000)) } };
   }
   if (name === "admin.publish_announcement") {
-    const title = clean(args.title, 140), body = clean(args.body, 4000);
-    if (!title || !body) throw new Error("Announcement title and body are required.");
-    const r = await fetchWithTimeout(PROJECT_URL + "/rest/v1/rpc/publish_flow_ai_announcement", {
+    const title = clean(args.title, 80), body = clean(args.body, 240);
+    const kind = clean(args.kind || "announcements", 24);
+    const audience = clean(args.audience || "interested", 16);
+    const pushKinds = ["announcements", "new-tools", "studio", "audio", "maintenance", "account"];
+    if (title.length < 3 || body.length < 3 || !pushKinds.includes(kind) || !["all", "interested"].includes(audience)) {
+      throw new Error("The announcement does not match the push notification limits.");
+    }
+    const url = clean(args.url || "#notifications", 180);
+    if (/^(?:https?:|javascript:|data:|\\/\\/)/i.test(url)) throw new Error("Use an SP-Flow route for the notification destination.");
+    const response = await fetchWithTimeout(PROJECT_URL + "/functions/v1/sp-push", {
       method: "POST",
       headers: { apikey: ANON_KEY, Authorization: "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_title: title, p_body: body })
-    });
-    if (!r.ok) {
-      const detail = await r.text().catch(() => "");
-      throw new Error(detail.includes("administrator role claim")
-        ? "Publishing announcements requires the Supabase administrator role claim."
-        : "The administrator announcement could not be published.");
-    }
-    return { ok: true, result: await r.json() };
+      body: JSON.stringify({ action: "broadcast", title, body, kind, audience, url })
+    }, 25000);
+    const result = obj(await response.json().catch(() => ({})));
+    if (!response.ok || result.ok !== true) throw new Error(clean(result.error || "The push announcement could not be delivered.", 400));
+    return { ok: true, result };
   }
   throw new Error("No executor is registered for this action.");
 }
