@@ -483,6 +483,7 @@ async function searchBingRss(query: string): Promise<FlowResearchSource[]> {
 
 type SocialHandleSearch = {
   handle: string;
+  displayHandle: string;
   platform: string;
   domains: string[];
 };
@@ -490,7 +491,9 @@ type SocialHandleSearch = {
 const SOCIAL_PROFILE_DOMAINS = [
   "instagram.com", "tiktok.com", "x.com", "twitter.com", "youtube.com",
   "facebook.com", "roblox.com", "twitch.tv", "github.com", "reddit.com",
-  "snapchat.com", "soundcloud.com", "threads.net", "pinterest.com"
+  "snapchat.com", "soundcloud.com", "threads.net", "pinterest.com",
+  "spotify.com", "bandcamp.com", "audiomack.com", "boomplay.com", "audius.co",
+  "musicbrainz.org", "music.apple.com"
 ];
 
 const SOCIAL_PLATFORMS: Array<{ name: string; pattern: RegExp; domains: string[] }> = [
@@ -505,6 +508,10 @@ const SOCIAL_PLATFORMS: Array<{ name: string; pattern: RegExp; domains: string[]
   { name: "Reddit", pattern: /\breddit\b/i, domains: ["reddit.com"] },
   { name: "Snapchat", pattern: /\bsnapchat\b/i, domains: ["snapchat.com"] },
   { name: "SoundCloud", pattern: /\bsoundcloud\b/i, domains: ["soundcloud.com"] },
+  { name: "Spotify", pattern: /\bspotify\b/i, domains: ["spotify.com"] },
+  { name: "Bandcamp", pattern: /\bbandcamp\b/i, domains: ["bandcamp.com"] },
+  { name: "Audiomack", pattern: /\baudiomack\b/i, domains: ["audiomack.com"] },
+  { name: "Boomplay", pattern: /\bboomplay\b/i, domains: ["boomplay.com"] },
   { name: "Threads", pattern: /\bthreads\b/i, domains: ["threads.net"] },
   { name: "Pinterest", pattern: /\bpinterest\b/i, domains: ["pinterest.com"] }
 ];
@@ -542,25 +549,33 @@ function extractSocialHandleSearch(prompt: string): SocialHandleSearch | null {
     .replace(/\s+/g, " ")
     .trim();
 
-  const match = targetText.match(/^([a-z0-9][a-z0-9._-]{1,29})$/i);
+  // Creators sometimes display handles with a spaced numeric suffix (e.g.
+  // "remiboy 494") even when the profile slug is "remiboy494".
+  const match = targetText.match(/^([a-z0-9][a-z0-9._-]{1,24})(?:\s+(\d{2,8}))?$/i);
   if (!match) return null;
-  const handle = match[1];
+  const displayHandle = targetText;
+  const handle = (match[1] + (match[2] || "")).toLowerCase();
+  if (handle.length > 30) return null;
   const handleHasIdentifierShape = /[\d._-]/.test(handle);
   if (!handleHasIdentifierShape && !explicitHandle && !platform) return null;
 
   return {
     handle,
-    platform: platform?.name || "Social platforms",
+    displayHandle,
+    platform: platform?.name || "Social and music platforms",
     domains: platform?.domains || SOCIAL_PROFILE_DOMAINS
   };
 }
 
-function researchSourceMentionsExactHandle(source: FlowResearchSource, handle: string) {
+function researchSourceMentionsExactHandle(source: FlowResearchSource, handle: string, displayHandle = handle) {
   let url = source.url || "";
   try { url = decodeURIComponent(url); } catch { /* keep the encoded URL */ }
   const haystack = [source.title, url, source.snippet].join(" ").toLowerCase();
-  const tokens: string[] = haystack.match(/[a-z0-9][a-z0-9._-]*/g) || [];
-  return tokens.includes(handle.toLowerCase());
+  const normalized = " " + haystack.replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim() + " ";
+  const canonical = handle.toLowerCase();
+  const display = displayHandle.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  return normalized.includes(" " + canonical + " ") ||
+    (display !== canonical && normalized.includes(" " + display + " "));
 }
 
 function researchSourceIsOnAllowedDomain(source: FlowResearchSource, domains: string[]) {
@@ -574,64 +589,85 @@ function researchSourceIsOnAllowedDomain(source: FlowResearchSource, domains: st
 
 async function runSocialHandleResearch(search: SocialHandleSearch) {
   const exactQuery = '"' + search.handle + '"';
-  const domainQuery = exactQuery + " (" + search.domains.map((domain) => "site:" + domain).join(" OR ") + ")";
+  const displayQuery = '"' + search.displayHandle + '"';
   const candidates: FlowResearchSource[] = [];
+  const providers = new Set<string>();
   const add = (items: FlowResearchSource[]) => {
     for (const item of items) {
-      if (!candidates.some((existing) => existing.url === item.url)) candidates.push(item);
+      if (!item || candidates.some((existing) => existing.url === item.url)) continue;
+      candidates.push(item);
+      providers.add(item.provider);
     }
   };
+  const searchEveryProvider = async (query: string) => {
+    const [brave, google, duckduckgo, bing] = await Promise.all([
+      searchBrave(query),
+      searchGoogleCustom(query),
+      searchDuckDuckGo(query),
+      searchBingRss(query)
+    ]);
+    return [...brave, ...google, ...duckduckgo, ...bing];
+  };
 
-  const [braveExact, googleExact] = await Promise.all([
-    searchBrave(exactQuery),
-    searchGoogleCustom(exactQuery)
+  // Search the compact slug and the spacing supplied by the user concurrently.
+  const exactRuns = await Promise.all([
+    searchEveryProvider(exactQuery),
+    displayQuery === exactQuery ? Promise.resolve([]) : searchEveryProvider(displayQuery)
   ]);
-  add(braveExact);
-  add(googleExact);
+  exactRuns.forEach(add);
 
   const currentMatches = () => candidates.filter((source) =>
     researchSourceIsOnAllowedDomain(source, search.domains) &&
-    researchSourceMentionsExactHandle(source, search.handle)
+    researchSourceMentionsExactHandle(source, search.handle, search.displayHandle)
   );
 
-  if (currentMatches().length < 4) {
-    const [braveTargeted, googleTargeted, duckduckgoTargeted, bingTargeted] = await Promise.all([
-      searchBrave(domainQuery),
-      searchGoogleCustom(domainQuery),
-      searchDuckDuckGo(domainQuery),
-      searchBingRss(domainQuery)
-    ]);
-    add(braveTargeted);
-    add(googleTargeted);
-    add(duckduckgoTargeted);
-    add(bingTargeted);
+  // Small artists may be indexed through streaming pages, music credits or
+  // event listings rather than a directly indexed Instagram profile.
+  if (currentMatches().length < 2) {
+    const discoveryQueries = [
+      '"' + search.handle + '" (artist OR musician OR creator OR music)',
+      '"' + search.displayHandle + '" (Instagram OR music OR artist OR musician)'
+    ];
+    const discoveryRuns = await Promise.all(discoveryQueries.map(searchEveryProvider));
+    discoveryRuns.forEach(add);
   }
 
-  const sources = currentMatches().slice(0, 10);
-  const providerNames = [...new Set(sources.map((source) => source.provider))];
-  const hasExactMatches = sources.length > 0;
-  const displayHandle = "@" + search.handle;
+  const exactProfiles = currentMatches().slice(0, 8);
+  const exactUrls = new Set(exactProfiles.map((source) => source.url));
+  const discoverySources = rankResearchSources(
+    candidates.filter((source) => !exactUrls.has(source.url)),
+    search.handle + " " + search.displayHandle + " artist musician creator music"
+  ).slice(0, 8);
+  const sources = [...exactProfiles, ...discoverySources].slice(0, 12);
+  const hasExactMatches = exactProfiles.length > 0;
+  const hasDiscovery = discoverySources.length > 0;
+  const displayName = "@" + search.handle;
   const emptyMessage = hasExactMatches
     ? ""
-    : "No indexed public pages matched the exact handle " + displayHandle + ". That does not prove the account does not exist; it may be private, new, renamed, or not indexed.";
+    : hasDiscovery
+      ? "No exact public social profile was indexed for " + displayName + ". Flow found related public pages, but those pages do not verify the Instagram account."
+      : "No useful indexed public pages matched " + displayName + ". The account may still exist if it is new, private, renamed, or not indexed.";
+  const note = hasExactMatches
+    ? "Exact public profile candidates are listed first. Related music and creator pages follow as discovery leads. A matching handle alone does not prove ownership or authenticity; open the original profile to verify it."
+    : hasDiscovery
+      ? "No exact social-profile match was found. These are discovery leads from public music, artist and creator references, not proof that a page belongs to this account."
+      : emptyMessage + " Flow will not invent the person's identity, biography, follower count or activity.";
 
   return {
-    query: search.handle,
+    query: search.displayHandle,
     target: search.handle,
     searchType: "social_handle",
     platform: search.platform,
-    exactMatchCount: sources.length,
-    provider: providerNames.length ? providerNames.join(" + ") : "Targeted public social-profile search",
+    exactMatchCount: exactProfiles.length,
+    discoveryMatchCount: discoverySources.length,
+    provider: [...providers].join(" + ") || "Targeted public social and music search",
     searchedAt: new Date().toISOString(),
     sources,
     maps: null,
     emptyMessage,
-    note: hasExactMatches
-      ? "These are public indexed pages containing an exact handle match. A matching handle alone does not prove account ownership or authenticity; open the original profile to verify it."
-      : emptyMessage + " Flow will not guess the person's identity, bio, follower count, or activity."
+    note
   };
 }
-
 
 async function searchWikipedia(query: string): Promise<FlowResearchSource[]> {
   const url = new URL("https://en.wikipedia.org/w/api.php");
@@ -930,9 +966,59 @@ async function semanticallyReviewResearch(plan: FlowResearchPlan, sources: FlowR
 }
 
 
+function isQuickResearchLookup(prompt: string) {
+  const value = clean(prompt, 500).trim();
+  return value.length > 0 && value.length <= 150 && (
+    /^(?:who\s+is|whois|who's|what\s+is|what's|when\s+did|where\s+is)\b/i.test(value) ||
+    /^@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*$/i.test(value) ||
+    /^@?[a-z][a-z0-9._-]{2,24}\s+\d{2,8}$/i.test(value)
+  );
+}
+
 async function runFlowResearch(prompt: string) {
-  const plan = await planFlowResearch(prompt);
-  const queries = uniqueResearchStrings(plan.queries, 6);
+  const socialHandle = extractSocialHandleSearch(prompt);
+  if (socialHandle) {
+    const socialResearch = await runSocialHandleResearch(socialHandle);
+    if (socialResearch.sources.length) {
+      return {
+        query: normalizeResearchQuery(prompt),
+        originalPrompt: clean(prompt, 500),
+        intent: "person",
+        subjectType: "person",
+        subject: socialHandle.handle,
+        aliases: [socialHandle.displayHandle],
+        searchPlan: [
+          '"' + socialHandle.handle + '"',
+          '"' + socialHandle.displayHandle + '"',
+          '"' + socialHandle.handle + '" artist musician creator music'
+        ],
+        provider: socialResearch.provider,
+        searchedAt: socialResearch.searchedAt,
+        searchType: socialResearch.searchType,
+        platform: socialResearch.platform,
+        exactMatchCount: socialResearch.exactMatchCount,
+        discoveryMatchCount: socialResearch.discoveryMatchCount,
+        sources: socialResearch.sources,
+        publicLocation: null,
+        maps: null,
+        emptyMessage: socialResearch.emptyMessage,
+        note: socialResearch.note
+      };
+    }
+    // A failed handle lookup is not proof that the person or account is absent.
+    // Continue with the broader planner rather than returning a false negative.
+  }
+
+  const quickLookup = isQuickResearchLookup(prompt);
+  // Straightforward entity lookups need evidence, not a second model call to
+  // write a research plan. Keep the multi-provider search and local relevance rank.
+  const plan = quickLookup ? fallbackFlowResearchPlan(prompt) : await planFlowResearch(prompt);
+  const queries = quickLookup
+    ? uniqueResearchStrings([
+        '"' + plan.subject + '"',
+        plan.subject + (plan.subjectType === "person" ? " biography official profile" : " overview")
+      ], 2)
+    : uniqueResearchStrings(plan.queries, 6);
   const sources: FlowResearchSource[] = [];
   const providers: string[] = [];
   const addSources = (items: FlowResearchSource[]) => {
@@ -943,8 +1029,6 @@ async function runFlowResearch(prompt: string) {
     }
   };
 
-  // Search semantic variants across every configured/free provider. Exact handle
-  // matches are useful signals, but never a hard filter on other relevant evidence.
   const providerRuns = await Promise.all(queries.map(async (query) => {
     const [brave, google, duckduckgo, bing] = await Promise.all([
       searchBrave(query),
@@ -956,16 +1040,20 @@ async function runFlowResearch(prompt: string) {
   }));
   providerRuns.forEach(addSources);
 
-  if (plan.subjectType === "person" || plan.intent === "organization" || plan.intent === "general") {
+  if (!quickLookup && (plan.subjectType === "person" || plan.intent === "organization" || plan.intent === "general")) {
     addSources(await searchWikipedia(plan.subject + (plan.subjectType === "person" ? " biography" : "")));
   }
 
   const rankingQuery = [plan.subject, ...plan.aliases, ...queries.slice(0, 3)].join(" ");
   const locallyRanked = rankResearchSources(sources, rankingQuery);
-  const reviewed = await semanticallyReviewResearch(plan, locallyRanked);
+  const reviewed = quickLookup
+    ? { sources: locallyRanked, publicLocation: null as Record<string, unknown> | null }
+    : await semanticallyReviewResearch(plan, locallyRanked);
   const maps = isMapResearchRequest(prompt) ? await searchGooglePlaces(prompt) : null;
-  const rankedSources = reviewed.sources.slice(0, 16);
-  const fullPageResults = await Promise.all(rankedSources.slice(0, 3).map((source) => readResearchPage(source)));
+  const rankedSources = reviewed.sources.slice(0, quickLookup ? 10 : 16);
+  const fullPageResults = quickLookup
+    ? []
+    : await Promise.all(rankedSources.slice(0, 3).map((source) => readResearchPage(source)));
   const finalSources = rankedSources.map((source, index) => ({
     ...source,
     ...(fullPageResults[index] ? { fullText: fullPageResults[index] } : {})
@@ -985,7 +1073,9 @@ async function runFlowResearch(prompt: string) {
     publicLocation: reviewed.publicLocation,
     maps,
     note: finalSources.length
-      ? "Flow expanded the request into multiple queries, searched available providers, semantically ranked related evidence, and attempted full-page extraction for the top three sources. Extracted text may still be incomplete; open original sources to verify authorship, context and dates."
+      ? quickLookup
+        ? "Flow ran a quick multi-provider lookup and ranked the returned indexed evidence locally. Open original sources to verify names, dates and current details."
+        : "Flow expanded the request into multiple queries, searched available providers, semantically ranked related evidence, and attempted full-page extraction for the top three sources. Extracted text may still be incomplete; open original sources to verify authorship, context and dates."
       : "The expanded searches returned no usable indexed pages. Flow cannot verify current claims from this search."
   };
 }
