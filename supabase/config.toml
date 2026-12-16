@@ -2,3 +2,6 @@ project_id = "wburofbjvlexogtyleto"
 
 [functions.sp-push]
 verify_jwt = false
+
+[functions.sp-flow-agent]
+verify_jwt = true
