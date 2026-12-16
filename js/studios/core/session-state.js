@@ -190,6 +190,21 @@ export function normalizeAudioSessionState(raw = null) {
           : t.clip
             ? [normalizeClipMeta(t.clip)].filter(Boolean)
             : null;
+        const stemLabels = t.stemLabels && typeof t.stemLabels === "object" && !Array.isArray(t.stemLabels)
+          ? Object.fromEntries(Object.entries(t.stemLabels).map(([k, v]) => [String(k), String(v)]))
+          : null;
+        const stemManifest = t.stemManifest && typeof t.stemManifest === "object" && !Array.isArray(t.stemManifest)
+          ? { ...t.stemManifest }
+          : null;
+        const pendingSeparationJob = t.pendingSeparationJob && typeof t.pendingSeparationJob === "object" && !Array.isArray(t.pendingSeparationJob)
+          ? {
+              predictionId: String(t.pendingSeparationJob.predictionId || ""),
+              model: String(t.pendingSeparationJob.model || ""),
+              sourcePath: String(t.pendingSeparationJob.sourcePath || ""),
+              status: String(t.pendingSeparationJob.status || ""),
+              updatedAt: String(t.pendingSeparationJob.updatedAt || ""),
+            }
+          : null;
         return {
           id: String(t.id || ""),
           sourceId: String(t.sourceId || ""),
@@ -202,6 +217,10 @@ export function normalizeAudioSessionState(raw = null) {
           manualGainLocked: Boolean(t.manualGainLocked),
           manualPanLocked: Boolean(t.manualPanLocked),
           manualTempoLocked: Boolean(t.manualTempoLocked),
+          stemModel: typeof t.stemModel === "string" && t.stemModel.trim() ? String(t.stemModel).trim() : undefined,
+          ...(stemLabels ? { stemLabels } : {}),
+          ...(stemManifest ? { stemManifest } : {}),
+          ...(pendingSeparationJob?.predictionId ? { pendingSeparationJob } : {}),
           enabledStems: {
             ...DEFAULT_STEM_MASK,
             ...(t.enabledStems && typeof t.enabledStems === "object" ? t.enabledStems : {}),

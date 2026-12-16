@@ -1,8 +1,19 @@
 // js/shawn-assistant.js — Shawn app-aware assistant, project planner, and navigation guide.
-import { db, readCache, session } from "./db.js";
+import { db, readCache, session, getFunctionEndpoint } from "./db.js";
 import { defaultData } from "./data.js";
 import { getActiveProjectId, getProjects, getToolUsage, getProfile, getSavedItems, createProject, attachToolToProject, isAdminProfile, isMemberProfile, setSupabaseAdminActive } from "./store.js";
 import { getFlowAgentIdentity, searchFlowMemory, planFlowActions, executeFlowAction } from "./studios/core/flow-agent-client.js";
+import {
+  shouldLookupFlowMemory,
+  parseSseEventBlock,
+  recordFlowPerformanceEntry
+} from "./studios/core/flow-performance.js";
+import {
+  saveResearchArchive,
+  loadResearchArchive,
+  loadAllResearchArchives,
+  pruneResearchArchives
+} from "./studios/core/research-archive.js";
 
 let resolvedFlowRole = "";
 let resolvedFlowRoleAt = 0;
@@ -382,12 +393,149 @@ export function getAssistantAppContext() {
   };
 }
 
-/** Calls the authenticated Supabase Edge Function; provider credentials never reach the browser. */
-export async function requestGeneralAssistantReply(messages, appContext = null, flowOptions = {}) {
-  const client = await db();
-  const mode = await resolveFlowAIMode();
+/** Calls the authenticated Supabase Edge Function with SSE streaming + JSON fallback; provider credentials never reach the browser. */
+export async function requestGeneralAssistantReplyDetailed(messages, appContext = null, flowOptions = {}, handlers = {}) {
+  const initStartedAt = performance.now();
+  const [client, activeSession, mode] = await Promise.all([
+    db(),
+    session(),
+    resolveFlowAIMode()
+  ]);
+  const modelInitMs = Math.round(performance.now() - initStartedAt);
+  const accessToken = activeSession?.access_token || "";
+  const streamRequested = flowOptions?.stream !== false && typeof handlers?.onChunk === "function";
+
+  if (accessToken && typeof fetch === "function") {
+    const endpoint = getFunctionEndpoint("sp-assistant");
+    const requestStartedAt = performance.now();
+    const response = await fetch(endpoint.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": streamRequested ? "text/event-stream, application/json" : "application/json",
+        "Authorization": "Bearer " + accessToken,
+        "apikey": endpoint.apikey
+      },
+      body: JSON.stringify({
+        mode,
+        messages,
+        appContext,
+        flowOptions: { ...flowOptions, stream: streamRequested }
+      }),
+      signal: handlers?.signal
+    });
+
+    if (!response.ok) {
+      let detail = "The AI request failed.";
+      try {
+        const errPayload = await response.json();
+        detail = String(errPayload?.error || errPayload?.message || detail);
+      } catch {
+        detail = "AI request failed (HTTP " + response.status + ").";
+      }
+      throw new Error(detail);
+    }
+
+    const contentType = String(response.headers?.get("content-type") || "").toLowerCase();
+    if (contentType.includes("text/event-stream") && response.body?.getReader) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let accumulated = "";
+      let firstChunkAt = null;
+      let meta = {};
+      let donePayload = null;
+
+      const handleEventBlock = (blockText) => {
+        const parsed = parseSseEventBlock(blockText);
+        if (!parsed) return;
+        if (parsed.event === "meta" && parsed.data && typeof parsed.data === "object") {
+          meta = { ...meta, ...parsed.data };
+          handlers?.onMeta?.(meta);
+        } else if (parsed.event === "delta") {
+          const piece = typeof parsed.data === "string"
+            ? parsed.data
+            : String(parsed.data?.text || parsed.data?.delta || "");
+          if (piece) {
+            accumulated += piece;
+            if (firstChunkAt === null) {
+              firstChunkAt = performance.now();
+              handlers?.onFirstChunk?.(piece, meta);
+            }
+            handlers?.onChunk?.(piece, accumulated, meta);
+          }
+        } else if (parsed.event === "done" && parsed.data && typeof parsed.data === "object") {
+          donePayload = parsed.data;
+        } else if (parsed.event === "error") {
+          const message = typeof parsed.data === "string" ? parsed.data : String(parsed.data?.error || "The AI request failed.");
+          throw new Error(message);
+        }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let boundary = buffer.search(/\r?\n\r?\n/);
+        while (boundary !== -1) {
+          const block = buffer.slice(0, boundary);
+          const sepMatch = buffer.slice(boundary).match(/^\r?\n\r?\n/);
+          buffer = buffer.slice(boundary + (sepMatch ? sepMatch[0].length : 2));
+          handleEventBlock(block);
+          boundary = buffer.search(/\r?\n\r?\n/);
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) handleEventBlock(buffer);
+
+      const finalReply = String(donePayload?.reply || accumulated).trim();
+      if (!finalReply) throw new Error("The AI service returned an empty answer.");
+      if (firstChunkAt === null) {
+        firstChunkAt = performance.now();
+        handlers?.onFirstChunk?.(finalReply, donePayload || meta);
+        handlers?.onChunk?.(finalReply, finalReply, donePayload || meta);
+      }
+      const totalRequestMs = Math.round(performance.now() - requestStartedAt);
+      const timings = donePayload?.timings || {};
+      return {
+        reply: finalReply,
+        route: String(donePayload?.route || meta.route || "advanced"),
+        routeReason: String(donePayload?.routeReason || meta.routeReason || ""),
+        model: String(donePayload?.model || meta.model || ""),
+        fallbackUsed: donePayload?.fallbackUsed === true || meta.fallbackUsed === true,
+        streamed: true,
+        modelInitMs,
+        modelRequestMs: Number.isFinite(Number(timings.modelRequestMs)) ? Math.round(Number(timings.modelRequestMs)) : totalRequestMs,
+        firstTokenMs: Number.isFinite(Number(timings.firstTokenMs)) ? Math.round(Number(timings.firstTokenMs)) : Math.round(firstChunkAt - requestStartedAt)
+      };
+    }
+
+    const payload = await response.json().catch(() => ({}));
+    if (payload?.ok === false) {
+      throw new Error(String(payload?.error || "The AI request failed."));
+    }
+    const reply = String(payload?.reply || "").trim();
+    if (!reply) throw new Error("The AI service returned an empty answer.");
+    const elapsedMs = Math.round(performance.now() - requestStartedAt);
+    handlers?.onFirstChunk?.(reply, payload);
+    handlers?.onChunk?.(reply, reply, payload);
+    const timings = payload?.timings || {};
+    return {
+      reply,
+      route: String(payload?.route || "advanced"),
+      routeReason: String(payload?.routeReason || ""),
+      model: String(payload?.model || ""),
+      fallbackUsed: payload?.fallbackUsed === true,
+      streamed: false,
+      modelInitMs,
+      modelRequestMs: Number.isFinite(Number(timings.modelRequestMs)) ? Math.round(Number(timings.modelRequestMs)) : elapsedMs,
+      firstTokenMs: elapsedMs
+    };
+  }
+
+  const requestStartedAt = performance.now();
   const { data, error } = await client.functions.invoke("sp-assistant", {
-    body: { mode, messages, appContext, flowOptions }
+    body: { mode, messages, appContext, flowOptions: { ...flowOptions, stream: false } }
   });
   if (error) {
     let detail = error.message || "The AI request failed.";
@@ -402,27 +550,48 @@ export async function requestGeneralAssistantReply(messages, appContext = null, 
   }
   const reply = String(data?.reply || "").trim();
   if (!reply) throw new Error("The AI service returned an empty answer.");
-  return reply;
+  const elapsedMs = Math.round(performance.now() - requestStartedAt);
+  handlers?.onFirstChunk?.(reply, data);
+  handlers?.onChunk?.(reply, reply, data);
+  const timings = data?.timings || {};
+  return {
+    reply,
+    route: String(data?.route || "advanced"),
+    routeReason: String(data?.routeReason || ""),
+    model: String(data?.model || ""),
+    fallbackUsed: data?.fallbackUsed === true,
+    streamed: false,
+    modelInitMs,
+    modelRequestMs: Number.isFinite(Number(timings.modelRequestMs)) ? Math.round(Number(timings.modelRequestMs)) : elapsedMs,
+    firstTokenMs: elapsedMs
+  };
 }
 
-/** Use live search for substantive information requests while keeping greetings and pure creative prompts fast. */
+export async function requestGeneralAssistantReply(messages, appContext = null, flowOptions = {}) {
+  const result = await requestGeneralAssistantReplyDetailed(messages, appContext, { ...flowOptions, stream: false });
+  return result.reply;
+}
+
+/** Use live search for substantive information requests while keeping greetings, simple factual lookups, and definitions fast. */
 export function shouldUseFlowResearch(prompt) {
   const value = String(prompt || "").trim();
   if (value.length < 8 && !/^@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*$/i.test(value)) return false;
   if (/^(hi|hey|hello|yo|yoo|sup|thanks|thank you|ok|okay|cool|bet|lol|lmao|haha|good morning|good night)[!.?\s]*$/i.test(value)) return false;
   if (/^(how are you|how old are you|what are you|who are you|what are you doing|what's up|how's it going|how have you been)\b/i.test(value)) return false;
-  const explicitResearch = /\b(research|search|look up|look into|tell me about|overview of|background on|explain|find sources|sources|citations?|references|verify|fact check|latest|current|today|this week|recent|news|price|pricing|cost|compare|comparison|reviews?|statistics|data|study|studies|papers?|maps?|near me|nearby|directions|best places|top places)\b/i;
-  // Simple "who is X?" questions can use the fast answer path. Reserve live research
-  // for explicit discovery intent and handle-shaped identifiers, including spaced suffixes.
-  const personOrEntityLookup = /\b(whois|who's|what do you know about|find out about|look into|profile of|biography|biography of|public figure|content creator|creator|musician|artist|influencer|company profile|about the company)\b/i.test(value) ||
-    /\b(find|look for|identify|tell me what you can find)\b.*\b(person|creator|artist|musician|profile|account|username|handle|influencer|public figure)\b/i.test(value);
+  const explicitResearch = /\b(research|search|look up|look into|tell me about|overview of|background on|find sources|sources|citations?|references|verify|fact check|latest|current|today|this week|recent|news|price|pricing|cost|compare|comparison|reviews?|statistics|data|study|studies|papers?|maps?|near me|nearby|directions|best places|top places)\b/i;
+  // Simple "who is X?" questions, short definitions, and everyday factual checks can use the fast answer path.
+  // Reserve live research for explicit discovery intent, creator/platform lookups, time-sensitive facts, and handles.
+  const personOrEntityLookup = /\b(whois|what do you know about|find out about|look into|profile of|biography|biography of|public figure|content creator|upcoming artist|emerging artist|creator|musician|artist|influencer|company profile|about the company)\b/i.test(value) ||
+    /\b(instagram|insta|tiktok|soundcloud|spotify|audiomack|bandcamp|music credits|collaborations)\b/i.test(value) ||
+    /\b(find|look for|identify|check|tell me what you can find)\b.*\b(person|creator|artist|musician|profile|account|username|handle|influencer|public figure|instagram|youtube|soundcloud|tiktok)\b/i.test(value);
   const normalizedIdentifierText = value.replace(/\b([a-z][a-z0-9._-]{2,})\s+(\d{2,})\b/gi, "$1$2");
-  const identifierLookup = /(?:^|\s)@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*(?:\s|$)/i.test(normalizedIdentifierText);
+  const identifierLookup = /(?:^|\s)@?[a-z][a-z0-9._-]{3,}[\d._-][a-z0-9._-]*(?:\s|$)/i.test(normalizedIdentifierText);
   if (explicitResearch.test(value) || personOrEntityLookup || identifierLookup) return true;
   const technicalBuild = /\b(build|create|write|generate|implement|develop|debug|fix|refactor|edit|update|integrate|install|upgrade|use)\b/i.test(value);
   const technicalLookup = /\b(react|next\.js|vue|svelte|angular|node(?:\.js)?|npm|vite|webpack|typescript|javascript|three\.js|supabase|firebase|cloudflare|api|sdk|library|framework|package|dependency|documentation|docs|stack trace|error|bug|version|compatibility)\b/i.test(value);
   if (technicalBuild && technicalLookup) return true;
-  return value.length >= 16 && /^(who|what|when|where|why|which|is|are|was|were|does|do|did|can|should|will)\b/i.test(value);
+  const timeSensitiveFact = /\b(202[4-9]|203\d|latest|current(?:ly)?|today|this (?:week|month|year)|right now|recent(?:ly)?|news|weather|forecast|stock|market|score|standings?|schedule|winner|champion|release date|announced|update[ds]?|version|status of)\b/i;
+  return timeSensitiveFact.test(value) && /^(what|when|where|who|which|is|are|was|were|does|do|did|has|have)\b/i.test(value);
 }
 /** Detects commands that need current SP-Flow navigation, projects or tool catalogue context. */
 export function shouldUseFlowAppContext(prompt) {
@@ -444,6 +613,8 @@ export function buildAssistantResearchContext(research) {
     snippet: String(source.snippet || ""),
     relevanceScore: Number(source.relevanceScore) || 0,
     relevanceNote: String(source.relevanceNote || ""),
+    matchTier: String(source.matchTier || ""),
+    matchedDimensions: Array.isArray(source.matchedDimensions) ? source.matchedDimensions : [],
     matchedTerms: Array.isArray(source.matchedTerms) ? source.matchedTerms : [],
     fullText: String(source.fullText || "").slice(0, 3500)
   }));
@@ -454,7 +625,16 @@ export function buildAssistantResearchContext(research) {
     subjectType: research.subjectType || "",
     subject: research.subject || "",
     aliases: research.aliases || [],
+    researchVariations: Array.isArray(research.researchVariations) ? research.researchVariations : [],
+    confidenceTier: String(research.confidenceTier || ""),
+    confidenceLabel: String(research.confidenceLabel || ""),
+    confidenceSummary: String(research.confidenceSummary || ""),
+    discoveredProfiles: Array.isArray(research.discoveredProfiles) ? research.discoveredProfiles : [],
     socialProfiles: Array.isArray(research.socialProfiles) ? research.socialProfiles : [],
+    creatorActivity: Array.isArray(research.creatorActivity) ? research.creatorActivity : [],
+    contradictions: Array.isArray(research.contradictions) ? research.contradictions : [],
+    missingEvidence: Array.isArray(research.missingEvidence) ? research.missingEvidence : [],
+    instagramDiscovery: research.instagramDiscovery || null,
     searchPlan: research.searchPlan || [],
     provider: research.provider || "",
     searchedAt: research.searchedAt || "",
@@ -1376,8 +1556,31 @@ function setupShawnInteractions() {
       messagesEl.scrollTop = messagesEl.scrollHeight;
     };
 
+    const pushAt = performance.now();
+    let firstVisibleAt = null;
+    let researchDurationMs = 0;
+    let ranResearch = false;
+    let actionsHandled = false;
+    let streamingNode = null;
+    let streamingBubble = null;
+
+    const ensureGuideStreamingPreview = (text) => {
+      if (!streamingNode) {
+        typing.remove();
+        if (firstVisibleAt === null) firstVisibleAt = performance.now();
+        streamingNode = document.createElement("div");
+        streamingNode.className = "shawn-msg assistant is-streaming";
+        streamingBubble = document.createElement("div");
+        streamingBubble.className = "shawn-msg-text";
+        streamingNode.appendChild(streamingBubble);
+        messagesEl.appendChild(streamingNode);
+      }
+      streamingBubble.textContent = String(text || "");
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    };
+
     try {
-      const history = Array.from(messagesEl.querySelectorAll(".shawn-msg:not(.flow-guide-typing)"))
+      const history = Array.from(messagesEl.querySelectorAll(".shawn-msg:not(.flow-guide-typing):not(.is-streaming)"))
         .map((item) => {
           const content = item.querySelector(".shawn-msg-text")?.textContent?.trim() || "";
           if (!content) return null;
@@ -1394,6 +1597,8 @@ function setupShawnInteractions() {
 
       let researchContext = "";
       if (shouldUseFlowResearch(query)) {
+        ranResearch = true;
+        const researchStartedAt = performance.now();
         try {
           const research = await requestFlowResearch(query);
           researchContext = buildAssistantResearchContext(research);
@@ -1403,32 +1608,71 @@ function setupShawnInteractions() {
             sources: [],
             note: "Live research could not be completed: " + String(researchError?.message || "provider unavailable")
           });
+        } finally {
+          researchDurationMs = Math.round(performance.now() - researchStartedAt);
         }
       }
 
-      const reply = await requestGeneralAssistantReply(
+      const useAppContext = shouldUseFlowAppContext(query) || Boolean(getActiveProjectId());
+      const aiResult = await requestGeneralAssistantReplyDetailed(
         history,
-        getAssistantAppContext(),
+        useAppContext ? getAssistantAppContext() : null,
         {
-          workWithInApp: true,
+          workWithInApp: useAppContext,
           guideMode: true,
-          webResearch: true,
-          deepThink: Boolean(researchContext),
-          researchContext
+          webResearch: ranResearch,
+          deepThink: false,
+          researchContext,
+          stream: true
+        },
+        {
+          onChunk: (_delta, accumulated) => {
+            ensureGuideStreamingPreview(accumulated);
+          }
         }
       );
+      const reply = aiResult.reply;
+      if (firstVisibleAt === null) firstVisibleAt = performance.now();
       typing.remove();
+      streamingNode?.remove();
       appendMessage(reply, "assistant");
 
-      const decision = buildShawnDecision(query, getShawnContext());
-      appendGuideAction(decision);
+      let toolExecutionMs = 0;
+      if (!actionsHandled) {
+        actionsHandled = true;
+        const toolStartedAt = performance.now();
+        const decision = buildShawnDecision(query, getShawnContext());
+        appendGuideAction(decision);
+        toolExecutionMs = Math.round(performance.now() - toolStartedAt);
+      }
+      recordFlowPerformanceEntry({
+        query,
+        route: aiResult.route,
+        routeReason: aiResult.routeReason,
+        model: aiResult.model,
+        fallbackUsed: aiResult.fallbackUsed,
+        streamed: aiResult.streamed,
+        researchSkipped: !ranResearch,
+        pushToFirstResponseMs: firstVisibleAt - pushAt,
+        totalResponseMs: performance.now() - pushAt,
+        modelInitMs: aiResult.modelInitMs,
+        modelRequestMs: aiResult.modelRequestMs,
+        firstTokenMs: aiResult.firstTokenMs,
+        researchDurationMs,
+        toolExecutionMs,
+        responseChars: reply.length
+      });
       updateContextLabel();
     } catch (error) {
       typing.remove();
+      streamingNode?.remove();
       const detail = String(error?.message || "The shared AI service is unavailable.");
       appendMessage("I couldn't reach Flow's shared AI engine just now. " + detail + " Your message is still here; try sending it again once the connection is back.", "assistant");
-      const decision = buildShawnDecision(query, getShawnContext());
-      if (decision.target) appendGuideAction(decision);
+      if (!actionsHandled) {
+        actionsHandled = true;
+        const decision = buildShawnDecision(query, getShawnContext());
+        if (decision.target) appendGuideAction(decision);
+      }
     } finally {
       guideBusy = false;
       if (sendBtn) sendBtn.disabled = false;
@@ -2258,7 +2502,11 @@ function ensureFlowPageStyles() {
     .flow-research-kicker { color:#38bdf8; font:750 8px "Inter",Arial,sans-serif; letter-spacing:.16em; }
     .flow-research-title strong { color:var(--ink-primary); font:750 14px "Inter",Arial,sans-serif; }
     .flow-research-title small { color:var(--ink-secondary); font:400 10px "Inter",Arial,sans-serif; }
+    .flow-research-head-actions { display:flex; align-items:center; gap:7px; flex:0 0 auto; flex-wrap:wrap; justify-content:flex-end; }
     .flow-research-count { flex:0 0 auto; padding:5px 9px; border:1px solid rgba(56,189,248,.27); border-radius:999px; color:#7dd3fc; background:rgba(56,189,248,.09); font:750 9px "Inter",Arial,sans-serif; }
+    .flow-research-refresh { display:inline-flex; align-items:center; gap:5px; min-height:28px; padding:0 10px; border:1px solid rgba(148,163,184,.28); border-radius:999px; color:var(--ink-primary); background:rgba(255,255,255,.08); font:650 9.5px "Inter",Arial,sans-serif; cursor:pointer; }
+    .flow-research-refresh:hover:not(:disabled) { border-color:rgba(56,189,248,.46); background:rgba(56,189,248,.14); }
+    .flow-research-refresh:disabled { opacity:.42; cursor:not-allowed; }
     .flow-research-status { display:flex; align-items:center; gap:9px; min-height:42px; padding:10px 17px; border-bottom:1px solid rgba(148,163,184,.12); color:var(--ink-secondary); font:550 10.5px/1.45 "Inter",Arial,sans-serif; }
     .flow-research-status::before { content:""; width:6px; height:6px; flex:0 0 6px; border-radius:50%; background:#38bdf8; box-shadow:0 0 0 4px rgba(56,189,248,.10); }
     .flow-research-status.is-busy::before { animation:flowStatusPulse 1.1s ease-in-out infinite; box-shadow:0 0 12px rgba(56,189,248,.75); }
@@ -2913,18 +3161,45 @@ function ensureFlowPageStyles() {
     .flow-ai-den-page .flow-chat-section { overflow-y:auto !important; scrollbar-width:thin !important; overscroll-behavior:contain; touch-action:pan-y pinch-zoom; }
     .flow-ai-den-page .flow-chat-section::-webkit-scrollbar { display:block !important; width:7px; height:7px; }
     .flow-ai-den-page .flow-chat-section::-webkit-scrollbar-thumb { border-radius:999px; background:rgba(148,163,184,.28); }
-    .flow-research-plan { margin:10px 14px 0; padding:9px 12px; border:1px solid rgba(148,163,184,.14); border-radius:14px; background:rgba(148,163,184,.055); color:var(--ink-secondary); font:400 9px/1.5 "Inter",Arial,sans-serif; }
+    .flow-research-plan { margin:10px 14px 0; padding:9px 12px; border:1px solid rgba(148,163,184,.14); border-radius:14px; background:rgba(148,163,184,.055); color:var(--ink-secondary); font:400 10px/1.5 "Inter",Arial,sans-serif; }
     .flow-research-plan summary { cursor:pointer; color:var(--ink-primary); font-weight:650; }
     .flow-research-plan ul { display:grid; gap:5px; margin:8px 0 2px; padding-left:17px; }
     .flow-research-plan li { overflow-wrap:anywhere; }
-    .flow-research-relevance { display:block; margin-top:7px; color:var(--ink-secondary); font:400 8px/1.45 "Inter",Arial,sans-serif; }
+    .flow-research-relevance { display:block; margin-top:7px; color:var(--ink-secondary); font:400 9.5px/1.45 "Inter",Arial,sans-serif; }
+    .flow-research-tier { display:inline-flex; align-items:center; flex:0 0 auto; padding:3px 8px; border-radius:999px; border:1px solid rgba(100,116,139,.34); font:700 8.5px "Inter",Arial,sans-serif; letter-spacing:.04em; text-transform:uppercase; }
+    .flow-research-tier.is-confirmed_profile { color:#166534; border-color:rgba(22,163,74,.38); background:rgba(34,197,94,.16); }
+    .flow-research-tier.is-strong_candidate { color:#0369a1; border-color:rgba(2,132,199,.38); background:rgba(14,165,233,.14); }
+    .flow-research-tier.is-possible_match { color:#92400e; border-color:rgba(217,119,6,.38); background:rgba(245,158,11,.15); }
+    .flow-research-tier.is-unverified_profile_url,.flow-research-tier.is-no_usable_public_evidence { color:#9a3412; border-color:rgba(234,88,12,.36); background:rgba(249,115,22,.14); }
+    .hmpg-dark-mode .flow-research-tier.is-confirmed_profile { color:#86efac; border-color:rgba(34,197,94,.4); background:rgba(34,197,94,.12); }
+    .hmpg-dark-mode .flow-research-tier.is-strong_candidate { color:#7dd3fc; border-color:rgba(56,189,248,.42); background:rgba(56,189,248,.12); }
+    .hmpg-dark-mode .flow-research-tier.is-possible_match { color:#fcd34d; border-color:rgba(251,191,36,.38); background:rgba(251,191,36,.10); }
+    .hmpg-dark-mode .flow-research-tier.is-unverified_profile_url,.hmpg-dark-mode .flow-research-tier.is-no_usable_public_evidence { color:#fdba74; border-color:rgba(251,146,60,.36); background:rgba(251,146,60,.10); }
+    .flow-research-section-card { display:grid; gap:7px; padding:12px 13px; border:1px solid rgba(2,132,199,.24); border-radius:16px; background:rgba(255,255,255,.52); }
+    .flow-research-section-card.is-warning { border-color:rgba(217,119,6,.36); background:rgba(254,243,199,.68); }
+    .flow-research-section-card.is-muted { border-color:rgba(100,116,139,.26); background:rgba(241,245,249,.62); }
+    .hmpg-dark-mode .flow-research-section-card { border-color:rgba(56,189,248,.22); background:linear-gradient(135deg,rgba(56,189,248,.07),rgba(167,139,250,.04)); }
+    .hmpg-dark-mode .flow-research-section-card.is-warning { border-color:rgba(251,191,36,.32); background:rgba(251,191,36,.06); }
+    .hmpg-dark-mode .flow-research-section-card.is-muted { border-color:rgba(148,163,184,.22); background:rgba(148,163,184,.06); }
+    .flow-research-section-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    .flow-research-section-head > strong { color:var(--ink-primary); font:750 11px "Inter",Arial,sans-serif; }
+    .flow-research-section-card p { margin:0; color:var(--ink-secondary); font:400 10.5px/1.55 "Inter",Arial,sans-serif; overflow-wrap:anywhere; }
+    .flow-research-bullets { margin:0; padding-left:16px; display:grid; gap:4px; color:var(--ink-secondary); font:400 10px/1.5 "Inter",Arial,sans-serif; }
+    .flow-research-profile-list { display:grid; gap:7px; }
+    .flow-research-profile-row { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 10px; border:1px solid rgba(148,163,184,.28); border-radius:12px; background:rgba(255,255,255,.56); }
+    .hmpg-dark-mode .flow-research-profile-row { border-color:rgba(148,163,184,.16); background:rgba(255,255,255,.04); }
+    .flow-research-profile-meta { min-width:0; flex:1 1 170px; display:grid; gap:3px; }
+    .flow-research-profile-meta a { color:#0369a1; font:700 10.5px "Inter",Arial,sans-serif; text-decoration:none; overflow-wrap:anywhere; }
+    .hmpg-dark-mode .flow-research-profile-meta a { color:#7dd3fc; }
+    .flow-research-profile-meta a:hover { text-decoration:underline; }
+    .flow-research-profile-meta small { color:var(--ink-secondary); font:400 9.5px/1.45 "Inter",Arial,sans-serif; }
     .flow-research-location { display:grid; gap:7px; margin:10px 12px; padding:13px; border:1px solid rgba(56,189,248,.24); border-radius:16px; background:linear-gradient(135deg,rgba(56,189,248,.07),rgba(167,139,250,.045)); }
     .flow-research-location > strong { color:var(--ink-primary); font:700 10px "Inter",Arial,sans-serif; letter-spacing:.02em; }
     .flow-research-location-name { color:var(--ink-primary); font:650 13px "Inter",Arial,sans-serif; }
-    .flow-research-location p { margin:0; color:var(--ink-secondary); font:400 9px/1.55 "Inter",Arial,sans-serif; }
-    .flow-research-location small { color:var(--ink-secondary); font:400 8px/1.5 "Inter",Arial,sans-serif; }
+    .flow-research-location p { margin:0; color:var(--ink-secondary); font:400 10px/1.55 "Inter",Arial,sans-serif; }
+    .flow-research-location small { color:var(--ink-secondary); font:400 9.5px/1.5 "Inter",Arial,sans-serif; }
     .flow-research-location-links { display:flex; flex-wrap:wrap; gap:8px; }
-    .flow-research-location-links a { color:#38bdf8; font:600 9px "Inter",Arial,sans-serif; }
+    .flow-research-location-links a { color:#38bdf8; font:600 10px "Inter",Arial,sans-serif; }
     .flow-research-wire-core { filter:drop-shadow(0 0 3px rgba(56,189,248,.28)); }
     .flow-cable-packet { fill:#e0f2fe; opacity:.8; filter:drop-shadow(0 0 4px rgba(56,189,248,.8)); }
     .flow-research-cable.is-standby #flow-research-cable-paths { opacity:.32; }
@@ -3253,6 +3528,8 @@ export const devShawnChatRoute = {
     });
     ensureFlowPageStyles();
     if (!isMemberProfile()) return;
+    // Warm up Flow account role asynchronously so Push does not pay an extra pre-flight round-trip.
+    void resolveFlowAIMode().catch(() => {});
     const input = page.querySelector("#dev-shawn-input");
     const send = page.querySelector("#dev-shawn-send");
     const log = page.querySelector("#dev-shawn-log");
@@ -3721,6 +3998,7 @@ export const devShawnChatRoute = {
     const MAX_PERSISTED_MESSAGE_CHARS = 48_000;
     const MAX_LOCAL_CHAT_STATE_CHARS = 1_800_000;
     const flowModes = { workWithApp: false, web: true, deepThink: true, flowState: false, innovate: false };
+    let deepThinkExplicit = false;
     const makeChatId = () => "flow_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
     const cleanChatTitle = (value) => String(value || "New chat").replace(/\s+/g, " ").trim().slice(0, 48) || "New chat";
     const loadChatState = () => {
@@ -3846,6 +4124,7 @@ export const devShawnChatRoute = {
     };
     if (!conversations.length) createConversation();
     let sending = false;
+    let flowMountDestroyed = false;
     let progressTimer = null;
     let decelerationTimer = null;
     let completionTimer = null;
@@ -3853,6 +4132,51 @@ export const devShawnChatRoute = {
     let pulseStartTimer = null;
     let entryTimer = null;
     const researchByConversation = new Map();
+    const researchRefreshInFlight = new Set();
+
+    const formatResearchTimestamp = (value) => {
+      const ts = typeof value === "number" ? value : Date.parse(String(value || ""));
+      if (!Number.isFinite(ts) || ts <= 0) return "";
+      try {
+        return new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      } catch {
+        return "";
+      }
+    };
+
+    const persistConversationResearch = (chatId, state) => {
+      if (!chatId || !state || state.busy) return Promise.resolve(null);
+      return saveResearchArchive(chatId, state)
+        .then((saved) => {
+          if (saved?.record) {
+            const current = researchByConversation.get(chatId);
+            if (!current || !current.busy) {
+              researchByConversation.set(chatId, saved.record);
+            }
+          }
+          return saved;
+        })
+        .catch(() => null);
+    };
+
+    const hydrateResearchArchives = async () => {
+      try {
+        const validIds = conversations.map((item) => item.id);
+        await pruneResearchArchives(validIds);
+        const archivedMap = await loadAllResearchArchives(validIds);
+        if (flowMountDestroyed) return;
+        for (const [chatId, record] of archivedMap.entries()) {
+          if (!researchByConversation.has(chatId)) {
+            researchByConversation.set(chatId, record);
+          }
+        }
+        const active = getActiveConversation();
+        if (active && researchByConversation.has(active.id)) {
+          const activeState = researchByConversation.get(active.id);
+          if (activeState && !activeState.busy) renderResearchWorkspace(activeState);
+        }
+      } catch { /* fallback remains safe if archive store is unavailable */ }
+    };
 
     const parseFlowCodeBlocks = (value) => {
       const blocks = [];
@@ -4049,22 +4373,49 @@ export const devShawnChatRoute = {
       titleWrap.className = "flow-research-title";
       const kicker = document.createElement("span");
       kicker.className = "flow-research-kicker";
-      kicker.textContent = "LIVE RESEARCH";
+      kicker.textContent = state.archived && !state.busy ? "ARCHIVED RESEARCH" : "LIVE RESEARCH";
       const title = document.createElement("strong");
       title.textContent = "Research workspace";
       const subtitle = document.createElement("small");
       const queryLabel = state.subject
         ? "Subject: " + String(state.subject).slice(0, 72)
-        : state.query ? "Search: " + String(state.query).slice(0, 72) : "";
+        : (state.originalPrompt || state.query)
+          ? "Search: " + String(state.originalPrompt || state.query).slice(0, 72)
+          : "";
       const intentLabel = state.intent ? String(state.intent).replace(/_/g, " ") : "";
-      subtitle.textContent = [queryLabel, intentLabel, state.provider ? "Using " + state.provider : "Preparing source search"]
-        .filter(Boolean).join(" · ");
+      const timeLabel = !state.busy && state.searchedAt ? formatResearchTimestamp(state.searchedAt) : "";
+      subtitle.textContent = [
+        queryLabel,
+        intentLabel,
+        state.provider ? "Using " + state.provider : "Preparing source search",
+        timeLabel ? "Saved " + timeLabel : ""
+      ].filter(Boolean).join(" · ");
       titleWrap.append(kicker, title, subtitle);
+
+      const headActions = document.createElement("div");
+      headActions.className = "flow-research-head-actions";
       const count = document.createElement("span");
       count.className = "flow-research-count";
       const sourceCount = Array.isArray(state.sources) ? state.sources.length : 0;
       count.textContent = sourceCount + (sourceCount === 1 ? " source" : " sources");
-      header.append(titleWrap, count);
+      headActions.appendChild(count);
+
+      const refreshQuery = String(state.originalPrompt || state.query || "").trim();
+      if (refreshQuery) {
+        const refreshBtn = document.createElement("button");
+        refreshBtn.type = "button";
+        refreshBtn.className = "flow-research-refresh";
+        refreshBtn.disabled = Boolean(state.busy || sending || researchRefreshInFlight.has(activeChatId));
+        refreshBtn.title = "Run a fresh search for the latest public sources";
+        refreshBtn.innerHTML = `<i class="fa-solid fa-rotate-right${state.busy ? " fa-spin" : ""}" aria-hidden="true"></i><span>${state.busy ? "Refreshing…" : "Refresh research"}</span>`;
+        refreshBtn.addEventListener("click", () => {
+          const active = getActiveConversation();
+          if (active) void refreshConversationResearch(active, state);
+        });
+        headActions.appendChild(refreshBtn);
+      }
+
+      header.append(titleWrap, headActions);
 
       const searchPlan = Array.isArray(state.searchPlan) ? state.searchPlan : [];
       let planDetails = null;
@@ -4072,7 +4423,7 @@ export const devShawnChatRoute = {
         planDetails = document.createElement("details");
         planDetails.className = "flow-research-plan";
         const planSummary = document.createElement("summary");
-        planSummary.textContent = "Search plan · " + searchPlan.length + " queries";
+        planSummary.textContent = "Search dimensions & variations · " + searchPlan.length + " queries";
         const planList = document.createElement("ul");
         searchPlan.forEach((query) => {
           const item = document.createElement("li");
@@ -4090,6 +4441,96 @@ export const devShawnChatRoute = {
       const results = document.createElement("div");
       results.className = "flow-research-results";
 
+      const appendTierBadge = (container, tier, labelText) => {
+        const badge = document.createElement("span");
+        const safeTier = String(tier || "possible_match").replace(/[^a-z_]/gi, "");
+        badge.className = "flow-research-tier is-" + safeTier;
+        badge.textContent = String(labelText || safeTier.replace(/_/g, " "));
+        container.appendChild(badge);
+      };
+
+      // 1. Identity confidence card
+      if (state.confidenceTier || state.confidenceLabel) {
+        const confCard = document.createElement("section");
+        confCard.className = "flow-research-section-card";
+        const confHead = document.createElement("div");
+        confHead.className = "flow-research-section-head";
+        const confTitle = document.createElement("strong");
+        confTitle.textContent = "Identity confidence";
+        confHead.appendChild(confTitle);
+        appendTierBadge(confHead, state.confidenceTier, state.confidenceLabel);
+        const confSummary = document.createElement("p");
+        confSummary.textContent = String(state.confidenceSummary || "");
+        confCard.append(confHead, confSummary);
+        if (state.instagramDiscovery?.notes) {
+          const igNote = document.createElement("p");
+          igNote.textContent = "Instagram status: " + String(state.instagramDiscovery.notes);
+          confCard.appendChild(igNote);
+        }
+        results.appendChild(confCard);
+      }
+
+      // 2. Relevant public profiles (discovered vs unverified candidate URLs)
+      const socialProfiles = Array.isArray(state.socialProfiles) ? state.socialProfiles : [];
+      if (socialProfiles.length) {
+        const profileCard = document.createElement("section");
+        profileCard.className = "flow-research-section-card";
+        const profileHead = document.createElement("div");
+        profileHead.className = "flow-research-section-head";
+        const profileTitle = document.createElement("strong");
+        profileTitle.textContent = "Relevant public profiles";
+        profileHead.appendChild(profileTitle);
+        const profileList = document.createElement("div");
+        profileList.className = "flow-research-profile-list";
+        socialProfiles.forEach((profile) => {
+          const row = document.createElement("div");
+          row.className = "flow-research-profile-row";
+          const meta = document.createElement("div");
+          meta.className = "flow-research-profile-meta";
+          const platform = String(profile.platform || "Social profile");
+          const handleSuffix = profile.handle ? " (@" + String(profile.handle).replace(/^@+/, "") + ")" : "";
+          const profileLink = makeResearchLink(profile.url, platform + handleSuffix);
+          if (profileLink) meta.appendChild(profileLink);
+          const basis = document.createElement("small");
+          basis.textContent = String(
+            profile.basis ||
+            "Candidate profile URL built from the supplied handle. Open it directly to verify existence and ownership."
+          );
+          meta.appendChild(basis);
+          row.appendChild(meta);
+          appendTierBadge(
+            row,
+            profile.verification || "unverified_profile_url",
+            profile.verificationLabel || (profile.verification === "unverified_candidate" ? "Unverified profile URL" : "")
+          );
+          profileList.appendChild(row);
+        });
+        profileCard.append(profileHead, profileList);
+        results.appendChild(profileCard);
+      }
+
+      // 3. Artist or creator activity
+      const creatorActivity = Array.isArray(state.creatorActivity) ? state.creatorActivity : [];
+      if (creatorActivity.length) {
+        const activityCard = document.createElement("section");
+        activityCard.className = "flow-research-section-card";
+        const activityHead = document.createElement("div");
+        activityHead.className = "flow-research-section-head";
+        const activityTitle = document.createElement("strong");
+        activityTitle.textContent = "Artist or creator activity";
+        activityHead.appendChild(activityTitle);
+        const list = document.createElement("ul");
+        list.className = "flow-research-bullets";
+        creatorActivity.forEach((item) => {
+          const li = document.createElement("li");
+          li.textContent = String(item);
+          list.appendChild(li);
+        });
+        activityCard.append(activityHead, list);
+        results.appendChild(activityCard);
+      }
+
+      // 4. Supporting evidence cards
       (state.sources || []).forEach((source, index) => {
         const card = document.createElement("article");
         card.className = "flow-research-source";
@@ -4099,10 +4540,15 @@ export const devShawnChatRoute = {
         reference.textContent = "[" + (index + 1) + "]";
         const domain = document.createElement("small");
         domain.textContent = String(source.domain || source.provider || "Web source");
-        const relevance = document.createElement("small");
-        relevance.textContent = source.relevanceScore ? "Relevance " + Math.round(Number(source.relevanceScore)) : "";
         meta.append(reference, domain);
-        if (relevance.textContent) meta.appendChild(relevance);
+        if (source.matchTier) {
+          appendTierBadge(meta, source.matchTier, String(source.matchTier).replace(/_/g, " "));
+        }
+        if (source.relevanceScore) {
+          const relevance = document.createElement("small");
+          relevance.textContent = "Score " + Math.round(Number(source.relevanceScore));
+          meta.appendChild(relevance);
+        }
         const link = makeResearchLink(source.url, String(source.title || "Open source"));
         if (link) {
           const titleText = document.createElement("strong");
@@ -4121,14 +4567,14 @@ export const devShawnChatRoute = {
         if (source.relevanceNote) {
           const why = document.createElement("small");
           why.className = "flow-research-relevance";
-          why.textContent = "Why this result: " + String(source.relevanceNote);
+          why.textContent = "Match basis: " + String(source.relevanceNote);
           card.appendChild(why);
         }
-        if (source.publishedDate) {
-          const date = document.createElement("p");
-          date.textContent = "Published / indexed: " + String(source.publishedDate);
-          card.appendChild(date);
-        }
+        const date = document.createElement("p");
+        date.textContent = source.publishedDate
+          ? "Published / indexed: " + String(source.publishedDate)
+          : "Publication date unavailable";
+        card.appendChild(date);
         if (source.fullText) {
           const full = document.createElement("details");
           full.className = "flow-research-fulltext";
@@ -4141,6 +4587,48 @@ export const devShawnChatRoute = {
         }
         results.appendChild(card);
       });
+
+      // 5. Contradictory / ambiguous evidence
+      const contradictions = Array.isArray(state.contradictions) ? state.contradictions : [];
+      if (contradictions.length) {
+        const conflictCard = document.createElement("section");
+        conflictCard.className = "flow-research-section-card is-warning";
+        const conflictHead = document.createElement("div");
+        conflictHead.className = "flow-research-section-head";
+        const conflictTitle = document.createElement("strong");
+        conflictTitle.textContent = "Contradictory or ambiguous evidence";
+        conflictHead.appendChild(conflictTitle);
+        const list = document.createElement("ul");
+        list.className = "flow-research-bullets";
+        contradictions.forEach((item) => {
+          const li = document.createElement("li");
+          li.textContent = String(item);
+          list.appendChild(li);
+        });
+        conflictCard.append(conflictHead, list);
+        results.appendChild(conflictCard);
+      }
+
+      // 6. What could not be verified
+      const missingEvidence = Array.isArray(state.missingEvidence) ? state.missingEvidence : [];
+      if (missingEvidence.length) {
+        const missingCard = document.createElement("section");
+        missingCard.className = "flow-research-section-card is-muted";
+        const missingHead = document.createElement("div");
+        missingHead.className = "flow-research-section-head";
+        const missingTitle = document.createElement("strong");
+        missingTitle.textContent = "What could not be verified";
+        missingHead.appendChild(missingTitle);
+        const list = document.createElement("ul");
+        list.className = "flow-research-bullets";
+        missingEvidence.forEach((item) => {
+          const li = document.createElement("li");
+          li.textContent = String(item);
+          list.appendChild(li);
+        });
+        missingCard.append(missingHead, list);
+        results.appendChild(missingCard);
+      }
 
       const publicLocation = state.publicLocation;
       if (publicLocation?.name) {
@@ -4204,26 +4692,7 @@ export const devShawnChatRoute = {
         results.appendChild(mapCard);
       }
 
-      const socialProfiles = Array.isArray(state.socialProfiles) ? state.socialProfiles : [];
-      if (socialProfiles.length) {
-        const profileCard = document.createElement("section");
-        profileCard.className = "flow-research-location";
-        const profileTitle = document.createElement("strong");
-        profileTitle.textContent = "Possible public profiles · not verified";
-        const profileLinks = document.createElement("div");
-        profileLinks.className = "flow-research-location-links";
-        socialProfiles.forEach((profile) => {
-          const platform = String(profile.platform || "Social profile");
-          const profileLink = makeResearchLink(profile.url, "Check " + platform + " profile");
-          if (profileLink) profileLinks.appendChild(profileLink);
-        });
-        const profileNote = document.createElement("small");
-        profileNote.textContent = "These are candidate profile URLs built from the handle you supplied. A link is not proof that the account exists or belongs to the person. Open it to verify.";
-        profileCard.append(profileTitle, profileLinks, profileNote);
-        results.appendChild(profileCard);
-      }
-
-      if (!sourceCount && !maps && !publicLocation && !socialProfiles.length) {
+      if (!sourceCount && !maps && !publicLocation && !socialProfiles.length && !state.confidenceTier) {
         const empty = document.createElement("p");
         empty.className = "flow-research-empty";
         empty.textContent = state.emptyMessage || (state.busy
@@ -4668,7 +5137,19 @@ export const devShawnChatRoute = {
       }
       log.scrollTop = log.scrollHeight;
       renderCodeWorkspace(chat);
-      renderResearchWorkspace(researchByConversation.get(chat.id) || null);
+      const cachedResearch = researchByConversation.get(chat.id) || null;
+      renderResearchWorkspace(cachedResearch);
+      if (!cachedResearch) {
+        void loadResearchArchive(chat.id).then((restored) => {
+          if (flowMountDestroyed || !restored) return;
+          if (!researchByConversation.has(chat.id)) {
+            researchByConversation.set(chat.id, restored);
+          }
+          if (chat.id === activeChatId) {
+            renderResearchWorkspace(researchByConversation.get(chat.id) || restored);
+          }
+        }).catch(() => {});
+      }
       renderHistorySurfaces();
       scheduleCableSync();
     };
@@ -4860,7 +5341,7 @@ export const devShawnChatRoute = {
       const active = [];
       if (flowModes.web) active.push("Web mode is on for live sources when a prompt needs them");
       if (flowModes.workWithApp) active.push("Work with in-app is on");
-      if (flowModes.deepThink) active.push("DeepThink is on for higher-effort answers");
+      if (flowModes.deepThink) active.push("DeepThink is on for complex reasoning tasks");
       if (flowModes.flowState) active.push("Flow State will keep your stated priorities and resources in focus");
       if (flowModes.innovate) active.push("Innovate will explore unexpected ideas and possible projects");
       if (modeHint) modeHint.textContent = active.length ? active.join(" · ") + "." : "Quick chat stays quick. Turn on a mode only when you need it.";
@@ -5097,6 +5578,7 @@ export const devShawnChatRoute = {
       const key = mode === "app" ? "workWithApp" : mode === "web" ? "web" : mode === "deepthink" ? "deepThink" : mode === "flowstate" ? "flowState" : mode === "innovate" ? "innovate" : "";
       if (!key) return;
       flowModes[key] = !flowModes[key];
+      if (key === "deepThink") deepThinkExplicit = flowModes.deepThink;
       button.setAttribute("aria-pressed", flowModes[key] ? "true" : "false");
       updateContext();
       window.dispatchEvent(new CustomEvent("shawn:flow-state"));
@@ -5316,7 +5798,34 @@ export const devShawnChatRoute = {
       (activeExecutionLog || log).scrollTop = (activeExecutionLog || log).scrollHeight;
     };
 
-    const buildResearchContext = (research) => buildAssistantResearchContext(research);
+    const applyResearchPayloadToState = (state, research, queryText) => {
+      state.query = research.query || queryText;
+      state.originalPrompt = research.originalPrompt || queryText;
+      state.searchedAt = research.searchedAt || new Date().toISOString();
+      state.archivedAt = Date.now();
+      state.subject = research.subject || "";
+      state.subjectType = research.subjectType || "";
+      state.aliases = Array.isArray(research.aliases) ? research.aliases : [];
+      state.researchVariations = Array.isArray(research.researchVariations) ? research.researchVariations : [];
+      state.socialProfiles = Array.isArray(research.socialProfiles) ? research.socialProfiles : [];
+      state.discoveredProfiles = Array.isArray(research.discoveredProfiles) ? research.discoveredProfiles : [];
+      state.confidenceTier = research.confidenceTier || "";
+      state.confidenceLabel = research.confidenceLabel || "";
+      state.confidenceSummary = research.confidenceSummary || "";
+      state.creatorActivity = Array.isArray(research.creatorActivity) ? research.creatorActivity : [];
+      state.contradictions = Array.isArray(research.contradictions) ? research.contradictions : [];
+      state.missingEvidence = Array.isArray(research.missingEvidence) ? research.missingEvidence : [];
+      state.instagramDiscovery = research.instagramDiscovery || null;
+      state.intent = research.intent || "";
+      state.searchPlan = Array.isArray(research.searchPlan) ? research.searchPlan : [];
+      state.publicLocation = research.publicLocation || null;
+      state.provider = research.provider || "Available public web sources";
+      state.note = research.note || "";
+      state.emptyMessage = research.note || "";
+      state.archived = true;
+      return state;
+    };
+
     const addResearchSources = (chat, state, sources, label) => {
       const isActive = chat?.id === activeChatId;
       if (isActive) {
@@ -5350,6 +5859,92 @@ export const devShawnChatRoute = {
       }
     };
 
+    const refreshConversationResearch = async (chat, previousState) => {
+      if (!chat?.id || sending || researchRefreshInFlight.has(chat.id)) return;
+      const refreshQuery = String(previousState?.originalPrompt || previousState?.query || "").trim();
+      if (!refreshQuery) return;
+      const snapshot = previousState ? structuredClone(previousState) : null;
+      const activeSession = await session();
+      if (!activeSession?.access_token) {
+        const authNoticeState = {
+          ...(snapshot || {}),
+          visible: true,
+          busy: false,
+          error: true,
+          archived: Boolean(snapshot),
+          status: "Sign in to refresh live web research",
+          note: "Showing preserved archived research. Sign in to run a fresh source check."
+        };
+        researchByConversation.set(chat.id, authNoticeState);
+        if (chat.id === activeChatId) renderResearchWorkspace(authNoticeState);
+        return;
+      }
+
+      researchRefreshInFlight.add(chat.id);
+      const nextState = {
+        visible: true,
+        busy: true,
+        archived: false,
+        error: false,
+        status: "Refreshing public web sources",
+        query: refreshQuery,
+        originalPrompt: refreshQuery,
+        searchType: snapshot?.searchType || "",
+        target: snapshot?.target || "",
+        provider: snapshot?.provider || "",
+        socialProfiles: [],
+        discoveredProfiles: [],
+        sources: [],
+        maps: null,
+        note: "",
+        emptyMessage: "Flow is refreshing live public sources for this conversation."
+      };
+      researchByConversation.set(chat.id, nextState);
+      if (chat.id === activeChatId) renderResearchWorkspace(nextState);
+
+      try {
+        const research = await requestFlowResearch(refreshQuery);
+        applyResearchPayloadToState(nextState, research, refreshQuery);
+        const sources = Array.isArray(research.sources) ? research.sources : [];
+        addResearchSources(
+          chat,
+          nextState,
+          sources,
+          sources.length
+            ? "Refreshed · " + sources.length + " ranked source" + (sources.length === 1 ? "" : "s")
+            : "Refresh complete · checking evidence"
+        );
+        if (research.maps) addResearchMaps(chat, nextState, research.maps);
+        nextState.busy = false;
+        nextState.error = false;
+        nextState.archived = true;
+        nextState.status = research.confidenceLabel
+          ? research.confidenceLabel + " · " + sources.length + " ranked source" + (sources.length === 1 ? "" : "s")
+          : sources.length
+            ? "Refreshed · " + sources.length + " relevant source" + (sources.length === 1 ? "" : "s") + " reviewed"
+            : research.publicLocation
+              ? "Public location evidence refreshed"
+              : research.maps ? "Location search refreshed" : "Refresh completed · no indexed pages returned";
+        nextState.note = research.note || "Open source links to verify important details.";
+        nextState.emptyMessage = research.note || "The refreshed search returned no indexed source pages.";
+        researchByConversation.set(chat.id, nextState);
+        await persistConversationResearch(chat.id, nextState);
+      } catch (refreshError) {
+        const restored = snapshot ? { ...snapshot, visible: true, busy: false, archived: true } : nextState;
+        restored.error = true;
+        restored.status = snapshot
+          ? "Refresh failed · showing archived evidence"
+          : "Live research refresh could not be completed";
+        restored.note = refreshError?.message || "The search provider is unavailable.";
+        researchByConversation.set(chat.id, restored);
+      } finally {
+        researchRefreshInFlight.delete(chat.id);
+        if (chat.id === activeChatId && !flowMountDestroyed) {
+          renderResearchWorkspace(researchByConversation.get(chat.id) || null);
+        }
+      }
+    };
+
     const submit = async () => {
       const typedValue = input?.value?.trim() || "";
       const pendingAttachments = flowAttachments.slice();
@@ -5357,6 +5952,35 @@ export const devShawnChatRoute = {
       if (!value || !log || sending) return;
       const conversation = getActiveConversation();
       if (!conversation) return;
+
+      const pushAt = performance.now();
+      let firstVisibleAt = null;
+      let memoryLookupMs = 0;
+      let researchDurationMs = 0;
+      let toolExecutionMs = 0;
+      let ranResearch = false;
+      let actionsHandled = false;
+      let streamingNode = null;
+      let streamingBubble = null;
+
+      const ensureStreamingPreview = (text) => {
+        const targetLog = activeExecutionLog || log;
+        if (!targetLog) return;
+        if (!streamingNode) {
+          targetLog.querySelector(".flow-typing-indicator")?.remove();
+          if (firstVisibleAt === null) firstVisibleAt = performance.now();
+          if (contextLabel) contextLabel.textContent = "Streaming reply";
+          if (processingStatus) processingStatus.textContent = "Streaming reply";
+          streamingNode = document.createElement("div");
+          streamingNode.className = "shawn-msg assistant is-streaming";
+          streamingBubble = document.createElement("div");
+          streamingBubble.className = "shawn-msg-text";
+          streamingNode.appendChild(streamingBubble);
+          targetLog.appendChild(streamingNode);
+        }
+        streamingBubble.textContent = String(text || "");
+        targetLog.scrollTop = targetLog.scrollHeight;
+      };
 
       sending = true;
       const isFirstPrompt = !conversation.messages.some((message) => message.role === "user");
@@ -5387,12 +6011,31 @@ export const devShawnChatRoute = {
 
         const quickReply = pendingAttachments.length ? null : getFlowQuickReply(value);
         if (quickReply) {
+          firstVisibleAt = performance.now();
           addMessage("assistant", quickReply, conversation);
+          recordFlowPerformanceEntry({
+            query: value,
+            route: "fast",
+            routeReason: "local_quick_reply",
+            model: "local-quick-reply",
+            fallbackUsed: false,
+            streamed: false,
+            researchSkipped: true,
+            pushToFirstResponseMs: firstVisibleAt - pushAt,
+            totalResponseMs: performance.now() - pushAt,
+            modelInitMs: 0,
+            modelRequestMs: 0,
+            firstTokenMs: 0,
+            researchDurationMs: 0,
+            toolExecutionMs: 0,
+            responseChars: quickReply.length
+          });
           return;
         }
 
         const activeSession = await session();
         if (activeSession?.access_token) {
+          const useInAppContext = flowModes.workWithApp || shouldUseFlowAppContext(typedValue || value);
           const linkedReference = getConversationContext(conversation)
             .map((item) => {
               const excerpt = item.messages.slice(-10).map((message) =>
@@ -5401,7 +6044,24 @@ export const devShawnChatRoute = {
               return "ATTACHED CHAT RESOURCE — " + item.title + "\n" + excerpt;
             }).join("\n\n");
           const historyLimit = Math.max(1, 15 - attachmentMessages.length);
-          const savedMemories = await searchFlowMemory(typedValue).catch(() => []);
+
+          let savedMemories = [];
+          const shouldQueryMemory = shouldLookupFlowMemory(
+            typedValue || value,
+            {
+              workWithInApp: useInAppContext,
+              flowState: flowModes.flowState,
+              innovate: flowModes.innovate,
+              forceDeepThink: deepThinkExplicit
+            },
+            conversation
+          );
+          if (shouldQueryMemory) {
+            const memoryStartedAt = performance.now();
+            savedMemories = await searchFlowMemory(typedValue || value).catch(() => []);
+            memoryLookupMs = Math.round(performance.now() - memoryStartedAt);
+          }
+
           const memoryReference = savedMemories.slice(0, 6).map((item) =>
             String(item.title || "Saved memory") + ": " + String(item.content || "").slice(0, 800)
           ).join("\n");
@@ -5413,12 +6073,17 @@ export const devShawnChatRoute = {
           ];
           let researchContext = "";
           if (flowModes.web && shouldUseFlowResearch(typedValue)) {
+            ranResearch = true;
+            const researchStartedAt = performance.now();
             const researchState = {
               visible: true,
               busy: true,
+              archived: false,
               error: false,
               status: "Understanding what needs to be checked",
               query: typedValue,
+              originalPrompt: typedValue,
+              searchedAt: new Date().toISOString(),
               searchType: "",
               target: "",
               provider: "",
@@ -5437,15 +6102,7 @@ export const devShawnChatRoute = {
               researchState.emptyMessage = "Flow is searching public sources. Verified links will appear here as they arrive.";
               if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
               const research = await requestFlowResearch(typedValue);
-              researchState.query = research.query || typedValue;
-              researchState.subject = research.subject || "";
-              researchState.socialProfiles = Array.isArray(research.socialProfiles) ? research.socialProfiles : [];
-              researchState.intent = research.intent || "";
-              researchState.searchPlan = Array.isArray(research.searchPlan) ? research.searchPlan : [];
-              researchState.publicLocation = research.publicLocation || null;
-              researchState.provider = research.provider || "Available public web sources";
-              researchState.note = research.note || "";
-              researchState.emptyMessage = research.note || "";
+              applyResearchPayloadToState(researchState, research, typedValue);
               const sources = Array.isArray(research.sources) ? research.sources : [];
               addResearchSources(
                 conversation,
@@ -5457,15 +6114,18 @@ export const devShawnChatRoute = {
               );
               if (research.maps) addResearchMaps(conversation, researchState, research.maps);
               researchState.busy = false;
-              researchState.status = sources.length
-                ? "Evidence ready · " + sources.length + " relevant source" + (sources.length === 1 ? "" : "s") + " reviewed"
-                : research.publicLocation
-                  ? "Public location evidence found · no other indexed pages"
-                  : research.maps ? "Location search ready · no web pages returned" : "Search completed · no indexed pages returned";
+              researchState.status = research.confidenceLabel
+                ? research.confidenceLabel + " · " + sources.length + " ranked source" + (sources.length === 1 ? "" : "s")
+                : sources.length
+                  ? "Evidence ready · " + sources.length + " relevant source" + (sources.length === 1 ? "" : "s") + " reviewed"
+                  : research.publicLocation
+                    ? "Public location evidence found · no other indexed pages"
+                    : research.maps ? "Location search ready · no web pages returned" : "Search completed · no indexed pages returned";
               researchState.note = research.note || "Open source links to verify important details.";
               researchState.emptyMessage = research.note || "The expanded search returned no indexed source pages.";
               if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
-              researchContext = buildResearchContext(research);
+              await persistConversationResearch(conversation.id, researchState);
+              researchContext = buildAssistantResearchContext(research);
             } catch (researchError) {
               researchState.busy = false;
               researchState.error = true;
@@ -5473,39 +6133,83 @@ export const devShawnChatRoute = {
               researchState.note = researchError?.message || "The search provider is unavailable. Flow will answer without claiming it verified current facts.";
               researchState.emptyMessage = "No live sources were added. Flow will continue without verified web research.";
               if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
+              await persistConversationResearch(conversation.id, researchState);
+            } finally {
+              researchDurationMs = Math.round(performance.now() - researchStartedAt);
             }
           } else {
-            if (conversation.id === activeChatId) renderResearchWorkspace(null);
-            researchByConversation.delete(conversation.id);
+            const retainedResearch = researchByConversation.get(conversation.id) || null;
+            if (retainedResearch && !retainedResearch.error) {
+              researchContext = buildAssistantResearchContext(retainedResearch);
+            }
+            if (conversation.id === activeChatId) renderResearchWorkspace(retainedResearch);
           }
-          const useInAppContext = flowModes.workWithApp || shouldUseFlowAppContext(typedValue || value);
-          const reply = await requestGeneralAssistantReply(
+
+          const aiResult = await requestGeneralAssistantReplyDetailed(
             requestMessages,
             useInAppContext ? getAssistantAppContext() : null,
             {
               workWithInApp: useInAppContext,
-              webResearch: flowModes.web,
+              webResearch: ranResearch,
               deepThink: flowModes.deepThink,
+              forceDeepThink: deepThinkExplicit,
               flowState: flowModes.flowState,
               innovate: flowModes.innovate,
-              researchContext
+              researchContext,
+              stream: true
+            },
+            {
+              onChunk: (_delta, accumulated) => {
+                if (conversation.id === activeChatId) {
+                  ensureStreamingPreview(accumulated);
+                }
+              }
             }
           );
+
+          const reply = aiResult.reply;
+          if (firstVisibleAt === null) firstVisibleAt = performance.now();
+          streamingNode?.remove();
+          streamingNode = null;
           addMessage("assistant", reply, conversation);
-          const decision = buildShawnDecision(typedValue || value, getShawnContext());
-          const needsActions = /\b(create|set up|start|open|navigate|attach|remember|save this|save to memory|delete memory|read (?:this|that)|fetch|publish announcement)\b/i.test(typedValue || value);
-          if (!needsActions) appendAction(decision, typedValue || value, useInAppContext);
-          if (needsActions) {
-            try {
-              const plan = await planFlowActions(typedValue || value, getAssistantAppContext());
-              appendFlowAgentPlan(plan, typedValue || value, conversation);
-            } catch (planError) {
-              const note = document.createElement("p");
-              note.className = "flow-agent-plan-status";
-              note.textContent = "I answered your request, but could not prepare an action plan: " + String(planError && planError.message || "planner unavailable");
-              (activeExecutionLog || log).appendChild(note);
+
+          if (!actionsHandled) {
+            actionsHandled = true;
+            const toolStartedAt = performance.now();
+            const decision = buildShawnDecision(typedValue || value, getShawnContext());
+            const needsActions = /\b(create|set up|start|open|navigate|attach|remember|save this|save to memory|delete memory|read (?:this|that)|fetch|publish announcement)\b/i.test(typedValue || value);
+            if (!needsActions) appendAction(decision, typedValue || value, useInAppContext);
+            if (needsActions) {
+              try {
+                const plan = await planFlowActions(typedValue || value, getAssistantAppContext());
+                appendFlowAgentPlan(plan, typedValue || value, conversation);
+              } catch (planError) {
+                const note = document.createElement("p");
+                note.className = "flow-agent-plan-status";
+                note.textContent = "I answered your request, but could not prepare an action plan: " + String(planError && planError.message || "planner unavailable");
+                (activeExecutionLog || log).appendChild(note);
+              }
             }
+            toolExecutionMs = Math.round(performance.now() - toolStartedAt);
           }
+
+          recordFlowPerformanceEntry({
+            query: typedValue || value,
+            route: aiResult.route,
+            routeReason: aiResult.routeReason,
+            model: aiResult.model,
+            fallbackUsed: aiResult.fallbackUsed,
+            streamed: aiResult.streamed,
+            researchSkipped: !ranResearch,
+            pushToFirstResponseMs: firstVisibleAt - pushAt,
+            totalResponseMs: performance.now() - pushAt,
+            modelInitMs: aiResult.modelInitMs + memoryLookupMs,
+            modelRequestMs: aiResult.modelRequestMs,
+            firstTokenMs: aiResult.firstTokenMs,
+            researchDurationMs,
+            toolExecutionMs,
+            responseChars: reply.length
+          });
         } else {
           if (flowModes.web && shouldUseFlowResearch(typedValue)) {
             const researchState = {
@@ -5521,10 +6225,9 @@ export const devShawnChatRoute = {
             researchByConversation.set(conversation.id, researchState);
             renderResearchWorkspace(researchState);
           } else {
-            renderResearchWorkspace(null);
-            researchByConversation.delete(conversation.id);
+            const retainedResearch = researchByConversation.get(conversation.id) || null;
+            renderResearchWorkspace(retainedResearch);
           }
-          await new Promise((resolve) => window.setTimeout(resolve, 260));
           const context = getShawnContext();
           const decision = buildShawnDecision(typedValue || value, context);
           const linkedChats = getConversationContext(conversation);
@@ -5532,12 +6235,34 @@ export const devShawnChatRoute = {
           if (pendingAttachments.length) {
             reply += "\n\nI could read the selected files, but full file-aware AI analysis requires a signed-in SP-Flow session.";
           }
+          firstVisibleAt = performance.now();
           addMessage("assistant", reply, conversation);
+          const toolStartedAt = performance.now();
           appendAction(decision, typedValue || value);
+          toolExecutionMs = Math.round(performance.now() - toolStartedAt);
+          recordFlowPerformanceEntry({
+            query: typedValue || value,
+            route: "fast",
+            routeReason: "offline_member_fallback",
+            model: "local-member-fallback",
+            fallbackUsed: false,
+            streamed: false,
+            researchSkipped: true,
+            pushToFirstResponseMs: firstVisibleAt - pushAt,
+            totalResponseMs: performance.now() - pushAt,
+            modelInitMs: 0,
+            modelRequestMs: 0,
+            firstTokenMs: 0,
+            researchDurationMs: 0,
+            toolExecutionMs,
+            responseChars: reply.length
+          });
         }
       } catch (error) {
+        streamingNode?.remove();
         addMessage("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."), conversation);
       } finally {
+        streamingNode?.remove();
         sending = false;
         (activeExecutionLog || log).querySelector(".flow-typing-indicator")?.remove();
         finishBeam();
@@ -5597,6 +6322,7 @@ export const devShawnChatRoute = {
       flush: () => {},
       suspend: () => {},
       destroy: () => {
+        flowMountDestroyed = true;
         if (cableRaf) window.cancelAnimationFrame(cableRaf);
         if (researchCableRaf) window.cancelAnimationFrame(researchCableRaf);
         cableObserver?.disconnect();
@@ -5612,6 +6338,7 @@ export const devShawnChatRoute = {
       }
     };
     renderConversation();
+    void hydrateResearchArchives();
     updateContext();
   }
 };

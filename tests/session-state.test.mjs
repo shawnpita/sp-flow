@@ -263,3 +263,24 @@ test("normalizeAudioSessionState captures session identity, timestamps, missing 
   assert.equal(clip.fadeOut, 0.1);
 });
 
+test("normalizeAudioSessionState preserves stemModel, stemLabels, stemManifest, and pendingSeparationJob", () => {
+  const restored = normalizeAudioSessionState({
+    tracks: [
+      {
+        sourceId: "src_1",
+        name: "Track One",
+        stemModel: "htdemucs_6s",
+        stemLabels: { mainVoice: "Vocals", backingVoice: "Guitar", piano: "Piano" },
+        stemManifest: { model: "htdemucs_6s", status: "complete", sampleRate: 44100 },
+        pendingSeparationJob: { predictionId: "pred_123", model: "htdemucs_6s", status: "processing" },
+        clips: [{ delay: 0 }],
+      },
+    ],
+  });
+
+  assert.equal(restored.tracks[0].stemModel, "htdemucs_6s");
+  assert.equal(restored.tracks[0].stemLabels.piano, "Piano");
+  assert.equal(restored.tracks[0].stemManifest.status, "complete");
+  assert.equal(restored.tracks[0].pendingSeparationJob.predictionId, "pred_123");
+});
+

@@ -4,9 +4,10 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const REPLICATE_API_TOKEN = Deno.env.get("REPLICATE_API_TOKEN") || "";
 const DEFAULT_MODEL_VERSION = "ff5ad47d2685b27c0f820ee134c4394140804f08fa755cb20c846459faa4b337";
 const ALLOWED_MODELS = new Set(["htdemucs", "htdemucs_ft", "htdemucs_6s"]);
+const ALL_VALID_STEMS = ["vocals", "drums", "bass", "other", "guitar", "piano"];
 
 function cors(origin: string) {
-  const allowed = origin === APP_ORIGIN || /^http:\/\/localhost(:\d+)?$/.test(origin);
+  const allowed = origin === APP_ORIGIN || /^http:\/\/localhost(:\d+)?$/.test(origin) || /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin);
   return {
     allowed,
     headers: {
@@ -32,6 +33,39 @@ function clean(value: unknown, max = 300) {
 
 function row(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function expectedStemList(model: string) {
+  return model === "htdemucs_6s"
+    ? ["vocals", "drums", "bass", "other", "guitar", "piano"]
+    : ["vocals", "drums", "bass", "other"];
+}
+
+function extractSavedStoragePaths(outputPaths: unknown, model: string) {
+  const raw = row(outputPaths);
+  const candidate = row(raw.stems).vocals ? row(raw.stems) : raw;
+  const saved: Record<string, { path: string }> = {};
+  for (const stem of expectedStemList(model)) {
+    const entry = row(candidate[stem]);
+    const path = clean(entry.path, 600);
+    if (path) saved[stem] = { path };
+  }
+  return saved;
+}
+
+function hasAllSavedStems(saved: Record<string, { path: string }>, model: string) {
+  return expectedStemList(model).every((stem) => Boolean(saved[stem]?.path));
+}
+
+function extractProviderUrls(outputPaths: unknown) {
+  const raw = row(outputPaths);
+  const candidate = Object.keys(row(raw.providerUrls)).length ? row(raw.providerUrls) : raw;
+  const urls: Record<string, string> = {};
+  for (const stem of ALL_VALID_STEMS) {
+    const val = clean(candidate[stem], 4000);
+    if (/^https:\/\//i.test(val)) urls[stem] = val;
+  }
+  return urls;
 }
 
 async function authenticate(request: Request, corsHeaders: Record<string, string>) {
@@ -93,12 +127,32 @@ async function findReusableJob(sourcePath: string, model: string, userId: string
     source_path: "eq." + sourcePath,
     model_name: "eq." + model,
     order: "created_at.desc",
-    limit: "1"
+    limit: "5"
   });
   const response = await fetch(PROJECT_URL + "/rest/v1/audio_stem_jobs?" + query, { headers: restHeaders(token) });
   if (!response.ok) throw new Error("Could not check previous stem jobs.");
   const items = await response.json();
-  return Array.isArray(items) ? row(items[0]) : {};
+  if (!Array.isArray(items) || !items.length) return {};
+  // Prefer completed/active jobs over older failed attempts.
+  for (const item of items) {
+    const r = row(item);
+    if (["succeeded", "processing", "starting"].includes(String(r.status || ""))) return r;
+  }
+  return {};
+}
+
+async function listJobsForPrefix(prefix: string, userId: string, token: string) {
+  const query = new URLSearchParams({
+    select: "*",
+    user_id: "eq." + userId,
+    source_path: "like." + prefix + "*",
+    order: "created_at.desc",
+    limit: "10"
+  });
+  const response = await fetch(PROJECT_URL + "/rest/v1/audio_stem_jobs?" + query, { headers: restHeaders(token) });
+  if (!response.ok) throw new Error("Could not check recent stem jobs.");
+  const items = await response.json();
+  return Array.isArray(items) ? items.map(row) : [];
 }
 
 function stemUrls(output: unknown, model: string) {
@@ -107,17 +161,20 @@ function stemUrls(output: unknown, model: string) {
   for (const [rawKey, rawValue] of Object.entries(source)) {
     const key = rawKey.toLowerCase().replace(/\.(wav|mp3|flac)$/i, "");
     const value = typeof rawValue === "string" ? rawValue : clean(row(rawValue).url || row(rawValue).href, 2000);
-    if (["vocals", "drums", "bass", "other", "guitar", "piano"].includes(key) && /^https:\/\//i.test(value)) {
+    if (ALL_VALID_STEMS.includes(key) && /^https:\/\//i.test(value)) {
       normalized[key] = value;
     }
   }
-  const expected = model === "htdemucs_6s" ? ["vocals", "drums", "bass", "other", "guitar", "piano"] : ["vocals", "drums", "bass", "other"];
+  const expected = expectedStemList(model);
   const missing = expected.filter((key) => !normalized[key]);
   if (missing.length) throw new Error("The separation provider did not return these expected stems: " + missing.join(", ") + ".");
   return normalized;
 }
 
 async function replicatePrediction(predictionId: string) {
+  if (!REPLICATE_API_TOKEN) {
+    throw new Error("Cloud stem separation is not configured yet. Add REPLICATE_API_TOKEN to Supabase Edge Function secrets.");
+  }
   const response = await fetch("https://api.replicate.com/v1/predictions/" + encodeURIComponent(predictionId), {
     headers: { Authorization: "Bearer " + REPLICATE_API_TOKEN }
   });
@@ -146,7 +203,44 @@ Deno.serve(async (request: Request) => {
   catch { return json({ ok: false, error: "Request body must be valid JSON." }, 400, corsState.headers); }
 
   const action = clean(body.action || "start", 24);
+  const configuredVersion = Deno.env.get("REPLICATE_DEMUCS_VERSION") || DEFAULT_MODEL_VERSION;
+
   try {
+    if (action === "active") {
+      const projectId = clean(body.projectId, 120);
+      const sourceId = clean(body.sourceId, 120);
+      const sourcePath = clean(body.sourcePath, 500);
+      const prefix = sourcePath && sourcePath.startsWith(userId + "/")
+        ? sourcePath
+        : (projectId && sourceId ? `${userId}/${projectId}/${sourceId}/` : "");
+      if (!prefix || !prefix.startsWith(userId + "/")) {
+        return json({ ok: false, error: "A valid project and source prefix are required." }, 400, corsState.headers);
+      }
+      const rows = await listJobsForPrefix(prefix, userId, auth.token);
+      const jobs = rows
+        .filter((item) => ["starting", "processing", "succeeded"].includes(String(item.status || "")))
+        .map((item) => {
+          const model = clean(item.model_name || "htdemucs_ft", 40);
+          const savedStems = extractSavedStoragePaths(item.output_paths, model);
+          const providerUrls = extractProviderUrls(item.output_paths);
+          const out = row(item.output_paths);
+          return {
+            predictionId: clean(item.prediction_id, 100),
+            model,
+            modelVersion: `demucs_${model}`,
+            status: clean(item.status, 30),
+            sourcePath: clean(item.source_path, 500),
+            manifestPath: clean(out.manifestPath, 500) || null,
+            savedStems,
+            allStemsSaved: hasAllSavedStems(savedStems, model),
+            hasProviderUrls: Object.keys(providerUrls).length >= expectedStemList(model).length,
+            createdAt: item.created_at,
+            updatedAt: item.updated_at,
+          };
+        });
+      return json({ ok: true, jobs }, 200, corsState.headers);
+    }
+
     if (action === "start") {
       if (!REPLICATE_API_TOKEN) return json({ ok: false, error: "Cloud stem separation is not configured yet. Add REPLICATE_API_TOKEN to Supabase Edge Function secrets." }, 503, corsState.headers);
       const sourcePath = clean(body.sourcePath, 500);
@@ -163,19 +257,55 @@ Deno.serve(async (request: Request) => {
       }
 
       const existing = await findReusableJob(sourcePath, model, userId, auth.token);
-      const savedPaths = row(existing.output_paths);
-      if (existing.status === "succeeded" && Object.keys(savedPaths).length === 4 && Object.values(savedPaths).every((item) => Boolean(row(item).path))) {
-        return json({ ok: true, cached: true, predictionId: existing.prediction_id, stems: savedPaths }, 200, corsState.headers);
-      }
-      if (["starting", "processing"].includes(String(existing.status || "")) && existing.prediction_id) {
-        return json({ ok: true, cached: false, predictionId: existing.prediction_id, status: existing.status }, 200, corsState.headers);
+      if (existing.prediction_id) {
+        const savedStems = extractSavedStoragePaths(existing.output_paths, model);
+        const out = row(existing.output_paths);
+        if (existing.status === "succeeded" && hasAllSavedStems(savedStems, model)) {
+          return json({
+            ok: true,
+            cached: true,
+            reusedJob: true,
+            predictionId: existing.prediction_id,
+            model,
+            modelVersion: `demucs_${model}`,
+            status: "succeeded",
+            stems: savedStems,
+            manifestPath: clean(out.manifestPath, 500) || null,
+          }, 200, corsState.headers);
+        }
+        if (existing.status === "succeeded") {
+          const urls = extractProviderUrls(existing.output_paths);
+          return json({
+            ok: true,
+            cached: false,
+            reusedJob: true,
+            predictionId: existing.prediction_id,
+            model,
+            modelVersion: `demucs_${model}`,
+            status: "succeeded",
+            providerUrlsReady: Object.keys(urls).length >= expectedStemList(model).length,
+            stems: urls,
+            savedStems,
+          }, 200, corsState.headers);
+        }
+        if (["starting", "processing"].includes(String(existing.status || ""))) {
+          return json({
+            ok: true,
+            cached: false,
+            reusedJob: true,
+            predictionId: existing.prediction_id,
+            model,
+            modelVersion: `demucs_${model}`,
+            status: existing.status,
+          }, 200, corsState.headers);
+        }
       }
 
       const predictionResponse = await fetch("https://api.replicate.com/v1/predictions", {
         method: "POST",
         headers: { Authorization: "Bearer " + REPLICATE_API_TOKEN, "Content-Type": "application/json", Prefer: "wait=15" },
         body: JSON.stringify({
-          version: Deno.env.get("REPLICATE_DEMUCS_VERSION") || DEFAULT_MODEL_VERSION,
+          version: configuredVersion,
           input: { audio: signedUrl, model, format: "wav", isolate_stem: "none", split_overlap: 0.25, shifts: 1, clip_mode: "rescale" }
         })
       });
@@ -183,13 +313,15 @@ Deno.serve(async (request: Request) => {
       if (!predictionResponse.ok || !prediction.id) {
         return json({ ok: false, error: clean(prediction.detail || prediction.error || "The separation request could not start.", 500) }, 502, corsState.headers);
       }
+      const initialStatus = clean(prediction.status || "starting", 30);
+      const initialUrls = initialStatus === "succeeded" ? stemUrls(prediction.output, model) : {};
       const job = await createJob({
         user_id: userId,
         prediction_id: clean(prediction.id, 100),
         source_path: sourcePath,
         model_name: model,
-        status: clean(prediction.status || "starting", 30) === "succeeded" ? "succeeded" : "processing",
-        output_paths: prediction.status === "succeeded" ? stemUrls(prediction.output, model) : {}
+        status: initialStatus === "succeeded" ? "succeeded" : initialStatus === "failed" ? "failed" : "processing",
+        output_paths: initialStatus === "succeeded" ? { providerUrls: initialUrls, stems: {} } : {}
       }, auth.token);
       if (prediction.status === "failed") {
         await updateJob(String(job.id), auth.token, { status: "failed", error: clean(prediction.error, 500) });
@@ -198,25 +330,87 @@ Deno.serve(async (request: Request) => {
       return json({
         ok: true,
         cached: false,
+        reusedJob: false,
         predictionId: prediction.id,
-        status: prediction.status || "starting"
+        model,
+        modelVersion: `demucs_${model}`,
+        providerVersion: configuredVersion,
+        status: initialStatus === "succeeded" ? "succeeded" : (prediction.status || "starting"),
+        ...(initialStatus === "succeeded" ? { stems: initialUrls } : {}),
       }, 200, corsState.headers);
     }
 
-    if (action === "status" || action === "download") {
+    if (action === "status" || action === "download" || action === "complete") {
       const predictionId = clean(body.predictionId, 100);
+      if (!predictionId) return json({ ok: false, error: "predictionId is required." }, 400, corsState.headers);
       const job = await getJob(predictionId, userId, auth.token);
       if (!job.id) return json({ ok: false, error: "This stem job was not found for your account." }, 404, corsState.headers);
+      const model = clean(job.model_name || "htdemucs_ft", 40);
+
+      if (action === "complete") {
+        const rawSaved = row(body.savedStems);
+        const manifestPath = clean(body.manifestPath, 500);
+        const validatedSaved: Record<string, { path: string }> = {};
+        for (const stem of expectedStemList(model)) {
+          const entry = row(rawSaved[stem]);
+          const path = clean(typeof rawSaved[stem] === "string" ? rawSaved[stem] : entry.path, 500);
+          if (!path || !path.startsWith(userId + "/")) {
+            return json({ ok: false, error: `Missing valid storage path for stem '${stem}'.` }, 400, corsState.headers);
+          }
+          validatedSaved[stem] = { path };
+        }
+        if (manifestPath && !manifestPath.startsWith(userId + "/")) {
+          return json({ ok: false, error: "Invalid manifestPath." }, 400, corsState.headers);
+        }
+        const existingUrls = extractProviderUrls(job.output_paths);
+        await updateJob(String(job.id), auth.token, {
+          status: "succeeded",
+          error: null,
+          output_paths: {
+            providerUrls: existingUrls,
+            stems: validatedSaved,
+            manifestPath: manifestPath || null,
+            completedAt: new Date().toISOString(),
+          }
+        });
+        return json({ ok: true, status: "succeeded", stems: validatedSaved, manifestPath: manifestPath || null }, 200, corsState.headers);
+      }
 
       if (action === "download") {
         const stem = clean(body.stem, 20);
-        const paths = row(job.output_paths);
-        const url = clean(paths[stem], 4000);
-        if (!["vocals", "drums", "bass", "other", "guitar", "piano"].includes(stem) || !/^https:\/\//i.test(url)) {
+        if (!ALL_VALID_STEMS.includes(stem)) {
+          return json({ ok: false, error: "Unsupported stem requested." }, 400, corsState.headers);
+        }
+        let urls = extractProviderUrls(job.output_paths);
+        let url = clean(urls[stem], 4000);
+        let output = url ? await fetch(url) : null;
+
+        // If Replicate delivery URL expired or wasn't stored cleanly, refresh from prediction once without starting a new job.
+        if (!output || !output.ok || !output.body) {
+          try {
+            const prediction = await replicatePrediction(predictionId);
+            if (prediction.status === "succeeded" && prediction.output) {
+              urls = stemUrls(prediction.output, model);
+              const savedStems = extractSavedStoragePaths(job.output_paths, model);
+              const existingManifest = clean(row(job.output_paths).manifestPath, 500) || null;
+              await updateJob(String(job.id), auth.token, {
+                status: "succeeded",
+                output_paths: { providerUrls: urls, stems: savedStems, manifestPath: existingManifest },
+              });
+              url = clean(urls[stem], 4000);
+              if (url) output = await fetch(url);
+            }
+          } catch {
+            // Fall through to standard 404/502 error below
+          }
+        }
+
+        if (!url) {
           return json({ ok: false, error: "That output stem is not ready." }, 404, corsState.headers);
         }
-        const output = await fetch(url);
-        if (!output.ok || !output.body) return json({ ok: false, error: "The temporary stem output could not be downloaded." }, 502, corsState.headers);
+        if (!output || !output.ok || !output.body) {
+          return json({ ok: false, error: "The temporary stem output could not be downloaded." }, 502, corsState.headers);
+        }
         const headers = new Headers(corsState.headers);
         headers.set("Content-Type", "audio/wav");
         headers.set("Cache-Control", "no-store");
@@ -224,15 +418,52 @@ Deno.serve(async (request: Request) => {
         return new Response(output.body, { status: 200, headers });
       }
 
-      if (job.status === "succeeded" && Object.values(row(job.output_paths)).every((item) => Boolean(row(item).path))) {
-        return json({ ok: true, status: "succeeded", cached: true, stems: job.output_paths }, 200, corsState.headers);
+      const savedStems = extractSavedStoragePaths(job.output_paths, model);
+      if (job.status === "succeeded" && hasAllSavedStems(savedStems, model)) {
+        return json({
+          ok: true,
+          status: "succeeded",
+          cached: true,
+          model,
+          modelVersion: `demucs_${model}`,
+          stems: savedStems,
+          manifestPath: clean(row(job.output_paths).manifestPath, 500) || null,
+        }, 200, corsState.headers);
       }
+
+      if (job.status === "succeeded") {
+        const cachedUrls = extractProviderUrls(job.output_paths);
+        if (Object.keys(cachedUrls).length >= expectedStemList(model).length) {
+          return json({
+            ok: true,
+            status: "succeeded",
+            cached: false,
+            model,
+            modelVersion: `demucs_${model}`,
+            stems: cachedUrls,
+            savedStems,
+          }, 200, corsState.headers);
+        }
+      }
+
       const prediction = await replicatePrediction(predictionId);
       const state = clean(prediction.status || job.status, 30);
       if (state === "succeeded") {
-        const urls = stemUrls(prediction.output, String(job.model_name || "htdemucs"));
-        await updateJob(String(job.id), auth.token, { status: "succeeded", output_paths: urls, error: null });
-        return json({ ok: true, status: "succeeded", stems: urls, metrics: prediction.metrics || null }, 200, corsState.headers);
+        const urls = stemUrls(prediction.output, model);
+        await updateJob(String(job.id), auth.token, {
+          status: "succeeded",
+          output_paths: { providerUrls: urls, stems: savedStems },
+          error: null
+        });
+        return json({
+          ok: true,
+          status: "succeeded",
+          model,
+          modelVersion: `demucs_${model}`,
+          stems: urls,
+          savedStems,
+          metrics: prediction.metrics || null
+        }, 200, corsState.headers);
       }
       if (state === "failed" || state === "canceled") {
         const message = clean(prediction.error || "The separation provider did not complete the job.", 500);
@@ -242,7 +473,7 @@ Deno.serve(async (request: Request) => {
       if (state === "processing" || state === "starting") {
         await updateJob(String(job.id), auth.token, { status: state });
       }
-      return json({ ok: true, status: state, metrics: prediction.metrics || null }, 200, corsState.headers);
+      return json({ ok: true, status: state, model, modelVersion: `demucs_${model}`, metrics: prediction.metrics || null }, 200, corsState.headers);
     }
 
     return json({ ok: false, error: "Unsupported audio separation action." }, 400, corsState.headers);

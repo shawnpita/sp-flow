@@ -91,6 +91,14 @@ export async function signIn(email, password) {
   if (error) throw error;
   window.dispatchEvent(new CustomEvent("sp:profile-changed"));
 }
+export function getFunctionEndpoint(functionName) {
+  const cleanName = String(functionName || "").replace(/[^a-z0-9_-]/gi, "");
+  return {
+    url: `${SUPABASE_URL}/functions/v1/${cleanName}`,
+    apikey: SUPABASE_KEY
+  };
+}
+
 export async function signOut() {
   try { await (await db()).auth.signOut(); }
   finally { window.dispatchEvent(new CustomEvent("sp:profile-changed")); }

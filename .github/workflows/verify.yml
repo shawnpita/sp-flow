@@ -26,8 +26,11 @@ jobs:
           node --check js/main.js
           node --check js/store.js
           node --check js/admin-login.js
+          node --check js/db.js
           node --check js/shawn-assistant.js
           node --check js/studios/core/flow-agent-client.js
+          node --check js/studios/core/flow-performance.js
+          node --check js/studios/core/research-archive.js
           node --check js/studios/core/ai-capability-registry.js
           node --check js/studios/core/project-ai-copilot.js
           node --check js/studios/audio/audio-stems.js

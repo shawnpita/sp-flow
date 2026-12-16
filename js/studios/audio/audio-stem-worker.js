@@ -7,12 +7,15 @@ const CHUNK_SIZE = 485100;
 const OVERLAP = 2048;
 const STRIDE = CHUNK_SIZE - OVERLAP;
 const N_FREQS = N_FFT / 2 + 1;
-const TARGET_PADDED = (476 - 1) * HOP_SIZE + N_FFT;
+const TARGET_FRAMES = 476;
+const TARGET_PADDED = (TARGET_FRAMES - 1) * HOP_SIZE + N_FFT;
+const PLANE_SIZE = N_FREQS * TARGET_FRAMES;
 const MODEL_URL = "https://huggingface.co/elicwhite/scnet-browser-onnx/resolve/main/scnet_base.onnx";
+const MODEL_VERSION = "scnet_base_onnx_v1";
+const MODEL_CACHE_NAME = "sp-scnet-model-v1";
 const SOURCES = ["drums", "bass", "other", "vocals"];
 
-// Cache the FFT permutation and twiddle factors once. Recomputing sin/cos inside
-// every frame was an avoidable CPU cost and did not improve separation quality.
+// Precompute FFT bit-reversal, twiddle factors, and fixed overlap-add inverse window once.
 const FFT_BITS = Math.round(Math.log2(N_FFT));
 const FFT_BIT_REVERSE = new Uint16Array(N_FFT);
 const FFT_COS = new Float32Array(N_FFT / 2);
@@ -23,68 +26,202 @@ for (let i = 0; i < N_FFT; i++) {
   FFT_BIT_REVERSE[i] = reversed;
 }
 for (let i = 0; i < N_FFT / 2; i++) {
-  const angle = -2 * Math.PI * i / N_FFT;
+  const angle = (-2 * Math.PI * i) / N_FFT;
   FFT_COS[i] = Math.cos(angle);
   FFT_SIN[i] = Math.sin(angle);
 }
 
+const ISTFT_WINDOW_INV = new Float32Array(TARGET_PADDED);
+{
+  const counts = new Float32Array(TARGET_PADDED);
+  for (let frame = 0; frame < TARGET_FRAMES; frame++) {
+    const offset = frame * HOP_SIZE;
+    for (let sample = 0; sample < N_FFT; sample++) counts[offset + sample] += 1;
+  }
+  for (let i = 0; i < TARGET_PADDED; i++) {
+    ISTFT_WINDOW_INV[i] = counts[i] > 0 ? 1 / counts[i] : 0;
+  }
+}
+
 let modelSession = null;
 let activeExecutionProvider = "wasm";
+let activeWasmThreads = 1;
 let activeJobId = null;
 let jobQueue = Promise.resolve();
+const cancelledIds = new Set();
+
+// Reusable scratch buffers (lazily allocated once per worker) to minimize GC churn across chunks and runs.
+let scratch = null;
+function getScratch() {
+  if (scratch) return scratch;
+  scratch = {
+    fftReal: new Float32Array(N_FFT),
+    fftImag: new Float32Array(N_FFT),
+    leftPad: new Float32Array(TARGET_PADDED),
+    rightPad: new Float32Array(TARGET_PADDED),
+    modelInputData: new Float32Array(4 * PLANE_SIZE),
+    istftOutLeft: new Float32Array(TARGET_PADDED),
+    istftOutRight: new Float32Array(TARGET_PADDED),
+  };
+  return scratch;
+}
 
 const send = (id, type, fields = {}, transfer = []) => {
   self.postMessage({ id, type, ...fields }, transfer);
 };
 
-async function getSession(id) {
-  if (modelSession) return modelSession;
+function createAbortError(message = "Local SCNet separation canceled.") {
+  const err = new Error(message);
+  err.name = "AbortError";
+  return err;
+}
 
-  send(id, "progress", { stage: "model" });
+function throwIfCancelled(id) {
+  if (cancelledIds.has(id)) {
+    throw createAbortError();
+  }
+}
+
+async function fetchModelBytesWithCache(id) {
+  let cache = null;
+  try {
+    if (self.caches?.open) {
+      cache = await self.caches.open(MODEL_CACHE_NAME);
+      const cachedResponse = await cache.match(MODEL_URL);
+      if (cachedResponse?.ok) {
+        const buffer = await cachedResponse.arrayBuffer();
+        if (buffer.byteLength > 1024 * 1024) {
+          return { bytes: new Uint8Array(buffer), modelCached: true };
+        }
+      }
+    }
+  } catch {
+    cache = null;
+  }
+
+  throwIfCancelled(id);
+  const response = await fetch(MODEL_URL);
+  if (!response.ok) {
+    throw new Error(`Could not download the SCNet model (HTTP ${response.status}).`);
+  }
+  if (cache) {
+    try {
+      await cache.put(MODEL_URL, response.clone());
+    } catch {
+      // Cache storage quota or private mode may prevent persisting; continue with fetched bytes.
+    }
+  }
+  const buffer = await response.arrayBuffer();
+  return { bytes: new Uint8Array(buffer), modelCached: false };
+}
+
+async function getSession(id) {
+  if (modelSession) {
+    return {
+      session: modelSession,
+      modelInitMs: 0,
+      modelCached: true,
+      modelSessionReused: true,
+      executionProvider: activeExecutionProvider,
+      wasmThreads: activeWasmThreads,
+      crossOriginIsolated: Boolean(self.crossOriginIsolated),
+    };
+  }
+
+  const initStartedAt = performance.now();
+  send(id, "progress", { stage: "model", cached: false });
+
   ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/";
   ort.env.wasm.simd = true;
   const cores = Number(self.navigator?.hardwareConcurrency) || 2;
-  ort.env.wasm.numThreads = self.crossOriginIsolated
-    ? Math.max(1, Math.min(4, cores))
-    : 1;
+  activeWasmThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, cores)) : 1;
+  ort.env.wasm.numThreads = activeWasmThreads;
 
-  const canUseWebGPU = Boolean(self.navigator?.gpu);
+  let canUseWebGPU = false;
+  if (self.navigator?.gpu?.requestAdapter) {
+    try {
+      const adapter = await self.navigator.gpu.requestAdapter();
+      canUseWebGPU = Boolean(adapter);
+    } catch {
+      canUseWebGPU = false;
+    }
+  }
+
+  let modelSource = MODEL_URL;
+  let modelCached = false;
+  let loadedBytes = null;
+  try {
+    const cachedResult = await fetchModelBytesWithCache(id);
+    loadedBytes = cachedResult.bytes;
+    modelSource = loadedBytes;
+    modelCached = cachedResult.modelCached;
+    if (modelCached) {
+      send(id, "progress", { stage: "model", cached: true });
+    }
+  } catch (err) {
+    if (err?.name === "AbortError") throw err;
+    // Fallback to direct URL load if manual fetch/cache is unavailable
+    modelSource = MODEL_URL;
+    modelCached = false;
+  }
+
+  throwIfCancelled(id);
   const providers = canUseWebGPU ? ["webgpu", "wasm"] : ["wasm"];
   let nextSession;
   try {
-    nextSession = await ort.InferenceSession.create(MODEL_URL, {
+    nextSession = await ort.InferenceSession.create(modelSource, {
       executionProviders: providers,
       graphOptimizationLevel: "all",
       enableCpuMemArena: true,
-      enableMemPattern: true
+      enableMemPattern: true,
     });
     activeExecutionProvider = canUseWebGPU ? "webgpu + wasm fallback" : "wasm";
   } catch (error) {
-    if (!canUseWebGPU) throw error;
-    send(id, "progress", { stage: "model-fallback" });
-    nextSession = await ort.InferenceSession.create(MODEL_URL, {
+    if (!canUseWebGPU) {
+      loadedBytes = null;
+      throw error;
+    }
+    send(id, "progress", { stage: "model-fallback", cached: modelCached });
+    nextSession = await ort.InferenceSession.create(modelSource, {
       executionProviders: ["wasm"],
       graphOptimizationLevel: "all",
       enableCpuMemArena: true,
-      enableMemPattern: true
+      enableMemPattern: true,
     });
     activeExecutionProvider = "wasm fallback";
+  } finally {
+    // Allow GC of the ~45 MB raw weight array once ORT has materialized its session.
+    loadedBytes = null;
+    modelSource = null;
   }
 
   if (!nextSession.inputNames.includes("spectrogram") || !nextSession.outputNames.includes("separated")) {
     await nextSession.release();
     throw new Error("The SCNet model does not expose the expected spectrogram/separated tensors.");
   }
+
   modelSession = nextSession;
-  return modelSession;
+  return {
+    session: modelSession,
+    modelInitMs: Math.round(performance.now() - initStartedAt),
+    modelCached,
+    modelSessionReused: false,
+    executionProvider: activeExecutionProvider,
+    wasmThreads: activeWasmThreads,
+    crossOriginIsolated: Boolean(self.crossOriginIsolated),
+  };
 }
 
 function fft(real, imag, size) {
   for (let i = 0; i < size; i++) {
     const j = FFT_BIT_REVERSE[i];
     if (i < j) {
-      let temp = real[i]; real[i] = real[j]; real[j] = temp;
-      temp = imag[i]; imag[i] = imag[j]; imag[j] = temp;
+      let temp = real[i];
+      real[i] = real[j];
+      real[j] = temp;
+      temp = imag[i];
+      imag[i] = imag[j];
+      imag[j] = temp;
     }
   }
 
@@ -94,8 +231,10 @@ function fft(real, imag, size) {
     for (let i = 0; i < size; i += length) {
       for (let k = 0; k < half; k++) {
         const tableIndex = k * tableStride;
-        const wr = FFT_COS[tableIndex], wi = FFT_SIN[tableIndex];
-        const index1 = i + k, index2 = i + k + half;
+        const wr = FFT_COS[tableIndex];
+        const wi = FFT_SIN[tableIndex];
+        const index1 = i + k;
+        const index2 = i + k + half;
         const tr = wr * real[index2] - wi * imag[index2];
         const ti = wr * imag[index2] + wi * real[index2];
         real[index2] = real[index1] - tr;
@@ -110,197 +249,250 @@ function fft(real, imag, size) {
 function ifft(real, imag, size) {
   for (let i = 0; i < size; i++) imag[i] = -imag[i];
   fft(real, imag, size);
+  const invSize = 1 / size;
   for (let i = 0; i < size; i++) {
-    real[i] /= size;
-    imag[i] = -imag[i] / size;
+    real[i] *= invSize;
+    imag[i] = -imag[i] * invSize;
   }
 }
 
-function stft(signal) {
-  const frameCount = Math.floor((signal.length - N_FFT) / HOP_SIZE) + 1;
-  const realPart = new Float32Array(N_FREQS * frameCount);
-  const imagPart = new Float32Array(N_FREQS * frameCount);
+function stftInto(signal, outReal, outImag, fftReal, fftImag) {
   const scale = 1 / Math.sqrt(N_FFT);
-  const real = new Float32Array(N_FFT);
-  const imag = new Float32Array(N_FFT);
-
-  for (let frame = 0; frame < frameCount; frame++) {
+  for (let frame = 0; frame < TARGET_FRAMES; frame++) {
     const offset = frame * HOP_SIZE;
-    real.fill(0);
-    imag.fill(0);
-    for (let sample = 0; sample < N_FFT; sample++) real[sample] = signal[offset + sample];
-    fft(real, imag, N_FFT);
-    for (let bin = 0; bin < N_FREQS; bin++) {
-      realPart[bin * frameCount + frame] = real[bin] * scale;
-      imagPart[bin * frameCount + frame] = imag[bin] * scale;
-    }
-  }
-  return { real: realPart, imag: imagPart, nFreqs: N_FREQS, nFrames: frameCount };
-}
-
-function istft(realPart, imagPart, frameCount) {
-  const outputLength = (frameCount - 1) * HOP_SIZE + N_FFT;
-  const output = new Float32Array(outputLength);
-  const windowSum = new Float32Array(outputLength);
-  const scale = 1 / Math.sqrt(N_FFT);
-  const real = new Float32Array(N_FFT);
-  const imag = new Float32Array(N_FFT);
-
-  for (let frame = 0; frame < frameCount; frame++) {
-    const offset = frame * HOP_SIZE;
-    real.fill(0);
-    imag.fill(0);
-    for (let bin = 0; bin < N_FREQS; bin++) {
-      real[bin] = realPart[bin * frameCount + frame];
-      imag[bin] = imagPart[bin * frameCount + frame];
-    }
-    for (let bin = 1; bin < N_FREQS - 1; bin++) {
-      real[N_FFT - bin] = real[bin];
-      imag[N_FFT - bin] = -imag[bin];
-    }
-    ifft(real, imag, N_FFT);
+    fftImag.fill(0);
     for (let sample = 0; sample < N_FFT; sample++) {
-      output[offset + sample] += real[sample] * scale * N_FFT;
-      windowSum[offset + sample] += 1;
+      fftReal[sample] = signal[offset + sample];
+    }
+    fft(fftReal, fftImag, N_FFT);
+    for (let bin = 0; bin < N_FREQS; bin++) {
+      const idx = bin * TARGET_FRAMES + frame;
+      outReal[idx] = fftReal[bin] * scale;
+      outImag[idx] = fftImag[bin] * scale;
+    }
+  }
+}
+
+function istftInto(realPart, imagPart, output, fftReal, fftImag) {
+  output.fill(0);
+  const scale = Math.sqrt(N_FFT); // (1 / sqrt(N_FFT)) * N_FFT
+  for (let frame = 0; frame < TARGET_FRAMES; frame++) {
+    const offset = frame * HOP_SIZE;
+    fftReal[0] = realPart[frame];
+    fftImag[0] = imagPart[frame];
+    for (let bin = 1; bin < N_FREQS - 1; bin++) {
+      const idx = bin * TARGET_FRAMES + frame;
+      const r = realPart[idx];
+      const im = imagPart[idx];
+      fftReal[bin] = r;
+      fftImag[bin] = im;
+      fftReal[N_FFT - bin] = r;
+      fftImag[N_FFT - bin] = -im;
+    }
+    const nyqIdx = (N_FREQS - 1) * TARGET_FRAMES + frame;
+    fftReal[N_FREQS - 1] = realPart[nyqIdx];
+    fftImag[N_FREQS - 1] = imagPart[nyqIdx];
+
+    ifft(fftReal, fftImag, N_FFT);
+    for (let sample = 0; sample < N_FFT; sample++) {
+      output[offset + sample] += fftReal[sample] * scale;
     }
   }
 
-  for (let i = 0; i < outputLength; i++) {
-    if (windowSum[i] > 0) output[i] /= windowSum[i];
+  for (let i = 0; i < TARGET_PADDED; i++) {
+    output[i] *= ISTFT_WINDOW_INV[i];
   }
-  return output;
-}
-
-function makeModelInput(leftStft, rightStft) {
-  const frameCount = leftStft.nFrames;
-  const planeSize = N_FREQS * frameCount;
-  const data = new Float32Array(4 * planeSize);
-  data.set(leftStft.real, 0);
-  data.set(leftStft.imag, planeSize);
-  data.set(rightStft.real, planeSize * 2);
-  data.set(rightStft.imag, planeSize * 3);
-  return { data, dims: [1, 4, N_FREQS, frameCount] };
-}
-
-function extractStem(output, sourceIndex, frameCount, padding) {
-  const planeSize = N_FREQS * frameCount;
-  const base = sourceIndex * 4 * planeSize;
-  const left = istft(
-    output.subarray(base, base + planeSize),
-    output.subarray(base + planeSize, base + 2 * planeSize),
-    frameCount
-  );
-  const right = istft(
-    output.subarray(base + 2 * planeSize, base + 3 * planeSize),
-    output.subarray(base + 3 * planeSize, base + 4 * planeSize),
-    frameCount
-  );
-  const trimLength = Math.max(0, left.length - padding);
-  return {
-    left: left.subarray(0, trimLength),
-    right: right.subarray(0, trimLength)
-  };
 }
 
 async function separateJob(job) {
   const id = job.id;
+  if (cancelledIds.has(id)) {
+    cancelledIds.delete(id);
+    send(id, "canceled", {});
+    return;
+  }
+
   activeJobId = id;
-  if (!job.left || !job.right) throw new Error("The source audio buffers were not received.");
+  const workerStartedAt = performance.now();
+  let stftMs = 0;
+  let inferenceMs = 0;
+  let istftMs = 0;
 
-  const left = new Float32Array(job.left);
-  const right = new Float32Array(job.right);
-  if (!left.length || left.length !== right.length) {
-    throw new Error("The source audio is empty or has mismatched channels.");
-  }
-
-  const session = await getSession(id);
-  const totalLength = left.length;
-  const chunkCount = Math.max(1, Math.ceil((totalLength - CHUNK_SIZE) / STRIDE) + 1);
-
-  for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
-    const start = chunkIndex * STRIDE;
-    const chunkLength = Math.min(CHUNK_SIZE, totalLength - start);
-    const leftPad = new Float32Array(TARGET_PADDED);
-    const rightPad = new Float32Array(TARGET_PADDED);
-    leftPad.set(left.subarray(start, start + chunkLength));
-    rightPad.set(right.subarray(start, start + chunkLength));
-    const padding = TARGET_PADDED - chunkLength;
-
-    send(id, "progress", {
-      stage: "stft",
-      chunk: chunkIndex + 1,
-      total: chunkCount
-    });
-
-    const leftStft = stft(leftPad);
-    const rightStft = stft(rightPad);
-    const modelInput = makeModelInput(leftStft, rightStft);
-    const inputTensor = new ort.Tensor("float32", modelInput.data, modelInput.dims);
-
-    send(id, "progress", {
-      stage: "inference",
-      chunk: chunkIndex + 1,
-      total: chunkCount
-    });
-
-    let result;
-    try {
-      result = await session.run({ spectrogram: inputTensor });
-    } finally {
-      inputTensor.dispose?.();
+  try {
+    if (!job.left || !job.right) {
+      throw new Error("The source audio buffers were not received.");
     }
 
-    const separated = result?.separated;
-    const frameCount = leftStft.nFrames;
-    const expectedLength = SOURCES.length * 4 * N_FREQS * frameCount;
-    if (!separated?.data || separated.data.length !== expectedLength) {
-      separated?.dispose?.();
-      throw new Error("SCNet returned an unexpected tensor layout.");
+    const left = new Float32Array(job.left);
+    const right = new Float32Array(job.right);
+    if (!left.length || left.length !== right.length) {
+      throw new Error("The source audio is empty or has mismatched channels.");
     }
 
-    const output = separated.data;
-    const fadeLength = Math.min(OVERLAP, chunkLength);
-    const weights = new Float32Array(chunkLength).fill(1);
-    if (start > 0) {
-      for (let i = 0; i < fadeLength; i++) weights[i] = (i + 1) / (fadeLength + 1);
-    }
-    if (start + chunkLength < totalLength) {
-      for (let i = 0; i < fadeLength; i++) {
-        weights[chunkLength - fadeLength + i] = 1 - ((i + 1) / (fadeLength + 1));
+    const sessionInfo = await getSession(id);
+    throwIfCancelled(id);
+
+    const session = sessionInfo.session;
+    const buf = getScratch();
+    const totalLength = left.length;
+    const chunkCount = Math.max(1, Math.ceil((totalLength - CHUNK_SIZE) / STRIDE) + 1);
+
+    const leftRealPlane = buf.modelInputData.subarray(0, PLANE_SIZE);
+    const leftImagPlane = buf.modelInputData.subarray(PLANE_SIZE, PLANE_SIZE * 2);
+    const rightRealPlane = buf.modelInputData.subarray(PLANE_SIZE * 2, PLANE_SIZE * 3);
+    const rightImagPlane = buf.modelInputData.subarray(PLANE_SIZE * 3, PLANE_SIZE * 4);
+    const inputDims = [1, 4, N_FREQS, TARGET_FRAMES];
+
+    for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
+      throwIfCancelled(id);
+      const start = chunkIndex * STRIDE;
+      const chunkLength = Math.min(CHUNK_SIZE, totalLength - start);
+
+      buf.leftPad.fill(0);
+      buf.rightPad.fill(0);
+      buf.leftPad.set(left.subarray(start, start + chunkLength));
+      buf.rightPad.set(right.subarray(start, start + chunkLength));
+
+      send(id, "progress", {
+        stage: "stft",
+        chunk: chunkIndex + 1,
+        total: chunkCount,
+      });
+
+      const stftStart = performance.now();
+      stftInto(buf.leftPad, leftRealPlane, leftImagPlane, buf.fftReal, buf.fftImag);
+      stftInto(buf.rightPad, rightRealPlane, rightImagPlane, buf.fftReal, buf.fftImag);
+      stftMs += performance.now() - stftStart;
+
+      throwIfCancelled(id);
+      send(id, "progress", {
+        stage: "inference",
+        chunk: chunkIndex + 1,
+        total: chunkCount,
+      });
+
+      const inputTensor = new ort.Tensor("float32", buf.modelInputData, inputDims);
+      const inferStart = performance.now();
+      let result;
+      try {
+        result = await session.run({ spectrogram: inputTensor });
+      } finally {
+        inputTensor.dispose?.();
       }
-    }
+      inferenceMs += performance.now() - inferStart;
 
-    const chunkStems = {};
-    const transferList = [];
-    for (let sourceIndex = 0; sourceIndex < SOURCES.length; sourceIndex++) {
-      const extracted = extractStem(output, sourceIndex, frameCount, padding);
-      const stemLeft = new Float32Array(chunkLength);
-      const stemRight = new Float32Array(chunkLength);
-      for (let sample = 0; sample < chunkLength; sample++) {
-        stemLeft[sample] = extracted.left[sample] * weights[sample];
-        stemRight[sample] = extracted.right[sample] * weights[sample];
+      const separated = result?.separated;
+      const expectedLength = SOURCES.length * 4 * PLANE_SIZE;
+      if (!separated?.data || separated.data.length !== expectedLength) {
+        separated?.dispose?.();
+        throw new Error("SCNet returned an unexpected tensor layout.");
       }
-      transferList.push(stemLeft.buffer, stemRight.buffer);
-      chunkStems[SOURCES[sourceIndex]] = [stemLeft.buffer, stemRight.buffer];
+
+      if (cancelledIds.has(id)) {
+        separated.dispose?.();
+        throw createAbortError();
+      }
+
+      const output = separated.data;
+      const fadeLength = Math.min(OVERLAP, chunkLength);
+      const weights = new Float32Array(chunkLength).fill(1);
+      if (start > 0) {
+        for (let i = 0; i < fadeLength; i++) weights[i] = (i + 1) / (fadeLength + 1);
+      }
+      if (start + chunkLength < totalLength) {
+        for (let i = 0; i < fadeLength; i++) {
+          weights[chunkLength - fadeLength + i] = 1 - ((i + 1) / (fadeLength + 1));
+        }
+      }
+
+      const istftStart = performance.now();
+      const chunkStems = {};
+      const transferList = [];
+      try {
+        for (let sourceIndex = 0; sourceIndex < SOURCES.length; sourceIndex++) {
+          const base = sourceIndex * 4 * PLANE_SIZE;
+          istftInto(
+            output.subarray(base, base + PLANE_SIZE),
+            output.subarray(base + PLANE_SIZE, base + 2 * PLANE_SIZE),
+            buf.istftOutLeft,
+            buf.fftReal,
+            buf.fftImag
+          );
+          istftInto(
+            output.subarray(base + 2 * PLANE_SIZE, base + 3 * PLANE_SIZE),
+            output.subarray(base + 3 * PLANE_SIZE, base + 4 * PLANE_SIZE),
+            buf.istftOutRight,
+            buf.fftReal,
+            buf.fftImag
+          );
+
+          const stemLeft = new Float32Array(chunkLength);
+          const stemRight = new Float32Array(chunkLength);
+          for (let sample = 0; sample < chunkLength; sample++) {
+            const w = weights[sample];
+            stemLeft[sample] = buf.istftOutLeft[sample] * w;
+            stemRight[sample] = buf.istftOutRight[sample] * w;
+          }
+          transferList.push(stemLeft.buffer, stemRight.buffer);
+          chunkStems[SOURCES[sourceIndex]] = [stemLeft.buffer, stemRight.buffer];
+        }
+      } finally {
+        separated.dispose?.();
+      }
+      istftMs += performance.now() - istftStart;
+
+      transferList.push(weights.buffer);
+      send(
+        id,
+        "chunk",
+        {
+          start,
+          chunkLength,
+          totalLength,
+          stems: chunkStems,
+          weights: weights.buffer,
+        },
+        transferList
+      );
+
+      // Yield briefly so cancel messages and progress events stay responsive between chunks.
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
 
-    const chunkWeights = weights;
-    transferList.push(chunkWeights.buffer);
-    separated.dispose?.();
-
-    send(id, "chunk", {
-      start,
-      chunkLength,
+    const workerTotalMs = Math.round(performance.now() - workerStartedAt);
+    send(id, "done", {
+      model: "scnet",
+      modelVersion: MODEL_VERSION,
+      executionProvider: sessionInfo.executionProvider,
+      wasmThreads: sessionInfo.wasmThreads,
+      crossOriginIsolated: sessionInfo.crossOriginIsolated,
+      modelCached: sessionInfo.modelCached,
+      modelSessionReused: sessionInfo.modelSessionReused,
+      sampleRate: SAMPLE_RATE,
       totalLength,
-      stems: chunkStems,
-      weights: chunkWeights.buffer
-    }, transferList);
-
-    await new Promise((resolve) => setTimeout(resolve, 0));
+      metrics: {
+        modelInitMs: sessionInfo.modelInitMs,
+        stftMs: Math.round(stftMs),
+        inferenceMs: Math.round(inferenceMs),
+        istftMs: Math.round(istftMs),
+        workerTotalMs,
+        modelCached: sessionInfo.modelCached,
+        modelSessionReused: sessionInfo.modelSessionReused,
+        executionProvider: sessionInfo.executionProvider,
+        wasmThreads: sessionInfo.wasmThreads,
+        crossOriginIsolated: sessionInfo.crossOriginIsolated,
+      },
+    });
+  } catch (error) {
+    if (error?.name === "AbortError" || cancelledIds.has(id)) {
+      send(id, "canceled", { message: error?.message || "Local SCNet separation canceled." });
+    } else {
+      throw error;
+    }
+  } finally {
+    cancelledIds.delete(id);
+    if (activeJobId === id) activeJobId = null;
   }
-
-  send(id, "done", { model: "scnet", executionProvider: activeExecutionProvider, sampleRate: SAMPLE_RATE, totalLength });
-  activeJobId = null;
 }
 
 self.addEventListener("unhandledrejection", (event) => {
@@ -312,11 +504,20 @@ self.addEventListener("unhandledrejection", (event) => {
 });
 
 self.onmessage = (event) => {
-  const job = event.data || {};
+  const data = event.data || {};
+  if (data.type === "cancel") {
+    if (data.id != null) cancelledIds.add(data.id);
+    return;
+  }
+
   jobQueue = jobQueue
-    .then(() => separateJob(job))
+    .then(() => separateJob(data))
     .catch((error) => {
-      send(job.id, "error", { message: error?.message || "SCNet source separation failed." });
-      if (activeJobId === job.id) activeJobId = null;
+      if (error?.name === "AbortError") {
+        send(data.id, "canceled", { message: error.message });
+      } else {
+        send(data.id, "error", { message: error?.message || "SCNet source separation failed." });
+      }
+      if (activeJobId === data.id) activeJobId = null;
     });
 };

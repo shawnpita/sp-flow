@@ -1,8 +1,8 @@
 // js/store.js — Local IndexedDB binary storage, Workspace Sessions, Saved Items, Pending Room Demo, & Physical Folder Exporter.
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
 
-const DB_NAME = "sp_flow_db", DB_VERSION = 3;
-const STORE_PROJECT_FILES = "project_files", STORE_POUCH_FILES = "pouch_files", STORE_WORKSPACE_SESSIONS = "workspace_sessions", STORE_PROJECT_AI_VECTORS = "project_ai_vectors";
+const DB_NAME = "sp_flow_db", DB_VERSION = 4;
+const STORE_PROJECT_FILES = "project_files", STORE_POUCH_FILES = "pouch_files", STORE_WORKSPACE_SESSIONS = "workspace_sessions", STORE_PROJECT_AI_VECTORS = "project_ai_vectors", STORE_RESEARCH_ARCHIVES = "research_archives";
 const KEY_PROJECTS = "sp_projects_meta", KEY_USAGE = "sp_tool_usage", KEY_PROFILE = "sp_profile", KEY_POUCHES = "sp_pouches_meta";
 const KEY_SAVED = "sp_saved_items", KEY_PENDING_DEMO = "sp_pending_room_demo", KEY_ACTIVE_PROJECT = "sp_active_project_id";
 let dbPromise = null, supabaseAdminActive = false;
@@ -21,6 +21,10 @@ function openDB() {
         vectors.createIndex("projectId", "projectId", { unique: false });
         vectors.createIndex("fileId", "fileId", { unique: false });
       }
+      if (!idb.objectStoreNames.contains(STORE_RESEARCH_ARCHIVES)) {
+        const archives = idb.createObjectStore(STORE_RESEARCH_ARCHIVES, { keyPath: "conversationId" });
+        archives.createIndex("updatedAt", "updatedAt", { unique: false });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -38,7 +42,13 @@ const idbOp = async (store, mode, fn) => {
 };
 const idbPut = (s, r) => idbOp(s, "readwrite", (os) => os.put(r));
 const idbGet = (s, id) => idbOp(s, "readonly", (os) => os.get(id));
+const idbGetAll = (s) => idbOp(s, "readonly", (os) => os.getAll());
 const idbDelete = (s, id) => idbOp(s, "readwrite", (os) => os.delete(id));
+
+export const putResearchArchiveRecord = (record) => idbPut(STORE_RESEARCH_ARCHIVES, record);
+export const getResearchArchiveRecord = (conversationId) => idbGet(STORE_RESEARCH_ARCHIVES, conversationId);
+export const getAllResearchArchiveRecords = () => idbGetAll(STORE_RESEARCH_ARCHIVES);
+export const deleteResearchArchiveRecord = (conversationId) => idbDelete(STORE_RESEARCH_ARCHIVES, conversationId);
 const uid = (p = "id") => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 const readJSON = (k, fb) => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch { return fb; } };
 const writeJSON = (k, v) => localStorage.setItem(k, JSON.stringify(v));

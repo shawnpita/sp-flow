@@ -2,21 +2,40 @@ let worker = null;
 let requestId = 0;
 const pending = new Map();
 
+const SAMPLE_RATE = 44100;
 const SOURCES = ["drums", "bass", "other", "vocals"];
 const CHUNK_SIZE = 485100;
 const OVERLAP = 2048;
 const STRIDE = CHUNK_SIZE - OVERLAP;
 
+function createAbortError(message = "Local SCNet separation canceled.") {
+  const error = new Error(message);
+  error.name = "AbortError";
+  return error;
+}
+
 function rejectPending(error) {
-  for (const item of pending.values()) item.reject(error);
+  for (const item of pending.values()) {
+    item.cleanupSignal?.();
+    item.stems = null;
+    item.weights = null;
+    item.reject(error);
+  }
   pending.clear();
+}
+
+function releaseJobBuffers(item) {
+  if (!item) return;
+  item.cleanupSignal?.();
+  item.stems = null;
+  item.weights = null;
 }
 
 function getWorker() {
   if (worker) return worker;
   worker = new Worker(new URL("./audio-stem-worker.js", import.meta.url), {
     type: "module",
-    name: "sp-flow-local-scnet"
+    name: "sp-flow-local-scnet",
   });
 
   worker.addEventListener("message", (event) => {
@@ -30,8 +49,16 @@ function getWorker() {
       return;
     }
 
+    if (message.type === "canceled") {
+      pending.delete(message.id);
+      releaseJobBuffers(item);
+      item.reject(createAbortError(message.message || "Local SCNet separation canceled."));
+      return;
+    }
+
     if (message.type === "chunk") {
       try {
+        if (!item.stems || !item.weights) return;
         const weights = new Float32Array(message.weights);
         for (const name of item.sources) {
           const pair = message.stems?.[name];
@@ -53,10 +80,11 @@ function getWorker() {
         item.onProgress?.({
           stage: "merge",
           chunk: item.chunksReceived,
-          total: item.chunkCount
+          total: item.chunkCount,
         });
       } catch (error) {
         pending.delete(message.id);
+        releaseJobBuffers(item);
         item.reject(error);
       }
       return;
@@ -64,12 +92,14 @@ function getWorker() {
 
     if (message.type === "error") {
       pending.delete(message.id);
+      releaseJobBuffers(item);
       item.reject(new Error(message.message || "SCNet source separation failed."));
       return;
     }
 
     if (message.type === "done") {
       pending.delete(message.id);
+      item.cleanupSignal?.();
       try {
         if (item.chunksReceived !== item.chunkCount) {
           throw new Error("SCNet finished without returning every audio chunk.");
@@ -81,12 +111,23 @@ function getWorker() {
             }
           }
         }
+        const finishedStems = item.stems;
+        const totalLength = item.totalLength;
+        item.weights = null;
+        item.stems = null;
         item.resolve({
           model: "scnet",
-          sampleRate: message.sampleRate,
-          stems: item.stems
+          modelVersion: message.modelVersion || "scnet_base_onnx_v1",
+          sampleRate: message.sampleRate || SAMPLE_RATE,
+          stems: finishedStems,
+          metrics: {
+            ...(message.metrics || {}),
+            totalLength,
+            audioDurationSec: totalLength / (message.sampleRate || SAMPLE_RATE),
+          },
         });
       } catch (error) {
+        releaseJobBuffers(item);
         item.reject(error);
       }
     }
@@ -101,7 +142,8 @@ function getWorker() {
 
   worker.addEventListener("error", (event) => {
     const details = [event.message, event.filename, event.lineno ? "line " + event.lineno : ""]
-      .filter(Boolean).join(" · ");
+      .filter(Boolean)
+      .join(" · ");
     const stage = Array.from(pending.values()).map((item) => item.stage || "startup")[0] || "startup";
     const error = new Error(
       details
@@ -116,9 +158,44 @@ function getWorker() {
   return worker;
 }
 
-export function separateSCNetInBrowser(channels, onProgress = null) {
+export function hasActiveSCNetJob() {
+  return pending.size > 0;
+}
+
+export function cancelSCNetJob(id) {
+  const item = pending.get(id);
+  if (!item) return false;
+  pending.delete(id);
+  releaseJobBuffers(item);
+  try {
+    worker?.postMessage({ type: "cancel", id });
+  } catch { /* ignore */ }
+  item.reject(createAbortError("Local SCNet separation canceled."));
+  return true;
+}
+
+export function cancelAllSCNetJobs() {
+  for (const id of [...pending.keys()]) {
+    cancelSCNetJob(id);
+  }
+}
+
+export function separateSCNetInBrowser(channels, optionsOrProgress = null) {
   if (!Array.isArray(channels) || !channels[0]?.length) {
     return Promise.reject(new Error("No audio was supplied for local SCNet separation."));
+  }
+  if (pending.size > 0) {
+    return Promise.reject(
+      new Error("A local SCNet separation is already running. Wait for it to finish or cancel it before starting another track.")
+    );
+  }
+
+  const onProgress = typeof optionsOrProgress === "function"
+    ? optionsOrProgress
+    : optionsOrProgress?.onProgress || null;
+  const signal = typeof optionsOrProgress === "object" && optionsOrProgress ? optionsOrProgress.signal || null : null;
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError());
   }
 
   const left = channels[0] instanceof Float32Array ? channels[0] : Float32Array.from(channels[0]);
@@ -131,14 +208,13 @@ export function separateSCNetInBrowser(channels, onProgress = null) {
   const id = ++requestId;
   const totalLength = left.length;
   const chunkCount = Math.max(1, Math.ceil((totalLength - CHUNK_SIZE) / STRIDE) + 1);
-  const stems = Object.fromEntries(SOURCES.map((name) => [
-    name,
-    [new Float32Array(totalLength), new Float32Array(totalLength)]
-  ]));
+  const stems = Object.fromEntries(
+    SOURCES.map((name) => [name, [new Float32Array(totalLength), new Float32Array(totalLength)]])
+  );
   const weights = new Float32Array(totalLength);
 
   return new Promise((resolve, reject) => {
-    pending.set(id, {
+    const item = {
       resolve,
       reject,
       onProgress,
@@ -148,16 +224,29 @@ export function separateSCNetInBrowser(channels, onProgress = null) {
       totalLength,
       chunkCount,
       chunksReceived: 0,
-      stage: "startup"
-    });
+      stage: "startup",
+      cleanupSignal: null,
+    };
+
+    if (signal && typeof signal.addEventListener === "function") {
+      const onAbort = () => cancelSCNetJob(id);
+      signal.addEventListener("abort", onAbort, { once: true });
+      item.cleanupSignal = () => signal.removeEventListener("abort", onAbort);
+    }
+
+    pending.set(id, item);
     try {
-      getWorker().postMessage({
-        id,
-        left: left.buffer,
-        right: right.buffer
-      }, [left.buffer, right.buffer]);
+      getWorker().postMessage(
+        {
+          id,
+          left: left.buffer,
+          right: right.buffer,
+        },
+        [left.buffer, right.buffer]
+      );
     } catch (error) {
       pending.delete(id);
+      releaseJobBuffers(item);
       reject(error);
     }
   });

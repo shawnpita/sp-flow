@@ -5,7 +5,34 @@ import { computePeaks, drawWaveform } from "./audio-waveform.js";
 import { STEM_KEYS, STEM_META, mixSelectedStems, activeStemCount, createDefaultStemMask } from "./audio-stems.js";
 import { encodeWav } from "./audio-export.js";
 import { computeMasteringMetrics } from "./audio-renderer.js";
-import { separateSCNetInBrowser, disposeSCNetWorker } from "./audio-stem-local.js";
+import {
+  separateSCNetInBrowser,
+  cancelAllSCNetJobs,
+  hasActiveSCNetJob,
+  disposeSCNetWorker,
+} from "./audio-stem-local.js";
+import {
+  STEM_BUCKET,
+  PROCESSING_STATES,
+  PROCESSING_STATE_LABELS,
+  STEM_RESTORE_PROBE_ORDER,
+  safeStemModel,
+  getSeparationModelMeta,
+  isHostedModel,
+  hostedStemNames,
+  stemKeyMap,
+  stemLabelsForModel,
+  stemAssetPath,
+  stemManifestPath,
+  stemFolderPrefix,
+  buildStemCompletionManifest,
+  validateStemCompletionManifest,
+  getMissingStemNames,
+  createStemBenchmarkEntry,
+  detectBrowserExecutionInfo,
+  nextPollDelayMs,
+  classifySeparationError,
+} from "./audio-stem-pipeline.js";
 import { db, session } from "../../db.js";
 import { adapters, tools } from "../core/tool-registry.js";
 import { createScheduler } from "../core/task-scheduler.js";
@@ -116,6 +143,15 @@ const STYLE = "<style>" + [
 ".as-fs-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
 ".as-save-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font:700 11px var(--apple-font);border:1px solid var(--as-hairline);background:var(--as-well);color:var(--ink-secondary);white-space:nowrap}.as-save-pill.is-saving{color:#b45309;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.12)}.as-save-pill.is-saved{color:#047857;border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.12)}.as-save-pill.is-error{color:#be123c;border-color:rgba(244,63,94,.4);background:rgba(244,63,94,.12)}",
 ".hmpg-dark-mode .as-save-pill.is-saving{color:#fcd34d}.hmpg-dark-mode .as-save-pill.is-saved{color:#6ee7b7}.hmpg-dark-mode .as-save-pill.is-error{color:#fda4af}",
+".as-stem-status{font-size:10px;line-height:1.35;padding:4px 6px;border-radius:6px;border:1px solid var(--as-hairline);background:var(--as-surface);color:var(--ink-secondary);display:grid;gap:2px}",
+".as-stem-status strong{font-size:10px;font-weight:750;color:var(--ink-primary)}",
+".as-stem-status.is-working{border-color:rgba(245,158,11,.42);background:rgba(245,158,11,.1)}",
+".as-stem-status.is-good{border-color:rgba(16,185,129,.36);background:rgba(16,185,129,.09)}",
+".as-stem-status.is-error{border-color:rgba(239,68,68,.42);background:rgba(239,68,68,.1);color:#b91c1c}.hmpg-dark-mode .as-stem-status.is-error{color:#fca5a5}",
+".as-stem-actions-row{display:flex;gap:4px;flex-wrap:wrap}.as-stem-actions-row .as-mini-btn{flex:1 1 auto}",
+".as-mode-badge{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:750;padding:2px 6px;border-radius:999px;border:1px solid var(--as-hairline);background:var(--as-surface);color:var(--ink-secondary)}",
+".as-mode-badge.is-local{color:#047857;border-color:rgba(16,185,129,.35)}.hmpg-dark-mode .as-mode-badge.is-local{color:#6ee7b7}",
+".as-mode-badge.is-hosted{color:#0369a1;border-color:rgba(14,165,233,.35)}.hmpg-dark-mode .as-mode-badge.is-hosted{color:#7dd3fc}",
 "@media(max-width:900px){.as-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}",
 "@media(max-width:640px){.as-topbar{padding:12px;border-radius:16px}.as-top-actions{width:100%}.as-top-actions .as-btn{flex:1}.as-metric{padding:11px}.as-metric-value{font-size:18px}.as-workbar{padding:11px 12px}.as-arrange{width:100%}.as-transport{width:100%}.as-transport .as-btn{flex:1;min-height:44px}.as-editor-head{padding:11px 12px}.as-editor-tools{width:100%;justify-content:space-between}.as-tool-btn{min-height:40px}}",
 "@media screen and (max-width:767px),(hover:none) and (pointer:coarse){.as-session-name,.as-track-name{font-size:max(16px,1rem)}}"
@@ -188,7 +224,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     `</section>` +
     `<section class="as-panel as-workbar"><div class="as-arrange"><div><span class="as-control-label">Arrangement</span><div class="as-mode-switch"><button type="button" class="as-mode is-active" data-mode="layer">Layered mix</button><button type="button" class="as-mode" data-mode="sequence">Song sequence</button></div></div>` +
       `<label class="as-crossfade"><span class="as-control-label">Crossfade</span><span class="as-crossfade-row"><input class="as-crossfade-input" type="range" min="0" max="20" step="0.5" value="4"><output class="as-crossfade-value">4s</output></span></label>` +
-      `<label class="as-crossfade as-stem-model-label" title="Local SCNet AI separation. The smaller model downloads once; your source audio stays on this device."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="scnet">Fast local · SCNet (about 45 MB)</option><option value="htdemucs_ft">Studio Quality · Demucs fine-tuned (cloud)</option></select></label>` +
+      `<label class="as-crossfade as-stem-model-label" title="Choose between Fast local SCNet (runs on device) or hosted Studio Quality Demucs models (cloud)."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="scnet">Fast local · SCNet (4 stems · on device)</option><option value="htdemucs_ft">Studio Quality · Demucs fine-tuned (4 stems · cloud)</option><option value="htdemucs_6s">Studio Quality · Demucs 6-stem (6 stems · cloud)</option></select></label>` +
       `<label class="as-ai-toggle" title="Auto-align tempo & polish edited seams on Play"><input type="checkbox" class="as-ai-check" checked><span>2-Pass AI Blend</span></label></div>` +
       `<div class="as-transport">` +
       `<button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>` +
@@ -268,25 +304,75 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     const txt = $(".as-status-text");
     if (txt) txt.textContent = msg;
   };
-  const STEM_BUCKET = "sp-audio-stems";
-  const hostedStemNames = (model) => model === "htdemucs_6s"
-    ? ["vocals", "drums", "bass", "other", "guitar", "piano"]
-    : ["vocals", "drums", "bass", "other"];
-  const stemKeyMap = (model) => model === "htdemucs_6s"
-    ? { vocals: "mainVoice", drums: "drums", bass: "bass", other: "guitarKeys", guitar: "backingVoice", piano: "piano" }
-    : { vocals: "mainVoice", drums: "drums", bass: "bass", other: "guitarKeys" };
-  const stemLabelsForModel = (model) => model === "htdemucs_6s"
-    ? { mainVoice: "Vocals", drums: "Drums", bass: "Bass", guitarKeys: "Other Instruments", backingVoice: "Guitar", piano: "Piano" }
-    : { mainVoice: "Vocals", drums: "Drums", bass: "Bass", guitarKeys: "Other Instruments" };
-  const safeStemModel = (model = "scnet") => ["scnet", "htdemucs_ft", "htdemucs_6s"].includes(String(model)) ? String(model) : "scnet";
-  const stemAssetPath = (userId, sourceId, model, stem) =>
-    userId + "/" + projectId + "/" + sourceId + "/" + model + "/stems/" + stem + ".wav";
+
+  const BENCHMARK_STORAGE_KEY = "sp_audio_stem_benchmarks_v1";
+  const trackSeparationState = new Map(); // sourceId -> { state, label, detail, model, mode, failureKind, failureStage, error, canRetry, canSwitchMode, predictionId }
+  const activeSeparationAbort = new Map(); // sourceId -> AbortController
+  const resumingJobIds = new Set();
+  const inFlightSourceIds = new Set();
+
+  const updateTrackStateUi = (sourceId, targetPanel = null) => {
+    if (!sourceId || destroyed) return;
+    const panel = targetPanel || root.querySelector(`.as-stem-box[data-source-id="${CSS.escape(sourceId)}"]`);
+    if (!panel) return;
+    const info = trackSeparationState.get(sourceId);
+    const statusBox = panel.querySelector(".as-stem-status");
+    if (!statusBox) return;
+    if (!info) {
+      statusBox.hidden = true;
+      return;
+    }
+    statusBox.hidden = false;
+    const isWorking = [
+      PROCESSING_STATES.PREPARING_AUDIO,
+      PROCESSING_STATES.LOADING_MODEL,
+      PROCESSING_STATES.SEPARATING,
+      PROCESSING_STATES.SAVING_STEMS,
+      PROCESSING_STATES.RESTORING_CACHED_STEMS,
+    ].includes(info.state);
+    const isError = info.state === PROCESSING_STATES.RECOVERABLE_FAILURE || info.state === PROCESSING_STATES.PERMANENT_FAILURE;
+    const isGood = info.state === PROCESSING_STATES.COMPLETED;
+    statusBox.className = "as-stem-status" + (isWorking ? " is-working" : isError ? " is-error" : isGood ? " is-good" : "");
+    const title = PROCESSING_STATE_LABELS[info.state] || "Ready";
+    const meta = getSeparationModelMeta(info.model || "scnet");
+    statusBox.innerHTML =
+      `<strong>${htmlEscape(title)} · ${htmlEscape(meta.shortLabel)}</strong>` +
+      (info.detail ? `<span>${htmlEscape(info.detail)}</span>` : "");
+  };
+
+  const setTrackSeparationState = (sourceId, next, { redraw = false } = {}) => {
+    if (!sourceId) return;
+    const prev = trackSeparationState.get(sourceId) || {};
+    const merged = { ...prev, ...next };
+    trackSeparationState.set(sourceId, merged);
+    if (redraw) redrawTimeline();
+    else updateTrackStateUi(sourceId);
+  };
 
   const decodeStemBlob = async (blob) => {
     const buffer = await audio().decodeAudioData(await blob.arrayBuffer());
     const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i).slice());
-    return { channels, sampleRate: buffer.sampleRate };
+    if (!channels[0]?.length) throw new Error("Decoded stem contained zero audio samples.");
+    return { channels, sampleRate: buffer.sampleRate, duration: buffer.duration };
   };
+
+  const decodeFileDurationSec = async (file) => {
+    let tempCtx = null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return 0;
+      tempCtx = new AC();
+      const decoded = await tempCtx.decodeAudioData(await file.arrayBuffer());
+      return Number.isFinite(decoded?.duration) ? decoded.duration : 0;
+    } catch {
+      return 0;
+    } finally {
+      if (tempCtx && tempCtx.state !== "closed") {
+        await tempCtx.close().catch(() => {});
+      }
+    }
+  };
+
   const resampleChannels = (channels, fromRate, toRate) => {
     if (!fromRate || !toRate || Math.abs(fromRate - toRate) < 1) return channels;
     const nextLength = Math.max(1, Math.round(channels[0].length * toRate / fromRate));
@@ -304,232 +390,963 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     });
   };
 
-  const recordStemBenchmark = (model, file, startedAt, audioSeconds) => {
-    const elapsedMs = Math.max(0, Math.round(performance.now() - startedAt));
-    const entry = {
-      model,
-      elapsedMs,
-      audioSeconds: Math.max(0, Number(audioSeconds) || 0),
-      fileBytes: Number(file?.size) || 0,
-      completedAt: new Date().toISOString(),
-      ratio: audioSeconds > 0 ? Number((elapsedMs / 1000 / audioSeconds).toFixed(3)) : null
-    };
+  const readBenchmarks = () => {
     try {
-      const key = "sp_audio_stem_benchmarks_v1";
-      const previous = JSON.parse(localStorage.getItem(key) || "[]");
-      localStorage.setItem(key, JSON.stringify([entry, ...(Array.isArray(previous) ? previous : [])].slice(0, 30)));
+      const parsed = JSON.parse(localStorage.getItem(BENCHMARK_STORAGE_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const recordStemBenchmark = (details = {}) => {
+    const entry = createStemBenchmarkEntry(details);
+    try {
+      const previous = readBenchmarks();
+      localStorage.setItem(BENCHMARK_STORAGE_KEY, JSON.stringify([entry, ...previous].slice(0, 40)));
     } catch { /* local benchmark history is optional */ }
+    try {
+      window.dispatchEvent(new CustomEvent("sp:audio-benchmark", { detail: entry }));
+    } catch { /* ignore */ }
     return entry;
   };
 
-  const loadSavedStemAssets = async (sourceId, model, targetSampleRate) => {
+  const readStorageManifest = async (storage, userId, sourceId, model) => {
+    try {
+      const path = stemManifestPath(userId, projectId, sourceId, model);
+      const { data, error } = await storage.createSignedUrl(path, 120);
+      if (error || !data?.signedUrl) return null;
+      const res = await fetch(data.signedUrl, { cache: "no-store" });
+      if (!res.ok) return null;
+      const parsed = JSON.parse(await res.text());
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const writeStorageManifest = async (storage, userId, manifest) => {
+    const path = stemManifestPath(userId, projectId, manifest.sourceId, manifest.model);
+    const payload = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/octet-stream" });
+    const uploaded = await storage.upload(path, payload, {
+      upsert: true,
+      contentType: "application/octet-stream",
+      cacheControl: "31536000",
+    });
+    if (uploaded.error) {
+      throw new Error("Stems uploaded, but completion manifest could not be saved: " + uploaded.error.message);
+    }
+    return path;
+  };
+
+  const inspectExistingStemsInStorage = async (storage, userId, sourceId, model) => {
+    const manifest = await readStorageManifest(storage, userId, sourceId, model);
+    const manifestCheck = validateStemCompletionManifest(manifest, { projectId, sourceId, model });
+    let listedNames = new Set();
+    const listedSizes = {};
+    try {
+      const folder = stemFolderPrefix(userId, projectId, sourceId, model);
+      const { data } = await storage.list(folder, { limit: 20 });
+      if (Array.isArray(data)) {
+        for (const entry of data) {
+          if (!entry?.name || String(entry.name).startsWith(".")) continue;
+          const stemName = String(entry.name).replace(/\.wav$/i, "");
+          listedNames.add(stemName);
+          const sz = Number(entry?.metadata?.size || 0);
+          if (sz > 0) listedSizes[stemName] = sz;
+        }
+      }
+    } catch {
+      listedNames = new Set();
+    }
+
+    if (manifestCheck.valid && listedNames.size === 0) {
+      // storage.list might be empty if policy/listing isn't enabled; trust manifest storagePaths and verify on sign/fetch
+      manifest.availableStems.forEach((s) => listedNames.add(s));
+    }
+
+    const missingStems = getMissingStemNames(listedNames.size ? listedNames : manifest?.storagePaths, model);
+    return {
+      manifest,
+      manifestValid: manifestCheck.valid,
+      existingStemNames: listedNames,
+      existingStemSizes: listedSizes,
+      missingStems,
+    };
+  };
+
+  const loadStemsForModelFromStorage = async (storage, userId, sourceId, model, targetSampleRate) => {
+    const names = hostedStemNames(model);
+    const inspection = await inspectExistingStemsInStorage(storage, userId, sourceId, model);
+    // If manifest explicitly says incomplete/partial/failed or folder listing confirms missing stems, skip full download
+    if (inspection.manifest && !inspection.manifestValid && inspection.missingStems.length > 0) {
+      return null;
+    }
+
+    const urls = await Promise.all(names.map(async (name) => {
+      const path = inspection.manifest?.storagePaths?.[name] || stemAssetPath(userId, projectId, sourceId, model, name);
+      const { data, error } = await storage.createSignedUrl(path, 3600);
+      return error || !data?.signedUrl ? null : { name, path, url: data.signedUrl };
+    }));
+    if (urls.some((item) => !item)) return null;
+
+    const map = stemKeyMap(model);
+    const storagePaths = {};
+    const stemSizes = {};
+    let decodedRate = targetSampleRate || 44100;
+    const decoded = await Promise.all(urls.map(async (item) => {
+      const response = await fetch(item.url);
+      if (!response.ok) throw new Error("A saved separated stem could not be downloaded.");
+      const blob = await response.blob();
+      const result = await decodeStemBlob(blob);
+      decodedRate = result.sampleRate || decodedRate;
+      storagePaths[item.name] = item.path;
+      stemSizes[item.name] = blob.size;
+      return [map[item.name], resampleChannels(result.channels, result.sampleRate, targetSampleRate || result.sampleRate)];
+    }));
+
+    // Backfill manifest if stems were saved before manifest tracking existed
+    let manifest = inspection.manifest;
+    if (!inspection.manifestValid) {
+      manifest = buildStemCompletionManifest({
+        sourceId,
+        projectId,
+        model,
+        sampleRate: decodedRate,
+        storagePaths,
+        stemSizes,
+        status: "complete",
+      });
+      writeStorageManifest(storage, userId, manifest).catch(() => {});
+    }
+
+    return {
+      stems: Object.fromEntries(decoded),
+      stemModel: model,
+      stemLabels: stemLabelsForModel(model),
+      availableStemKeys: Object.values(map),
+      manifest,
+      cached: true,
+    };
+  };
+
+  const loadSavedStemAssets = async (sourceId, preferredModel, targetSampleRate, { probeAllModels = false } = {}) => {
     if (!sourceId) return null;
     const activeSession = await session();
     if (!activeSession?.user?.id) return null;
     const client = await db();
     const storage = client.storage.from(STEM_BUCKET);
-    const names = hostedStemNames(model);
-    const urls = await Promise.all(names.map(async (name) => {
-      const path = stemAssetPath(activeSession.user.id, sourceId, model, name);
-      const { data, error } = await storage.createSignedUrl(path, 3600);
-      return error || !data?.signedUrl ? null : { name, url: data.signedUrl };
-    }));
-    if (urls.some((item) => !item)) return null;
-    const map = stemKeyMap(model);
-    const decoded = await Promise.all(urls.map(async (item) => {
-      const response = await fetch(item.url);
-      if (!response.ok) throw new Error("A saved separated stem could not be downloaded.");
-      const result = await decodeStemBlob(await response.blob());
-      return [map[item.name], resampleChannels(result.channels, result.sampleRate, targetSampleRate)];
-    }));
-    return {
-      stems: Object.fromEntries(decoded),
-      stemModel: model,
-      stemLabels: stemLabelsForModel(model),
-      availableStemKeys: Object.values(map)
-    };
+    const userId = activeSession.user.id;
+
+    const candidates = [];
+    if (preferredModel) candidates.push(safeStemModel(preferredModel));
+    if (probeAllModels) {
+      for (const m of STEM_RESTORE_PROBE_ORDER) {
+        if (!candidates.includes(m)) candidates.push(m);
+      }
+    }
+    if (!candidates.length) candidates.push("scnet");
+
+    for (const model of candidates) {
+      const loadedModel = await loadStemsForModelFromStorage(storage, userId, sourceId, model, targetSampleRate);
+      if (loadedModel) return loadedModel;
+    }
+    return null;
+  };
+
+  const fetchWithRetry = async (fn, retries = 2, baseDelayMs = 900) => {
+    let lastError;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await fn(attempt);
+      } catch (err) {
+        lastError = err;
+        if (err?.name === "AbortError" || attempt >= retries) throw err;
+        await new Promise((resolve) => setTimeout(resolve, baseDelayMs * (attempt + 1)));
+      }
+    }
+    throw lastError;
+  };
+
+  const completeHostedJobFromPrediction = async ({
+    predictionId,
+    model,
+    sourceId,
+    file = null,
+    targetSampleRate = 44100,
+    startedAt = performance.now(),
+    initialJob = null,
+    sourceDurationSec = 0,
+    sourceUploadMs = 0,
+  }) => {
+    const activeSession = await session();
+    if (!activeSession?.user?.id || !activeSession.access_token) {
+      throw new Error("Sign in to SP-Flow to resume Studio Quality cloud separation.");
+    }
+    const client = await db();
+    const storage = client.storage.from(STEM_BUCKET);
+    const userId = activeSession.user.id;
+    const meta = getSeparationModelMeta(model);
+
+    let job = initialJob || { predictionId, status: "processing" };
+    let pollMs = 0;
+    let currentStage = PROCESSING_STATES.SEPARATING;
+
+    try {
+      const pollStartedAt = performance.now();
+      const deadline = Date.now() + 25 * 60 * 1000;
+      let checks = 0;
+
+      while (job.status !== "succeeded" && !job.providerUrlsReady && !(job.stems && !job.savedStems && !job.allStemsSaved)) {
+        if (Date.now() >= deadline) {
+          throw new Error("Studio Quality is still processing on cloud workers. Reopen this project later to resume without restarting.");
+        }
+        const waitMs = nextPollDelayMs(checks);
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+
+        const statusResult = await fetchWithRetry(async () => {
+          const res = await client.functions.invoke("audio-separate", {
+            body: { action: "status", predictionId },
+          });
+          if (res.error) throw new Error(res.error.message || "Could not read cloud separation progress.");
+          return res.data || {};
+        }, 2, 1000);
+
+        job = statusResult;
+        if (!job.ok) throw new Error(String(job.error || "Studio Quality failed."));
+        if (job.status === "failed" || job.status === "canceled") {
+          throw new Error(String(job.error || "Studio Quality failed."));
+        }
+        checks++;
+        const nextDelaySec = (nextPollDelayMs(checks) / 1000).toFixed(1);
+        const msg = `${meta.shortLabel} running · check ${checks} (${job.status || "processing"}, next in ${nextDelaySec}s)…`;
+        status(msg, "working");
+        setTrackSeparationState(sourceId, {
+          state: PROCESSING_STATES.SEPARATING,
+          model,
+          mode: "hosted",
+          detail: `Cloud Demucs ${job.status || "processing"} (check ${checks})`,
+          predictionId,
+        });
+      }
+      pollMs = Math.round(performance.now() - pollStartedAt);
+
+      currentStage = PROCESSING_STATES.SAVING_STEMS;
+      setTrackSeparationState(sourceId, {
+        state: PROCESSING_STATES.SAVING_STEMS,
+        model,
+        mode: "hosted",
+        detail: "Checking saved stems & uploading missing outputs…",
+        predictionId,
+      });
+
+      const inspection = await inspectExistingStemsInStorage(storage, userId, sourceId, model);
+      const names = hostedStemNames(model);
+      const map = stemKeyMap(model);
+      const mappedStems = {};
+      const savedStoragePaths = {};
+      const stemSizes = {};
+      let downloadMs = 0;
+      let stemUploadMs = 0;
+      let decodeMs = 0;
+      let resampleMs = 0;
+      let detectedRate = targetSampleRate || 44100;
+
+      for (const name of names) {
+        const path = stemAssetPath(userId, projectId, sourceId, model, name);
+        let blob = null;
+
+        // Partial-upload recovery: reuse already-uploaded validated stem from storage when present
+        if (inspection.existingStemNames.has(name)) {
+          try {
+            const { data: signedStem } = await storage.createSignedUrl(path, 300);
+            if (signedStem?.signedUrl) {
+              const existingRes = await fetch(signedStem.signedUrl);
+              if (existingRes.ok) {
+                const candidateBlob = await existingRes.blob();
+                if (candidateBlob.size > 44) {
+                  blob = candidateBlob;
+                }
+              }
+            }
+          } catch {
+            blob = null;
+          }
+        }
+
+        if (!blob) {
+          status(`Downloading ${meta.shortLabel} ${name} stem…`, "working");
+          const dlStart = performance.now();
+          blob = await fetchWithRetry(async () => {
+            const response = await client.functions.invoke("audio-separate", {
+              body: { action: "download", predictionId, stem: name },
+              responseType: "blob",
+            });
+            if (response.error) throw new Error(`Could not download ${name}: ${response.error.message}`);
+            const downloadedBlob = response.data instanceof Blob
+              ? response.data
+              : response.data instanceof ArrayBuffer
+                ? new Blob([response.data], { type: "audio/wav" })
+                : null;
+            if (!downloadedBlob?.size || downloadedBlob.size <= 44) {
+              throw new Error(`The cloud worker returned an empty ${name} stem.`);
+            }
+            return downloadedBlob;
+          }, 2, 1000);
+          downloadMs += performance.now() - dlStart;
+
+          status(`Saving ${meta.shortLabel} ${name} stem privately…`, "working");
+          const upStart = performance.now();
+          const saved = await fetchWithRetry(async () => {
+            const res = await storage.upload(path, blob, {
+              upsert: true,
+              contentType: "audio/wav",
+              cacheControl: "31536000",
+            });
+            if (res.error) throw new Error(`Could not save ${name} stem: ${res.error.message}`);
+            return res;
+          }, 1, 800);
+          stemUploadMs += performance.now() - upStart;
+          if (saved.error) throw new Error(`Could not save ${name} stem: ${saved.error.message}`);
+        }
+
+        const decStart = performance.now();
+        const decodedStem = await decodeStemBlob(blob);
+        decodeMs += performance.now() - decStart;
+        detectedRate = decodedStem.sampleRate || detectedRate;
+        if (!sourceDurationSec && decodedStem.duration > 0) {
+          sourceDurationSec = decodedStem.duration;
+        }
+
+        const resStart = performance.now();
+        mappedStems[map[name]] = resampleChannels(
+          decodedStem.channels,
+          decodedStem.sampleRate,
+          targetSampleRate || decodedStem.sampleRate
+        );
+        resampleMs += performance.now() - resStart;
+
+        savedStoragePaths[name] = path;
+        stemSizes[name] = blob.size;
+      }
+
+      if (Object.keys(mappedStems).length !== names.length) {
+        throw new Error("Not all Studio Quality stems were validated and saved.");
+      }
+
+      const manifest = buildStemCompletionManifest({
+        sourceId,
+        projectId,
+        model,
+        modelVersion: meta.version,
+        sampleRate: detectedRate,
+        storagePaths: savedStoragePaths,
+        stemSizes,
+        predictionId,
+        status: "complete",
+      });
+      const manifestCheck = validateStemCompletionManifest(manifest, { projectId, sourceId, model });
+      if (!manifestCheck.valid) {
+        throw new Error(manifestCheck.reason || "Stem completion manifest validation failed.");
+      }
+
+      const manifestUpStart = performance.now();
+      const manifestPath = await writeStorageManifest(storage, userId, manifest);
+      stemUploadMs += performance.now() - manifestUpStart;
+
+      // Update hosted job record with saved storage stem paths + manifest
+      await client.functions.invoke("audio-separate", {
+        body: {
+          action: "complete",
+          predictionId,
+          savedStems: Object.fromEntries(
+            Object.entries(savedStoragePaths).map(([stem, p]) => [stem, { path: p }])
+          ),
+          manifestPath,
+        },
+      }).catch(() => {});
+
+      const totalMs = Math.round(performance.now() - startedAt);
+      const benchmark = recordStemBenchmark({
+        model,
+        modelVersion: meta.version,
+        sourceId,
+        fileName: file?.name || "",
+        sourceDurationSec,
+        fileBytes: Number(file?.size) || 0,
+        decodeMs,
+        resampleMs,
+        modelInitMs: 0,
+        inferenceMs: pollMs,
+        encodeMs: 0,
+        uploadMs: sourceUploadMs + stemUploadMs,
+        downloadMs,
+        pollMs,
+        totalMs,
+        modelCached: Boolean(job.cached),
+        cachedOutputsUsed: false,
+        executionProvider: "replicate-demucs",
+        browserInfo: detectBrowserExecutionInfo(),
+        status: "completed",
+      });
+
+      setTrackSeparationState(sourceId, {
+        state: PROCESSING_STATES.COMPLETED,
+        model,
+        mode: "hosted",
+        detail: `${names.length} stems saved (${(totalMs / 1000).toFixed(1)}s${benchmark.rtf ? `, RTF ${benchmark.rtf}x` : ""})`,
+        predictionId,
+        error: null,
+      });
+
+      return {
+        stems: mappedStems,
+        stemModel: model,
+        stemLabels: stemLabelsForModel(model),
+        availableStemKeys: Object.values(map),
+        manifest,
+        benchmark,
+        cached: false,
+      };
+    } catch (error) {
+      const classified = classifySeparationError(error, currentStage);
+      recordStemBenchmark({
+        model,
+        modelVersion: meta.version,
+        sourceId,
+        fileName: file?.name || "",
+        sourceDurationSec,
+        fileBytes: Number(file?.size) || 0,
+        totalMs: Math.round(performance.now() - startedAt),
+        executionProvider: "replicate-demucs",
+        browserInfo: detectBrowserExecutionInfo(),
+        status: classified.kind,
+        failureStage: classified.stage,
+        error: classified.message,
+      });
+      setTrackSeparationState(sourceId, {
+        state: classified.kind,
+        model,
+        mode: "hosted",
+        detail: classified.message,
+        failureKind: classified.kind,
+        failureStage: classified.stage,
+        error: classified.message,
+        canRetry: classified.canRetry,
+        canSwitchMode: classified.canSwitchMode,
+        predictionId,
+      });
+      throw error;
+    }
   };
 
   const separateAudioLocal = async (file, sourceId, model, targetSampleRate) => {
     const startedAt = performance.now();
+    const meta = getSeparationModelMeta("scnet");
     if (!sourceId || !projectId) throw new Error("Save the source song into this project before separating it.");
-    if (file.size > 50 * 1024 * 1024) throw new Error("Local SCNet currently accepts source audio files up to 50 MB.");
+    if (file.size > meta.maxFileBytes) throw new Error("Local SCNet currently accepts source audio files up to 50 MB.");
     const activeSession = await session();
     if (!activeSession?.user?.id) throw new Error("Sign in to SP-Flow to save separated stems to your private project storage.");
+    if (hasActiveSCNetJob()) {
+      throw new Error("A local SCNet separation is already running. Wait or cancel it before starting another.");
+    }
 
     const client = await db();
     const storage = client.storage.from(STEM_BUCKET);
     const userId = activeSession.user.id;
     const MODEL_SAMPLE_RATE = 44100;
-    let decodeContext;
-    let decoded;
+    let stage = PROCESSING_STATES.PREPARING_AUDIO;
+    let sourceDurationSec = 0;
+    let decodeMs = 0;
+    let resampleMs = 0;
+    let encodeMs = 0;
+    let uploadMs = 0;
+
+    const controller = new AbortController();
+    activeSeparationAbort.set(sourceId, controller);
+
     try {
-      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextCtor) throw new Error("This browser does not support Web Audio decoding.");
-      try { decodeContext = new AudioContextCtor({ sampleRate: MODEL_SAMPLE_RATE }); }
-      catch { decodeContext = new AudioContextCtor(); }
-      decoded = await decodeContext.decodeAudioData(await file.arrayBuffer());
-    } catch (error) {
-      throw new Error("Could not decode this song for local separation: " + error.message);
-    } finally {
-      if (decodeContext && decodeContext.state !== "closed") {
-        await decodeContext.close().catch(() => {});
+      setTrackSeparationState(sourceId, {
+        state: PROCESSING_STATES.PREPARING_AUDIO,
+        model: "scnet",
+        mode: "local",
+        detail: "Decoding & preparing stereo PCM…",
+        error: null,
+      }, { redraw: true });
+
+      const decodeStart = performance.now();
+      let decodeContext;
+      let decoded;
+      try {
+        const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextCtor) throw new Error("This browser does not support Web Audio decoding.");
+        try { decodeContext = new AudioContextCtor({ sampleRate: MODEL_SAMPLE_RATE }); }
+        catch { decodeContext = new AudioContextCtor(); }
+        decoded = await decodeContext.decodeAudioData(await file.arrayBuffer());
+      } catch (error) {
+        throw new Error("Could not decode this song for local separation: " + error.message);
+      } finally {
+        if (decodeContext && decodeContext.state !== "closed") {
+          await decodeContext.close().catch(() => {});
+        }
       }
-    }
+      decodeMs = Math.round(performance.now() - decodeStart);
 
-    if (!decoded || !Number.isFinite(decoded.duration)) throw new Error("The browser could not read this audio file.");
-    if (decoded.duration > 8 * 60) throw new Error("Local SCNet currently supports tracks up to 8 minutes so each saved WAV stays within the project's 100 MB file limit.");
-
-    // Keep one transferable copy only; release the decoded AudioBuffer before
-    // model inference so the browser does not hold duplicate full-song PCM.
-    const sourceLeft = Float32Array.from(decoded.getChannelData(0));
-    const sourceRight = decoded.numberOfChannels > 1
-      ? Float32Array.from(decoded.getChannelData(1))
-      : sourceLeft.slice();
-    const modelChannels = resampleChannels([sourceLeft, sourceRight], decoded.sampleRate, MODEL_SAMPLE_RATE);
-    decoded = null;
-    const modelSize = "about 45 MB";
-    status("Preparing local SCNet four-stem separation…", "working");
-
-    const result = await separateSCNetInBrowser(modelChannels, (progress) => {
-      if (progress.stage === "model") {
-        status("Loading the SCNet model (" + modelSize + "). First use downloads it; later runs may use the browser cache.", "working");
-      } else if (progress.stage === "stft") {
-        status("Preparing audio for SCNet · chunk " + progress.chunk + "/" + progress.total + "…", "working");
-      } else if (progress.stage === "inference") {
-        status("Separating locally with SCNet · chunk " + progress.chunk + "/" + progress.total + "…", "working");
+      if (!decoded || !Number.isFinite(decoded.duration)) throw new Error("The browser could not read this audio file.");
+      if (decoded.duration > meta.maxDurationSec) {
+        throw new Error("Local SCNet currently supports tracks up to 8 minutes so each saved WAV stays within the project's 100 MB file limit.");
       }
-    });
 
-    const names = hostedStemNames(model);
-    const map = stemKeyMap(model);
-    const mappedStems = {};
-    for (const name of names) {
-      const pair = result.stems[name];
-      if (!pair || !pair[0] || !pair[1]) throw new Error("SCNet did not return the expected " + name + " stem.");
-      status("Saving the " + name + " stem to your private project storage…", "working");
-      const wav = encodeWav(pair, MODEL_SAMPLE_RATE);
-      const blob = new Blob([wav], { type: "audio/wav" });
-      const path = stemAssetPath(userId, sourceId, model, name);
-      const saved = await storage.upload(path, blob, {
-        upsert: true,
-        contentType: "audio/wav",
-        cacheControl: "31536000"
+      const resampleStart = performance.now();
+      const sourceLeft = Float32Array.from(decoded.getChannelData(0));
+      const sourceRight = decoded.numberOfChannels > 1
+        ? Float32Array.from(decoded.getChannelData(1))
+        : sourceLeft.slice();
+      const modelChannels = resampleChannels([sourceLeft, sourceRight], decoded.sampleRate, MODEL_SAMPLE_RATE);
+      decoded = null;
+      // Capture duration BEFORE transferring ArrayBuffers to the worker!
+      sourceDurationSec = modelChannels[0].length / MODEL_SAMPLE_RATE;
+      resampleMs = Math.round(performance.now() - resampleStart);
+
+      stage = PROCESSING_STATES.LOADING_MODEL;
+      setTrackSeparationState(sourceId, {
+        state: PROCESSING_STATES.LOADING_MODEL,
+        model: "scnet",
+        mode: "local",
+        detail: "Initializing SCNet ONNX runtime…",
       });
-      if (saved.error) throw new Error("Local separation finished, but the " + name + " stem could not be saved: " + saved.error.message);
-      mappedStems[map[name]] = resampleChannels(pair, MODEL_SAMPLE_RATE, targetSampleRate || MODEL_SAMPLE_RATE);
-    }
+      status("Preparing local SCNet four-stem separation…", "working");
 
-    if (Object.keys(mappedStems).length !== names.length) throw new Error("Not all separated stems were saved.");
-    const benchmark = recordStemBenchmark(model, file, startedAt, modelChannels[0].length / MODEL_SAMPLE_RATE);
-    return {
-      stems: mappedStems,
-      stemModel: model,
-      stemLabels: stemLabelsForModel(model),
-      availableStemKeys: Object.values(map)
-    };
+      const result = await separateSCNetInBrowser(modelChannels, {
+        signal: controller.signal,
+        onProgress: (progress) => {
+          if (progress.stage === "model") {
+            stage = PROCESSING_STATES.LOADING_MODEL;
+            const detail = progress.cached
+              ? "Loading SCNet from local browser cache…"
+              : "Downloading SCNet model (~45 MB) & caching locally…";
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model: "scnet", mode: "local", detail });
+            status(detail, "working");
+          } else if (progress.stage === "model-fallback") {
+            stage = PROCESSING_STATES.LOADING_MODEL;
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model: "scnet", mode: "local", detail: "Switching to WebAssembly execution…" });
+          } else if (progress.stage === "stft") {
+            stage = PROCESSING_STATES.SEPARATING;
+            const detail = `Preparing audio · chunk ${progress.chunk}/${progress.total}`;
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model: "scnet", mode: "local", detail });
+            status(`Preparing audio for SCNet · chunk ${progress.chunk}/${progress.total}…`, "working");
+          } else if (progress.stage === "inference") {
+            stage = PROCESSING_STATES.SEPARATING;
+            const detail = `Separating locally · chunk ${progress.chunk}/${progress.total}`;
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model: "scnet", mode: "local", detail });
+            status(`Separating locally with SCNet · chunk ${progress.chunk}/${progress.total}…`, "working");
+          }
+        },
+      });
+
+      stage = PROCESSING_STATES.SAVING_STEMS;
+      setTrackSeparationState(sourceId, {
+        state: PROCESSING_STATES.SAVING_STEMS,
+        model: "scnet",
+        mode: "local",
+        detail: "Validating & saving stems to private storage…",
+      });
+
+      const localInspection = await inspectExistingStemsInStorage(storage, userId, sourceId, model).catch(() => ({
+        existingStemNames: new Set(),
+        existingStemSizes: {},
+      }));
+      const names = hostedStemNames(model);
+      const map = stemKeyMap(model);
+      const mappedStems = {};
+      const savedStoragePaths = {};
+      const stemSizes = {};
+
+      for (const name of names) {
+        if (controller.signal.aborted) {
+          const abortErr = new Error("Local SCNet separation canceled.");
+          abortErr.name = "AbortError";
+          throw abortErr;
+        }
+        const pair = result.stems[name];
+        if (!pair || !pair[0]?.length || !pair[1]?.length) {
+          throw new Error("SCNet did not return valid stereo data for the " + name + " stem.");
+        }
+        status("Encoding & saving the " + name + " stem privately…", "working");
+        const encStart = performance.now();
+        const wav = encodeWav(pair, MODEL_SAMPLE_RATE);
+        encodeMs += performance.now() - encStart;
+
+        const blob = new Blob([wav], { type: "audio/wav" });
+        const path = stemAssetPath(userId, projectId, sourceId, model, name);
+        const alreadySameSize = localInspection.existingStemNames?.has(name) &&
+          Number(localInspection.existingStemSizes?.[name]) === blob.size;
+        if (!alreadySameSize) {
+          const upStart = performance.now();
+          const saved = await fetchWithRetry(async () => {
+            const res = await storage.upload(path, blob, {
+              upsert: true,
+              contentType: "audio/wav",
+              cacheControl: "31536000",
+            });
+            if (res.error) throw new Error("Local separation finished, but the " + name + " stem could not be saved: " + res.error.message);
+            return res;
+          }, 1, 700);
+          uploadMs += performance.now() - upStart;
+          if (saved.error) throw new Error("Local separation finished, but the " + name + " stem could not be saved: " + saved.error.message);
+        }
+
+        savedStoragePaths[name] = path;
+        stemSizes[name] = blob.size;
+        const rsStart = performance.now();
+        mappedStems[map[name]] = resampleChannels(pair, MODEL_SAMPLE_RATE, targetSampleRate || MODEL_SAMPLE_RATE);
+        resampleMs += Math.round(performance.now() - rsStart);
+      }
+
+      if (Object.keys(mappedStems).length !== names.length) {
+        throw new Error("Not all separated stems were saved.");
+      }
+
+      const manifest = buildStemCompletionManifest({
+        sourceId,
+        projectId,
+        model: "scnet",
+        modelVersion: result.modelVersion || meta.version,
+        sampleRate: MODEL_SAMPLE_RATE,
+        storagePaths: savedStoragePaths,
+        stemSizes,
+        status: "complete",
+      });
+      const manifestCheck = validateStemCompletionManifest(manifest, { projectId, sourceId, model: "scnet" });
+      if (!manifestCheck.valid) throw new Error(manifestCheck.reason || "Local stem manifest validation failed.");
+
+      const manifestUpStart = performance.now();
+      await writeStorageManifest(storage, userId, manifest);
+      uploadMs += performance.now() - manifestUpStart;
+
+      const totalMs = Math.round(performance.now() - startedAt);
+      const workerMetrics = result.metrics || {};
+      const benchmark = recordStemBenchmark({
+        model: "scnet",
+        modelVersion: result.modelVersion || meta.version,
+        sourceId,
+        fileName: file?.name || "",
+        sourceDurationSec,
+        fileBytes: Number(file?.size) || 0,
+        decodeMs,
+        resampleMs,
+        modelInitMs: workerMetrics.modelInitMs || 0,
+        stftMs: workerMetrics.stftMs || 0,
+        inferenceMs: workerMetrics.inferenceMs || 0,
+        istftMs: workerMetrics.istftMs || 0,
+        encodeMs,
+        uploadMs,
+        totalMs,
+        modelCached: Boolean(workerMetrics.modelCached),
+        cachedOutputsUsed: false,
+        executionProvider: workerMetrics.executionProvider || "wasm",
+        browserInfo: {
+          ...detectBrowserExecutionInfo(),
+          wasmThreads: workerMetrics.wasmThreads || 1,
+          crossOriginIsolated: Boolean(workerMetrics.crossOriginIsolated),
+        },
+        status: "completed",
+      });
+
+      setTrackSeparationState(sourceId, {
+        state: PROCESSING_STATES.COMPLETED,
+        model: "scnet",
+        mode: "local",
+        detail: `${names.length} stems saved (${(totalMs / 1000).toFixed(1)}s${benchmark.rtf ? `, RTF ${benchmark.rtf}x` : ""})`,
+        error: null,
+      });
+
+      return {
+        stems: mappedStems,
+        stemModel: model,
+        stemLabels: stemLabelsForModel(model),
+        availableStemKeys: Object.values(map),
+        manifest,
+        benchmark,
+        cached: false,
+      };
+    } catch (error) {
+      const classified = classifySeparationError(error, stage);
+      recordStemBenchmark({
+        model: "scnet",
+        modelVersion: meta.version,
+        sourceId,
+        fileName: file?.name || "",
+        sourceDurationSec,
+        fileBytes: Number(file?.size) || 0,
+        decodeMs,
+        resampleMs,
+        encodeMs,
+        uploadMs,
+        totalMs: Math.round(performance.now() - startedAt),
+        executionProvider: "wasm",
+        browserInfo: detectBrowserExecutionInfo(),
+        status: classified.kind,
+        failureStage: classified.stage,
+        error: classified.message,
+      });
+      setTrackSeparationState(sourceId, {
+        state: classified.kind,
+        model: "scnet",
+        mode: "local",
+        detail: classified.message,
+        failureKind: classified.kind,
+        failureStage: classified.stage,
+        error: classified.message,
+        canRetry: classified.canRetry,
+        canSwitchMode: classified.canSwitchMode,
+      });
+      throw error;
+    } finally {
+      activeSeparationAbort.delete(sourceId);
+    }
   };
 
-
-  const separateAudioHosted = async (file, sourceId, model, targetSampleRate) => {
+  const separateAudioHosted = async (file, sourceId, model, targetSampleRate, { knownDurationSec = 0 } = {}) => {
     if (!sourceId || !projectId) throw new Error("Save the source song into this project before using Studio Quality.");
     if (!["htdemucs_ft", "htdemucs_6s"].includes(model)) throw new Error("Choose a supported Studio Quality model.");
-    if (file.size > 100 * 1024 * 1024) throw new Error("Studio Quality accepts source files up to 100 MB.");
+    const meta = getSeparationModelMeta(model);
+    if (file.size > meta.maxFileBytes) throw new Error("Studio Quality accepts source files up to 100 MB.");
     const startedAt = performance.now();
     const activeSession = await session();
     if (!activeSession?.user?.id || !activeSession.access_token) {
       throw new Error("Sign in to SP-Flow to use Studio Quality cloud separation.");
     }
 
-    // Deterministic private paths let reopened projects reuse outputs without rerunning inference.
+    setTrackSeparationState(sourceId, {
+      state: PROCESSING_STATES.RESTORING_CACHED_STEMS,
+      model,
+      mode: "hosted",
+      detail: "Checking saved cloud stems…",
+      error: null,
+    }, { redraw: true });
+
+    // Deterministic private paths + manifest let reopened projects reuse completed outputs without rerunning inference.
     const cached = await loadSavedStemAssets(sourceId, model, targetSampleRate);
-    if (cached) return { ...cached, cached: true };
+    if (cached) {
+      setTrackSeparationState(sourceId, {
+        state: PROCESSING_STATES.COMPLETED,
+        model,
+        mode: "hosted",
+        detail: `${Object.keys(cached.stems).length} cached cloud stems restored`,
+        error: null,
+      });
+      return { ...cached, cached: true };
+    }
+
+    let sourceDurationSec = Number(knownDurationSec) || 0;
+    if (!sourceDurationSec) {
+      sourceDurationSec = await decodeFileDurationSec(file);
+    }
 
     const client = await db();
     const storage = client.storage.from(STEM_BUCKET);
     const userId = activeSession.user.id;
     const safeName = String(file.name || "source-audio.wav").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 90);
     const sourcePath = userId + "/" + projectId + "/" + sourceId + "/source/" + safeName;
-    status("Uploading source audio securely for Studio Quality…", "working");
-    const uploaded = await storage.upload(sourcePath, file, {
-      upsert: true,
-      contentType: file.type || "audio/mpeg",
-      cacheControl: "31536000"
-    });
-    if (uploaded.error) throw new Error("Could not upload source audio: " + uploaded.error.message);
-    const signed = await storage.createSignedUrl(sourcePath, 3600);
-    if (signed.error || !signed.data?.signedUrl) throw new Error("Could not create a secure source link.");
 
-    status("Starting Studio Quality · Demucs fine-tuned…", "working");
-    const started = await client.functions.invoke("audio-separate", {
-      body: { action: "start", sourcePath, signedUrl: signed.data.signedUrl, model }
-    });
-    if (started.error) throw new Error(started.error.message || "Studio Quality could not start.");
-    let job = started.data || {};
-    if (!job.ok) throw new Error(String(job.error || "Studio Quality could not start."));
-    const predictionId = String(job.predictionId || "");
-    if (!predictionId) throw new Error("The cloud worker returned no job reference.");
+    let stage = PROCESSING_STATES.PREPARING_AUDIO;
+    let sourceUploadMs = 0;
 
-    const deadline = Date.now() + 25 * 60 * 1000;
-    let checks = 0;
-    while (job.status !== "succeeded" && !job.stems) {
-      if (Date.now() >= deadline) throw new Error("Studio Quality is still processing. Your project remains safe; reopen it and retry to reuse any completed stems.");
-      await new Promise((resolve) => setTimeout(resolve, 2200));
-      const statusResult = await client.functions.invoke("audio-separate", {
-        body: { action: "status", predictionId }
+    try {
+      setTrackSeparationState(sourceId, {
+        state: PROCESSING_STATES.PREPARING_AUDIO,
+        model,
+        mode: "hosted",
+        detail: `Uploading source to private storage for ${meta.shortLabel}…`,
       });
-      if (statusResult.error) throw new Error(statusResult.error.message || "Could not read cloud separation progress.");
-      job = statusResult.data || {};
-      if (!job.ok) throw new Error(String(job.error || "Studio Quality failed."));
-      if (job.status === "failed" || job.status === "canceled") {
-        throw new Error(String(job.error || "Studio Quality failed."));
-      }
-      checks++;
-      status("Studio Quality running · check " + checks + "…", "working");
-    }
+      status(`Uploading source audio securely for ${meta.shortLabel}…`, "working");
 
-    const names = hostedStemNames(model);
-    const map = stemKeyMap(model);
-    const mappedStems = {};
-    for (const name of names) {
-      status("Saving Studio Quality " + name + " stem to this project…", "working");
-      const response = await client.functions.invoke("audio-separate", {
-        body: { action: "download", predictionId, stem: name },
-        responseType: "blob"
-      });
-      if (response.error) throw new Error("Could not download " + name + ": " + response.error.message);
-      const blob = response.data instanceof Blob
-        ? response.data
-        : response.data instanceof ArrayBuffer
-          ? new Blob([response.data], { type: "audio/wav" })
-          : null;
-      if (!blob?.size) throw new Error("The cloud worker returned an empty " + name + " stem.");
-      const path = stemAssetPath(userId, sourceId, model, name);
-      const saved = await storage.upload(path, blob, {
+      const upStart = performance.now();
+      const uploaded = await storage.upload(sourcePath, file, {
         upsert: true,
-        contentType: "audio/wav",
-        cacheControl: "31536000"
+        contentType: file.type || "audio/mpeg",
+        cacheControl: "31536000",
       });
-      if (saved.error) throw new Error("Could not save " + name + " stem: " + saved.error.message);
-      const decodedStem = await decodeStemBlob(blob);
-      mappedStems[map[name]] = resampleChannels(decodedStem.channels, decodedStem.sampleRate, targetSampleRate || decodedStem.sampleRate);
-    }
+      sourceUploadMs = Math.round(performance.now() - upStart);
+      if (uploaded.error) throw new Error("Could not upload source audio: " + uploaded.error.message);
 
-    if (Object.keys(mappedStems).length !== names.length) throw new Error("Not all Studio Quality stems were saved.");
-    return {
-      stems: mappedStems,
-      stemModel: model,
-      stemLabels: stemLabelsForModel(model),
-      availableStemKeys: Object.values(map),
-      benchmark: recordStemBenchmark(model, file, startedAt, 0),
-      cached: false
-    };
+      const signed = await storage.createSignedUrl(sourcePath, 3600);
+      if (signed.error || !signed.data?.signedUrl) throw new Error("Could not create a secure source link.");
+
+      stage = PROCESSING_STATES.LOADING_MODEL;
+      setTrackSeparationState(sourceId, {
+        state: PROCESSING_STATES.LOADING_MODEL,
+        model,
+        mode: "hosted",
+        detail: `Starting ${meta.shortLabel} job…`,
+      });
+      status(`Starting ${meta.shortLabel}…`, "working");
+
+      const started = await client.functions.invoke("audio-separate", {
+        body: { action: "start", sourcePath, signedUrl: signed.data.signedUrl, model },
+      });
+      if (started.error) throw new Error(started.error.message || "Studio Quality could not start.");
+      const job = started.data || {};
+      if (!job.ok) throw new Error(String(job.error || "Studio Quality could not start."));
+      const predictionId = String(job.predictionId || "");
+      if (!predictionId) throw new Error("The cloud worker returned no job reference.");
+
+      // Persist pending hosted prediction in track session so closing/reopening the app recovers it.
+      const targetTrack = project.tracks.find((tr) => tr.sourceId === sourceId);
+      if (targetTrack) {
+        targetTrack.pendingSeparationJob = {
+          predictionId,
+          model,
+          sourcePath,
+          status: job.status || "processing",
+          updatedAt: new Date().toISOString(),
+        };
+        persist(0);
+      }
+
+      const result = await completeHostedJobFromPrediction({
+        predictionId,
+        model,
+        sourceId,
+        file,
+        targetSampleRate,
+        startedAt,
+        initialJob: job,
+        sourceDurationSec,
+        sourceUploadMs,
+      });
+
+      if (targetTrack) {
+        delete targetTrack.pendingSeparationJob;
+        targetTrack.stemManifest = result.manifest || null;
+      }
+      return result;
+    } catch (error) {
+      if (stage === PROCESSING_STATES.PREPARING_AUDIO || stage === PROCESSING_STATES.LOADING_MODEL) {
+        const classified = classifySeparationError(error, stage);
+        recordStemBenchmark({
+          model,
+          modelVersion: meta.version,
+          sourceId,
+          fileName: file?.name || "",
+          sourceDurationSec,
+          fileBytes: Number(file?.size) || 0,
+          uploadMs: sourceUploadMs,
+          totalMs: Math.round(performance.now() - startedAt),
+          executionProvider: "replicate-demucs",
+          browserInfo: detectBrowserExecutionInfo(),
+          status: classified.kind,
+          failureStage: classified.stage,
+          error: classified.message,
+        });
+        setTrackSeparationState(sourceId, {
+          state: classified.kind,
+          model,
+          mode: "hosted",
+          detail: classified.message,
+          failureKind: classified.kind,
+          failureStage: classified.stage,
+          error: classified.message,
+          canRetry: classified.canRetry,
+          canSwitchMode: classified.canSwitchMode,
+        });
+      }
+      throw error;
+    }
   };
 
-  const separateAudio = (file, sourceId, model, targetSampleRate) =>
+  const separateAudio = (file, sourceId, model, targetSampleRate, opts = {}) =>
     model === "scnet"
       ? separateAudioLocal(file, sourceId, model, targetSampleRate)
-      : separateAudioHosted(file, sourceId, model, targetSampleRate);
+      : separateAudioHosted(file, sourceId, model, targetSampleRate, opts);
+
+  const resumePendingHostedJobForTrack = async (track, targetSampleRate) => {
+    if (!track?.sourceId || !projectId || track.role === "recording") return false;
+    if (resumingJobIds.has(track.sourceId)) return false;
+    if (track.clips?.[0]?.stems && Object.keys(track.clips[0].stems).length >= 4) return false;
+
+    const activeSession = await session();
+    if (!activeSession?.user?.id || !activeSession.access_token) return false;
+
+    resumingJobIds.add(track.sourceId);
+    try {
+      const client = await db();
+      let candidateJob = track.pendingSeparationJob?.predictionId ? track.pendingSeparationJob : null;
+      if (!candidateJob) {
+        const activeRes = await client.functions.invoke("audio-separate", {
+          body: { action: "active", projectId, sourceId: track.sourceId },
+        }).catch(() => null);
+        const jobs = activeRes?.data?.ok && Array.isArray(activeRes.data.jobs) ? activeRes.data.jobs : [];
+        candidateJob = jobs.find((item) => item.predictionId && ["starting", "processing", "succeeded"].includes(item.status)) || null;
+      }
+      if (!candidateJob?.predictionId) return false;
+
+      const model = safeStemModel(candidateJob.model || track.stemModel || "htdemucs_ft");
+      if (!isHostedModel(model)) return false;
+
+      setTrackSeparationState(track.sourceId, {
+        state: candidateJob.status === "succeeded" ? PROCESSING_STATES.SAVING_STEMS : PROCESSING_STATES.SEPARATING,
+        model,
+        mode: "hosted",
+        detail: "Resuming interrupted cloud separation job…",
+        predictionId: candidateJob.predictionId,
+      }, { redraw: true });
+
+      const record = await getProjectFileRecord(track.sourceId).catch(() => null);
+      const file = record?.blob
+        ? new File([record.blob], record.name || track.name + ".wav", { type: record.type || record.blob.type || "audio/wav" })
+        : null;
+      const knownDurationSec = track.clips?.[0]?.channels?.[0]?.length
+        ? track.clips[0].channels[0].length / (track.clips[0].sampleRate || targetSampleRate || 44100)
+        : 0;
+
+      const separated = await completeHostedJobFromPrediction({
+        predictionId: candidateJob.predictionId,
+        model,
+        sourceId: track.sourceId,
+        file,
+        targetSampleRate: targetSampleRate || track.clips?.[0]?.sampleRate || project.sampleRate,
+        startedAt: performance.now(),
+        initialJob: candidateJob,
+        sourceDurationSec: knownDurationSec,
+      });
+
+      if (destroyed) return false;
+      track.stemModel = separated.stemModel;
+      track.stemLabels = { ...separated.stemLabels };
+      track.stemManifest = separated.manifest || null;
+      delete track.pendingSeparationJob;
+
+      sourceCache.set(track.sourceId, {
+        ...(sourceCache.get(track.sourceId) || {}),
+        stems: separated.stems,
+        sampleRate: track.clips?.[0]?.sampleRate || project.sampleRate,
+      });
+      for (const clip of track.clips) {
+        const sr = clip.sampleRate || project.sampleRate;
+        const start = Math.max(0, Math.round((clip.sourceOffsetSec || 0) * sr));
+        const end = start + clip.channels[0].length;
+        clip.stems = Object.fromEntries(Object.entries(separated.stems).map(([key, pair]) => [
+          key,
+          pair.map((ch) => (start === 0 && end >= ch.length ? ch : ch.slice(start, end))),
+        ]));
+        clip.peaks = computePeaks(mixSelectedStems(clip.channels, clip.stems, track.enabledStems), 360);
+      }
+      await persistNow();
+      redrawTimeline();
+      status(`Resumed & restored ${Object.keys(separated.stems).length} Studio Quality stems for ${track.name}.`, "good");
+      return true;
+    } catch (error) {
+      if (!destroyed) {
+        status(`Could not resume cloud stems for ${track.name}: ${error.message}`, "error");
+        redrawTimeline();
+      }
+      return false;
+    } finally {
+      resumingJobIds.delete(track.sourceId);
+    }
+  };
 
   const audio = () => {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -596,7 +1413,9 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         manualTempoLocked: Boolean(t.manualTempoLocked),
         enabledStems: { ...t.enabledStems },
         stemLabels: { ...(t.stemLabels || {}) },
-        stemModel: t.stemModel || "scnet",
+        stemModel: t.stemModel || undefined,
+        ...(t.stemManifest ? { stemManifest: { ...t.stemManifest } } : {}),
+        ...(t.pendingSeparationJob ? { pendingSeparationJob: { ...t.pendingSeparationJob } } : {}),
         clips: t.clips.map((c) => ({
           id: c.id,
           label: c.label || t.name,
@@ -750,6 +1569,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       if (item.enabledStems) t.enabledStems = { ...createDefaultStemMask(true), ...item.enabledStems };
       if (item.stemLabels) t.stemLabels = { ...item.stemLabels };
       if (item.stemModel) t.stemModel = safeStemModel(item.stemModel);
+      if (item.stemManifest) t.stemManifest = { ...item.stemManifest };
+      if (item.pendingSeparationJob) t.pendingSeparationJob = { ...item.pendingSeparationJob };
 
       const srcAsset = t.sourceId ? sourceCache.get(t.sourceId) : null;
       if (Array.isArray(item.clips) && srcAsset) {
@@ -946,9 +1767,17 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
       // Left-side pre-edit Stem Selector Box for songs
       if (t.role !== "recording") {
-        const stemBox = document.createElement("div"); stemBox.className = "as-stem-box";
+        const stemBox = document.createElement("div");
+        stemBox.className = "as-stem-box";
+        if (t.sourceId) stemBox.dataset.sourceId = t.sourceId;
+
         const stemHead = document.createElement("div"); stemHead.className = "as-stem-head";
-        const stemLabel = document.createElement("span"); stemLabel.textContent = "Active Stems";
+        const activeMeta = getSeparationModelMeta(t.stemModel || $(".as-separation-model")?.value || "scnet");
+        const modeBadge = document.createElement("span");
+        modeBadge.className = "as-mode-badge " + (activeMeta.executionMode === "hosted" ? "is-hosted" : "is-local");
+        modeBadge.textContent = availableStemKeys.length
+          ? `${activeMeta.executionMode === "hosted" ? "Cloud" : "Local"} · ${activeMeta.shortLabel}`
+          : "Active Stems";
         const stemQuick = document.createElement("div"); stemQuick.className = "as-stem-quick";
 
         const applyStemMask = (mask, desc) => {
@@ -966,7 +1795,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         btnInst.title = "Keep available instrument stems active and mute vocals";
         btnInst.addEventListener("click", () => applyStemMask({ ...createDefaultStemMask(false), ...Object.fromEntries(availableStemKeys.filter((key) => key !== "mainVoice" && (key !== "backingVoice" || t.stemLabels?.[key] === "Guitar")).map((key) => [key, true])) }, `${t.name}: instrumental stems selected.`));
         stemQuick.append(btnAll, btnInst);
-        stemHead.append(stemLabel, stemQuick);
+        stemHead.append(modeBadge, stemQuick);
 
         const stemGrid = document.createElement("div"); stemGrid.className = "as-stem-grid";
         for (const key of availableStemKeys) {
@@ -991,62 +1820,157 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           });
           stemGrid.appendChild(b);
         }
-        stemBox.append(stemHead, stemGrid);
-        if (t.role !== "recording") {
-          const separateBtn = document.createElement("button");
-          separateBtn.type = "button";
-          separateBtn.className = "as-mini-btn";
-          separateBtn.textContent = availableStemKeys.length ? "Re-separate with AI" : "Separate with AI";
-          separateBtn.title = "Uses the selected separation mode. Completed stems are stored in this project and reused when reopened.";
-          separateBtn.disabled = !t.sourceId || !projectId;
-          separateBtn.addEventListener("click", async () => {
-            if (separateBtn.disabled) return;
-            separateBtn.disabled = true;
-            separateBtn.textContent = "Separating…";
-            try {
+
+        const sepState = t.sourceId ? trackSeparationState.get(t.sourceId) : null;
+        const statusBox = document.createElement("div");
+        statusBox.className = "as-stem-status";
+        statusBox.hidden = !sepState;
+
+        stemBox.append(stemHead, stemGrid, statusBox);
+
+        const runTrackSeparation = async (forcedModel = null) => {
+          const modelSelect = $(".as-separation-model");
+          const chosenModel = safeStemModel(
+            forcedModel || (modelSelect?.dataset.userSelected === "true" ? modelSelect.value : (t.stemModel || modelSelect?.value || "scnet"))
+          );
+          const chosenMeta = getSeparationModelMeta(chosenModel);
+          const targetRate = t.clips[0]?.sampleRate || project.sampleRate;
+          const knownDurationSec = t.clips[0]?.channels?.[0]?.length ? t.clips[0].channels[0].length / targetRate : 0;
+
+          try {
+            setTrackSeparationState(t.sourceId, {
+              state: PROCESSING_STATES.RESTORING_CACHED_STEMS,
+              model: chosenModel,
+              mode: chosenMeta.executionMode,
+              detail: `Checking saved ${chosenMeta.shortLabel} stems…`,
+              error: null,
+            }, { redraw: true });
+
+            const cached = await loadSavedStemAssets(t.sourceId, chosenModel, targetRate);
+            let separated = cached;
+            if (!separated) {
               const record = await getProjectFileRecord(t.sourceId);
               if (!record?.blob) throw new Error("The original project audio file is missing.");
               const file = new File([record.blob], record.name || t.name + ".wav", {
-                type: record.type || record.blob.type || "audio/wav"
+                type: record.type || record.blob.type || "audio/wav",
               });
-              const modelSelect = $(".as-separation-model");
-              const model = safeStemModel(modelSelect?.dataset.userSelected === "true" ? modelSelect.value : (t.stemModel || modelSelect?.value || "scnet"));
-              const targetRate = t.clips[0]?.sampleRate || project.sampleRate;
-              const cached = await loadSavedStemAssets(t.sourceId, model, targetRate);
-              const separated = cached || await separateAudio(file, t.sourceId, model, targetRate);
-              const fullStems = separated.stems;
-              history.commit();
-              t.stemModel = separated.stemModel;
-              t.stemLabels = { ...separated.stemLabels };
-              sourceCache.set(t.sourceId, {
-                ...(sourceCache.get(t.sourceId) || {}),
-                stems: fullStems,
-                sampleRate: t.clips[0]?.sampleRate || project.sampleRate
-              });
-              for (const clip of t.clips) {
-                const sourceRate = clip.sampleRate || project.sampleRate;
-                const start = Math.max(0, Math.round((clip.sourceOffsetSec || 0) * sourceRate));
-                const end = start + clip.channels[0].length;
-                clip.stems = Object.fromEntries(Object.entries(fullStems).map(([key, pair]) => [
-                  key,
-                  pair.map((channel) => start === 0 && end >= channel.length ? channel : channel.slice(start, end))
-                ]));
-                const display = mixSelectedStems(clip.channels, clip.stems, t.enabledStems);
-                clip.peaks = computePeaks(display, 360);
-              }
-              edited("Real AI stems are ready for " + t.name + ".");
-              await persistNow();
-              status((cached ? "Reused saved " : "Created ") + Object.keys(fullStems).length + (model === "scnet" ? " fast local SCNet" : " Studio Quality") + " stems for " + t.name + ". " + (separated.benchmark?.elapsedMs ? "Processing: " + (separated.benchmark.elapsedMs / 1000).toFixed(1) + "s." : "Cached project stems loaded."), "good");
-              redrawTimeline();
-            } catch (error) {
-              status("Could not separate " + t.name + ": " + error.message, "error");
-              separateBtn.disabled = false;
-              separateBtn.textContent = "Retry separation";
+              separated = await separateAudio(file, t.sourceId, chosenModel, targetRate, { knownDurationSec });
             }
+
+            const fullStems = separated.stems;
+            history.commit();
+            t.stemModel = separated.stemModel;
+            t.stemLabels = { ...separated.stemLabels };
+            t.stemManifest = separated.manifest || null;
+            delete t.pendingSeparationJob;
+
+            sourceCache.set(t.sourceId, {
+              ...(sourceCache.get(t.sourceId) || {}),
+              stems: fullStems,
+              sampleRate: targetRate,
+            });
+            for (const clip of t.clips) {
+              const sourceRate = clip.sampleRate || project.sampleRate;
+              const start = Math.max(0, Math.round((clip.sourceOffsetSec || 0) * sourceRate));
+              const end = start + clip.channels[0].length;
+              clip.stems = Object.fromEntries(Object.entries(fullStems).map(([key, pair]) => [
+                key,
+                pair.map((channel) => (start === 0 && end >= channel.length ? channel : channel.slice(start, end))),
+              ]));
+              const display = mixSelectedStems(clip.channels, clip.stems, t.enabledStems);
+              clip.peaks = computePeaks(display, 360);
+            }
+            if (cached) {
+              setTrackSeparationState(t.sourceId, {
+                state: PROCESSING_STATES.COMPLETED,
+                model: chosenModel,
+                mode: chosenMeta.executionMode,
+                detail: `${Object.keys(fullStems).length} cached stems restored`,
+                error: null,
+              });
+            }
+            edited("Real AI stems are ready for " + t.name + ".");
+            await persistNow();
+            status(
+              (cached ? "Restored saved " : "Created ") + Object.keys(fullStems).length + " " + chosenMeta.shortLabel +
+              " stems for " + t.name + "." + (separated.benchmark?.elapsedMs ? ` (${(separated.benchmark.elapsedMs / 1000).toFixed(1)}s)` : ""),
+              "good"
+            );
+            redrawTimeline();
+          } catch (error) {
+            if (error?.name === "AbortError") {
+              status("Canceled local SCNet separation for " + t.name + ".");
+            } else {
+              status("Could not separate " + t.name + ": " + error.message, "error");
+            }
+            redrawTimeline();
+          }
+        };
+
+        const isWorkingState = sepState && [
+          PROCESSING_STATES.PREPARING_AUDIO,
+          PROCESSING_STATES.LOADING_MODEL,
+          PROCESSING_STATES.SEPARATING,
+          PROCESSING_STATES.SAVING_STEMS,
+          PROCESSING_STATES.RESTORING_CACHED_STEMS,
+        ].includes(sepState.state);
+
+        const actionRow = document.createElement("div");
+        actionRow.className = "as-stem-actions-row";
+        const modelSelect = $(".as-separation-model");
+        const selectedUiModel = safeStemModel(modelSelect?.value || t.stemModel || "scnet");
+        const selectedMeta = getSeparationModelMeta(selectedUiModel);
+
+        if (isWorkingState && activeSeparationAbort.has(t.sourceId)) {
+          const cancelBtn = document.createElement("button");
+          cancelBtn.type = "button";
+          cancelBtn.className = "as-mini-btn is-active";
+          cancelBtn.textContent = "Cancel local separation";
+          cancelBtn.addEventListener("click", () => {
+            activeSeparationAbort.get(t.sourceId)?.abort();
           });
-          stemBox.appendChild(separateBtn);
+          actionRow.appendChild(cancelBtn);
+        } else {
+          const separateBtn = document.createElement("button");
+          separateBtn.type = "button";
+          separateBtn.className = "as-mini-btn";
+          const isFailed = sepState?.state === PROCESSING_STATES.RECOVERABLE_FAILURE || sepState?.state === PROCESSING_STATES.PERMANENT_FAILURE;
+          separateBtn.textContent = isWorkingState
+            ? "Processing…"
+            : isFailed
+              ? "Retry (" + selectedMeta.shortLabel + ")"
+              : availableStemKeys.length
+                ? "Re-separate (" + (selectedMeta.executionMode === "hosted" ? "Cloud" : "Local") + ")"
+                : "Separate (" + (selectedMeta.executionMode === "hosted" ? "Cloud Demucs" : "Local SCNet") + ")";
+          separateBtn.title = selectedMeta.executionMode === "hosted"
+            ? "Intentional cloud separation using " + selectedMeta.shortLabel + ". Completed stems stay saved privately."
+            : "Fast local on-device SCNet separation. Completed stems stay saved privately.";
+          separateBtn.disabled = !t.sourceId || !projectId || Boolean(isWorkingState);
+          separateBtn.addEventListener("click", () => {
+            if (!separateBtn.disabled) void runTrackSeparation();
+          });
+          actionRow.appendChild(separateBtn);
+
+          // Explicit user-triggered mode switch only on failure (never silent cross-mode fallback).
+          if (isFailed && sepState?.canSwitchMode) {
+            const altModel = sepState.mode === "local" ? "htdemucs_ft" : "scnet";
+            const altBtn = document.createElement("button");
+            altBtn.type = "button";
+            altBtn.className = "as-mini-btn";
+            altBtn.textContent = sepState.mode === "local" ? "Try Cloud Demucs" : "Use Local SCNet";
+            altBtn.addEventListener("click", () => {
+              if (modelSelect) {
+                modelSelect.value = altModel;
+                modelSelect.dataset.userSelected = "true";
+              }
+              void runTrackSeparation(altModel);
+            });
+            actionRow.appendChild(altBtn);
+          }
         }
+        stemBox.appendChild(actionRow);
         panel.appendChild(stemBox);
+        if (t.sourceId) updateTrackStateUi(t.sourceId, stemBox);
       }
 
       const actions = document.createElement("div"); actions.className = "as-track-buttons";
@@ -1168,7 +2092,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     updatePlayhead();
   };
 
-  const addAudio = async (file, id, { role = "song", stemModel = null, autoSeparate = false } = {}) => {
+  const addAudio = async (file, id, { role = "song", stemModel = null, stemLabels = null, autoSeparate = false } = {}) => {
     if (role !== "recording" && !project.canAddSong()) {
       status(`5-song limit reached. Remove a song or record a voice layer instead.`);
       return null;
@@ -1180,27 +2104,72 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     const track = project.addTrack(file.name.replace(/\.[^.]+$/, ""), { role });
     track.sourceId = id || "";
     const clip = project.addClip(track, { channels, sampleRate: buffer.sampleRate, delay: role === "recording" ? offset : 0 });
-    const selectedStemModel = safeStemModel(stemModel || $(".as-separation-model")?.value || "scnet");
-    track.stemModel = selectedStemModel;
+    const uiModel = safeStemModel($(".as-separation-model")?.value || "scnet");
+    const preferredModel = stemModel ? safeStemModel(stemModel) : uiModel;
+    track.stemModel = preferredModel;
+    if (stemLabels) track.stemLabels = { ...stemLabels };
 
     if (role !== "recording") {
       try {
         let separated = null;
-        if (id) separated = await loadSavedStemAssets(id, selectedStemModel, buffer.sampleRate);
-        if (!separated && autoSeparate) separated = await separateAudio(file, id, selectedStemModel, buffer.sampleRate);
+        if (id) {
+          setTrackSeparationState(id, {
+            state: PROCESSING_STATES.RESTORING_CACHED_STEMS,
+            model: preferredModel,
+            mode: isHostedModel(preferredModel) ? "hosted" : "local",
+            detail: "Checking saved project stems…",
+          });
+          // Probe across models on project load if no specific saved model was set (supports cross-device reopen).
+          separated = await loadSavedStemAssets(id, stemModel ? preferredModel : null, buffer.sampleRate, {
+            probeAllModels: !stemModel,
+          });
+        }
+        // Only run automatic local separation on initial import; never silently upload a source file to hosted cloud Demucs.
+        if (!separated && autoSeparate && !isHostedModel(preferredModel)) {
+          separated = await separateAudio(file, id, preferredModel, buffer.sampleRate, { knownDurationSec: buffer.duration });
+        }
         if (separated) {
           clip.stems = separated.stems;
           track.stemModel = separated.stemModel;
           track.stemLabels = { ...separated.stemLabels };
+          track.stemManifest = separated.manifest || null;
+          const modelMeta = getSeparationModelMeta(track.stemModel);
           clip.peaks = computePeaks(mixSelectedStems(channels, clip.stems, track.enabledStems), 360);
-          status("Local SCNet separated " + Object.keys(clip.stems).length + " real stems for " + track.name + "; saved privately to this project.", "good");
+          setTrackSeparationState(id, {
+            state: PROCESSING_STATES.COMPLETED,
+            model: track.stemModel,
+            mode: modelMeta.executionMode,
+            detail: separated.cached
+              ? `Restored ${Object.keys(clip.stems).length} saved stems (${modelMeta.shortLabel})`
+              : `${modelMeta.shortLabel} separated ${Object.keys(clip.stems).length} stems`,
+            error: null,
+          });
+          status(
+            (separated.cached ? "Restored " : modelMeta.shortLabel + " separated ") +
+            Object.keys(clip.stems).length + " stems for " + track.name + "; saved privately to this project.",
+            "good"
+          );
         } else {
           clip.peaks = computePeaks(channels, 360);
-          status(autoSeparate ? "Song loaded without separated stems." : "Song loaded. Use Separate with AI on its track to create real stems.");
+          setTrackSeparationState(id, {
+            state: PROCESSING_STATES.IDLE,
+            model: preferredModel,
+            mode: isHostedModel(preferredModel) ? "hosted" : "local",
+            detail: isHostedModel(preferredModel)
+              ? "Click Separate (Cloud Demucs) to start Studio Quality separation."
+              : "Click Separate (Local SCNet) to split stems.",
+            error: null,
+          });
+          status(
+            autoSeparate && isHostedModel(preferredModel)
+              ? "Song loaded. Click Separate (Cloud Demucs) on the track to confirm cloud Studio Quality processing."
+              : "Song loaded. Use Separate on its track to split stems."
+          );
         }
       } catch (e) {
         clip.peaks = computePeaks(channels, 360);
-        status("Song loaded without separated stems: " + e.message, "error");
+        const msg = e?.name === "AbortError" ? "Local separation canceled." : e.message;
+        status("Song loaded without separated stems: " + msg, e?.name === "AbortError" ? undefined : "error");
       }
     } else {
       clip.peaks = computePeaks(channels, 360);
@@ -1286,13 +2255,19 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       const role = meta.role === "recording" ? "recording" : "song";
       if (role !== "recording" && !project.canAddSong()) break;
       projectAudioIds.add(meta.id);
-      if (loaded.has(meta.id) || excluded.has(meta.id)) continue;
+      if (loaded.has(meta.id) || excluded.has(meta.id) || inFlightSourceIds.has(meta.id)) continue;
+      inFlightSourceIds.add(meta.id);
       try {
         const record = await getProjectFileRecord(meta.id);
         if (!record?.blob) throw new Error("Saved file record missing.");
         const file = new File([record.blob], meta.name || record.name || "audio-file", { type: meta.type || record.type || record.blob.type || "application/octet-stream" });
         const savedTrack = previous?.tracks?.find((item) => item.sourceId === meta.id);
-        await addAudio(file, meta.id, { role, stemModel: savedTrack?.stemModel, autoSeparate: autoSeparateIds.has(meta.id) });
+        await addAudio(file, meta.id, {
+          role,
+          stemModel: savedTrack?.stemModel,
+          stemLabels: savedTrack?.stemLabels,
+          autoSeparate: autoSeparateIds.has(meta.id),
+        });
         autoSeparateIds.delete(meta.id);
         loaded.add(meta.id);
         missingAssetsSet.delete(meta.id);
@@ -1300,16 +2275,29 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         missingAssetsSet.add(meta.id);
         missingList.push(meta.name || meta.id);
         status("Could not load " + (meta.name || meta.id) + ": " + e.message);
+      } finally {
+        inFlightSourceIds.delete(meta.id);
       }
     }
     renderMissingBanner(missingList);
     restoreFromSession(previous);
+    const restoredTrackWithModel = project.tracks.find((tr) => tr.role !== "recording" && tr.stemModel && tr.clips?.[0]?.stems);
+    if (restoredTrackWithModel && $(".as-separation-model") && $(".as-separation-model").dataset.userSelected !== "true") {
+      $(".as-separation-model").value = safeStemModel(restoredTrackWithModel.stemModel);
+    }
     project.tracks.forEach(refreshTrackWaveforms);
     redrawTimeline();
     if (previous?.timelineScrollLeft) applyScrollRestored(previous.timelineScrollLeft);
     initialLoadDone = true;
     await persistNow();
     status(files.length ? `${project.songCount()} song(s) loaded and ready.` : "Project ready. Import up to 5 songs or record voice.");
+
+    // Check and resume any interrupted cloud separation jobs on unseparated song tracks.
+    for (const track of project.tracks) {
+      if (track.role !== "recording" && track.sourceId && !track.clips?.[0]?.stems) {
+        void resumePendingHostedJobForTrack(track, track.clips?.[0]?.sampleRate || project.sampleRate);
+      }
+    }
   };
 
   const syncFromStorage = async () => {
@@ -1330,19 +2318,27 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       const role = meta.role === "recording" ? "recording" : "song";
       if (role !== "recording" && !project.canAddSong()) break;
       projectAudioIds.add(meta.id);
-      if (loaded.has(meta.id) || excluded.has(meta.id)) continue;
+      if (loaded.has(meta.id) || excluded.has(meta.id) || inFlightSourceIds.has(meta.id)) continue;
+      inFlightSourceIds.add(meta.id);
       try {
         const record = await getProjectFileRecord(meta.id);
         if (!record?.blob) throw new Error("Saved file record missing.");
         const file = new File([record.blob], meta.name || record.name || "audio-file", { type: meta.type || record.type || record.blob.type || "application/octet-stream" });
         const savedTrack = wsSession.audioStudio?.tracks?.find((item) => item.sourceId === meta.id);
-        await addAudio(file, meta.id, { role, stemModel: savedTrack?.stemModel, autoSeparate: autoSeparateIds.has(meta.id) });
+        await addAudio(file, meta.id, {
+          role,
+          stemModel: savedTrack?.stemModel,
+          stemLabels: savedTrack?.stemLabels,
+          autoSeparate: autoSeparateIds.has(meta.id),
+        });
         autoSeparateIds.delete(meta.id);
         loaded.add(meta.id);
         missingAssetsSet.delete(meta.id);
       } catch (e) {
         missingAssetsSet.add(meta.id);
         missingList.push(meta.name || meta.id);
+      } finally {
+        inFlightSourceIds.delete(meta.id);
       }
     }
     if (missingList.length) renderMissingBanner(missingList);
@@ -1883,6 +2879,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     redrawTimeline,
     setFullscreen,
     getState: serializeAudioState,
+    getBenchmarks: readBenchmarks,
+    getTrackSeparationState: (sourceId) => trackSeparationState.get(sourceId) || null,
     flush: () => (!sessionDirty && !saveTimer) ? Promise.resolve(true) : persistNow(),
     beforeLeave: confirmBeforeLeave,
     suspend() {
@@ -1898,6 +2896,9 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     destroy() {
       destroyed = true;
       window.removeEventListener("beforeunload", onBeforeUnload);
+      for (const ctrl of activeSeparationAbort.values()) ctrl.abort();
+      activeSeparationAbort.clear();
+      cancelAllSCNetJobs();
       disposeSCNetWorker();
       if (saveTimer) {
         clearTimeout(saveTimer);
@@ -1913,6 +2914,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       sourceCache.clear();
       loaded.clear();
       projectAudioIds.clear();
+      trackSeparationState.clear();
     },
   };
 }
