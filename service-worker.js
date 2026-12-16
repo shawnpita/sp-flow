@@ -51,6 +51,7 @@ const PRECACHE_URLS = [
   new URL("images/icon.png", BASE).href,
   new URL("images/icon2.png", BASE).href,
   new URL("images/shawn-avatar.png", BASE).href,
+  new URL("public/assets/aistudio/image__1__1393383a.png", BASE).href,
   new URL("images/icon-from-jpeg.svg", BASE).href,
   new URL("images/icon-from-jpeg-192.svg", BASE).href,
   new URL("images/icon-from-jpeg-512.svg", BASE).href

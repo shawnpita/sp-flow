@@ -45,8 +45,8 @@ async function resolveFlowAIMode(forceRefresh = false) {
   return flowRoleRequest;
 }
 
-// Use the app images directory, served consistently by GitHub Pages and local hosting.
-const SHAWN_AVATAR = new URL("../images/shawn-avatar.png", import.meta.url).href;
+// Use the uploaded avatar image asset, with icon fallback.
+const SHAWN_AVATAR = new URL("../public/assets/aistudio/image__1__1393383a.png", import.meta.url).href;
 const SHAWN_AVATAR_FALLBACK = new URL("../images/icon.png", import.meta.url).href;
 
 export function resolveAssistantDisplayName(profile = {}) {
