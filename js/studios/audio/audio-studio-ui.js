@@ -47,7 +47,9 @@ const STYLE = "<style>" + [
 ".as-btn-record{border-color:rgba(244,63,94,.35);color:#e11d48;background:rgba(244,63,94,.08)}.hmpg-dark-mode .as-btn-record{color:#fda4af}.as-btn-record.is-recording{background:#e11d48;color:#fff;border-color:#fb7185;animation:asRecPulse 1.2s ease-in-out infinite}",
 "@keyframes asRecPulse{0%,100%{box-shadow:0 0 0 0 rgba(225,29,72,.35)}50%{box-shadow:0 0 0 8px rgba(225,29,72,0)}}",
 ".as-btn-icon{width:40px;min-width:40px;padding:0}.as-file-input{display:none}",
-".as-btn-save-session{border-color:rgba(16,185,129,.35);color:#059669;background:rgba(16,185,129,.08)}.hmpg-dark-mode .as-btn-save-session{color:#6ee7b7;background:rgba(16,185,129,.14)}.as-btn-save-session:hover:not(:disabled){border-color:rgba(16,185,129,.55);box-shadow:0 6px 16px rgba(16,185,129,.2)}",
+".as-leave-backdrop{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:22px;background:rgba(7,12,20,.58);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}",
+".as-leave-dialog{width:min(440px,100%);padding:24px;border-radius:22px;border:1px solid var(--as-hairline);background:var(--as-panel-solid);color:var(--ink-primary);box-shadow:0 26px 80px rgba(0,0,0,.35)}",
+".as-leave-dialog h2{margin:0 0 9px;font-size:20px;letter-spacing:-.4px}.as-leave-dialog p{margin:0;color:var(--ink-secondary);font-size:13px;line-height:1.6}.as-leave-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;margin-top:20px}.as-leave-actions button{min-height:40px;padding:0 14px;border-radius:11px;border:1px solid var(--as-hairline);background:var(--as-well);color:inherit;font:650 12px var(--apple-font);cursor:pointer}.as-leave-actions .is-save{background:linear-gradient(135deg,#10b981,#059669);border-color:transparent;color:white}.as-leave-actions button:disabled{opacity:.6;cursor:wait}",".as-btn-save-session{border-color:rgba(16,185,129,.35);color:#059669;background:rgba(16,185,129,.08)}.hmpg-dark-mode .as-btn-save-session{color:#6ee7b7;background:rgba(16,185,129,.14)}.as-btn-save-session:hover:not(:disabled){border-color:rgba(16,185,129,.55);box-shadow:0 6px 16px rgba(16,185,129,.2)}",
 ".as-missing-banner{display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-radius:14px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:#b91c1c;margin-bottom:8px}.hmpg-dark-mode .as-missing-banner{color:#fca5a5;background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.4)}.as-missing-banner strong{display:block;font-size:13px;font-weight:700;margin-bottom:2px}.as-missing-banner p{margin:0;font-size:11.5px;line-height:1.4}.as-missing-dismiss{margin-left:auto;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:650 11px var(--apple-font);padding:4px 8px;cursor:pointer}",
 ".as-session-name{width:170px;max-width:42vw;min-height:40px;border:1px solid var(--as-hairline);border-radius:11px;padding:8px 11px;background:var(--as-well);color:var(--ink-primary);font:600 12px var(--apple-font);outline:0}.as-session-name:focus{border-color:#f97316}",
 ".as-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}",
@@ -228,7 +230,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   let pxPerSec = 76, snapEnabled = true, isFullscreen = false;
   let selectedClip = null; // { trackId, clipId }
   let aiEnabled = true, hasPlayedPass1 = false, editsPendingPass2 = false, lastAiPass = 0, detectedAnchorBpm = null;
-  let saveTimer = 0, initialLoadDone = false, destroyed = false, lastSyncedSessionAt = 0;
+  let saveTimer = 0, initialLoadDone = false, destroyed = false, lastSyncedSessionAt = 0, sessionDirty = false, savePromise = null;
   let currentSessionId = `as_sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   let sessionCreatedAt = Date.now();
   let lastSavedAtMs = 0;
@@ -618,33 +620,43 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       clearTimeout(saveTimer);
       saveTimer = 0;
     }
-    if (!projectId || !initialLoadDone) return;
-    const audioState = serializeAudioState();
-    if (settingsKey) {
-      try { localStorage.setItem(settingsKey, JSON.stringify(audioState)); } catch { /* quota */ }
-    }
-    try {
-      setSaveStatus("saving");
-      const current = (await loadWorkspaceSession(projectId)) || normalizeWorkspaceSession(null, projectId);
-      const savedSession = await saveWorkspaceSession(projectId, {
-        ...current,
-        audioStudio: audioState,
-      });
-      lastSyncedSessionAt = savedSession?.updatedAt || Date.now();
-      lastSavedAtMs = Date.now();
-      setSaveStatus("saved");
-    } catch (e) {
-      setSaveStatus("error");
-      const isQuota = e?.name === "QuotaExceededError" || String(e?.message || "").toLowerCase().includes("quota");
-      if (isQuota) {
-        status("Storage quota exceeded. Free browser space or export mix.", "error");
-        window.dispatchEvent(new CustomEvent("sp:toast", { detail: { text: "Storage quota exceeded.", type: "error" } }));
+    if (!projectId || !initialLoadDone) return false;
+    if (savePromise) return savePromise;
+    const saving = (async () => {
+      const audioState = serializeAudioState();
+      if (settingsKey) {
+        try { localStorage.setItem(settingsKey, JSON.stringify(audioState)); } catch { /* quota */ }
       }
-    }
+      try {
+        setSaveStatus("saving");
+        const current = (await loadWorkspaceSession(projectId)) || normalizeWorkspaceSession(null, projectId);
+        const savedSession = await saveWorkspaceSession(projectId, {
+          ...current,
+          audioStudio: audioState,
+        });
+        lastSyncedSessionAt = savedSession?.updatedAt || Date.now();
+        lastSavedAtMs = Date.now();
+        sessionDirty = false;
+        setSaveStatus("saved");
+        return true;
+      } catch (e) {
+        setSaveStatus("error");
+        const isQuota = e?.name === "QuotaExceededError" || String(e?.message || "").toLowerCase().includes("quota");
+        if (isQuota) {
+          status("Storage quota exceeded. Free browser space or export mix.", "error");
+          window.dispatchEvent(new CustomEvent("sp:toast", { detail: { text: "Storage quota exceeded.", type: "error" } }));
+        }
+        return false;
+      }
+    })();
+    savePromise = saving;
+    try { return await saving; }
+    finally { if (savePromise === saving) savePromise = null; }
   };
 
   const persist = (delayMs = 260) => {
     if (!projectId || !initialLoadDone) return;
+    sessionDirty = true;
     setSaveStatus("saving");
     if (saveTimer) clearTimeout(saveTimer);
     if (delayMs <= 0) {
@@ -1634,9 +1646,59 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     redrawTimeline();
   };
 
-  $(".as-back")?.addEventListener("click", async () => {
+  const confirmBeforeLeave = async () => {
+    if (!sessionDirty && !saveTimer && !savePromise) return true;
+    return new Promise((resolve) => {
+      const backdrop = document.createElement("div");
+      backdrop.className = "as-leave-backdrop";
+      backdrop.innerHTML = `<section class="as-leave-dialog" role="dialog" aria-modal="true" aria-labelledby="as-leave-title">
+        <h2 id="as-leave-title">Save this studio project?</h2>
+        <p>Your latest audio edits or stem results have not finished saving. Save the project before leaving so your timeline and work remain available next time.</p>
+        <div class="as-leave-actions">
+          <button type="button" data-as-stay>Stay here</button>
+          <button type="button" class="is-save" data-as-save-leave>Save &amp; Leave</button>
+        </div>
+      </section>`;
+      root.appendChild(backdrop);
+      const stay = backdrop.querySelector("[data-as-stay]");
+      const save = backdrop.querySelector("[data-as-save-leave]");
+      const finish = (allowed) => {
+        backdrop.remove();
+        resolve(allowed);
+      };
+      stay?.addEventListener("click", () => finish(false), { once: true });
+      backdrop.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          finish(false);
+        }
+      });
+      save?.addEventListener("click", async () => {
+        save.disabled = true;
+        save.textContent = "Saving…";
+        const saved = await persistNow();
+        if (saved) finish(true);
+        else {
+          save.disabled = false;
+          save.textContent = "Retry save";
+          const note = backdrop.querySelector("p");
+          if (note) note.textContent = "The project could not be saved. Check your connection or storage access, then retry. Stay here to avoid losing your changes.";
+        }
+      });
+      save?.focus();
+    });
+  };
+
+  const onBeforeUnload = (event) => {
+    if (!sessionDirty && !saveTimer && !savePromise) return;
+    event.preventDefault();
+    event.returnValue = "";
+    return "";
+  };
+  window.addEventListener("beforeunload", onBeforeUnload);
+
+  $(".as-back")?.addEventListener("click", () => {
     stopPlayback(true);
-    await persistNow();
     if (navigate) navigate(projectId ? "room/workspace" : "room", projectId ? { project: projectId } : {});
   });
   root.querySelectorAll(".as-btn-save-session").forEach((btn) => {
@@ -1821,7 +1883,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     redrawTimeline,
     setFullscreen,
     getState: serializeAudioState,
-    flush: persistNow,
+    flush: () => (!sessionDirty && !saveTimer) ? Promise.resolve(true) : persistNow(),
+    beforeLeave: confirmBeforeLeave,
     suspend() {
       stopPlayback(false);
       persistNow().catch(() => {});
@@ -1834,6 +1897,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     },
     destroy() {
       destroyed = true;
+      window.removeEventListener("beforeunload", onBeforeUnload);
       disposeSCNetWorker();
       if (saveTimer) {
         clearTimeout(saveTimer);
@@ -1879,6 +1943,7 @@ export const audioStudioRoute = {
     if (api) {
       page._spLifecycle = {
         flush: () => api.flush?.(),
+        beforeLeave: () => api.beforeLeave?.(),
         suspend: () => api.suspend?.(),
         resume: () => api.resume?.(),
         onProjectsChanged: () => api.onProjectsChanged?.(),
