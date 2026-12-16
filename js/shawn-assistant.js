@@ -412,9 +412,12 @@ export function shouldUseFlowResearch(prompt) {
   if (/^(hi|hey|hello|yo|yoo|sup|thanks|thank you|ok|okay|cool|bet|lol|lmao|haha|good morning|good night)[!.?\s]*$/i.test(value)) return false;
   if (/^(how are you|how old are you|what are you|who are you|what are you doing|what's up|how's it going|how have you been)\b/i.test(value)) return false;
   const explicitResearch = /\b(research|search|look up|look into|tell me about|overview of|background on|explain|find sources|sources|citations?|references|verify|fact check|latest|current|today|this week|recent|news|price|pricing|cost|compare|comparison|reviews?|statistics|data|study|studies|papers?|maps?|near me|nearby|directions|best places|top places)\b/i;
-  const personOrEntityLookup = /\b(who\s+is|whois|who's|what do you know about|find out about|look into|profile of|biography|biography of|public figure|content creator|creator|musician|artist|influencer|company profile|about the company)\b/i.test(value) ||
+  // Simple "who is X?" questions can use the fast answer path. Reserve live research
+  // for explicit discovery intent and handle-shaped identifiers, including spaced suffixes.
+  const personOrEntityLookup = /\b(whois|who's|what do you know about|find out about|look into|profile of|biography|biography of|public figure|content creator|creator|musician|artist|influencer|company profile|about the company)\b/i.test(value) ||
     /\b(find|look for|identify|tell me what you can find)\b.*\b(person|creator|artist|musician|profile|account|username|handle|influencer|public figure)\b/i.test(value);
-  const identifierLookup = /(?:^|\s)@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*(?:\s|$)/i.test(value);
+  const normalizedIdentifierText = value.replace(/\b([a-z][a-z0-9._-]{2,})\s+(\d{2,})\b/gi, "$1$2");
+  const identifierLookup = /(?:^|\s)@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*(?:\s|$)/i.test(normalizedIdentifierText);
   if (explicitResearch.test(value) || personOrEntityLookup || identifierLookup) return true;
   const technicalBuild = /\b(build|create|write|generate|implement|develop|debug|fix|refactor|edit|update|integrate|install|upgrade|use)\b/i.test(value);
   const technicalLookup = /\b(react|next\.js|vue|svelte|angular|node(?:\.js)?|npm|vite|webpack|typescript|javascript|three\.js|supabase|firebase|cloudflare|api|sdk|library|framework|package|dependency|documentation|docs|stack trace|error|bug|version|compatibility)\b/i.test(value);
@@ -451,6 +454,7 @@ export function buildAssistantResearchContext(research) {
     subjectType: research.subjectType || "",
     subject: research.subject || "",
     aliases: research.aliases || [],
+    socialProfiles: Array.isArray(research.socialProfiles) ? research.socialProfiles : [],
     searchPlan: research.searchPlan || [],
     provider: research.provider || "",
     searchedAt: research.searchedAt || "",
@@ -4022,7 +4026,26 @@ export const devShawnChatRoute = {
         results.appendChild(mapCard);
       }
 
-      if (!sourceCount && !maps && !publicLocation) {
+      const socialProfiles = Array.isArray(state.socialProfiles) ? state.socialProfiles : [];
+      if (socialProfiles.length) {
+        const profileCard = document.createElement("section");
+        profileCard.className = "flow-research-location";
+        const profileTitle = document.createElement("strong");
+        profileTitle.textContent = "Possible public profiles · not verified";
+        const profileLinks = document.createElement("div");
+        profileLinks.className = "flow-research-location-links";
+        socialProfiles.forEach((profile) => {
+          const platform = String(profile.platform || "Social profile");
+          const profileLink = makeResearchLink(profile.url, "Check " + platform + " profile");
+          if (profileLink) profileLinks.appendChild(profileLink);
+        });
+        const profileNote = document.createElement("small");
+        profileNote.textContent = "These are candidate profile URLs built from the handle you supplied. A link is not proof that the account exists or belongs to the person. Open it to verify.";
+        profileCard.append(profileTitle, profileLinks, profileNote);
+        results.appendChild(profileCard);
+      }
+
+      if (!sourceCount && !maps && !publicLocation && !socialProfiles.length) {
         const empty = document.createElement("p");
         empty.className = "flow-research-empty";
         empty.textContent = state.emptyMessage || (state.busy
@@ -5221,6 +5244,7 @@ export const devShawnChatRoute = {
               searchType: "",
               target: "",
               provider: "",
+              socialProfiles: [],
               sources: [],
               maps: null,
               note: "",
@@ -5237,6 +5261,7 @@ export const devShawnChatRoute = {
               const research = await requestFlowResearch(typedValue);
               researchState.query = research.query || typedValue;
               researchState.subject = research.subject || "";
+              researchState.socialProfiles = Array.isArray(research.socialProfiles) ? research.socialProfiles : [];
               researchState.intent = research.intent || "";
               researchState.searchPlan = Array.isArray(research.searchPlan) ? research.searchPlan : [];
               researchState.publicLocation = research.publicLocation || null;
