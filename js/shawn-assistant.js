@@ -45,9 +45,54 @@ async function resolveFlowAIMode(forceRefresh = false) {
   return flowRoleRequest;
 }
 
-// Use the uploaded avatar image asset, with icon fallback.
-const SHAWN_AVATAR = new URL("../public/assets/aistudio/image__1__1393383a.png", import.meta.url).href;
-const SHAWN_AVATAR_FALLBACK = new URL("../images/icon.png", import.meta.url).href;
+// Default uploaded avatar asset and fallback icon.
+export const DEFAULT_SHAWN_AVATAR = new URL("../public/assets/aistudio/image__2__b8c7a167.png", import.meta.url).href;
+export const SHAWN_AVATAR_FALLBACK = new URL("../images/icon.png", import.meta.url).href;
+export const SHAWN_AVATAR_STORAGE_KEY = "sp:assistant-avatar";
+
+export function getAssistantAvatar() {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const custom = localStorage.getItem(SHAWN_AVATAR_STORAGE_KEY);
+      if (custom && typeof custom === "string" && custom.trim()) {
+        return custom.trim();
+      }
+    }
+  } catch (e) {
+    /* fallback to default */
+  }
+  return DEFAULT_SHAWN_AVATAR;
+}
+
+export function setAssistantAvatar(url) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      if (url && typeof url === "string" && url.trim()) {
+        localStorage.setItem(SHAWN_AVATAR_STORAGE_KEY, url.trim());
+      } else {
+        localStorage.removeItem(SHAWN_AVATAR_STORAGE_KEY);
+      }
+    }
+  } catch (e) {
+    console.error("Failed to persist assistant avatar", e);
+  }
+  updateAssistantAvatarInDOM();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("sp:assistant-avatar-changed", { detail: { avatar: getAssistantAvatar() } }));
+  }
+  return getAssistantAvatar();
+}
+
+export function updateAssistantAvatarInDOM(root = (typeof document !== "undefined" ? document : null)) {
+  if (!root) return;
+  const avatarUrl = getAssistantAvatar();
+  root.querySelectorAll?.("[data-shawn-avatar]")?.forEach((img) => {
+    img.src = avatarUrl;
+    img.dataset.fallbackApplied = "false";
+  });
+}
+
+export const SHAWN_AVATAR = DEFAULT_SHAWN_AVATAR;
 
 export function resolveAssistantDisplayName(profile = {}) {
   const name = String(profile?.name || "").trim().replace(/\s+/g, " ");
@@ -883,8 +928,8 @@ function injectShawnStyles() {
     }
     .shawn-head-3d {
       position: relative;
-      width: 70px;
-      height: 70px;
+      width: 74px;
+      height: 74px;
       border-radius: 0;
       background: transparent;
       border: none;
@@ -895,19 +940,20 @@ function injectShawnStyles() {
       justify-content: center;
       transform-origin: center center;
       transition: transform 0.12s ease-out;
+      filter: drop-shadow(0 0 16px rgba(56, 189, 248, 0.48)) drop-shadow(0 0 28px rgba(252, 122, 0, 0.28));
     }
     .shawn-avatar-3d-img {
       width: 100%;
       height: 100%;
       object-fit: contain;
       transform: none;
-      filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.40)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.22));
+      filter: drop-shadow(0 6px 16px rgba(15, 23, 42, 0.35));
       transition: filter 0.24s ease;
       user-select: none;
       -webkit-user-drag: none;
     }
-    .shawn-widget:hover .shawn-avatar-3d-img {
-      filter: drop-shadow(0 12px 24px rgba(15, 23, 42, 0.50)) drop-shadow(0 0 14px rgba(252, 122, 0, 0.35));
+    .shawn-widget:hover .shawn-head-3d {
+      filter: drop-shadow(0 0 22px rgba(56, 189, 248, 0.70)) drop-shadow(0 0 38px rgba(252, 122, 0, 0.45));
     }
     /* GLOWING SPEECH CONTAINER ON TOP OF THE AI HEAD */
     .shawn-speech-bubble-top {
@@ -992,22 +1038,23 @@ function injectShawnStyles() {
       gap: 12px;
     }
     .shawn-avatar-mini-3d {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, #fc7a00, #ffb347);
-      overflow: hidden;
-      border: 2px solid #fff;
-      box-shadow: 0 4px 12px rgba(252,122,0,0.35);
+      width: 44px;
+      height: 44px;
+      border-radius: 0;
+      background: transparent;
+      overflow: visible;
+      border: none;
+      box-shadow: none;
       display: flex;
       align-items: center;
       justify-content: center;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.40)) drop-shadow(0 0 18px rgba(252, 122, 0, 0.25));
     }
     .shawn-avatar-mini-3d img {
-      width: 120%;
-      height: 120%;
-      object-fit: cover;
-      transform: translateY(2px);
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      transform: none;
     }
     .shawn-chat-title-wrap h3 {
       margin: 0;

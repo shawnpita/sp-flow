@@ -1,6 +1,6 @@
 // js/pages.js — Room, Dev, Profile, Admin Dashboard, Edit Home Page, & Admin Pouch screens.
 import {
-  defaultData, normalizeAppData, resolveAsset, getToolCategoriesDisplay, isToolNew,
+  defaultData, normalizeAppData, resolveAsset, DEFAULT_FALLBACK_IMAGE, getToolCategoriesDisplay, isToolNew,
   getToolNewDaysLeft, getAcceptedFilesInfo, getToolsForInterest, suggestToolsForInterest,
   THEME_COLOR_PRESETS, STUDIO_IMAGE_PRESETS, DEFAULT_EXPLORE_CONFIG, hexToGlow,
   renderFontAwesomeIconHTML, slugify
@@ -142,12 +142,17 @@ export function renderToolPillsHTML(tool, taxonomy) {
 
 export function renderToolCardHTML(tool, taxonomy, extraClass = "") {
   const saved = isItemSaved("tools", tool.id);
+  const toolSrc = esc(resolveAsset(tool.src));
   return `
     <article class="hmpg-tool-card ${extraClass}" data-tool-id="${esc(tool.id)}" tabindex="0" role="button" aria-label="Open ${esc(tool.name)} in Room">
+      <div class="hmpg-tool-bg-ambient" aria-hidden="true">
+        <img class="hmpg-tool-bg-img" src="${toolSrc}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />
+        <div class="hmpg-tool-bg-mask"></div>
+      </div>
       <button type="button" class="hmpg-save-dot-btn${saved ? " is-saved" : ""}" data-save-tool="${esc(tool.id)}" aria-label="${saved ? "Remove from Saved" : "Save tool"}" title="${saved ? "Saved" : "Save"}"><i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark"></i></button>
       ${isToolNew(tool) ? '<span class="hmpg-tool-new">NEW</span>' : ""}
       <div class="hmpg-tool-thumb">
-        <img src="${esc(tool.src)}" alt="${esc(tool.name)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+        <img src="${toolSrc}" alt="${esc(tool.name)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
         <div class="hmpg-tool-fallback" style="display:none"><i class="fa-solid fa-cubes"></i></div>
       </div>
       <div class="hmpg-tool-body">
@@ -2631,8 +2636,17 @@ const exploreRoute = {
     const { activeCat, items: filteredInterests } = filterInterestsByCategory(allInterests, categories, activeExploreCat);
     if (!activeCat) activeExploreCat = "__all__";
     const catButtons = [
-      `<button type="button" class="hmpg-category-item${activeExploreCat === "__all__" ? " is-active" : ""}" data-exp-cat="__all__"><span class="hmpg-cat-icon-badge"><i class="fa-solid fa-layer-group"></i></span><span class="hmpg-category-label">All</span></button>`,
-      ...categories.map((cat) => `<button type="button" class="hmpg-category-item${cat.id === activeExploreCat ? " is-active" : ""}" data-exp-cat="${esc(cat.id)}"><img class="hmpg-category-image" src="${esc(cat.src)}" alt="${esc(cat.label)}" onerror="this.style.display='none'" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span></button>`)
+      `<button type="button" class="hmpg-category-item${activeExploreCat === "__all__" ? " is-active" : ""}" data-exp-cat="__all__">
+        <div class="hmpg-cat-bg-layer" aria-hidden="true"><img class="hmpg-cat-bg-img" src="${esc(resolveAsset(DEFAULT_FALLBACK_IMAGE))}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" /><div class="hmpg-cat-bg-overlay"></div></div>
+        <div class="hmpg-cat-content"><span class="hmpg-cat-icon-badge"><i class="fa-solid fa-layer-group"></i></span><span class="hmpg-category-label">All</span></div>
+      </button>`,
+      ...categories.map((cat) => {
+        const catSrc = esc(resolveAsset(cat.src));
+        return `<button type="button" class="hmpg-category-item${cat.id === activeExploreCat ? " is-active" : ""}" data-exp-cat="${esc(cat.id)}">
+          <div class="hmpg-cat-bg-layer" aria-hidden="true"><img class="hmpg-cat-bg-img" src="${catSrc}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" /><div class="hmpg-cat-bg-overlay"></div></div>
+          <div class="hmpg-cat-content"><img class="hmpg-category-image" src="${catSrc}" alt="${esc(cat.label)}" onerror="this.style.display='none'" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span></div>
+        </button>`;
+      })
     ].join("");
 
     const categoriesHTML = expCfg.showCategories !== false ? `
@@ -2641,7 +2655,11 @@ const exploreRoute = {
           <h2 class="hmpg-categories-title">${esc(expCfg.categoriesTitle || "Categories")}</h2>
           <span class="hmpg-scroll-hint" id="exp-cat-hint" data-default-hint="${esc(expCfg.categoriesHint || "Filter Interests")}">${activeCat ? `${esc(activeCat.label)} • ${filteredInterests.length}` : esc(expCfg.categoriesHint || "Filter Interests")}</span>
         </div>
-        <div class="hmpg-categories-container" id="exp-categories-track">${catButtons}</div>
+        <div class="hmpg-categories-viewport exp-categories-viewport" id="exp-categories-viewport" data-overflow="true">
+          <div class="hmpg-cat-blur-edge hmpg-blur-left" aria-hidden="true"></div>
+          <div class="hmpg-categories-container" id="exp-categories-track">${catButtons}</div>
+          <div class="hmpg-cat-blur-edge hmpg-blur-right" aria-hidden="true"></div>
+        </div>
       </section>` : "";
 
     const interestsHTML = expCfg.showInterests !== false ? `

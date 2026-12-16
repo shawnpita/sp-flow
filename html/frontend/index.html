@@ -144,7 +144,11 @@
           <h2 class="hmpg-categories-title">Categories</h2>
           <span class="hmpg-scroll-hint">Filter Tools</span>
         </div>
-        <div id="categories-container" class="hmpg-categories-container"></div>
+        <div class="hmpg-categories-viewport" id="categories-viewport" data-overflow="true">
+          <div class="hmpg-cat-blur-edge hmpg-blur-left" aria-hidden="true"></div>
+          <div id="categories-container" class="hmpg-categories-container"></div>
+          <div class="hmpg-cat-blur-edge hmpg-blur-right" aria-hidden="true"></div>
+        </div>
       </section>
 
       <section id="tools-section" class="hmpg-tools-section">

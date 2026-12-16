@@ -208,6 +208,14 @@ function updateSlides(triggerFlow = false) {
 function scheduleNextSlide() { clearTimeout(slideshowTimer); if (!isSlideshowHovered) slideshowTimer = setTimeout(showSlides, SLIDE_INTERVAL_MS); }
 function startSlideshow() { updateSlides(false); scheduleNextSlide(); }
 
+function updateCategoriesOverflow() {
+  const vp = document.getElementById("categories-viewport");
+  const track = document.getElementById("categories-container");
+  if (!vp || !track) return;
+  const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+  vp.dataset.overflow = maxScroll > 8 ? "true" : "false";
+}
+
 function loadCategories(categoriesData) {
   const container = document.getElementById("categories-container");
   if (!container) return;
@@ -221,9 +229,18 @@ function loadCategories(categoriesData) {
     btn.dataset.catId = cat.id;
     const catSrc = esc(resolveAsset(cat.src));
     const fallbackSrc = esc(DEFAULT_FALLBACK_IMAGE);
-    btn.innerHTML = cat.isAll
-      ? `<span class="hmpg-cat-icon-badge"><i class="fa-solid fa-layer-group"></i></span><span class="hmpg-category-label">All Tools</span>`
-      : `<img class="hmpg-category-image" src="${catSrc}" alt="${esc(cat.label)}" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}else{this.style.display='none';}" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span>`;
+    const bgSrc = cat.isAll ? esc(resolveAsset(DEFAULT_FALLBACK_IMAGE)) : catSrc;
+    btn.innerHTML = `
+      <div class="hmpg-cat-bg-layer" aria-hidden="true">
+        <img class="hmpg-cat-bg-img" src="${bgSrc}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />
+        <div class="hmpg-cat-bg-overlay"></div>
+      </div>
+      <div class="hmpg-cat-content">
+        ${cat.isAll
+          ? `<span class="hmpg-cat-icon-badge"><i class="fa-solid fa-layer-group"></i></span><span class="hmpg-category-label">All Tools</span>`
+          : `<img class="hmpg-category-image" src="${catSrc}" alt="${esc(cat.label)}" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}else{this.style.display='none';}" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span>`
+        }
+      </div>`;
     btn.addEventListener("click", () => {
       if (container.dataset.dragging === "1") return;
       activeCategoryId = activeCategoryId === cat.id && cat.id !== "__all__" ? "__all__" : cat.id;
@@ -233,6 +250,8 @@ function loadCategories(categoriesData) {
     container.appendChild(btn);
   });
   enableHorizontalDrag(container);
+  container.addEventListener("scroll", updateCategoriesOverflow, { passive: true });
+  requestAnimationFrame(updateCategoriesOverflow);
 }
 
 function loadToolsDeck(toolsData) {

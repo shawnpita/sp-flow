@@ -495,8 +495,10 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
    ========================================================= */
 .exp-categories-section { position: relative; z-index: 2; margin-bottom: 30px; }
 .exp-categories-section .hmpg-section-head { margin-bottom: 12px; }
+.exp-categories-viewport { width: calc(100% + 28px); margin-left: -14px; margin-right: -14px; }
 @media screen and (min-width: 1024px) {
   .exp-categories-section { margin-bottom: 34px; }
+  .exp-categories-viewport { width: 100%; margin-left: 0; margin-right: 0; }
   .exp-categories-section .hmpg-categories-container {
     width: 100%;
     margin-left: 0;
