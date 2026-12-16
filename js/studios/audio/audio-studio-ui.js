@@ -186,7 +186,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     `</section>` +
     `<section class="as-panel as-workbar"><div class="as-arrange"><div><span class="as-control-label">Arrangement</span><div class="as-mode-switch"><button type="button" class="as-mode is-active" data-mode="layer">Layered mix</button><button type="button" class="as-mode" data-mode="sequence">Song sequence</button></div></div>` +
       `<label class="as-crossfade"><span class="as-control-label">Crossfade</span><span class="as-crossfade-row"><input class="as-crossfade-input" type="range" min="0" max="20" step="0.5" value="4"><output class="as-crossfade-value">4s</output></span></label>` +
-      `<label class="as-crossfade as-stem-model-label" title="Local SCNet AI separation. The smaller model downloads once; your source audio stays on this device."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="scnet">4 stems · SCNet (about 45 MB)</option></select></label>` +
+      `<label class="as-crossfade as-stem-model-label" title="Local SCNet AI separation. The smaller model downloads once; your source audio stays on this device."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="scnet">Fast local · SCNet (about 45 MB)</option><option value="htdemucs_ft">Studio Quality · Demucs fine-tuned (cloud)</option></select></label>` +
       `<label class="as-ai-toggle" title="Auto-align tempo & polish edited seams on Play"><input type="checkbox" class="as-ai-check" checked><span>2-Pass AI Blend</span></label></div>` +
       `<div class="as-transport">` +
       `<button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>` +
@@ -276,7 +276,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   const stemLabelsForModel = (model) => model === "htdemucs_6s"
     ? { mainVoice: "Vocals", drums: "Drums", bass: "Bass", guitarKeys: "Other Instruments", backingVoice: "Guitar", piano: "Piano" }
     : { mainVoice: "Vocals", drums: "Drums", bass: "Bass", guitarKeys: "Other Instruments" };
-  const safeStemModel = () => "scnet";
+  const safeStemModel = (model = "scnet") => ["scnet", "htdemucs_ft", "htdemucs_6s"].includes(String(model)) ? String(model) : "scnet";
   const stemAssetPath = (userId, sourceId, model, stem) =>
     userId + "/" + projectId + "/" + sourceId + "/" + model + "/stems/" + stem + ".wav";
 
@@ -300,6 +300,24 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       }
       return output;
     });
+  };
+
+  const recordStemBenchmark = (model, file, startedAt, audioSeconds) => {
+    const elapsedMs = Math.max(0, Math.round(performance.now() - startedAt));
+    const entry = {
+      model,
+      elapsedMs,
+      audioSeconds: Math.max(0, Number(audioSeconds) || 0),
+      fileBytes: Number(file?.size) || 0,
+      completedAt: new Date().toISOString(),
+      ratio: audioSeconds > 0 ? Number((elapsedMs / 1000 / audioSeconds).toFixed(3)) : null
+    };
+    try {
+      const key = "sp_audio_stem_benchmarks_v1";
+      const previous = JSON.parse(localStorage.getItem(key) || "[]");
+      localStorage.setItem(key, JSON.stringify([entry, ...(Array.isArray(previous) ? previous : [])].slice(0, 30)));
+    } catch { /* local benchmark history is optional */ }
+    return entry;
   };
 
   const loadSavedStemAssets = async (sourceId, model, targetSampleRate) => {
@@ -331,6 +349,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   };
 
   const separateAudioLocal = async (file, sourceId, model, targetSampleRate) => {
+    const startedAt = performance.now();
     if (!sourceId || !projectId) throw new Error("Save the source song into this project before separating it.");
     if (file.size > 50 * 1024 * 1024) throw new Error("Local SCNet currently accepts source audio files up to 50 MB.");
     const activeSession = await session();
@@ -400,6 +419,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     }
 
     if (Object.keys(mappedStems).length !== names.length) throw new Error("Not all separated stems were saved.");
+    const benchmark = recordStemBenchmark(model, file, startedAt, modelChannels[0].length / MODEL_SAMPLE_RATE);
     return {
       stems: mappedStems,
       stemModel: model,
@@ -407,6 +427,107 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       availableStemKeys: Object.values(map)
     };
   };
+
+
+  const separateAudioHosted = async (file, sourceId, model, targetSampleRate) => {
+    if (!sourceId || !projectId) throw new Error("Save the source song into this project before using Studio Quality.");
+    if (!["htdemucs_ft", "htdemucs_6s"].includes(model)) throw new Error("Choose a supported Studio Quality model.");
+    if (file.size > 100 * 1024 * 1024) throw new Error("Studio Quality accepts source files up to 100 MB.");
+    const startedAt = performance.now();
+    const activeSession = await session();
+    if (!activeSession?.user?.id || !activeSession.access_token) {
+      throw new Error("Sign in to SP-Flow to use Studio Quality cloud separation.");
+    }
+
+    // Deterministic private paths let reopened projects reuse outputs without rerunning inference.
+    const cached = await loadSavedStemAssets(sourceId, model, targetSampleRate);
+    if (cached) return { ...cached, cached: true };
+
+    const client = await db();
+    const storage = client.storage.from(STEM_BUCKET);
+    const userId = activeSession.user.id;
+    const safeName = String(file.name || "source-audio.wav").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 90);
+    const sourcePath = userId + "/" + projectId + "/" + sourceId + "/source/" + safeName;
+    status("Uploading source audio securely for Studio Quality…", "working");
+    const uploaded = await storage.upload(sourcePath, file, {
+      upsert: true,
+      contentType: file.type || "audio/mpeg",
+      cacheControl: "31536000"
+    });
+    if (uploaded.error) throw new Error("Could not upload source audio: " + uploaded.error.message);
+    const signed = await storage.createSignedUrl(sourcePath, 3600);
+    if (signed.error || !signed.data?.signedUrl) throw new Error("Could not create a secure source link.");
+
+    status("Starting Studio Quality · Demucs fine-tuned…", "working");
+    const started = await client.functions.invoke("audio-separate", {
+      body: { action: "start", sourcePath, signedUrl: signed.data.signedUrl, model }
+    });
+    if (started.error) throw new Error(started.error.message || "Studio Quality could not start.");
+    let job = started.data || {};
+    if (!job.ok) throw new Error(String(job.error || "Studio Quality could not start."));
+    const predictionId = String(job.predictionId || "");
+    if (!predictionId) throw new Error("The cloud worker returned no job reference.");
+
+    const deadline = Date.now() + 25 * 60 * 1000;
+    let checks = 0;
+    while (job.status !== "succeeded" && !job.stems) {
+      if (Date.now() >= deadline) throw new Error("Studio Quality is still processing. Your project remains safe; reopen it and retry to reuse any completed stems.");
+      await new Promise((resolve) => setTimeout(resolve, 2200));
+      const statusResult = await client.functions.invoke("audio-separate", {
+        body: { action: "status", predictionId }
+      });
+      if (statusResult.error) throw new Error(statusResult.error.message || "Could not read cloud separation progress.");
+      job = statusResult.data || {};
+      if (!job.ok) throw new Error(String(job.error || "Studio Quality failed."));
+      if (job.status === "failed" || job.status === "canceled") {
+        throw new Error(String(job.error || "Studio Quality failed."));
+      }
+      checks++;
+      status("Studio Quality running · check " + checks + "…", "working");
+    }
+
+    const names = hostedStemNames(model);
+    const map = stemKeyMap(model);
+    const mappedStems = {};
+    for (const name of names) {
+      status("Saving Studio Quality " + name + " stem to this project…", "working");
+      const response = await client.functions.invoke("audio-separate", {
+        body: { action: "download", predictionId, stem: name },
+        responseType: "blob"
+      });
+      if (response.error) throw new Error("Could not download " + name + ": " + response.error.message);
+      const blob = response.data instanceof Blob
+        ? response.data
+        : response.data instanceof ArrayBuffer
+          ? new Blob([response.data], { type: "audio/wav" })
+          : null;
+      if (!blob?.size) throw new Error("The cloud worker returned an empty " + name + " stem.");
+      const path = stemAssetPath(userId, sourceId, model, name);
+      const saved = await storage.upload(path, blob, {
+        upsert: true,
+        contentType: "audio/wav",
+        cacheControl: "31536000"
+      });
+      if (saved.error) throw new Error("Could not save " + name + " stem: " + saved.error.message);
+      const decodedStem = await decodeStemBlob(blob);
+      mappedStems[map[name]] = resampleChannels(decodedStem.channels, decodedStem.sampleRate, targetSampleRate || decodedStem.sampleRate);
+    }
+
+    if (Object.keys(mappedStems).length !== names.length) throw new Error("Not all Studio Quality stems were saved.");
+    return {
+      stems: mappedStems,
+      stemModel: model,
+      stemLabels: stemLabelsForModel(model),
+      availableStemKeys: Object.values(map),
+      benchmark: recordStemBenchmark(model, file, startedAt, 0),
+      cached: false
+    };
+  };
+
+  const separateAudio = (file, sourceId, model, targetSampleRate) =>
+    model === "scnet"
+      ? separateAudioLocal(file, sourceId, model, targetSampleRate)
+      : separateAudioHosted(file, sourceId, model, targetSampleRate);
 
   const audio = () => {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -473,7 +594,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         manualTempoLocked: Boolean(t.manualTempoLocked),
         enabledStems: { ...t.enabledStems },
         stemLabels: { ...(t.stemLabels || {}) },
-        stemModel: t.stemModel || "htdemucs",
+        stemModel: t.stemModel || "scnet",
         clips: t.clips.map((c) => ({
           id: c.id,
           label: c.label || t.name,
@@ -864,7 +985,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           separateBtn.type = "button";
           separateBtn.className = "as-mini-btn";
           separateBtn.textContent = availableStemKeys.length ? "Re-separate with AI" : "Separate with AI";
-          separateBtn.title = "Run local SCNet in this browser. First use downloads a smaller model; the source song stays on this device.";
+          separateBtn.title = "Uses the selected separation mode. Completed stems are stored in this project and reused when reopened.";
           separateBtn.disabled = !t.sourceId || !projectId;
           separateBtn.addEventListener("click", async () => {
             if (separateBtn.disabled) return;
@@ -876,8 +997,11 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               const file = new File([record.blob], record.name || t.name + ".wav", {
                 type: record.type || record.blob.type || "audio/wav"
               });
-              const model = safeStemModel($(".as-separation-model")?.value || t.stemModel || "htdemucs");
-              const separated = await separateAudioLocal(file, t.sourceId, model, t.clips[0]?.sampleRate || project.sampleRate);
+              const modelSelect = $(".as-separation-model");
+              const model = safeStemModel(modelSelect?.dataset.userSelected === "true" ? modelSelect.value : (t.stemModel || modelSelect?.value || "scnet"));
+              const targetRate = t.clips[0]?.sampleRate || project.sampleRate;
+              const cached = await loadSavedStemAssets(t.sourceId, model, targetRate);
+              const separated = cached || await separateAudio(file, t.sourceId, model, targetRate);
               const fullStems = separated.stems;
               history.commit();
               t.stemModel = separated.stemModel;
@@ -899,8 +1023,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
                 clip.peaks = computePeaks(display, 360);
               }
               edited("Real AI stems are ready for " + t.name + ".");
-              persist(0);
-              status("Local SCNet created " + Object.keys(fullStems).length + " separate stems for " + t.name + ".", "good");
+              await persistNow();
+              status((cached ? "Reused saved " : "Created ") + Object.keys(fullStems).length + (model === "scnet" ? " fast local SCNet" : " Studio Quality") + " stems for " + t.name + ". " + (separated.benchmark?.elapsedMs ? "Processing: " + (separated.benchmark.elapsedMs / 1000).toFixed(1) + "s." : "Cached project stems loaded."), "good");
               redrawTimeline();
             } catch (error) {
               status("Could not separate " + t.name + ": " + error.message, "error");
@@ -1050,8 +1174,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     if (role !== "recording") {
       try {
         let separated = null;
-        if (id && stemModel) separated = await loadSavedStemAssets(id, stemModel, buffer.sampleRate);
-        if (!separated && autoSeparate) separated = await separateAudioLocal(file, id, selectedStemModel, buffer.sampleRate);
+        if (id) separated = await loadSavedStemAssets(id, selectedStemModel, buffer.sampleRate);
+        if (!separated && autoSeparate) separated = await separateAudio(file, id, selectedStemModel, buffer.sampleRate);
         if (separated) {
           clip.stems = separated.stems;
           track.stemModel = separated.stemModel;
@@ -1554,6 +1678,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     });
   });
   root.querySelectorAll(".as-import").forEach((b) => b.addEventListener("click", () => $(".as-file-input").click()));
+  $(".as-separation-model")?.addEventListener("change", (event) => { event.currentTarget.dataset.userSelected = "true"; });
   $(".as-file-input").addEventListener("change", async (e) => { const files = Array.from(e.target.files || []); e.target.value = ""; await importFiles(files); });
   root.querySelectorAll(".as-rec-btn, .as-fs-rec").forEach((b) => b.addEventListener("click", () => toggleMicRecord()));
   root.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
