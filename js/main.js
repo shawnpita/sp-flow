@@ -1,7 +1,7 @@
 // js/main.js — Main Home Controller: Slideshow, Categories, Multi-Row Blurred Tools Deck,
 // Continue/First-Project CTA, Omni-Search, & Profile Avatar Sync.
 import { defaultData, normalizeAppData, toolMatchesCategory, getToolsForInterest, interestMatchesQuery, renderFontAwesomeIconHTML, resolveAsset, DEFAULT_FALLBACK_IMAGE } from "./data.js";
-import { loadData, readCache, session, signIn } from "./db.js";
+import { db, loadData, readCache, session, signIn } from "./db.js";
 import { getProfile, getProjects, getLastProject, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
 import { initShawnAssistant } from "./shawn-assistant.js";
@@ -27,7 +27,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // wait for the remote configuration so starter slides are never downloaded first.
   if (cachedAppData) applyAppData(cachedAppData);
 
-  session().then((sbSess) => setSupabaseAdminActive(Boolean(sbSess))).catch(() => {});
+  session().then(() => setSupabaseAdminActive(false)).catch(() => {});
   try {
     const fresh = await loadData();
     if (!hasRenderedInitialData || JSON.stringify(fresh) !== JSON.stringify(appData)) applyAppData(fresh);
@@ -679,12 +679,22 @@ function setupDashboardAuthModal() {
   };
   window.checkDashboardPassword = async () => {
     const email = document.getElementById("dashboard-email")?.value?.trim() || "", pass = document.getElementById("dashboard-password")?.value || "", err = document.getElementById("dashboard-error");
-    if (email && pass) {
-      try { await signIn(email, pass); setSupabaseAdminActive(true); setAdminLocal(true); window.closeDashboardModal(); showToast("Signed in as Supabase Admin"); window.spRouter?.navigate("profile/admin"); return; }
-      catch (e) { if (err) err.textContent = e.message || "Invalid Supabase credentials."; return; }
+    if (!email || !pass) { if (err) err.textContent = "Sign in with an approved administrator Supabase account."; return; }
+    try {
+      await signIn(email, pass);
+      const client = await db();
+      const { data, error } = await client.functions.invoke("sp-flow-agent", { body: { action: "identity" } });
+      if (error || data?.isAdmin !== true) throw new Error("This account is not an approved SP-Flow administrator.");
+      setSupabaseAdminActive(true);
+      setAdminLocal(true);
+      window.closeDashboardModal();
+      showToast("Signed in as an approved administrator");
+      window.spRouter?.navigate("profile/admin");
+    } catch (e) {
+      setSupabaseAdminActive(false);
+      setAdminLocal(false);
+      if (err) err.textContent = e.message || "Administrator authentication failed.";
     }
-    if (pass === "WARHOSE1") { setAdminLocal(true); window.closeDashboardModal(); showToast("Admin Profile unlocked"); window.spRouter?.navigate("profile/admin"); }
-    else if (err) err.textContent = "Incorrect passcode (or enter Supabase email + password).";
   };
 }
 
