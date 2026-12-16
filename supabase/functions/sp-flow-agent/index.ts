@@ -125,7 +125,10 @@ function validateSteps(raw, context, admin, allowedMemoryIds = new Set(), origin
     } else if (name === "browser.read") {
       try {
         const url = validUrl(a.url);
-        if (!originalPrompt.includes(url)) continue;
+        const suppliedUrls = (originalPrompt.match(/https:\/\/[^\s<>"']+/gi) || []).map(value => {
+          try { return validUrl(value.replace(/[),.;!?]+$/, "")); } catch { return ""; }
+        });
+        if (!suppliedUrls.includes(url)) continue;
         args = { url };
       } catch { continue; }
     } else if (name === "api.get") {
