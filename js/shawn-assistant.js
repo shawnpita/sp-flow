@@ -3762,7 +3762,7 @@ export const devShawnChatRoute = {
         if (scripts) {
           const safeScripts = scripts.replaceAll("</script", "<\\/script");
           const outputBridge = isHtmlDocument ? "" : "(function(){const target=document.getElementById('flow-run-output');const show=(kind,args)=>{if(!target)return;const format=value=>{try{return typeof value==='string'?value:JSON.stringify(value);}catch(_){return String(value);}};target.textContent+='\\n['+kind+'] '+args.map(format).join(' ');};console.log=(...args)=>show('log',args);console.info=(...args)=>show('info',args);console.warn=(...args)=>show('warn',args);console.error=(...args)=>show('error',args);window.addEventListener('error',event=>show('runtime error',[event.message]));})();";
-          const scriptTag = "<script>" + outputBridge + "\\n" + safeScripts + "</script>";
+          const scriptTag = "<script>" + outputBridge + "\n" + safeScripts + "</script>";
           const bodyEnd = html.toLowerCase().indexOf("</body>");
           html = bodyEnd >= 0 ? html.slice(0, bodyEnd) + scriptTag + html.slice(bodyEnd) : html + scriptTag;
         }
@@ -5023,7 +5023,7 @@ export const devShawnChatRoute = {
           if (!tool) throw new Error("No matching catalogue tool could be verified. Flow did not create a guessed project.");
           const project = await createProject({
             name: String(args.name || (tool.name + " — " + brief.slice(0, 36))).slice(0, 80),
-            notes: String(args.notes || ("Created by Flow.\\n\\nBrief: " + brief)).slice(0, 1800),
+            notes: String(args.notes || ("Created by Flow.\n\nBrief: " + brief)).slice(0, 1800),
             toolIds: [tool.id]
           });
           const verified = getProjects().find((item) => item.id === project.id);
@@ -5086,10 +5086,10 @@ export const devShawnChatRoute = {
             if (entry.tool === "admin.publish_announcement") return "Push delivery: " + String(value.delivered || 0) + "/" + String(value.targeted || 0) + " devices (" + String(value.status || "unknown") + ").";
             return "Completed " + entry.tool + ".";
           });
-          status.textContent = "Completed " + results.length + " approved step(s).\\n" + lines.join("\\n");
+          status.textContent = "Completed " + results.length + " approved step(s).\n" + lines.join("\n");
           approve.textContent = "Execution complete";
         } catch (error) {
-          status.textContent = "Stopped safely: " + String(error && error.message || "An action failed.") + "\\nSteps after the failure were not executed.";
+          status.textContent = "Stopped safely: " + String(error && error.message || "An action failed.") + "\nSteps after the failure were not executed.";
           approve.textContent = "Stopped";
           approve.disabled = false;
         }
