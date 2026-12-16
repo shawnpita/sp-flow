@@ -27,7 +27,19 @@ document.addEventListener("DOMContentLoaded", async () => {
   // wait for the remote configuration so starter slides are never downloaded first.
   if (cachedAppData) applyAppData(cachedAppData);
 
-  session().then(() => setSupabaseAdminActive(false)).catch(() => {});
+  session().then(async (activeSession) => {
+    if (!activeSession?.access_token) {
+      setSupabaseAdminActive(false);
+      return;
+    }
+    try {
+      const client = await db();
+      const { data, error } = await client.functions.invoke("sp-flow-agent", { body: { action: "identity" } });
+      setSupabaseAdminActive(!error && data?.isAdmin === true);
+    } catch {
+      setSupabaseAdminActive(false);
+    }
+  }).catch(() => setSupabaseAdminActive(false));
   try {
     const fresh = await loadData();
     if (!hasRenderedInitialData || JSON.stringify(fresh) !== JSON.stringify(appData)) applyAppData(fresh);
