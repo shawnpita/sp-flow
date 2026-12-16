@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - feat/push-notifications-admin
+      - flow-agent-upgrades
   pull_request:
     branches:
       - main
@@ -22,7 +23,11 @@ jobs:
           node --check js/notifications.js
           node --check js/push-utils.js
           node --check js/pages.js
+          node --check js/main.js
+          node --check js/store.js
+          node --check js/admin-login.js
           node --check js/shawn-assistant.js
+          node --check js/studios/core/flow-agent-client.js
           node --check js/studios/core/ai-capability-registry.js
           node --check js/studios/core/project-ai-copilot.js
           node --check js/studios/audio/audio-stems.js
@@ -34,4 +39,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Supabase Edge Function
-        run: deno check supabase/functions/sp-push/index.ts supabase/functions/sp-assistant/index.ts supabase/functions/audio-separate/index.ts supabase/scripts/generate-vapid-keys.ts
+        run: deno check supabase/functions/sp-push/index.ts supabase/functions/sp-assistant/index.ts supabase/functions/sp-flow-agent/index.ts supabase/functions/audio-separate/index.ts supabase/scripts/generate-vapid-keys.ts

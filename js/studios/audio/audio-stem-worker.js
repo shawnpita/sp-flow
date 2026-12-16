@@ -1,4 +1,4 @@
-import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.wasm.min.mjs";
+import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.webgpu.min.mjs";
 
 const SAMPLE_RATE = 44100;
 const N_FFT = 4096;
@@ -11,7 +11,25 @@ const TARGET_PADDED = (476 - 1) * HOP_SIZE + N_FFT;
 const MODEL_URL = "https://huggingface.co/elicwhite/scnet-browser-onnx/resolve/main/scnet_base.onnx";
 const SOURCES = ["drums", "bass", "other", "vocals"];
 
+// Cache the FFT permutation and twiddle factors once. Recomputing sin/cos inside
+// every frame was an avoidable CPU cost and did not improve separation quality.
+const FFT_BITS = Math.round(Math.log2(N_FFT));
+const FFT_BIT_REVERSE = new Uint16Array(N_FFT);
+const FFT_COS = new Float32Array(N_FFT / 2);
+const FFT_SIN = new Float32Array(N_FFT / 2);
+for (let i = 0; i < N_FFT; i++) {
+  let reversed = 0;
+  for (let bit = 0; bit < FFT_BITS; bit++) reversed = (reversed << 1) | ((i >> bit) & 1);
+  FFT_BIT_REVERSE[i] = reversed;
+}
+for (let i = 0; i < N_FFT / 2; i++) {
+  const angle = -2 * Math.PI * i / N_FFT;
+  FFT_COS[i] = Math.cos(angle);
+  FFT_SIN[i] = Math.sin(angle);
+}
+
 let modelSession = null;
+let activeExecutionProvider = "wasm";
 let activeJobId = null;
 let jobQueue = Promise.resolve();
 
@@ -30,12 +48,28 @@ async function getSession(id) {
     ? Math.max(1, Math.min(4, cores))
     : 1;
 
-  const nextSession = await ort.InferenceSession.create(MODEL_URL, {
-    executionProviders: ["wasm"],
-    graphOptimizationLevel: "all",
-    enableCpuMemArena: true,
-    enableMemPattern: true
-  });
+  const canUseWebGPU = Boolean(self.navigator?.gpu);
+  const providers = canUseWebGPU ? ["webgpu", "wasm"] : ["wasm"];
+  let nextSession;
+  try {
+    nextSession = await ort.InferenceSession.create(MODEL_URL, {
+      executionProviders: providers,
+      graphOptimizationLevel: "all",
+      enableCpuMemArena: true,
+      enableMemPattern: true
+    });
+    activeExecutionProvider = canUseWebGPU ? "webgpu + wasm fallback" : "wasm";
+  } catch (error) {
+    if (!canUseWebGPU) throw error;
+    send(id, "progress", { stage: "model-fallback" });
+    nextSession = await ort.InferenceSession.create(MODEL_URL, {
+      executionProviders: ["wasm"],
+      graphOptimizationLevel: "all",
+      enableCpuMemArena: true,
+      enableMemPattern: true
+    });
+    activeExecutionProvider = "wasm fallback";
+  }
 
   if (!nextSession.inputNames.includes("spectrogram") || !nextSession.outputNames.includes("separated")) {
     await nextSession.release();
@@ -46,24 +80,21 @@ async function getSession(id) {
 }
 
 function fft(real, imag, size) {
-  let j = 0;
-  for (let i = 0; i < size - 1; i++) {
+  for (let i = 0; i < size; i++) {
+    const j = FFT_BIT_REVERSE[i];
     if (i < j) {
       let temp = real[i]; real[i] = real[j]; real[j] = temp;
       temp = imag[i]; imag[i] = imag[j]; imag[j] = temp;
     }
-    let m = size >> 1;
-    while (m >= 1 && j >= m) { j -= m; m >>= 1; }
-    j += m;
   }
 
   for (let length = 2; length <= size; length *= 2) {
     const half = length / 2;
-    const step = -2 * Math.PI / length;
+    const tableStride = N_FFT / length;
     for (let i = 0; i < size; i += length) {
       for (let k = 0; k < half; k++) {
-        const angle = step * k;
-        const wr = Math.cos(angle), wi = Math.sin(angle);
+        const tableIndex = k * tableStride;
+        const wr = FFT_COS[tableIndex], wi = FFT_SIN[tableIndex];
         const index1 = i + k, index2 = i + k + half;
         const tr = wr * real[index2] - wi * imag[index2];
         const ti = wr * imag[index2] + wi * real[index2];
@@ -268,7 +299,7 @@ async function separateJob(job) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
-  send(id, "done", { model: "scnet", sampleRate: SAMPLE_RATE, totalLength });
+  send(id, "done", { model: "scnet", executionProvider: activeExecutionProvider, sampleRate: SAMPLE_RATE, totalLength });
   activeJobId = null;
 }
 

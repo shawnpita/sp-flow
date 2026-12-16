@@ -1,10 +1,18 @@
 // js/admin-login.js — shows a sign-in sheet on the admin page until you are logged in.
-import { session, signIn } from "./db.js";
+import { db, session, signIn } from "./db.js";
+import { setSupabaseAdminActive } from "./store.js";
+
+async function hasApprovedAdminSession() {
+  if (!(await session())) return false;
+  const client = await db();
+  const { data, error } = await client.functions.invoke("sp-flow-agent", { body: { action: "identity" } });
+  return !error && data?.isAdmin === true;
+}
 
 const field = "padding:12px;border-radius:12px;border:1px solid #cbd5e1;font-size:16px";
 
 export async function requireAdmin() {
-  if (await session()) return;
+  if (await hasApprovedAdminSession()) { setSupabaseAdminActive(true); return; }
   await new Promise((done) => {
     const wrap = document.createElement("div");
     wrap.style.cssText =
@@ -22,9 +30,12 @@ export async function requireAdmin() {
       const f = e.target;
       try {
         await signIn(f.email.value, f.password.value);
+        if (!(await hasApprovedAdminSession())) throw new Error("This account is not an approved SP-Flow administrator.");
+        setSupabaseAdminActive(true);
         wrap.remove();
         done();
       } catch (err) {
+        setSupabaseAdminActive(false);
         f.querySelector(".err").textContent = err.message;
       }
     };
