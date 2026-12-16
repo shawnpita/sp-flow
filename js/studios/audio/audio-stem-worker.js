@@ -30,6 +30,7 @@ for (let i = 0; i < N_FFT / 2; i++) {
 
 let modelSession = null;
 let activeExecutionProvider = "wasm";
+let modelLoadElapsedMs = 0;
 let activeJobId = null;
 let jobQueue = Promise.resolve();
 
@@ -39,6 +40,7 @@ const send = (id, type, fields = {}, transfer = []) => {
 
 async function getSession(id) {
   if (modelSession) {
+    modelLoadElapsedMs = 0;
     send(id, "progress", { stage: "model-ready", elapsedMs: 0, cached: true, executionProvider: activeExecutionProvider });
     return modelSession;
   }
@@ -80,9 +82,10 @@ async function getSession(id) {
     throw new Error("The SCNet model does not expose the expected spectrogram/separated tensors.");
   }
   modelSession = nextSession;
+  modelLoadElapsedMs = performance.now() - modelStartedAt;
   send(id, "progress", {
     stage: "model-ready",
-    elapsedMs: performance.now() - modelStartedAt,
+    elapsedMs: modelLoadElapsedMs,
     cached: false,
     executionProvider: activeExecutionProvider
   });
@@ -340,7 +343,7 @@ async function separateJob(job) {
       stftMs: totalStftMs,
       inferenceMs: totalInferenceMs,
       chunkCount,
-      modelCached: totalStftMs >= 0 && !Number.isNaN(totalStftMs)
+      modelLoadMs: modelLoadElapsedMs
     }
   });
   activeJobId = null;
