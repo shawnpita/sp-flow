@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - feat/push-notifications-admin
+      - flow-agent-upgrades
   pull_request:
     branches:
       - main
@@ -22,7 +23,11 @@ jobs:
           node --check js/notifications.js
           node --check js/push-utils.js
           node --check js/pages.js
+          node --check js/main.js
+          node --check js/store.js
+          node --check js/admin-login.js
           node --check js/shawn-assistant.js
+          node --check js/studios/core/flow-agent-client.js
           node --check js/studios/core/ai-capability-registry.js
           node --check js/studios/core/project-ai-copilot.js
           node --check js/studios/audio/audio-stems.js
