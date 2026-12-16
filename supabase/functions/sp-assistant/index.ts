@@ -534,6 +534,7 @@ function extractSocialHandleSearch(prompt: string): SocialHandleSearch | null {
     .replace(/\b(?:for|about|the|a|an|username|handle|account|profile|user|of|on|in|via|from|please)\b/gi, " ");
   for (const item of SOCIAL_PLATFORMS) targetText = targetText.replace(item.pattern, " ");
   targetText = targetText
+    .replace(/\b([a-z][a-z0-9._-]{2,})\s+(\d{2,})\b/gi, "$1$2")
     .replace(/[@#]/g, " ")
     .replace(/[?!,"'(){}]/g, " ")
     .replace(/\[/g, " ")
@@ -615,10 +616,25 @@ async function runSocialHandleResearch(search: SocialHandleSearch) {
     ? ""
     : "No indexed public pages matched the exact handle " + displayHandle + ". That does not prove the account does not exist; it may be private, new, renamed, or not indexed.";
 
+  const candidateProfiles = search.platform === "Instagram"
+    ? [{ platform: "Instagram", url: "https://www.instagram.com/" + search.handle + "/", verification: "unverified_candidate" }]
+    : search.platform === "TikTok"
+      ? [{ platform: "TikTok", url: "https://www.tiktok.com/@" + search.handle, verification: "unverified_candidate" }]
+      : search.platform === "YouTube"
+        ? [{ platform: "YouTube", url: "https://www.youtube.com/@" + search.handle, verification: "unverified_candidate" }]
+        : search.platform === "SoundCloud"
+          ? [{ platform: "SoundCloud", url: "https://soundcloud.com/" + search.handle, verification: "unverified_candidate" }]
+          : [
+              { platform: "Instagram", url: "https://www.instagram.com/" + search.handle + "/", verification: "unverified_candidate" },
+              { platform: "TikTok", url: "https://www.tiktok.com/@" + search.handle, verification: "unverified_candidate" },
+              { platform: "YouTube", url: "https://www.youtube.com/@" + search.handle, verification: "unverified_candidate" }
+            ];
+
   return {
     query: search.handle,
     target: search.handle,
     searchType: "social_handle",
+    socialProfiles: candidateProfiles,
     platform: search.platform,
     exactMatchCount: sources.length,
     provider: providerNames.length ? providerNames.join(" + ") : "Targeted public social-profile search",
@@ -931,6 +947,32 @@ async function semanticallyReviewResearch(plan: FlowResearchPlan, sources: FlowR
 
 
 async function runFlowResearch(prompt: string) {
+  // Handle-shaped requests should bypass the slower LLM query planner. They need exact,
+  // platform-focused discovery first, especially for new creators with little indexed coverage.
+  const socialHandle = extractSocialHandleSearch(prompt);
+  if (socialHandle) {
+    const result = await runSocialHandleResearch(socialHandle);
+    return {
+      query: result.query,
+      originalPrompt: clean(prompt, 500),
+      intent: "social_profile",
+      subjectType: "person",
+      subject: "@" + socialHandle.handle,
+      aliases: [socialHandle.handle],
+      searchPlan: [
+        '"' + socialHandle.handle + '"',
+        '"' + socialHandle.handle + '" site:" + socialHandle.domains.join(" OR site:")
+      ],
+      provider: result.provider,
+      searchedAt: result.searchedAt,
+      sources: result.sources,
+      socialProfiles: result.socialProfiles,
+      publicLocation: null,
+      maps: null,
+      note: result.note
+    };
+  }
+
   const plan = await planFlowResearch(prompt);
   const queries = uniqueResearchStrings(plan.queries, 6);
   const sources: FlowResearchSource[] = [];
