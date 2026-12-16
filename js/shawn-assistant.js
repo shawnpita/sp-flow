@@ -5083,7 +5083,7 @@ export const devShawnChatRoute = {
             if (entry.tool === "memory.search") return "Retrieved " + ((value || []).length || 0) + " saved memories.";
             if (entry.tool === "browser.read") return "Read public page " + String(value.url || "") + ".";
             if (entry.tool === "api.get") return "Retrieved data from " + String(value.url || "the registered API") + ".";
-            if (entry.tool === "admin.publish_announcement") return "Published the administrator announcement.";
+            if (entry.tool === "admin.publish_announcement") return "Push delivery: " + String(value.delivered || 0) + "/" + String(value.targeted || 0) + " devices (" + String(value.status || "unknown") + ").";
             return "Completed " + entry.tool + ".";
           });
           status.textContent = "Completed " + results.length + " approved step(s).\\n" + lines.join("\\n");
