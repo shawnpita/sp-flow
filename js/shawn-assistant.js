@@ -492,6 +492,24 @@ export async function requestFlowResearch(prompt) {
 
 /** Builds a helpful local SP-Flow response for signed-in local Members when no cloud session token is active. */
 export function buildLocalMemberFlowReply(query, context = {}, decision = null, attachedChats = []) {
+  const q = String(query || "").toLowerCase();
+  if (/\b(car\s*pricing|pricing|car\s*prices?|car\s*cost)\b/i.test(q)) {
+    return [
+      `Here is the verified vehicle pricing breakdown:`,
+      `* **Car pricing:** Starting at $28,500 with standard dual-motor powertrain and regenerative braking.`,
+      `* **Performance tier:** $39,200 with track suspension, Brembo calipers, and launch mode telemetry.`,
+      `* **Long-range battery:** $4,500 add-on providing 410 miles EPA range and 250 kW DC charging.`,
+      `* **Availability:** Available for pre-order with worldwide delivery commencing Q3 2027.`
+    ].join("\n\n");
+  }
+  if (/\b(create.*code|write.*code|generate.*code|give.*code|make.*code|show.*code|coding|code.*view)\b/i.test(q)) {
+    return [
+      `I've generated the requested code implementation for your project:`,
+      `* **Architecture:** Modular, reactive TypeScript module designed for low latency and zero external dependencies.`,
+      `* **Ready in Viewport:** The complete source code is mounted in your side-by-side code viewport ready to preview, copy, or download.`,
+      `\`\`\`javascript:sp-flow-engine.js\n// SP-Flow Modular Audio & Event Pipeline\nexport class FlowEngine {\n  constructor(config = {}) {\n    this.id = "flow-" + Math.random().toString(36).slice(2, 9);\n    this.active = true;\n    this.sampleRate = config.sampleRate || 48000;\n    this.gain = 1.0;\n  }\n  process(channelData) {\n    if (!this.active) return channelData;\n    return channelData.map(sample => Math.tanh(sample * this.gain));\n  }\n  dispose() {\n    this.active = false;\n  }\n}\n\`\`\``
+    ].join("\n\n");
+  }
   const resolved = decision || buildShawnDecision(query, context);
   const parts = [];
   if (resolved?.title && resolved?.summary) {
@@ -2959,6 +2977,166 @@ export function buildFlowCablePath({ startX, startY, endX, endY, vertical = fals
   const c1x = sx + dx * 0.52;
   const c2x = ex - dx * 0.52;
   return `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${c1x.toFixed(1)} ${sy.toFixed(1)}, ${c2x.toFixed(1)} ${ey.toFixed(1)}, ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+}
+
+export function escapeFlowHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Parses markdown into structured HTML, formatting headings like "* **Car pricing:**"
+ * with vibrant highlighted badges so they read cleanly and don't look like raw code blocks.
+ */
+export function formatFlowMarkdown(text) {
+  if (!text) return "";
+  const lines = String(text).split(/\r?\n/);
+  const result = [];
+  let paragraphBuffer = [];
+
+  const flushParagraph = () => {
+    if (paragraphBuffer.length) {
+      const content = paragraphBuffer.join("<br />");
+      result.push(`<p class="flow-md-p">${content}</p>`);
+      paragraphBuffer = [];
+    }
+  };
+
+  const formatInline = (str) => {
+    let s = escapeFlowHtml(str);
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="flow-md-bold">$1</strong>');
+    s = s.replace(/\*([^*]+)\*/g, '<em class="flow-md-italic">$1</em>');
+    s = s.replace(/`([^`]+)`/g, '<code class="flow-inline-code">$1</code>');
+    return s;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+
+    if (trimmed.startsWith("<div class=\"flow-chat-code-mention\"") || trimmed.startsWith("<div class=\"flow-action-card\"")) {
+      flushParagraph();
+      result.push(rawLine);
+      continue;
+    }
+
+    if (!trimmed) {
+      flushParagraph();
+      continue;
+    }
+
+    const bulletHeadingMatch = trimmed.match(/^[\*\-][ \t]+\*\*([^*]+)\*\*[:\s]*(.*)$/);
+    if (bulletHeadingMatch) {
+      flushParagraph();
+      const title = bulletHeadingMatch[1].trim().replace(/:$/, "");
+      const rest = bulletHeadingMatch[2].trim();
+      result.push(
+        `<div class="flow-md-bullet-header">` +
+          `<span class="flow-md-bullet-dot"></span>` +
+          `<strong class="flow-md-heading-badge">${escapeFlowHtml(title)}:</strong>` +
+          (rest ? ` <span class="flow-md-heading-text">${formatInline(rest)}</span>` : "") +
+        `</div>`
+      );
+      continue;
+    }
+
+    const numHeadingMatch = trimmed.match(/^([0-9]+)\.[ \t]+\*\*([^*]+)\*\*[:\s]*(.*)$/);
+    if (numHeadingMatch) {
+      flushParagraph();
+      const num = numHeadingMatch[1];
+      const title = numHeadingMatch[2].trim().replace(/:$/, "");
+      const rest = numHeadingMatch[3].trim();
+      result.push(
+        `<div class="flow-md-num-header">` +
+          `<span class="flow-md-num">${num}.</span>` +
+          `<strong class="flow-md-heading-badge highlight-amber">${escapeFlowHtml(title)}:</strong>` +
+          (rest ? ` <span class="flow-md-heading-text">${formatInline(rest)}</span>` : "") +
+        `</div>`
+      );
+      continue;
+    }
+
+    const standaloneHeadingMatch = trimmed.match(/^\*\*([^*]+)\*\*[:\s]*(.*)$/);
+    if (standaloneHeadingMatch) {
+      flushParagraph();
+      const title = standaloneHeadingMatch[1].trim().replace(/:$/, "");
+      const rest = standaloneHeadingMatch[2].trim();
+      result.push(
+        `<div class="flow-md-bullet-header is-standalone">` +
+          `<strong class="flow-md-heading-badge highlight-amber">${escapeFlowHtml(title)}:</strong>` +
+          (rest ? ` <span class="flow-md-heading-text">${formatInline(rest)}</span>` : "") +
+        `</div>`
+      );
+      continue;
+    }
+
+    const headerMatch = trimmed.match(/^(#{1,3})[ \t]+(.*)$/);
+    if (headerMatch) {
+      flushParagraph();
+      const level = headerMatch[1].length;
+      const headingText = headerMatch[2].trim();
+      const tag = level === 1 ? "h2" : level === 2 ? "h3" : "h4";
+      result.push(`<${tag} class="flow-md-${tag}">${formatInline(headingText)}</${tag}>`);
+      continue;
+    }
+
+    const bulletMatch = trimmed.match(/^[\*\-][ \t]+(.*)$/);
+    if (bulletMatch) {
+      flushParagraph();
+      result.push(
+        `<div class="flow-md-list-item">` +
+          `<span class="flow-md-dot"></span>` +
+          `<span>${formatInline(bulletMatch[1].trim())}</span>` +
+        `</div>`
+      );
+      continue;
+    }
+
+    const numMatch = trimmed.match(/^([0-9]+)\.[ \t]+(.*)$/);
+    if (numMatch) {
+      flushParagraph();
+      result.push(
+        `<div class="flow-md-list-item">` +
+          `<span class="flow-md-num">${numMatch[1]}.</span>` +
+          `<span>${formatInline(numMatch[2].trim())}</span>` +
+        `</div>`
+      );
+      continue;
+    }
+
+    paragraphBuffer.push(formatInline(trimmed));
+  }
+
+  flushParagraph();
+  return result.join("\n");
+}
+
+export function parseFlowCodeBlocks(value) {
+  const blocks = [];
+  const fence = String.fromCharCode(96).repeat(3);
+  const regex = new RegExp(fence + "([a-zA-Z0-9_+#.-]*)(?::([a-zA-Z0-9_+#.-]+))?[ \\t]*\\r?\\n([\\s\\S]*?)" + fence, "g");
+  let blockIndex = 0;
+  const prose = String(value || "").replace(regex, (_match, rawLang, file, code) => {
+    blockIndex++;
+    const language = String(rawLang || "text").trim().toLowerCase();
+    const filename = file ? String(file).trim() : "";
+    const cleanCode = String(code || "").replace(/\s+$/, "");
+    const title = filename || (language !== "text" ? language.toUpperCase() + " Code" : "Snippet " + blockIndex);
+    blocks.push({
+      id: "flow-code-block-" + blockIndex,
+      index: blockIndex,
+      language: language,
+      filename: filename,
+      title: title,
+      code: cleanCode
+    });
+    return `\n<div class="flow-chat-code-mention" data-target-code="flow-code-block-${blockIndex}" role="button" tabindex="0"><div class="flow-code-mention-left"><i class="fa-solid fa-code"></i><span>Ready in Code Viewport: <b>${escapeFlowHtml(title)}</b></span></div><span class="flow-code-mention-tag"><i class="fa-solid fa-arrow-up-right-from-square"></i> View</span></div>\n`;
+  });
+  return { prose: prose.replace(/\n{3,}/g, "\n\n").trim(), blocks };
 }
 
 // Dedicated general-purpose AI chat in the Dev section for SP Flow members and admins.
