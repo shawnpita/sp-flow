@@ -3750,8 +3750,9 @@ export const devShawnChatRoute = {
         const newline = String.fromCharCode(10);
         const styles = blocks.filter((item) => /^(css)$/i.test(item.language)).map((item) => item.code).join(newline + newline);
         const scripts = blocks.filter((item) => /^(js|javascript|mjs)$/i.test(item.language)).map((item) => item.code).join(newline + ";" + newline);
-        let html = String(htmlBlock?.code || "");
-        if (!html.toLowerCase().includes("<html")) html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" + html + "</body></html>";
+        const isHtmlDocument = /^(html|htm)$/i.test(String(htmlBlock?.language || ""));
+        let html = isHtmlDocument ? String(htmlBlock?.code || "") : "<!doctype html><html><head><meta charset=\"utf-8\"><title>Flow JS Sandbox</title></head><body><pre id=\"flow-run-output\">JavaScript sandbox ready. Output will appear here.</pre></body></html>";
+        if (isHtmlDocument && !html.toLowerCase().includes("<html")) html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" + html + "</body></html>";
         if (styles) {
           const safeStyles = styles.replaceAll("</style", "<\\/style");
           const styleTag = "<style>" + safeStyles + "</style>";
@@ -3760,7 +3761,8 @@ export const devShawnChatRoute = {
         }
         if (scripts) {
           const safeScripts = scripts.replaceAll("</script", "<\\/script");
-          const scriptTag = "<script>" + safeScripts + "</script>";
+          const outputBridge = isHtmlDocument ? "" : "(function(){const target=document.getElementById('flow-run-output');const show=(kind,args)=>{if(!target)return;const format=value=>{try{return typeof value==='string'?value:JSON.stringify(value);}catch(_){return String(value);}};target.textContent+='\\n['+kind+'] '+args.map(format).join(' ');};console.log=(...args)=>show('log',args);console.info=(...args)=>show('info',args);console.warn=(...args)=>show('warn',args);console.error=(...args)=>show('error',args);window.addEventListener('error',event=>show('runtime error',[event.message]));})();";
+          const scriptTag = "<script>" + outputBridge + "\\n" + safeScripts + "</script>";
           const bodyEnd = html.toLowerCase().indexOf("</body>");
           html = bodyEnd >= 0 ? html.slice(0, bodyEnd) + scriptTag + html.slice(bodyEnd) : html + scriptTag;
         }
@@ -3778,10 +3780,10 @@ export const devShawnChatRoute = {
         pre.hidden = false;
         frame.hidden = true;
         frame.removeAttribute("srcdoc");
-        const canPreview = /^(html|htm)$/i.test(block.language);
+        const canPreview = /^(html|htm|js|javascript|mjs)$/i.test(block.language);
         previewButton.hidden = !canPreview;
         previewButton.disabled = !canPreview;
-        previewButton.textContent = "Preview";
+        previewButton.textContent = /^(js|javascript|mjs)$/i.test(block.language) ? "Run code" : "Preview";
         copyButton.textContent = "Copy code";
         [...tabs.children].forEach((tab, tabIndex) => tab.setAttribute("aria-selected", tabIndex === index ? "true" : "false"));
       };
@@ -3797,7 +3799,7 @@ export const devShawnChatRoute = {
       });
       previewButton.addEventListener("click", () => {
         const block = blocks[activeIndex];
-        if (!/^(html|htm)$/i.test(block.language)) return;
+        if (!/^(html|htm|js|javascript|mjs)$/i.test(block.language)) return;
         const showingPreview = !frame.hidden;
         pre.hidden = !showingPreview;
         frame.hidden = showingPreview;
@@ -3806,7 +3808,7 @@ export const devShawnChatRoute = {
           previewButton.textContent = "View code";
         } else {
           frame.removeAttribute("srcdoc");
-          previewButton.textContent = "Preview";
+          previewButton.textContent = /^(js|javascript|mjs)$/i.test(block.language) ? "Run code" : "Preview";
         }
       });
       copyButton.addEventListener("click", async () => {
