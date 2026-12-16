@@ -876,11 +876,6 @@ function injectShawnStyles() {
     .shawn-widget:hover {
       transform: scale(1.10) translateY(-3px);
     }
-    .shawn-widget {
-      opacity: 1;
-      transform: scale(1) translateY(0);
-      pointer-events: auto;
-    }
     .shawn-widget.is-flow-notice {
       opacity: 1;
       transform: scale(1) translateY(0);
@@ -888,13 +883,13 @@ function injectShawnStyles() {
     }
     .shawn-head-3d {
       position: relative;
-      width: 66px;
-      height: 66px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, rgba(255,255,255,0.9), rgba(240,245,255,0.7));
-      border: 2.5px solid rgba(255, 255, 255, 0.95);
-      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.32), inset 0 2px 6px rgba(255,255,255,0.8);
-      overflow: hidden;
+      width: 70px;
+      height: 70px;
+      border-radius: 0;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      overflow: visible;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -902,11 +897,17 @@ function injectShawnStyles() {
       transition: transform 0.12s ease-out;
     }
     .shawn-avatar-3d-img {
-      width: 110%;
-      height: 110%;
-      object-fit: cover;
-      transform: scale(1.08) translateY(3px);
-      filter: drop-shadow(0 4px 8px rgba(0,0,0,0.25));
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      transform: none;
+      filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.40)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.22));
+      transition: filter 0.24s ease;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .shawn-widget:hover .shawn-avatar-3d-img {
+      filter: drop-shadow(0 12px 24px rgba(15, 23, 42, 0.50)) drop-shadow(0 0 14px rgba(252, 122, 0, 0.35));
     }
     /* GLOWING SPEECH CONTAINER ON TOP OF THE AI HEAD */
     .shawn-speech-bubble-top {
