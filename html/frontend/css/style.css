@@ -957,7 +957,7 @@ body:not(.pg-open):has(.hmpg-header)::before {
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
 }
-body:has(.hmpg-header)::before {
+body:not(.pg-open):has(.hmpg-header)::before {
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
   background:linear-gradient(
