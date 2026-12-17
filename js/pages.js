@@ -152,7 +152,7 @@ export function renderToolCardHTML(tool, taxonomy, extraClass = "") {
       <button type="button" class="hmpg-save-dot-btn${saved ? " is-saved" : ""}" data-save-tool="${esc(tool.id)}" aria-label="${saved ? "Remove from Saved" : "Save tool"}" title="${saved ? "Saved" : "Save"}"><i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark"></i></button>
       ${isToolNew(tool) ? '<span class="hmpg-tool-new">NEW</span>' : ""}
       <div class="hmpg-tool-thumb">
-        <img src="${toolSrc}" alt="${esc(tool.name)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+        <img src="${toolSrc}" alt="${esc(tool.name)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"  loading="lazy" decoding="async" />
         <div class="hmpg-tool-fallback" style="display:none"><i class="fa-solid fa-cubes"></i></div>
       </div>
       <div class="hmpg-tool-body">
@@ -491,7 +491,7 @@ const roomWorkspaceRoute = {
         if (!rec?.blob) return showToast("Cannot preview", "error");
         const url = URL.createObjectURL(rec.blob), t = rec.type || "";
         let body = `<p>Preview unavailable for <b>${esc(rec.name)}</b>.</p>`;
-        if (t.startsWith("image/")) body = `<img src="${url}" class="pg-preview-media" />`;
+        if (t.startsWith("image/")) body = `<img src="${url}" class="pg-preview-media"  loading="lazy" decoding="async" />`;
         else if (t.startsWith("audio/")) body = `<audio controls src="${url}" style="width:100%"></audio>`;
         else if (t.startsWith("video/")) body = `<video controls src="${url}" class="pg-preview-media"></video>`;
         else if (t.startsWith("text/") || /\.(json|js|ts|css|html|md|txt|svg)$/i.test(rec.name)) body = `<pre class="pg-preview-code">${esc((await rec.blob.text()).slice(0, 6000))}</pre>`;
@@ -709,7 +709,7 @@ const profileRoute = {
         <div class="pg-profile-top-row">
           <label class="pg-avatar-picker" title="Choose profile icon">
             <input type="file" id="pg-avatar-input" accept="image/*" hidden />
-            ${profile.avatarDataUrl ? `<img class="pg-avatar" src="${esc(profile.avatarDataUrl)}" alt="Profile Icon" />` : `<div class="pg-avatar pg-avatar-placeholder">${avatarPlaceholderSvg}</div>`}
+            ${profile.avatarDataUrl ? `<img class="pg-avatar" src="${esc(profile.avatarDataUrl)}" alt="Profile Icon"  loading="lazy" decoding="async" />` : `<div class="pg-avatar pg-avatar-placeholder">${avatarPlaceholderSvg}</div>`}
             <span class="pg-avatar-cam"><i class="fa-solid fa-camera"></i></span>
           </label>
           <div class="pg-profile-btns">
@@ -1428,7 +1428,7 @@ const adminHomeRoute = {
                 <label class="pg-pill-btn"><i class="fa-solid fa-upload"></i> Upload<input type="file" id="ah-int-file" accept="image/*" hidden /></label>
               </div>
               <div class="pg-img-gallery" id="ah-int-img-gallery">
-                ${STUDIO_IMAGE_PRESETS.map((img) => `<button type="button" class="pg-img-pick${resolveAsset(intDraft.image) === resolveAsset(img.src) ? " is-selected" : ""}" data-int-img-pick="${esc(img.src)}" title="${esc(img.label)}"><img src="${esc(resolveAsset(img.src))}" alt="${esc(img.label)}" loading="lazy" /></button>`).join("")}
+                ${STUDIO_IMAGE_PRESETS.map((img) => `<button type="button" class="pg-img-pick${resolveAsset(intDraft.image) === resolveAsset(img.src) ? " is-selected" : ""}" data-int-img-pick="${esc(img.src)}" title="${esc(img.label)}"><img src="${esc(resolveAsset(img.src))}" alt="${esc(img.label)}"  loading="lazy" decoding="async" /></button>`).join("")}
               </div>
             </div>
             <div>
@@ -2076,7 +2076,7 @@ function renderInterestCardHTML(interest, allTools = []) {
       <div class="exp-card-shell">
         <span class="exp-card-spot" aria-hidden="true"><span class="exp-card-spot-glow"></span></span>
         <div class="exp-card-media" aria-hidden="true">
-          <img src="${esc(cardImg)}" alt="" decoding="async" onerror="this.parentElement.style.display='none'"  loading="lazy" decoding="async" />
+          <img src="${esc(cardImg)}" alt="" onerror="this.parentElement.style.display='none'"   loading="lazy" decoding="async" />
         </div>
         <div class="exp-card-logo" aria-hidden="true">
           <span class="exp-card-circle c1"></span>
@@ -2096,7 +2096,7 @@ function renderInterestCardHTML(interest, allTools = []) {
         </div>
         <div class="exp-interest-foot">
           <div class="exp-interest-tools-mini">
-            ${relTools.slice(0, 3).map((t) => `<button type="button" class="exp-tool-disc" data-open-tool="${esc(t.id)}" title="${esc(t.name)}" aria-label="Open ${esc(t.name)}"><img src="${esc(t.src)}" alt="${esc(t.name)}" decoding="async" onerror="this.parentElement.style.display='none'"  loading="lazy" decoding="async" /></button>`).join("")}
+            ${relTools.slice(0, 3).map((t) => `<button type="button" class="exp-tool-disc" data-open-tool="${esc(t.id)}" title="${esc(t.name)}" aria-label="Open ${esc(t.name)}"><img src="${esc(t.src)}" alt="${esc(t.name)}" onerror="this.parentElement.style.display='none'"   loading="lazy" decoding="async" /></button>`).join("")}
             <span class="exp-interest-tool-count">${relTools.length} tool${relTools.length === 1 ? "" : "s"}</span>
           </div>
           <button type="button" class="exp-interest-go">Open <i class="fa-solid fa-chevron-right exp-go-ico" aria-hidden="true"></i></button>
