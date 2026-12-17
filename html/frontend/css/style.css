@@ -935,7 +935,7 @@ input:checked + .hmpg-slider:before { transform: translateX(26px); }
   isolation: isolate;
   scroll-margin-top: calc(var(--app-safe-top) + 12px);
 }
-body:has(.hmpg-header)::before {
+body:not(.pg-open):has(.hmpg-header)::before {
   content: "";
   position: fixed;
   z-index: 998;
