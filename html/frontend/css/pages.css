@@ -3174,7 +3174,7 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
 }
-.pg-page .pg-head::after { border:0 !important; box-shadow:none !important; }
+.pg-page .pg-head::after { content:none !important; display:none !important; border:0 !important; box-shadow:none !important; }
 /* Flow header blends incoming content into the page tone without backdrop blur. */
 .pg-page:has(.flow-ai-den-page) {
   --flow-header-edge: #FFFFFF;
