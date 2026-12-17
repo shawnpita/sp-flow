@@ -916,7 +916,20 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       decoded = null;
       // Capture duration BEFORE transferring ArrayBuffers to the worker!
       sourceDurationSec = modelChannels[0].length / MODEL_SAMPLE_RATE;
-      resampleMs = Math.round(performance.now()        onProgress: (progress) => {
+      resampleMs = Math.round(performance.now() - resampleStart);
+
+      stage = PROCESSING_STATES.LOADING_MODEL;
+      setTrackSeparationState(sourceId, {
+        state: PROCESSING_STATES.LOADING_MODEL,
+        model: "scnet",
+        mode: "local",
+        detail: "Initializing SCNet ONNX runtime…",
+      });
+      status("Preparing local SCNet four-stem separation…", "working");
+
+      const result = await separateSCNetInBrowser(modelChannels, {
+        signal: controller.signal,
+        onProgress: (progress) => {
           if (progress.stage === "model") {
             stage = PROCESSING_STATES.LOADING_MODEL;
             const detail = progress.cached
@@ -987,12 +1000,6 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
             const detail = `Segment ${summary.completed}/${summary.total} · ${summary.percent}%${eta} · ${summary.engine}`;
             setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model: "scnet", mode: "local", detail });
             status(`SCNet · ${detail}`, "working");
-          }
-        },e if (progress.stage === "inference") {
-            stage = PROCESSING_STATES.SEPARATING;
-            const detail = `Separating locally · chunk ${progress.chunk}/${progress.total}`;
-            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model: "scnet", mode: "local", detail });
-            status(`Separating locally with SCNet · chunk ${progress.chunk}/${progress.total}…`, "working");
           }
         },
       });
