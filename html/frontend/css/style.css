@@ -958,6 +958,8 @@ body:has(.hmpg-header)::before {
   backdrop-filter:none !important;
 }
 body:has(.hmpg-header)::before {
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
   background:linear-gradient(
     180deg,
     var(--app-chrome-tint) 0%,
