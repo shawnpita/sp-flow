@@ -134,27 +134,26 @@ self.addEventListener("fetch", (event) => {
     /\.(?:avif|gif|jpe?g|png|webp|svg)$/i.test(url.pathname);
 
   if (isPublicMediaImage) {
-    event.respondWith((async () => {
-      let cache = null;
-      try {
-        cache = await caches.open(MEDIA_CACHE_NAME);
-        const cached = await cache.match(request);
-        if (cached) return cached;
-      } catch { /* Cache storage may be unavailable; still try the network. */ }
-      try {
-        const response = await fetch(request);
-        if (cache && response && (response.ok || response.type === "opaque")) {
-          try {
-            // Keep the image response fast; waitUntil protects the background cache write.
-            event.waitUntil(cache.put(request, response.clone()).catch(() => {}));
-          } catch { /* The network response is still usable if the cache write cannot be queued. */ }
-        }
-        return response;
-      } catch {
-        try { return (cache && await cache.match(request)) || Response.error(); }
-        catch { return Response.error(); }
+    let mediaCachePromise = caches.open(MEDIA_CACHE_NAME).catch(() => null);
+    let mediaCacheWrite = Promise.resolve();
+    const mediaResponse = (async () => {
+      const cache = await mediaCachePromise;
+      if (cache) {
+        try {
+          const cached = await cache.match(request);
+          if (cached) return cached;
+        } catch { /* Continue to the network if cache lookup fails. */ }
       }
-    })());
+      const response = await fetch(request);
+      if (cache && response && (response.ok || response.type === "opaque")) {
+        // Clone before returning the response; the cache write runs in the background.
+        mediaCacheWrite = cache.put(request, response.clone()).catch(() => {});
+      }
+      return response;
+    })();
+    event.respondWith(mediaResponse);
+    // Register the cache write while the fetch event is still active, without delaying paint.
+    event.waitUntil(mediaResponse.then(() => mediaCacheWrite).catch(() => {}));
     return;
   }
 
