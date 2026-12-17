@@ -10,10 +10,24 @@ export function shouldOptimizePublicImage(file) {
   );
 }
 
+async function isAnimatedPng(file) {
+  if (file.type !== "image/png" || typeof file.slice !== "function") return false;
+  try {
+    // APNG's acTL chunk appears before image data; skip it to preserve animation.
+    const prefix = new Uint8Array(await file.slice(0, 64 * 1024).arrayBuffer());
+    for (let i = 8; i + 4 <= prefix.length; i++) {
+      if (prefix[i] === 0x61 && prefix[i + 1] === 0x63 &&
+          prefix[i + 2] === 0x54 && prefix[i + 3] === 0x4c) return true;
+    }
+  } catch { /* If the header cannot be inspected, keep the original file. */ }
+  return false;
+}
+
 export async function optimizePublicImage(file) {
   if (!shouldOptimizePublicImage(file)) return file;
   if (typeof createImageBitmap !== "function" || typeof File === "undefined") return file;
   if (typeof OffscreenCanvas === "undefined" && typeof document === "undefined") return file;
+  if (await isAnimatedPng(file)) return file;
 
   let bitmap = null;
   try {
@@ -37,7 +51,7 @@ export async function optimizePublicImage(file) {
     let optimizedBlob;
     if (typeof canvas.convertToBlob === "function") {
       optimizedBlob = await canvas.convertToBlob({ type: "image/webp", quality: 0.84 });
-    } else {
+    } else if (typeof canvas.toBlob === "function") {
       optimizedBlob = await new Promise((resolve) => {
         canvas.toBlob(resolve, "image/webp", 0.84);
       });
@@ -47,7 +61,7 @@ export async function optimizePublicImage(file) {
     if (!optimizedBlob || optimizedBlob.type !== "image/webp") return file;
     if (optimizedBlob.size >= Number(file.size) * 0.9) return file;
 
-    const originalName = String(file.name || "image").replace(/\.[^.]+$/, "");
+    const originalName = String(file.name || "image").replace(/\\.[^.]+$/, "");
     return new File([optimizedBlob], originalName + ".webp", {
       type: "image/webp",
       lastModified: Number(file.lastModified) || Date.now(),
