@@ -3165,24 +3165,12 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
 .flow-ai-den-page { min-height: 100%; }
 
 
-/* PHASES 6–8: shared theme tokens, Flow readability, safe-area chrome and independent scrolling. */
+/* Flow header blends incoming content into the page tone without backdrop blur. */
 .pg-page:has(.flow-ai-den-page) {
-  background: var(--page-bg) !important;
-  color: var(--ink-primary) !important;
-  background-image:
-    radial-gradient(circle at 15% 10%, rgba(56,189,248,.10), transparent 42%),
-    radial-gradient(circle at 85% 22%, rgba(168,85,247,.08), transparent 40%) !important;
+  --flow-header-edge: #F8F3E5;
 }
 .hmpg-dark-mode .pg-page:has(.flow-ai-den-page) {
-  background: var(--page-bg) !important;
-  color: var(--ink-primary) !important;
-  background-image:
-    radial-gradient(circle at 15% 10%, rgba(56,189,248,.13), transparent 42%),
-    radial-gradient(circle at 85% 22%, rgba(168,85,247,.10), transparent 40%) !important;
-}
-.pg-page:has(.flow-ai-den-page) .pg-inner {
-  height:100% !important;
-  min-height:0 !important;
+  --flow-header-edge: #120123;
 }
 .flow-ai-den-page {
   --flow-surface: var(--glass-surface);
@@ -3190,8 +3178,6 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
   --flow-text: var(--ink-primary);
   --flow-muted: var(--ink-secondary);
   --flow-border: var(--glass-border);
-  min-height:0 !important;
-  height:100% !important;
   color:var(--flow-text);
 }
 .flow-ai-den-page .pg-head {
@@ -3201,58 +3187,22 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
   flex:0 0 auto;
   padding-top:calc(8px + var(--app-safe-top,0px)) !important;
   padding-bottom:10px !important;
-  background:linear-gradient(180deg,color-mix(in srgb,var(--page-bg) 88%,transparent),color-mix(in srgb,var(--page-bg) 62%,transparent),transparent);
-  -webkit-backdrop-filter:blur(22px) saturate(165%);
-  backdrop-filter:blur(22px) saturate(165%);
+  background:transparent !important;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
 }
 .flow-ai-den-page .pg-head::before {
   content:"";
   position:absolute;
   z-index:-1;
-  inset:calc(-1 * var(--app-safe-top,0px)) -12px 0;
+  inset:calc(-1 * var(--app-safe-top,0px)) -12px -14px;
   pointer-events:none;
-  background:linear-gradient(180deg,var(--page-bg),color-mix(in srgb,var(--page-bg) 74%,transparent) 76%,transparent);
-}
-.flow-ai-den-page .flow-chat-section {
-  flex:1 1 auto !important;
-  min-height:0 !important;
-  height:auto !important;
-  max-height:none !important;
-  overflow-x:auto !important;
-  overflow-y:auto !important;
-  overscroll-behavior:contain;
-  -webkit-overflow-scrolling:touch;
-  touch-action:pan-y pan-x pinch-zoom !important;
-  scrollbar-width:thin !important;
-  scroll-padding-top:calc(64px + var(--app-safe-top,0px));
-  padding-top:12px !important;
-  padding-bottom:calc(190px + var(--app-safe-bottom,0px)) !important;
-}
-.flow-ai-den-page .flow-chat-layout {
-  min-height:100% !important;
-  min-width:100% !important;
-  height:auto !important;
-  align-content:start !important;
-  align-items:start !important;
-}
-.flow-ai-den-page .flow-chat-log {
-  min-height:0;
-  overscroll-behavior:contain;
-  -webkit-overflow-scrolling:touch;
-}
-.flow-ai-den-page .flow-chat-log::before {
-  background:linear-gradient(180deg,var(--page-bg) 0%,color-mix(in srgb,var(--page-bg) 82%,transparent) 42%,transparent 100%) !important;
-}
-.flow-ai-den-page .flow-ai-card,
-.flow-ai-den-page .flow-execution-card,
-.flow-ai-den-page .flow-research-viewport,
-.flow-ai-den-page .flow-code-viewport,
-.flow-ai-den-page .flow-composer,
-.flow-ai-den-page .flow-action-card,
-.flow-ai-den-page .flow-history-menu,
-.flow-ai-den-page .flow-attachment-popover,
-.flow-ai-den-page .flow-modal-card {
-  color:var(--flow-text);
+  background:linear-gradient(
+    180deg,
+    var(--flow-header-edge) 0%,
+    color-mix(in srgb,var(--flow-header-edge) 82%,transparent) 48%,
+    transparent 100%
+  );
 }
 .flow-ai-den-page .flow-composer,
 .flow-ai-den-page .flow-prompt-dock .flow-composer {
@@ -3272,12 +3222,6 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
   color:var(--ink-secondary) !important;
   opacity:.86;
 }
-.flow-ai-den-page .flow-mode-btn,
-.flow-ai-den-page .flow-attach-btn,
-.flow-ai-den-page .pg-icon-btn {
-  color:var(--ink-primary);
-  border-color:var(--glass-border);
-}
 .flow-ai-den-page .flow-history-menu,
 .flow-ai-den-page .flow-attachment-popover,
 .flow-ai-den-page .flow-modal-card {
@@ -3290,44 +3234,13 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
 .flow-ai-den-page .flow-execution-log {
   color:var(--ink-primary);
 }
-.flow-ai-den-page .flow-history-menu *,
-.flow-ai-den-page .flow-attachment-popover *,
-.flow-ai-den-page .flow-modal-card * {
-  color:inherit;
-}
 .flow-ai-den-page .flow-history-menu button,
 .flow-ai-den-page .flow-attachment-popover button {
   color:var(--ink-primary);
 }
-.hmpg-dark-mode .flow-ai-den-page .flow-composer,
-.hmpg-dark-mode .flow-ai-den-page .flow-prompt-dock .flow-composer {
-  background:var(--glass-surface) !important;
-}
 @media (max-width:640px) {
-  .pg-page:has(.flow-ai-den-page) { padding:0 0 calc(70px + var(--app-safe-bottom,0px)) !important; }
-  .flow-ai-den-page .pg-head { padding-left:12px !important; padding-right:12px !important; }
-  .flow-ai-den-page .flow-chat-section {
-    padding-left:0 !important;
-    padding-right:0 !important;
-    padding-top:8px !important;
-    padding-bottom:calc(185px + var(--app-safe-bottom,0px)) !important;
-  }
-  .flow-ai-den-page .flow-prompt-dock {
-    bottom:calc(8px + var(--app-safe-bottom,0px)) !important;
-  }
-  .flow-ai-den-page .flow-prompt-dock .flow-composer {
-    background:var(--flow-surface-strong) !important;
-  }
-  .flow-ai-den-page .flow-prompt-dock .flow-input {
-    background:color-mix(in srgb,var(--page-bg) 76%,var(--glass-surface)) !important;
-    color:var(--ink-primary) !important;
-  }
-}
-@media (prefers-reduced-motion:reduce) {
-  .flow-ai-den-page *, .flow-ai-den-page *::before, .flow-ai-den-page *::after {
-    scroll-behavior:auto !important;
-    animation-duration:.01ms !important;
-    animation-iteration-count:1 !important;
-    transition-duration:.01ms !important;
+  .flow-ai-den-page .pg-head {
+    padding-left:12px !important;
+    padding-right:12px !important;
   }
 }
