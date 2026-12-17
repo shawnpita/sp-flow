@@ -1008,8 +1008,8 @@ img.hmpg-img-ready,img.hmpg-img-failed { background-image:none !important;animat
 
 /* Async route skeleton body; removed automatically when each page mount completes. */
 .pg-page-skeleton {
-  position:absolute;z-index:900;inset:0;display:grid;align-content:start;gap:14px;
-  padding:calc(84px + env(safe-area-inset-top,0px)) 18px 28px;
+  position:absolute;z-index:900;inset:calc(72px + env(safe-area-inset-top,0px)) 0 0;display:grid;align-content:start;gap:14px;
+  padding:18px 18px 28px;
   background:var(--page-bg);pointer-events:none;
 }
 .pg-page-skeleton-heading,.pg-page-skeleton-line,.pg-page-skeleton-card {
