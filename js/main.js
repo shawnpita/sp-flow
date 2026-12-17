@@ -238,7 +238,7 @@ function loadCategories(categoriesData) {
       <div class="hmpg-cat-content">
         ${cat.isAll
           ? `<span class="hmpg-cat-icon-badge"><i class="fa-solid fa-layer-group"></i></span><span class="hmpg-category-label">All Tools</span>`
-          : `<img class="hmpg-category-image" src="${catSrc}" alt="${esc(cat.label)}" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}else{this.style.display='none';}" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span>`
+          : `<img class="hmpg-category-image" src="${catSrc}" alt="${esc(cat.label)}" onerror="if(this.src!=='${fallbackSrc}'){this.onerror=null;this.src='${fallbackSrc}';}else{this.style.display='none';}"  loading="lazy" decoding="async" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span>`
         }
       </div>`;
     btn.addEventListener("click", () => {
@@ -452,7 +452,7 @@ function renderProjectCtaSection() {
         <div><div class="hmpg-continue-eyebrow"><span class="hmpg-live-dot"></span><span>Continue where you left off</span></div>
           <h3 class="hmpg-continue-title">Continue with “${esc(last.name)}”</h3>
           <div class="hmpg-continue-meta"><span><i class="fa-regular fa-folder"></i> ${fc} file${fc === 1 ? "" : "s"}</span><span>• ${formatRelativeTime(last.updatedAt)}</span></div></div>
-        <div class="hmpg-continue-right"><div class="hmpg-continue-tools">${used.slice(0, 3).map((t) => `<img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"/>`).join("")}</div><span class="hmpg-continue-go"><i class="fa-solid fa-arrow-right"></i></span></div>
+        <div class="hmpg-continue-right"><div class="hmpg-continue-tools">${used.slice(0, 3).map((t) => `<img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" loading="lazy" decoding="async" />`).join("")}</div><span class="hmpg-continue-go"><i class="fa-solid fa-arrow-right"></i></span></div>
       </div>`;
     const card = container.querySelector("#hmpg-continue-btn");
     const open = () => window.spRouter?.navigate("room/workspace", { project: last.id }, { triggerEl: card });
@@ -529,9 +529,9 @@ function setupOmniSearch() {
 
     const parts = [];
     if (interests.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Interests</div>${interests.slice(0, 4).map((item) => `<button type="button" class="hmpg-sr-item" data-sr="interest::${esc(item.id)}"><span class="hmpg-sr-ico" style="color:${esc(item.accent || "#2563eb")};background:${esc(item.glow || "rgba(59,130,246,0.16)")}">${renderFontAwesomeIconHTML(item.icon)}</span><span class="hmpg-sr-main"><b>${esc(item.label)}</b><small>${esc(item.tagline || item.badge || "Explore interest")}</small></span><span class="hmpg-sr-tag">Explore</span></button>`).join("")}</div>`);
-    if (tools.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Tools</div>${tools.slice(0, 6).map((t) => `<button type="button" class="hmpg-sr-item" data-sr="tool::${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"/><span class="hmpg-sr-main"><b>${esc(t.name)}</b><small>${esc((t.categories || []).join(" • "))}</small></span><span class="hmpg-sr-tag">Launch</span></button>`).join("")}</div>`);
+    if (tools.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Tools</div>${tools.slice(0, 6).map((t) => `<button type="button" class="hmpg-sr-item" data-sr="tool::${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" loading="lazy" decoding="async" /><span class="hmpg-sr-main"><b>${esc(t.name)}</b><small>${esc((t.categories || []).join(" • "))}</small></span><span class="hmpg-sr-tag">Launch</span></button>`).join("")}</div>`);
     if (projs.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Projects &amp; Files</div>${projs.slice(0, 5).map(({ p, files }) => `<button type="button" class="hmpg-sr-item" data-sr="project::${esc(p.id)}"><span class="hmpg-sr-ico"><i class="fa-solid fa-folder-open"></i></span><span class="hmpg-sr-main"><b>${esc(p.name)}</b><small>${esc(files.length ? `File: ${files.map((f) => f.name).slice(0, 2).join(", ")}` : `${p.files?.length || 0} file(s)`)}</small></span><span class="hmpg-sr-tag">Room</span></button>`).join("")}</div>`);
-    if (cats.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Categories</div>${cats.slice(0, 4).map((c) => `<button type="button" class="hmpg-sr-item" data-sr="cat::${esc(c.id)}"><img src="${esc(c.src)}" alt="" class="is-round" onerror="this.style.display='none'"/><span class="hmpg-sr-main"><b>${esc(c.label)}</b><small>Filter tools (${esc(c.code)})</small></span><span class="hmpg-sr-tag">Filter</span></button>`).join("")}</div>`);
+    if (cats.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Categories</div>${cats.slice(0, 4).map((c) => `<button type="button" class="hmpg-sr-item" data-sr="cat::${esc(c.id)}"><img src="${esc(c.src)}" alt="" class="is-round" onerror="this.style.display='none'" loading="lazy" decoding="async" /><span class="hmpg-sr-main"><b>${esc(c.label)}</b><small>Filter tools (${esc(c.code)})</small></span><span class="hmpg-sr-tag">Filter</span></button>`).join("")}</div>`);
     panel.innerHTML = parts.length ? parts.join("") : `<div class="hmpg-sr-empty"><i class="fa-solid fa-magnifying-glass"></i> No matches for “${esc(raw)}”</div>`;
     panel.classList.add("is-open"); activeIdx = -1;
     panel.querySelectorAll("[data-sr]").forEach((btn) => btn.addEventListener("click", () => {
@@ -578,7 +578,7 @@ function syncProfileEverywhere() {
   const slot = document.getElementById("ftrr-profile-icon-slot");
   if (slot) {
     slot.innerHTML = profile.avatarDataUrl
-      ? `<img src="${esc(profile.avatarDataUrl)}" alt="Profile" class="ftrr-profile-thumb" />`
+      ? `<img src="${esc(profile.avatarDataUrl)}" alt="Profile" class="ftrr-profile-thumb"  loading="lazy" decoding="async" />`
       : `<span class="ftrr-profile-placeholder"><i class="fa-regular fa-user"></i></span>`;
   }
 }

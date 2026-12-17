@@ -1,7 +1,13 @@
 project_id = "wburofbjvlexogtyleto"
 
+[functions.sp-assistant]
+verify_jwt = true
+
+[functions.sp-flow-agent]
+verify_jwt = true
+
 [functions.sp-push]
 verify_jwt = false
 
-[functions.sp-flow-agent]
+[functions.audio-separate]
 verify_jwt = true
