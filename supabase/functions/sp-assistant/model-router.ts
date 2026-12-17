@@ -100,7 +100,7 @@ export function classifyAssistantRoute(input: {
   return {
     route: "fast",
     reason: "simple_factual_or_chat",
-    maxTokens: 480,
+    maxTokens: 1000,
     temperature: 0.45,
     concise: true
   };
