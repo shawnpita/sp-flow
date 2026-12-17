@@ -98,6 +98,12 @@ export async function signIn(email, password) {
   if (error) throw error;
   window.dispatchEvent(new CustomEvent("sp:profile-changed"));
 }
+export async function signUp(email, password) {
+  const { data, error } = await (await db()).auth.signUp({ email, password });
+  if (error) throw error;
+  window.dispatchEvent(new CustomEvent("sp:profile-changed"));
+  return data;
+}
 export function getFunctionEndpoint(functionName) {
   const cleanName = String(functionName || "").replace(/[^a-z0-9_-]/gi, "");
   return {
