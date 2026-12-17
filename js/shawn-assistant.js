@@ -1242,12 +1242,11 @@ function injectShawnStyles() {
     }
 
 
-    /* Keep the alien reply icon while restoring the original blue/cyan accent palette. */
+    /* Show the assistant alien as a clean, unframed image in chat replies. */
     #shawn-assistant-root .shawn-chat-messages .shawn-msg.assistant .shawn-msg-text::before {
       content:""; display:block; width:31px; height:31px; margin:0 0 7px;
-      border:1px solid rgba(125,211,252,.48); border-radius:10px;
-      background:rgba(8,18,30,.92) url("${SHAWN_AVATAR}") center/contain no-repeat;
-      box-shadow:0 0 14px rgba(56,189,248,.20);
+      border:0; border-radius:0; background:transparent url("${SHAWN_AVATAR}") center/contain no-repeat;
+      box-shadow:none;
     }
 
   `;
@@ -3264,17 +3263,41 @@ function ensureFlowPageStyles() {
     }
 
 
-    /* Retain the alien avatar frame and assistant reply icons; use Flow's original cyan/orange accents. */
+    /* Bare alien image in the Flow heading and assistant replies; no badge or frame. */
     .flow-ai-den-page .flow-avatar-frame {
-      width:64px;height:64px;flex-basis:64px;padding:2px;border:1px solid rgba(125,211,252,.62);border-radius:19px;
-      background:linear-gradient(145deg,rgba(56,189,248,.20),rgba(252,122,0,.16));
-      box-shadow:0 0 0 3px rgba(56,189,248,.06),0 8px 24px rgba(0,0,0,.30),0 0 24px rgba(56,189,248,.18);box-sizing:border-box;
+      position:relative;isolation:isolate;display:grid;place-items:center;
+      width:64px;height:64px;flex:0 0 64px;padding:0;overflow:visible;
+      border:0;border-radius:0;background:transparent;box-shadow:none;box-sizing:border-box;
     }
-    .flow-ai-den-page .flow-avatar-frame img { width:100%;height:100%;object-fit:contain;object-position:center;padding:0;transform:none;border-radius:13px; }
+    .flow-ai-den-page .flow-avatar-frame::before {
+      content:"";position:absolute;z-index:0;inset:-18px;border-radius:50%;pointer-events:none;
+      opacity:0;transform:scale(.72);filter:blur(9px);
+      background:radial-gradient(circle,rgba(56,189,248,.42) 0%,rgba(103,232,249,.25) 34%,rgba(252,122,0,.16) 56%,transparent 73%);
+      transition:opacity .28s ease,transform .35s ease;
+    }
+    .flow-ai-den-page .flow-ai-card.is-processing .flow-avatar-frame::before {
+      opacity:1;animation:flowAvatarGlowPulse 1.8s ease-in-out infinite;
+    }
+    .flow-ai-den-page .flow-ai-card.is-completing .flow-avatar-frame::before {
+      opacity:.42;transform:scale(1.04);
+    }
+    @keyframes flowAvatarGlowPulse {
+      0%,100% { opacity:.62;transform:scale(.86);filter:blur(8px); }
+      50% { opacity:1;transform:scale(1.12);filter:blur(13px); }
+    }
+    .flow-ai-den-page .flow-avatar-frame img {
+      position:relative;z-index:1;display:block;width:100%;height:100%;
+      object-fit:contain;object-position:center;padding:0;transform:none;
+      border:0;border-radius:0;background:transparent;box-shadow:none;
+    }
     .flow-ai-den-page .flow-chat-log .shawn-msg.assistant .shawn-msg-text::before,
     .flow-ai-den-page .flow-execution-log .shawn-msg.assistant .shawn-msg-text::before {
-      content:"";display:block;width:29px;height:29px;margin:0 0 8px;border:1px solid rgba(125,211,252,.50);border-radius:9px;
-      background:rgba(6,15,27,.92) url("${SHAWN_AVATAR}") center/contain no-repeat;box-shadow:0 0 16px rgba(56,189,248,.20);
+      content:"";display:block;width:29px;height:29px;margin:0 0 8px;
+      border:0;border-radius:0;background:transparent url("${SHAWN_AVATAR}") center/contain no-repeat;
+      box-shadow:none;
+    }
+    #shawn-assistant-root .shawn-chat-messages .shawn-msg.assistant .shawn-msg-text::before {
+      border:0;border-radius:0;background-color:transparent;box-shadow:none;
     }
 
   `;
