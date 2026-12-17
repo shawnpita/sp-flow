@@ -512,7 +512,7 @@ export async function requestGeneralAssistantReplyDetailed(messages, appContext 
         const errPayload = await response.json();
         detail = String(errPayload?.error || errPayload?.message || detail);
       } catch {
-        detail = "AI request failed (HTTP " + response.status + ").";
+        if (response.status !== 401) detail = "AI request failed (HTTP " + response.status + ").";
       }
       throw new Error(detail);
     }
@@ -3851,21 +3851,24 @@ export const devShawnChatRoute = {
 
     const requestFlowFileAction = async (action, payload) => {
       const client = await db();
-      const mode = await resolveFlowAIMode();
-      const { data, error } = await client.functions.invoke("sp-assistant", {
-        body: { mode, action, ...payload }
-      });
-      if (error) {
-        let detail = error.message || "The file could not be processed.";
+      const activeSession = await getFlowSession(client);
+      if (!activeSession?.access_token) {
+        throw new Error("Sign in to your member account to use cloud file processing.");
+      }
+      const body = { mode: await resolveFlowAIMode(), action, ...payload };
+      const { response } = await postFlowAssistantRequest(client, body, activeSession);
+      if (!response.ok) {
+        let detail = "The file could not be processed (HTTP " + response.status + ").";
         try {
-          const response = error.context;
-          if (response && typeof response.clone === "function") {
-            const result = await response.clone().json();
-            detail = String(result?.error || result?.message || detail);
-          }
-        } catch { /* Keep the original SDK error. */ }
+          const result = await response.json();
+          detail = String(result?.error || result?.message || detail);
+        } catch { /* retain the HTTP status */ }
+        if (response.status === 401) {
+          detail = "Your cloud member session expired. Open Profile → Full Flow AI access and sign in again.";
+        }
         throw new Error(detail);
       }
+      const data = await response.json().catch(() => ({}));
       if (!data?.ok) throw new Error(String(data?.error || "The file processor returned no result."));
       return data;
     };
