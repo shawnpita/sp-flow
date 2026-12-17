@@ -3279,3 +3279,64 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
 .pg-member-cloud-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .pg-member-cloud-access [hidden] { display:none !important; }
 .pg-member-cloud-note { margin:0 14px 12px; color:var(--ink-secondary); font-size:11px; line-height:1.5; }
+
+
+/* Route surfaces sit above the blurred home chrome unless a page explicitly keeps the header. */
+body.pg-open:not(.pg-keep-header) .pg-stack {
+  z-index:1100;
+}
+
+/* A compact glass surface on the header itself; no full-width blurred pseudo-layer. */
+.pg-page .pg-head {
+  position:relative;
+  isolation:isolate;
+  background:var(--glass-bg) !important;
+  border:1px solid var(--glass-border) !important;
+  border-bottom:1px solid var(--glass-border) !important;
+  border-radius:22px;
+  box-shadow:var(--glass-highlight),var(--glass-shadow) !important;
+  -webkit-backdrop-filter:var(--glass-blur) !important;
+  backdrop-filter:var(--glass-blur) !important;
+}
+.pg-page .pg-head::before {
+  content:none !important;
+  display:none !important;
+}
+.flow-ai-den-page .pg-head {
+  background:var(--glass-bg) !important;
+  border:1px solid var(--glass-border) !important;
+  border-radius:22px;
+  box-shadow:var(--glass-highlight),var(--glass-shadow) !important;
+  -webkit-backdrop-filter:var(--glass-blur) !important;
+  backdrop-filter:var(--glass-blur) !important;
+}
+.flow-ai-den-page .pg-head::before {
+  content:none !important;
+  display:none !important;
+}
+
+/* Blend each paired light/dark SVG into its own background color, not through an overlay. */
+.pg-profile-bg,
+.exp-hero-bg {
+  background-blend-mode:soft-light;
+  background-repeat:no-repeat;
+  transition:background-color 1.35s cubic-bezier(.22,1,.36,1),background-position 1.8s ease;
+}
+.hmpg-dark-mode .pg-profile-bg,
+.hmpg-dark-mode .exp-hero-bg {
+  background-blend-mode:screen;
+}
+.pg-page:has(.flow-ai-den-page) {
+  background-blend-mode:soft-light;
+  background-repeat:no-repeat;
+  background-position:center;
+  transition:background-color 1.35s cubic-bezier(.22,1,.36,1),background-position 1.8s ease;
+}
+.hmpg-dark-mode .pg-page:has(.flow-ai-den-page) {
+  background-blend-mode:screen;
+}
+@media (prefers-reduced-motion:reduce) {
+  .pg-profile-bg,.exp-hero-bg,.pg-page:has(.flow-ai-den-page) {
+    transition:none !important;
+  }
+}
