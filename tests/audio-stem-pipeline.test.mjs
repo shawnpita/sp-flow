@@ -14,6 +14,7 @@ import {
   validateStemCompletionManifest,
   getMissingStemNames,
   computeRtf,
+  summarizeLocalChunkProgress,
   createStemBenchmarkEntry,
   nextPollDelayMs,
   classifySeparationError,
@@ -37,6 +38,34 @@ test("model metadata clearly separates Fast Local SCNet from Hosted Studio Quali
   assert.equal(getSeparationModelMeta("htdemucs_6s").executionMode, "hosted");
   assert.equal(stemLabelsForModel("htdemucs_6s").piano, "Piano");
   assert.equal(stemKeyMap("htdemucs_6s").guitar, "backingVoice");
+});
+
+test("local SCNet progress reports segments, percentage, ETA and the active compute engine", () => {
+  const cpuProgress = summarizeLocalChunkProgress({
+    completedChunks: 1,
+    totalChunks: 26,
+    averageChunkMs: 12000,
+    executionProvider: "wasm",
+    wasmThreads: 1,
+  });
+  assert.deepEqual(cpuProgress, {
+    completed: 1,
+    total: 26,
+    percent: 4,
+    estimatedRemainingMs: 300000,
+    engine: "WebAssembly · 1 thread",
+  });
+
+  const gpuProgress = summarizeLocalChunkProgress({
+    completedChunks: 26,
+    totalChunks: 26,
+    averageChunkMs: 900,
+    executionProvider: "webgpu + wasm fallback",
+    wasmThreads: 4,
+  });
+  assert.equal(gpuProgress.percent, 100);
+  assert.equal(gpuProgress.estimatedRemainingMs, 0);
+  assert.equal(gpuProgress.engine, "WebGPU");
 });
 
 test("deterministic storage paths preserve userId/projectId/sourceId/model/stems/stem.wav layout", () => {
