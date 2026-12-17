@@ -196,7 +196,7 @@ const roomRoute = {
             <div class="pg-project-top"><div><h3 class="pg-project-name">${esc(p.name)}</h3><span class="pg-project-time">${formatRelativeTime(p.updatedAt)}</span></div>
               <button type="button" class="pg-ghost-danger" data-delete-project="${esc(p.id)}" aria-label="Delete project"><i class="fa-regular fa-trash-can"></i></button></div>
             ${p.notes ? `<p class="pg-project-notes">${esc(p.notes)}</p>` : ""}
-            <div class="pg-project-tools-row">${used.length ? used.map((t) => `<span class="pg-mini-tool-chip"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"/> ${esc(t.name)}</span>`).join("") : '<span class="pg-mini-tool-chip">General Workspace</span>'}</div>
+            <div class="pg-project-tools-row">${used.length ? used.map((t) => `<span class="pg-mini-tool-chip"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" loading="lazy" decoding="async" /> ${esc(t.name)}</span>`).join("") : '<span class="pg-mini-tool-chip">General Workspace</span>'}</div>
             <div class="pg-project-footer">
               <div class="pg-project-files-wrap"><span class="pg-file-count"><i class="fa-solid fa-folder-open"></i> ${fc} file${fc === 1 ? "" : "s"}</span>${(p.files || []).slice(0, 3).map((f) => `<span class="pg-file-mini"><i class="fa-regular fa-file"></i> ${esc(f.name)}</span>`).join("")}</div>
               <span class="pg-open-arrow">Open <i class="fa-solid fa-arrow-right"></i></span>
@@ -261,7 +261,7 @@ const roomCreateRoute = {
         <div class="pg-card pg-form-card">
           <label class="pg-label">1. Select Tool(s) for this Project <small style="font-weight:600;color:var(--ink-secondary)">(up to ${MAX_TOOLS_PER_PROJECT} stacked in order)</small></label>
           <p class="pg-hint">Tools run top-to-bottom so results from Tool 1 flow cleanly into Tool 2 and Tool 3.</p>
-          <div class="pg-tool-selector">${data.tools.map((t) => `<button type="button" class="pg-tool-chip-select ${t.id === pre ? "is-selected" : ""}" data-select-tool="${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"/><span>${esc(t.name)}</span><em class="pg-chip-code">${esc((t.categories || [])[0] || "GEN")}</em></button>`).join("")}</div>
+          <div class="pg-tool-selector">${data.tools.map((t) => `<button type="button" class="pg-tool-chip-select ${t.id === pre ? "is-selected" : ""}" data-select-tool="${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" loading="lazy" decoding="async" /><span>${esc(t.name)}</span><em class="pg-chip-code">${esc((t.categories || [])[0] || "GEN")}</em></button>`).join("")}</div>
         </div>
         <div class="pg-card pg-form-card">
           <label class="pg-label" for="pg-proj-name">2. Project Info</label>
@@ -1051,7 +1051,7 @@ const adminHomeRoute = {
         <div class="pg-admin-list">${draft.tools.map((tool, i) => {
           const isNew = isToolNew(tool), days = getToolNewDaysLeft(tool);
           const tCfg = normalizeToolPageConfig(tool, draft.taxonomy);
-          return `<div class="pg-card pg-admin-item"><img src="${esc(tool.src)}" alt="" class="pg-admin-thumb" onerror="this.style.display='none'"/>
+          return `<div class="pg-card pg-admin-item"><img src="${esc(tool.src)}" alt="" class="pg-admin-thumb" onerror="this.style.display='none'" loading="lazy" decoding="async" />
             <div class="pg-admin-item-info"><div class="pg-admin-item-head"><strong>${esc(tool.name)}</strong>${isNew ? `<span class="pg-new-pill">NEW • ${days}d left</span>` : `<span class="pg-muted-pill">${tool.hideNewBadge ? "NEW dismissed" : "Standard"}</span>`}<span class="pg-muted-pill">${esc(tCfg.previewPreset)}</span></div>
               <small class="pg-mono">#tool?id=${esc(tool.id)} → ${esc(tool.pageLink || "#room/create")}</small>
               <div style="margin-top:6px">${renderToolPillsHTML(tool, draft.taxonomy)}</div></div>
@@ -1238,7 +1238,7 @@ const adminHomeRoute = {
           <div class="pg-form-row-end"><button type="button" id="ah-c-add" class="pg-primary-btn"><i class="fa-solid fa-plus"></i> Add Category</button></div>
         </div>
         <h3 class="pg-h2" style="margin-top:18px">Categories (${draft.categories.length})</h3>
-        <div class="pg-admin-list">${draft.categories.map((c, i) => `<div class="pg-card pg-admin-item"><img src="${esc(c.src)}" alt="" class="pg-admin-thumb pg-round-thumb" onerror="this.style.display='none'"/><div class="pg-admin-item-info pg-two-col"><input class="pg-input" data-cl="${i}" value="${esc(c.label)}" /><input class="pg-input" data-cc="${i}" maxlength="4" value="${esc(c.code)}" /></div><div class="pg-admin-item-actions"><label class="pg-pill-btn">Image<input type="file" accept="image/*" data-ci="${i}" hidden /></label><button type="button" class="pg-ghost-danger" data-dc="${i}"><i class="fa-regular fa-trash-can"></i></button></div></div>`).join("")}</div>`;
+        <div class="pg-admin-list">${draft.categories.map((c, i) => `<div class="pg-card pg-admin-item"><img src="${esc(c.src)}" alt="" class="pg-admin-thumb pg-round-thumb" onerror="this.style.display='none'" loading="lazy" decoding="async" /><div class="pg-admin-item-info pg-two-col"><input class="pg-input" data-cl="${i}" value="${esc(c.label)}" /><input class="pg-input" data-cc="${i}" maxlength="4" value="${esc(c.code)}" /></div><div class="pg-admin-item-actions"><label class="pg-pill-btn">Image<input type="file" accept="image/*" data-ci="${i}" hidden /></label><button type="button" class="pg-ghost-danger" data-dc="${i}"><i class="fa-regular fa-trash-can"></i></button></div></div>`).join("")}</div>`;
 
       body.querySelector("#ah-c-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-c-img").value = await smartUploadImage(e.target.files[0]); showToast("Image ready"); } });
       body.querySelector("#ah-c-add")?.addEventListener("click", () => {
@@ -1261,7 +1261,7 @@ const adminHomeRoute = {
           <h3 class="pg-h3"><i class="fa-solid fa-thumbtack"></i> Pinned Slideshow Image</h3>
           <p class="pg-hint">Change the photo pinned at the top-right corner of the Home slideshow.</p>
           <div class="pg-admin-item" style="padding:10px 0 4px; background:transparent; border:none; box-shadow:none">
-            <img id="ah-pin-preview" src="${esc(resolveAsset(pinSrc))}" alt="Pinned preview" class="pg-admin-thumb" onerror="this.src='${esc(resolveAsset('/images/icon.jpeg'))}'" />
+            <img id="ah-pin-preview" src="${esc(resolveAsset(pinSrc))}" alt="Pinned preview" class="pg-admin-thumb" onerror="this.src='${esc(resolveAsset('/images/icon.jpeg'))}'"  loading="lazy" decoding="async" />
             <div class="pg-admin-item-info">
               <label class="pg-mini-label">Pinned Image URL or Path</label>
               <input id="ah-pin-url" class="pg-input" value="${esc(pinSrc)}" placeholder="/images/DESIGN _.jpg or https://..." />
@@ -1283,7 +1283,7 @@ const adminHomeRoute = {
         <h3 class="pg-h2" style="margin-top:18px">Slideshow (${draft.slideshow.length})</h3>
         <div class="pg-admin-list">${draft.slideshow.map((s, i) => {
           const c1 = s.cards?.[0] || { heading: "", text: "" }, c2 = s.cards?.[1] || { heading: "", text: "" };
-          return `<div class="pg-card pg-admin-item"><img src="${esc(s.src)}" alt="" class="pg-admin-thumb" onerror="this.style.display='none'"/><div class="pg-admin-item-info"><input class="pg-input" data-sa="${i}" value="${esc(s.alt)}" placeholder="Alt text" /><div class="pg-two-col"><input class="pg-input" data-sc="${i}-0-h" value="${esc(c1.heading)}" placeholder="Card 1 Heading" /><input class="pg-input" data-sc="${i}-0-t" value="${esc(c1.text)}" placeholder="Card 1 Text" /></div><div class="pg-two-col"><input class="pg-input" data-sc="${i}-1-h" value="${esc(c2.heading)}" placeholder="Card 2 Heading" /><input class="pg-input" data-sc="${i}-1-t" value="${esc(c2.text)}" placeholder="Card 2 Text" /></div></div><div class="pg-admin-item-actions"><label class="pg-pill-btn">Image<input type="file" accept="image/*" data-si="${i}" hidden /></label><button type="button" class="pg-ghost-danger" data-ds="${i}"><i class="fa-regular fa-trash-can"></i></button></div></div>`;
+          return `<div class="pg-card pg-admin-item"><img src="${esc(s.src)}" alt="" class="pg-admin-thumb" onerror="this.style.display='none'" loading="lazy" decoding="async" /><div class="pg-admin-item-info"><input class="pg-input" data-sa="${i}" value="${esc(s.alt)}" placeholder="Alt text" /><div class="pg-two-col"><input class="pg-input" data-sc="${i}-0-h" value="${esc(c1.heading)}" placeholder="Card 1 Heading" /><input class="pg-input" data-sc="${i}-0-t" value="${esc(c1.text)}" placeholder="Card 1 Text" /></div><div class="pg-two-col"><input class="pg-input" data-sc="${i}-1-h" value="${esc(c2.heading)}" placeholder="Card 2 Heading" /><input class="pg-input" data-sc="${i}-1-t" value="${esc(c2.text)}" placeholder="Card 2 Text" /></div></div><div class="pg-admin-item-actions"><label class="pg-pill-btn">Image<input type="file" accept="image/*" data-si="${i}" hidden /></label><button type="button" class="pg-ghost-danger" data-ds="${i}"><i class="fa-regular fa-trash-can"></i></button></div></div>`;
         }).join("")}</div>`;
 
       const pinUrl = body.querySelector("#ah-pin-url"), pinPrev = body.querySelector("#ah-pin-preview");
@@ -1344,7 +1344,7 @@ const adminHomeRoute = {
           <div class="pg-tool-suggest-row" style="margin-bottom:8px">
             ${assignedTools.length ? assignedTools.map((t, idx) => `
               <span class="pg-suggest-chip is-assigned">
-                <img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" />
+                <img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"  loading="lazy" decoding="async" />
                 <span>${esc(t.name)}</span>
                 ${idx > 0 ? `<button type="button" class="pg-icon-mini" style="width:18px;height:18px;border:none;background:rgba(255,255,255,0.2);color:#fff" data-int-tool-mv="${idx}:-1" title="Move left"><i class="fa-solid fa-chevron-left"></i></button>` : ""}
                 <button type="button" class="pg-icon-mini" style="width:18px;height:18px;border:none;background:rgba(255,255,255,0.2);color:#fff" data-int-tool-rm="${esc(t.id)}" title="Remove"><i class="fa-solid fa-xmark"></i></button>
@@ -1354,7 +1354,7 @@ const adminHomeRoute = {
           <div class="pg-tool-suggest-row" style="margin-top:6px">
             ${(recommended.length ? recommended : others.slice(0, 6)).map(({ tool, reason }) => `
               <button type="button" class="pg-suggest-chip${assignedSet.has(tool.id) ? " is-assigned" : ""}" data-int-tool-toggle="${esc(tool.id)}">
-                <img src="${esc(tool.src)}" alt="" onerror="this.style.display='none'" />
+                <img src="${esc(tool.src)}" alt="" onerror="this.style.display='none'"  loading="lazy" decoding="async" />
                 <span>${esc(tool.name)}</span>
                 ${recommended.length ? `<span class="pg-suggest-badge">${esc(reason)}</span>` : ""}
               </button>`).join("")}
@@ -1364,7 +1364,7 @@ const adminHomeRoute = {
             <div class="pg-tool-suggest-row" style="margin-top:6px">
               ${others.map(({ tool }) => `
                 <button type="button" class="pg-suggest-chip${assignedSet.has(tool.id) ? " is-assigned" : ""}" data-int-tool-toggle="${esc(tool.id)}">
-                  <img src="${esc(tool.src)}" alt="" onerror="this.style.display='none'" />
+                  <img src="${esc(tool.src)}" alt="" onerror="this.style.display='none'"  loading="lazy" decoding="async" />
                   <span>${esc(tool.name)}</span>
                 </button>`).join("")}
             </div>` : ""}
@@ -1460,7 +1460,7 @@ const adminHomeRoute = {
         <div class="pg-admin-list">
           ${draft.interests.map((item, i) => `
             <div class="pg-card pg-admin-item${i === intEditIdx ? " is-selected" : ""}">
-              <img src="${esc(item.image)}" alt="" class="pg-admin-thumb" onerror="this.style.display='none'" />
+              <img src="${esc(item.image)}" alt="" class="pg-admin-thumb" onerror="this.style.display='none'"  loading="lazy" decoding="async" />
               <div class="pg-admin-item-info">
                 <div class="pg-admin-item-head">
                   <span class="pg-swatch-dot" style="background:${esc(item.themeColors?.[intColorMode]?.accent || item.accent || "#3b82f6")}"></span>
@@ -1843,7 +1843,7 @@ const adminHomeRoute = {
                 ${sec.categoryCode === "PICKED" ? `
                   <label class="pg-mini-label">Pick Tools for this Section</label>
                   <div class="pg-tool-suggest-row" style="margin-top:6px">
-                    ${draft.tools.map((t) => `<button type="button" class="pg-suggest-chip${pickedToolSet.has(t.id) ? " is-assigned" : ""}" data-sec-tool="${si}:${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" /><span>${esc(t.name)}</span></button>`).join("")}
+                    ${draft.tools.map((t) => `<button type="button" class="pg-suggest-chip${pickedToolSet.has(t.id) ? " is-assigned" : ""}" data-sec-tool="${si}:${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'"  loading="lazy" decoding="async" /><span>${esc(t.name)}</span></button>`).join("")}
                   </div>` : ""}
               ` : sec.type === "spotlight" ? `
                 <div class="pg-two-col" style="margin-top:6px">
@@ -2076,7 +2076,7 @@ function renderInterestCardHTML(interest, allTools = []) {
       <div class="exp-card-shell">
         <span class="exp-card-spot" aria-hidden="true"><span class="exp-card-spot-glow"></span></span>
         <div class="exp-card-media" aria-hidden="true">
-          <img src="${esc(cardImg)}" alt="" decoding="async" onerror="this.parentElement.style.display='none'" />
+          <img src="${esc(cardImg)}" alt="" decoding="async" onerror="this.parentElement.style.display='none'"  loading="lazy" decoding="async" />
         </div>
         <div class="exp-card-logo" aria-hidden="true">
           <span class="exp-card-circle c1"></span>
@@ -2096,7 +2096,7 @@ function renderInterestCardHTML(interest, allTools = []) {
         </div>
         <div class="exp-interest-foot">
           <div class="exp-interest-tools-mini">
-            ${relTools.slice(0, 3).map((t) => `<button type="button" class="exp-tool-disc" data-open-tool="${esc(t.id)}" title="${esc(t.name)}" aria-label="Open ${esc(t.name)}"><img src="${esc(t.src)}" alt="${esc(t.name)}" decoding="async" onerror="this.parentElement.style.display='none'" /></button>`).join("")}
+            ${relTools.slice(0, 3).map((t) => `<button type="button" class="exp-tool-disc" data-open-tool="${esc(t.id)}" title="${esc(t.name)}" aria-label="Open ${esc(t.name)}"><img src="${esc(t.src)}" alt="${esc(t.name)}" decoding="async" onerror="this.parentElement.style.display='none'"  loading="lazy" decoding="async" /></button>`).join("")}
             <span class="exp-interest-tool-count">${relTools.length} tool${relTools.length === 1 ? "" : "s"}</span>
           </div>
           <button type="button" class="exp-interest-go">Open <i class="fa-solid fa-chevron-right exp-go-ico" aria-hidden="true"></i></button>
@@ -2584,7 +2584,7 @@ function renderExploreBelowSectionHTML(sec, data) {
     return `
       <section class="exp-below-section" style="${styleAttr}">
         <div class="exp-below-spotlight">
-          <div class="exp-spotlight-media"><img src="${esc(resolveAsset(sec.image || "/images/DESIGN _.jpg"))}" alt="${esc(sec.title)}" onerror="this.style.display='none'" /></div>
+          <div class="exp-spotlight-media"><img src="${esc(resolveAsset(sec.image || "/images/DESIGN _.jpg"))}" alt="${esc(sec.title)}" onerror="this.style.display='none'"  loading="lazy" decoding="async" /></div>
           <div class="exp-spotlight-copy">
             <h3>${esc(sec.title || "Studio Spotlight")}</h3>
             <p>${esc(sec.subtitle || "")}</p>
@@ -2644,7 +2644,7 @@ const exploreRoute = {
         const catSrc = esc(resolveAsset(cat.src));
         return `<button type="button" class="hmpg-category-item${cat.id === activeExploreCat ? " is-active" : ""}" data-exp-cat="${esc(cat.id)}">
           <div class="hmpg-cat-bg-layer" aria-hidden="true"><img class="hmpg-cat-bg-img" src="${catSrc}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" /><div class="hmpg-cat-bg-overlay"></div></div>
-          <div class="hmpg-cat-content"><img class="hmpg-category-image" src="${catSrc}" alt="${esc(cat.label)}" onerror="this.style.display='none'" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span></div>
+          <div class="hmpg-cat-content"><img class="hmpg-category-image" src="${catSrc}" alt="${esc(cat.label)}" onerror="this.style.display='none'"  loading="lazy" decoding="async" /><span class="hmpg-category-label">${esc(cat.label)}</span><span class="hmpg-cat-code-tag">${esc(cat.code || "")}</span></div>
         </button>`;
       })
     ].join("");
@@ -2894,7 +2894,7 @@ const exploreSavedRoute = {
           <div class="pg-sec-head"><h2 class="pg-h2">Saved Categories</h2><span class="pg-count-badge">${savedCats.length}</span></div>
           <div class="pg-card pg-list">${savedCats.map((c) => `
             <div class="pg-row">
-              <img src="${esc(c.src)}" alt="" class="pg-ico" style="object-fit:cover" onerror="this.style.display='none'" />
+              <img src="${esc(c.src)}" alt="" class="pg-ico" style="object-fit:cover" onerror="this.style.display='none'"  loading="lazy" decoding="async" />
               <div class="pg-grow"><b>${esc(c.label)}</b><small>${esc(c.code || "Resource")}</small></div>
               <button type="button" class="pg-icon-mini is-danger" data-unsave-cat="${esc(c.id)}" aria-label="Remove"><i class="fa-solid fa-xmark"></i></button>
             </div>`).join("")}</div>
