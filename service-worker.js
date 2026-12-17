@@ -1,6 +1,7 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
-const CACHE_NAME = "sp-flow-v35";
+const CACHE_NAME = "sp-flow-v36";
+const MEDIA_CACHE_NAME = "sp-flow-media-v1";
 
 // Derive the GitHub Pages project root from this file's own URL.
 const BASE = new URL("./", self.location.href).href;
@@ -72,7 +73,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys
-      .filter((key) => key.startsWith("sp-flow-") && key !== CACHE_NAME)
+      .filter((key) => key.startsWith("sp-flow-") && key !== CACHE_NAME && key !== MEDIA_CACHE_NAME)
       .map((key) => caches.delete(key)));
     await self.clients.claim();
   })());
@@ -124,6 +125,32 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+
+  // Cache public image objects from our images bucket only. Database, Auth and
+  // Edge Function requests remain network-only. This cache survives app-shell updates.
+  const isPublicMediaImage =
+    url.hostname === "wburofbjvlexogtyleto.supabase.co" &&
+    url.pathname.startsWith("/storage/v1/object/public/images/") &&
+    /\.(?:avif|gif|jpe?g|png|webp|svg)$/i.test(url.pathname);
+
+  if (isPublicMediaImage) {
+    event.respondWith((async () => {
+      const cache = await caches.open(MEDIA_CACHE_NAME);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      try {
+        const response = await fetch(request);
+        if (response && (response.ok || response.type === "opaque")) {
+          // Await the write so the worker cannot stop before the first image is saved.
+          await cache.put(request, response.clone()).catch(() => {});
+        }
+        return response;
+      } catch {
+        return (await cache.match(request)) || Response.error();
+      }
+    })());
+    return;
+  }
 
   // Never cache Supabase API calls or authentication responses.
   if (url.hostname.includes("supabase.co")) return;
