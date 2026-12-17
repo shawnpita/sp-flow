@@ -3167,12 +3167,28 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
 
 /* All routed page headers are transparent and have no horizontal divider. */
 .pg-page .pg-head {
+  position:relative;
+  isolation:isolate;
   background:transparent !important;
   border:0 !important;
   border-bottom:0 !important;
   box-shadow:none !important;
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
+}
+.pg-page .pg-head::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:-18px -16px -18px;
+  pointer-events:none;
+  background:linear-gradient(
+    180deg,
+    var(--app-chrome-tint) 0%,
+    color-mix(in srgb,var(--app-chrome-tint) 60%,var(--page-bg)) 42%,
+    color-mix(in srgb,var(--page-bg) 40%,transparent) 76%,
+    transparent 100%
+  );
 }
 .pg-page .pg-head::after { content:none !important; display:none !important; border:0 !important; box-shadow:none !important; }
 /* Flow header blends incoming content into the page tone without backdrop blur. */
