@@ -598,7 +598,8 @@ input:checked + .hmpg-slider:before { transform: translateX(26px); }
 
 /* MOBILE-ONLY HEADER CLEANUP + SLIDESHOW CARD OVERFLOW (NOT DESKTOP/TABLET) */
 @media screen and (max-width: 767px) {
-  .hmpg-header { gap: 8px; padding: 6px 8px 6px 14px; }
+  .hmpg-header { gap: 8px; padding: 6px 8px 6px 9px; }
+  .hmpg-header-title { margin-left:-5px; }
   .hmpg-sp-wordmark { font-size: 20px; letter-spacing: -0.065em; }
   .hmpg-sp-flow { display: none; }
   .hmpg-search-container { max-width: none; }
@@ -950,25 +951,18 @@ body.pg-keep-header:has(.hmpg-header)::before {
     transparent 100%
   );
 }
-/* Top navigation floats over the page: no border line, glass slab or backdrop blur. */
+/* Keep the original compact glass header. The separate top tint is only a color wash, never a second blur surface. */
 .hmpg-header {
-  background:transparent !important;
-  border:0 !important;
-  box-shadow:none !important;
-  -webkit-backdrop-filter:none !important;
-  backdrop-filter:none !important;
+  background:var(--glass-bg) !important;
+  border:1px solid var(--glass-border) !important;
+  box-shadow:var(--glass-highlight),var(--glass-shadow) !important;
+  -webkit-backdrop-filter:var(--glass-blur) !important;
+  backdrop-filter:var(--glass-blur) !important;
 }
 body:not(.pg-open):has(.hmpg-header)::before,
 body.pg-keep-header:has(.hmpg-header)::before {
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
-  background:linear-gradient(
-    180deg,
-    var(--app-chrome-tint) 0%,
-    color-mix(in srgb,var(--app-chrome-tint) 64%,transparent) 38%,
-    color-mix(in srgb,var(--app-chrome-tint) 20%,transparent) 72%,
-    transparent 100%
-  );
 }
 html, body { overscroll-behavior-y: auto; }
 
