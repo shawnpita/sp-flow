@@ -3361,7 +3361,7 @@ function ensureFlowPageStyles() {
         padding-bottom:calc(var(--flow-dock-height,130px) + 24px + env(safe-area-inset-bottom)) !important;
       }
       .flow-ai-den-page.is-keyboard-open .flow-chat-layout {
-        padding-bottom:calc(var(--flow-dock-height,130px) + 210px + env(safe-area-inset-bottom)) !important;
+        padding-bottom:0 !important;
       }
     }
 
