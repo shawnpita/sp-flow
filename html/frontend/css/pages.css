@@ -3255,3 +3255,11 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
     padding-right:12px !important;
   }
 }
+
+/* Member cloud-account controls on the Profile page. */
+.pg-member-cloud-access { gap:10px; }
+.pg-member-cloud-form { display:grid; gap:9px; padding:10px 14px 12px; }
+.pg-member-cloud-form .pg-input { width:100%; min-width:0; }
+.pg-member-cloud-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.pg-member-cloud-access [hidden] { display:none !important; }
+.pg-member-cloud-note { margin:0 14px 12px; color:var(--ink-secondary); font-size:11px; line-height:1.5; }
