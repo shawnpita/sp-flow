@@ -65,7 +65,8 @@ async function refreshFlowSession(client) {
 
 async function getFlowSession(client = null) {
   const supabase = client || await db();
-  const active = await session();
+  let active = null;
+  try { active = await session(); } catch { /* Attempt refresh below when a stored token exists. */ }
   if (active?.access_token) return active;
   return refreshFlowSession(supabase);
 }
