@@ -3317,54 +3317,169 @@ function ensureFlowPageStyles() {
       background:var(--ink-primary);color:var(--page-bg);font:700 10px "Inter",Arial,sans-serif;
     }
 
-    /* Mobile: the page itself scrolls; the composer stays docked and the log keeps its own scroll. */
+    /* Mobile Flow: lock the route viewport. Only the chat content, composer and research sheet move. */
+    .flow-research-lift-handle { display:none; }
     @media (max-width:640px) {
       body:has(.flow-ai-den-page) {
-        position:fixed !important;inset:0 !important;width:100vw !important;
-        height:100dvh !important;overflow:hidden !important;
-        overscroll-behavior:none;touch-action:pan-y pinch-zoom;
+        position:fixed !important; inset:0 !important; width:100vw !important;
+        height:var(--flow-layout-height,100dvh) !important; overflow:hidden !important;
+        overscroll-behavior:none;
       }
       .pg-page:has(.flow-ai-den-page) {
-        position:fixed !important;inset:0 !important;width:100vw !important;
-        height:100dvh !important;max-height:100dvh !important;min-height:0 !important;
-        margin:0 !important;padding:0 !important;
-        overflow-x:hidden !important;overflow-y:auto !important;
-        -webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
-        touch-action:pan-y pinch-zoom;
+        position:fixed !important; inset:0 !important; width:100vw !important;
+        height:var(--flow-layout-height,100dvh) !important; min-height:0 !important;
+        margin:0 !important; padding:0 !important; overflow:hidden !important;
+        overscroll-behavior:none;
       }
       .pg-page:has(.flow-ai-den-page) .pg-inner {
-        width:100% !important;height:auto !important;min-height:100% !important;
-        max-width:none !important;margin:0 !important;padding:0 !important;
+        width:100% !important; height:100% !important; min-height:0 !important;
+        max-width:none !important; margin:0 !important; padding:0 !important;
         overflow:visible !important;
       }
       .flow-ai-den-page {
-        width:100vw !important;height:auto !important;min-height:100% !important;
-        margin:0 !important;overflow:visible !important;
-        display:flex !important;flex-direction:column !important;
+        position:relative !important; width:100vw !important;
+        height:var(--flow-layout-height,100dvh) !important; min-height:0 !important;
+        margin:0 !important; overflow:hidden !important;
+        display:flex !important; flex-direction:column !important;
+      }
+      .flow-ai-den-page .pg-head {
+        flex:0 0 auto !important; min-height:56px; margin:0 8px 8px !important;
+        padding:max(7px,env(safe-area-inset-top)) 12px 8px !important;
       }
       .flow-ai-den-page .flow-chat-section {
-        flex:0 0 auto !important;width:100vw !important;height:auto !important;
-        min-height:0 !important;max-height:none !important;margin:0 !important;
-        overflow-x:auto !important;overflow-y:visible !important;
-        -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
-        padding:0 0 calc(150px + env(safe-area-inset-bottom)) !important;
-        touch-action:pan-y pan-x pinch-zoom;
+        flex:1 1 auto !important; width:100vw !important; height:auto !important;
+        min-height:0 !important; max-height:none !important; margin:0 !important;
+        padding:0 0 calc(var(--flow-dock-height,130px) + 28px + env(safe-area-inset-bottom)) !important;
+        overflow-x:hidden !important; overflow-y:auto !important;
+        -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+        touch-action:pan-y pinch-zoom;
       }
       .flow-ai-den-page .flow-chat-layout {
-        width:100vw !important;min-width:100vw !important;max-width:100vw !important;
-        height:auto !important;min-height:0 !important;padding-bottom:0 !important;
+        display:flex !important; flex-direction:column !important; align-items:stretch !important;
+        gap:12px !important; width:100vw !important; min-width:100vw !important;
+        max-width:100vw !important; height:auto !important; min-height:100% !important;
+        margin:0 !important; padding:0 0 18px !important; box-sizing:border-box;
+      }
+      .flow-ai-den-page .flow-linked-rail {
+        flex:0 0 auto !important; width:100vw !important; min-width:100vw !important;
+        padding:0 12px !important; box-sizing:border-box;
+      }
+      .flow-ai-den-page .flow-ai-card,
+      .flow-ai-den-page .flow-execution-map,
+      .flow-ai-den-page .flow-code-viewport {
+        width:100vw !important; min-width:100vw !important; max-width:100vw !important;
+        margin-left:0 !important; margin-right:0 !important; box-sizing:border-box;
       }
       .flow-ai-den-page .flow-ai-card {
         flex:0 0 auto !important;
-        height:clamp(280px,calc(100dvh - 390px),430px) !important;
-        min-height:280px !important;max-height:none !important;
+        height:clamp(260px,calc(var(--flow-visual-height,100dvh) - 405px),430px) !important;
+        min-height:260px !important; max-height:none !important;
+        border-radius:0 0 24px 24px; border-left:0; border-right:0;
+      }
+      .flow-ai-den-page .flow-ai-card-content { padding:12px !important; }
+      .flow-ai-den-page .flow-chat-log {
+        min-height:0 !important; max-height:none !important;
+        padding:12px !important; border-radius:18px !important;
+        overflow-y:auto !important; overscroll-behavior:contain;
+      }
+      .flow-ai-den-page .flow-execution-map { margin:14px 0 20px !important; gap:12px; }
+      .flow-ai-den-page .flow-execution-card { width:100%; padding:12px; border-radius:20px; }
+      .flow-ai-den-page .flow-execution-log { padding:11px; border-radius:18px; }
+      .flow-ai-den-page .flow-code-viewport { height:clamp(280px,52dvh,430px); }
+      .flow-ai-den-page .flow-research-cable { display:none !important; }
+
+      .flow-ai-den-page .flow-prompt-dock {
+        position:fixed !important; z-index:500 !important; left:50% !important;
+        bottom:calc(6px + env(safe-area-inset-bottom,0px)) !important;
+        width:calc(100vw - 16px) !important; max-width:calc(100vw - 16px) !important;
+        min-width:0 !important; margin:0 !important; transform:translateX(-50%) !important;
+        box-sizing:border-box;
+      }
+      .flow-ai-den-page .flow-prompt-dock .flow-composer {
+        display:flex; flex-direction:column; gap:7px; width:100%; box-sizing:border-box;
+        padding:9px !important; border-radius:20px;
+      }
+      .flow-ai-den-page .flow-prompt-dock .flow-mode-controls {
+        display:flex; flex-wrap:nowrap; width:100%; gap:6px; margin:0 0 1px;
+        overflow-x:auto; overflow-y:hidden; padding:1px 1px 5px;
+        scrollbar-width:none; -webkit-overflow-scrolling:touch;
+      }
+      .flow-ai-den-page .flow-prompt-dock .flow-mode-controls::-webkit-scrollbar { display:none; }
+      .flow-ai-den-page .flow-prompt-dock .flow-mode-btn {
+        flex:0 0 auto; min-height:30px; padding:6px 9px; font-size:9.5px;
+      }
+      .flow-ai-den-page .flow-prompt-dock .flow-input-row { display:flex; flex-wrap:nowrap; width:100%; gap:7px; }
+      .flow-ai-den-page .flow-prompt-dock .flow-attach-btn { flex:0 0 36px; width:36px; height:36px; }
+      .flow-ai-den-page .flow-prompt-dock .flow-input {
+        flex:1 1 0; min-width:0; width:0; padding:10px 12px; font-size:16px;
+      }
+      .flow-ai-den-page .flow-prompt-dock .flow-push-btn {
+        flex:0 0 auto; min-width:58px; min-height:38px; padding:0 12px;
+      }
+      .flow-ai-den-page .flow-prompt-dock .flow-mode-hint,
+      .flow-ai-den-page .flow-prompt-dock .flow-processing-status { margin:0; font-size:9px; }
+      .flow-ai-den-page.is-keyboard-open .flow-prompt-dock {
+        bottom:calc(var(--flow-keyboard-offset,0px) + 8px + env(safe-area-inset-bottom,0px)) !important;
       }
       .flow-ai-den-page.is-keyboard-open .flow-chat-section {
-        height:auto !important;max-height:none !important;overflow-y:visible !important;
-        padding-bottom:calc(var(--flow-dock-height,130px) + 24px + env(safe-area-inset-bottom)) !important;
+        padding-bottom:calc(var(--flow-dock-height,130px) + 22px + env(safe-area-inset-bottom)) !important;
       }
-      .flow-ai-den-page.is-keyboard-open .flow-chat-layout {
-        padding-bottom:0 !important;
+
+      /* Live search is a floating sheet: it moves independently while the chat page stays locked. */
+      .flow-ai-den-page .flow-research-viewport {
+        position:fixed !important; z-index:480 !important;
+        left:8px !important; right:8px !important;
+        bottom:calc(var(--flow-dock-height,130px) + var(--flow-keyboard-offset,0px) + 16px + env(safe-area-inset-bottom,0px)) !important;
+        width:auto !important; min-width:0 !important; max-width:none !important;
+        height:min(56dvh,460px) !important; min-height:190px !important;
+        max-height:calc(var(--flow-visual-height,100dvh) - 120px) !important;
+        margin:0 !important; border-radius:24px !important;
+        overflow:hidden !important; opacity:1;
+        box-shadow:0 22px 60px rgba(2,8,18,.28),inset 0 1px 0 rgba(255,255,255,.20);
+        transition:height .34s cubic-bezier(.2,.8,.2,1),bottom .22s ease,opacity .3s ease;
+        animation:flowResearchLift .42s cubic-bezier(.16,1,.3,1) both;
+      }
+      .flow-ai-den-page .flow-research-viewport[hidden] { display:none !important; }
+      .flow-ai-den-page .flow-research-viewport.is-expanded {
+        height:calc(var(--flow-visual-height,100dvh) - var(--flow-dock-height,130px) - 74px - env(safe-area-inset-bottom,0px)) !important;
+      }
+      .flow-ai-den-page .flow-research-viewport.is-collapsed {
+        height:66px !important; min-height:66px !important;
+      }
+      .flow-ai-den-page .flow-research-lift-handle {
+        display:flex; align-items:center; justify-content:center;
+        flex:0 0 18px; width:100%; height:18px; padding:0;
+        border:0; background:transparent; color:var(--ink-secondary);
+        cursor:grab; touch-action:none; user-select:none;
+      }
+      .flow-ai-den-page .flow-research-lift-handle::before {
+        content:""; display:block; width:42px; height:4px; border-radius:999px;
+        background:rgba(100,116,139,.42);
+        box-shadow:0 1px 2px rgba(15,23,42,.12);
+      }
+      .hmpg-dark-mode .flow-ai-den-page .flow-research-lift-handle::before {
+        background:rgba(226,232,240,.36);
+      }
+      .flow-ai-den-page .flow-research-head {
+        flex:0 0 auto; gap:8px; padding:8px 12px 10px;
+      }
+      .flow-ai-den-page .flow-research-title strong { font-size:12px; }
+      .flow-ai-den-page .flow-research-title small {
+        display:block; max-width:52vw; overflow:hidden;
+        text-overflow:ellipsis; white-space:nowrap;
+      }
+      .flow-ai-den-page .flow-research-head-actions { gap:5px; }
+      .flow-ai-den-page .flow-research-count { padding:4px 7px; font-size:8px; }
+      .flow-ai-den-page .flow-research-refresh { min-height:27px; padding:0 8px; font-size:8.5px; }
+      .flow-ai-den-page .flow-research-refresh span { display:none; }
+      .flow-ai-den-page .flow-research-results {
+        flex:1 1 auto; min-height:0; overflow-y:auto;
+        padding:10px; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+      }
+      .flow-ai-den-page .flow-research-note { flex:0 0 auto; }
+      @keyframes flowResearchLift {
+        from { opacity:0; transform:translateY(22px) scale(.985); }
+        to { opacity:1; transform:translateY(0) scale(1); }
       }
     }
 
@@ -3734,8 +3849,20 @@ export const devShawnChatRoute = {
       promptDock.id = "flow-prompt-dock";
       composer.parentElement?.removeChild(composer);
       promptDock.appendChild(composer);
-      flowCard?.after(promptDock);
     }
+    // Keep fixed controls outside the horizontally scrolling chat layout on phones.
+    // This prevents WebKit from treating the dock as part of a transformed/overflowing grid.
+    const syncFlowOverlayPlacement = () => {
+      const mobile = window.matchMedia("(max-width:640px)").matches;
+      if (mobile) {
+        if (promptDock && promptDock.parentElement !== flowPageRoot) flowPageRoot?.appendChild(promptDock);
+        if (researchViewport && researchViewport.parentElement !== flowPageRoot) flowPageRoot?.appendChild(researchViewport);
+      } else {
+        if (promptDock && promptDock.parentElement !== flowLayout) flowCard?.after(promptDock);
+        if (researchViewport && researchViewport.parentElement !== flowLayout) researchCable?.after(researchViewport);
+      }
+    };
+    syncFlowOverlayPlacement();
     const modeHint = page.querySelector("#flow-mode-hint");
     const processingStatus = page.querySelector("#flow-processing-status");
     const historyMenu = page.querySelector("#flow-history-menu");
@@ -4525,6 +4652,15 @@ export const devShawnChatRoute = {
       link.textContent = label;
       return link;
     };
+    let researchPanelExpanded = false;
+    let researchPanelCollapsed = false;
+    let researchDragStartY = null;
+    const setResearchPanelMode = (mode) => {
+      researchPanelExpanded = mode === "expanded";
+      researchPanelCollapsed = mode === "collapsed";
+      researchViewport?.classList.toggle("is-expanded", researchPanelExpanded);
+      researchViewport?.classList.toggle("is-collapsed", researchPanelCollapsed);
+    };
     const renderResearchWorkspace = (state = null) => {
       if (!researchViewport) return;
       researchViewport.replaceChildren();
@@ -4532,7 +4668,39 @@ export const devShawnChatRoute = {
       researchViewport.hidden = !visible;
       if (researchCable) researchCable.hidden = !visible;
       flowLayout?.classList.toggle("has-research", visible);
-      if (!visible) return;
+      if (!visible) {
+        researchDragStartY = null;
+        setResearchPanelMode("normal");
+        return;
+      }
+
+      const liftHandle = document.createElement("div");
+      liftHandle.className = "flow-research-lift-handle";
+      liftHandle.setAttribute("role", "button");
+      liftHandle.setAttribute("tabindex", "0");
+      liftHandle.setAttribute("aria-label", "Lift or lower the research workspace");
+      liftHandle.setAttribute("aria-expanded", String(researchPanelExpanded));
+      liftHandle.title = "Swipe up to expand or down to tuck away";
+      liftHandle.addEventListener("pointerdown", (event) => {
+        researchDragStartY = event.clientY;
+        try { liftHandle.setPointerCapture(event.pointerId); } catch {}
+      });
+      liftHandle.addEventListener("pointerup", (event) => {
+        if (researchDragStartY === null) return;
+        const distance = event.clientY - researchDragStartY;
+        researchDragStartY = null;
+        if (distance < -22) setResearchPanelMode("expanded");
+        else if (distance > 22) setResearchPanelMode("collapsed");
+        else setResearchPanelMode(researchPanelExpanded ? "normal" : "expanded");
+        liftHandle.setAttribute("aria-expanded", String(researchPanelExpanded));
+      });
+      liftHandle.addEventListener("pointercancel", () => { researchDragStartY = null; });
+      liftHandle.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        setResearchPanelMode(researchPanelExpanded ? "normal" : "expanded");
+        liftHandle.setAttribute("aria-expanded", String(researchPanelExpanded));
+      });
 
       const header = document.createElement("div");
       header.className = "flow-research-head";
@@ -4867,7 +5035,7 @@ export const devShawnChatRoute = {
           : "No source records were returned for this request.");
         results.appendChild(empty);
       }
-      researchViewport.appendChild(header);
+      researchViewport.append(liftHandle, header);
       if (planDetails) researchViewport.appendChild(planDetails);
       researchViewport.append(status, results);
       if (state.note) {
@@ -6483,6 +6651,7 @@ export const devShawnChatRoute = {
       flowPageRoot.style.setProperty("--flow-dock-height", (promptDock?.getBoundingClientRect().height || 130) + "px");
     };
     const onResize = () => {
+      syncFlowOverlayPlacement();
       syncKeyboardDock();
       scheduleCableSync();
       scheduleResearchCableSync();
