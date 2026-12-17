@@ -34,7 +34,7 @@ test("classifyAssistantRoute keeps simple questions, greetings, definitions, and
   });
   assert.equal(maxVerstappen.route, "fast");
   assert.equal(maxVerstappen.concise, true);
-  assert.ok(maxVerstappen.maxTokens <= 512);
+  assert.equal(maxVerstappen.maxTokens, 1000);
 
   const greeting = classifyAssistantRoute({
     messages: [{ role: "user", content: "hey!" }],
