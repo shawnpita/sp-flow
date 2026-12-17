@@ -25,7 +25,7 @@ function makeMemoryStorage() {
   };
 }
 
-test("classifyAssistantRoute keeps simple questions, greetings, definitions, and short follow-ups on the fast route", () => {
+test("classifyAssistantRoute keeps direct lookups fast and sends explanations and planning to advanced", () => {
   const defaultFlowUi = { deepThink: true, webResearch: true, workWithInApp: false, flowState: false, innovate: false };
 
   const maxVerstappen = classifyAssistantRoute({
