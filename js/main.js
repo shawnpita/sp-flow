@@ -15,6 +15,7 @@ let driftRaf = null, userInteractingUntil = 0, driftBaseScroll = 0, driftStartTi
 const SLIDE_INTERVAL_MS = 5500, prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function setupImageLoadingSkeletons() {
+  try { navigator.storage?.persist?.().catch(() => {}); } catch { /* Persistent storage is optional. */ }
   const mark = (img, state) => {
     if (!(img instanceof HTMLImageElement)) return;
     img.classList.remove("hmpg-img-loading", "hmpg-img-ready", "hmpg-img-failed");
