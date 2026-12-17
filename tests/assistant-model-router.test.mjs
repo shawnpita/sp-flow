@@ -4,7 +4,7 @@ import { classifyAssistantRoute, isCodeGenerationPrompt } from "../supabase/func
 
 const messages = (content) => [{ role: "user", content }];
 
-test("simple chat is routed to the lightweight fast model", () => {
+test("simple chat is routed to the fast route", () => {
   const route = classifyAssistantRoute({ messages: messages("hey, how are you?") });
   assert.equal(route.route, "fast");
   assert.equal(route.reason, "simple_factual_or_chat");
@@ -37,7 +37,7 @@ test("software implementation requests use the dedicated coding model", () => {
 test("short explanations and open-ended requests use the advanced route", () => {
   const explanation = classifyAssistantRoute({
     messages: messages("How does an audio compressor work?"),
-    flowOptions: { deepThink: true }
+    flowOptions: { deepThink: false }
   });
   assert.equal(explanation.route, "advanced");
 
