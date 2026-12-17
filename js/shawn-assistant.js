@@ -508,11 +508,13 @@ export async function requestGeneralAssistantReplyDetailed(messages, appContext 
       let detail = response.status === 401
         ? "Your cloud member session is not valid. Open Profile → Full Flow AI access and sign in again."
         : "The AI request failed.";
-      try {
-        const errPayload = await response.json();
-        detail = String(errPayload?.error || errPayload?.message || detail);
-      } catch {
-        if (response.status !== 401) detail = "AI request failed (HTTP " + response.status + ").";
+      if (response.status !== 401) {
+        try {
+          const errPayload = await response.json();
+          detail = String(errPayload?.error || errPayload?.message || detail);
+        } catch {
+          detail = "AI request failed (HTTP " + response.status + ").";
+        }
       }
       throw new Error(detail);
     }
