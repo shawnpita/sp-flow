@@ -272,6 +272,37 @@ export function computeRtf(totalMs, sourceDurationSec) {
   return Number((ms / 1000 / dur).toFixed(4));
 }
 
+export function summarizeLocalChunkProgress({
+  completedChunks = 0,
+  totalChunks = 1,
+  averageChunkMs = 0,
+  executionProvider = "wasm",
+  wasmThreads = 1,
+} = {}) {
+  const parsedTotal = Number(totalChunks);
+  const total = Number.isFinite(parsedTotal) ? Math.max(1, Math.floor(parsedTotal)) : 1;
+  const parsedCompleted = Number(completedChunks);
+  const completed = Number.isFinite(parsedCompleted)
+    ? Math.min(total, Math.max(0, Math.floor(parsedCompleted)))
+    : 0;
+  const parsedAverage = Number(averageChunkMs);
+  const average = Number.isFinite(parsedAverage) ? Math.max(0, parsedAverage) : 0;
+  const parsedThreads = Number(wasmThreads);
+  const threads = Number.isFinite(parsedThreads) ? Math.max(1, Math.floor(parsedThreads)) : 1;
+  const provider = String(executionProvider || "wasm");
+  const engine = /webgpu/i.test(provider)
+    ? "WebGPU"
+    : `WebAssembly · ${threads} thread${threads === 1 ? "" : "s"}`;
+
+  return {
+    completed,
+    total,
+    percent: Math.round((completed / total) * 100),
+    estimatedRemainingMs: Math.ceil(average * (total - completed)),
+    engine,
+  };
+}
+
 export function detectBrowserExecutionInfo(env = globalThis) {
   const nav = env?.navigator || {};
   const hasWebGPU = Boolean(nav?.gpu);
