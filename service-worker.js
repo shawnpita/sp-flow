@@ -135,18 +135,24 @@ self.addEventListener("fetch", (event) => {
 
   if (isPublicMediaImage) {
     event.respondWith((async () => {
-      const cache = await caches.open(MEDIA_CACHE_NAME);
-      const cached = await cache.match(request);
-      if (cached) return cached;
+      let cache = null;
+      try {
+        cache = await caches.open(MEDIA_CACHE_NAME);
+        const cached = await cache.match(request);
+        if (cached) return cached;
+      } catch { /* Cache storage may be unavailable; still try the network. */ }
       try {
         const response = await fetch(request);
-        if (response && (response.ok || response.type === "opaque")) {
-          // Await the write so the worker cannot stop before the first image is saved.
-          await cache.put(request, response.clone()).catch(() => {});
+        if (cache && response && (response.ok || response.type === "opaque")) {
+          try {
+            // Keep the image response fast; waitUntil protects the background cache write.
+            event.waitUntil(cache.put(request, response.clone()).catch(() => {}));
+          } catch { /* The network response is still usable if the cache write cannot be queued. */ }
         }
         return response;
       } catch {
-        return (await cache.match(request)) || Response.error();
+        try { return (cache && await cache.match(request)) || Response.error(); }
+        catch { return Response.error(); }
       }
     })());
     return;
