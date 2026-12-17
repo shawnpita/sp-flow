@@ -27,7 +27,7 @@ export function isCodeGenerationPrompt(prompt: string): boolean {
 function isSimpleFastPrompt(prompt: string): boolean {
   const value = String(prompt || "").trim().replace(/\s+/g, " ");
   if (!value || value.length > 140) return false;
-  if (/^[`{}\[\]]/.test(value) || value.includes("\n")) return false;
+  if (/[`{}\[\]]/.test(value) || value.includes("\n")) return false;
   if (/^(?:hi|hey|hello|yo|good\s+(?:morning|afternoon|evening))\b.{0,90}$/i.test(value)) return true;
   if (/^(?:thanks?|thank\s+you|thx|ok(?:ay)?|got\s+it|sounds\s+good)\b.{0,45}$/i.test(value)) return true;
   if (/\b(deep|detailed|in[- ]depth|comprehensive|thorough|step[- ]by[- ]step|roadmap|strategy|architect(?:ure)?|compare|contrast|trade-?offs?|analy[sz]e|critique|audit|plan\s+out|explain|why|how)\b/i.test(value)) return false;
