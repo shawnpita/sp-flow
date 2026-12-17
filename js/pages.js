@@ -808,6 +808,7 @@ const profileRoute = {
       if (submit) submit.disabled = true;
       try {
         await signIn(memberCloudEmail.value.trim(), memberCloudPassword.value);
+        memberCloudPassword.value = "";
         showToast("Member account connected. Full Flow AI is ready.");
         await syncMemberCloudState();
       } catch (error) {
@@ -827,6 +828,7 @@ const profileRoute = {
       if (button) button.disabled = true;
       try {
         const result = await signUp(email, password);
+        memberCloudPassword.value = "";
         if (result?.session?.access_token) {
           showToast("Member account created and connected. Full Flow AI is ready.");
         } else {
