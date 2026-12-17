@@ -8,7 +8,7 @@ test("simple chat is routed to the lightweight fast model", () => {
   const route = classifyAssistantRoute({ messages: messages("hey, how are you?") });
   assert.equal(route.route, "fast");
   assert.equal(route.reason, "simple_factual_or_chat");
-  assert.equal(route.maxTokens, 1000);
+  assert.equal(route.maxTokens, 1400);
 });
 
 test("long analysis and research context are routed to the advanced model", () => {
@@ -32,4 +32,18 @@ test("software implementation requests use the dedicated coding model", () => {
   const route = classifyAssistantRoute({ messages: messages(prompt) });
   assert.equal(route.route, "code");
   assert.equal(route.reason, "coding_or_debugging");
+});
+
+test("short explanations and open-ended requests use the advanced route", () => {
+  const explanation = classifyAssistantRoute({
+    messages: messages("How does an audio compressor work?"),
+    flowOptions: { deepThink: true }
+  });
+  assert.equal(explanation.route, "advanced");
+
+  const plan = classifyAssistantRoute({
+    messages: messages("Give me a practical plan to launch my app."),
+    flowOptions: { deepThink: true }
+  });
+  assert.equal(plan.route, "advanced");
 });
