@@ -8,7 +8,7 @@ test("simple chat is routed to the lightweight fast model", () => {
   const route = classifyAssistantRoute({ messages: messages("hey, how are you?") });
   assert.equal(route.route, "fast");
   assert.equal(route.reason, "simple_factual_or_chat");
-  assert.equal(route.maxTokens, 480);
+  assert.equal(route.maxTokens, 1000);
 });
 
 test("long analysis and research context are routed to the advanced model", () => {
