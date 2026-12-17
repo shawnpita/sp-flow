@@ -1241,59 +1241,15 @@ function injectShawnStyles() {
       }
     }
 
-    /* Shared alien identity and lime-biotech visual language for every visitor. */
-    #shawn-assistant-root .shawn-head-3d,
-    #shawn-assistant-root .shawn-avatar-mini-3d {
-      filter:drop-shadow(0 0 12px rgba(130,255,64,.52)) drop-shadow(0 0 28px rgba(75,210,38,.28));
-    }
-    #shawn-assistant-root .shawn-widget:hover .shawn-head-3d {
-      filter:drop-shadow(0 0 18px rgba(176,255,105,.74)) drop-shadow(0 0 36px rgba(75,210,38,.42));
-    }
-    #shawn-assistant-root .shawn-speech-bubble-top {
-      color:#efffe4; background:linear-gradient(135deg,rgba(4,18,7,.96),rgba(18,49,17,.94));
-      border-color:rgba(165,255,106,.48);
-      box-shadow:0 14px 36px rgba(0,0,0,.36),0 0 24px rgba(117,255,68,.22),inset 0 1px 0 rgba(235,255,220,.16);
-    }
-    #shawn-assistant-root .shawn-speech-bubble-top::after {
-      background:rgba(12,34,11,.96); border-color:rgba(165,255,106,.42);
-    }
-    #shawn-assistant-root .shawn-chat-panel {
-      color:#ecf8e6; background:linear-gradient(155deg,rgba(5,16,7,.98),rgba(11,31,10,.97));
-      border-color:rgba(153,255,92,.28); box-shadow:0 24px 64px rgba(0,0,0,.42),0 0 26px rgba(111,255,58,.10);
-    }
-    #shawn-assistant-root .shawn-chat-header,
-    #shawn-assistant-root .shawn-chat-input-bar { border-color:rgba(157,255,103,.18); }
-    #shawn-assistant-root .shawn-chat-title-wrap h3 { color:#caff83; text-shadow:0 0 14px rgba(133,255,73,.25); }
-    #shawn-assistant-root .shawn-chat-subtitle { color:rgba(221,245,208,.66); }
-    #shawn-assistant-root .shawn-chat-close {
-      color:#dfffca; background:rgba(111,255,58,.08); border-color:rgba(157,255,103,.25);
-    }
-    #shawn-assistant-root .shawn-chat-messages .shawn-msg.assistant .shawn-msg-text {
-      color:#e9f7e3; background:linear-gradient(145deg,rgba(18,39,16,.96),rgba(7,20,8,.96));
-      border:1px solid rgba(157,255,103,.18); box-shadow:inset 0 1px 0 rgba(232,255,220,.08),0 7px 20px rgba(0,0,0,.16);
-    }
+
+    /* Keep the alien reply icon while restoring the original blue/cyan accent palette. */
     #shawn-assistant-root .shawn-chat-messages .shawn-msg.assistant .shawn-msg-text::before {
       content:""; display:block; width:31px; height:31px; margin:0 0 7px;
-      border:1px solid rgba(174,255,112,.42); border-radius:10px;
-      background:rgba(8,26,8,.9) url("${SHAWN_AVATAR}") center/contain no-repeat;
-      box-shadow:0 0 14px rgba(126,255,69,.18);
+      border:1px solid rgba(125,211,252,.48); border-radius:10px;
+      background:rgba(8,18,30,.92) url("${SHAWN_AVATAR}") center/contain no-repeat;
+      box-shadow:0 0 14px rgba(56,189,248,.20);
     }
-    #shawn-assistant-root .shawn-chat-messages .shawn-msg.user .shawn-msg-text {
-      color:#f6ffef; background:linear-gradient(135deg,#456d23,#284a18);
-      box-shadow:0 5px 18px rgba(83,180,39,.18),inset 0 1px 0 rgba(239,255,223,.14);
-    }
-    #shawn-assistant-root .shawn-chat-suggestions .shawn-chip {
-      color:#dfffcf; background:rgba(107,217,59,.10); border-color:rgba(157,255,103,.22);
-    }
-    #shawn-assistant-root .shawn-chat-suggestions .shawn-chip:hover { background:rgba(107,217,59,.18); }
-    #shawn-assistant-root #shawn-chat-input {
-      color:#eefbe8; background:rgba(3,12,4,.64); border-color:rgba(157,255,103,.23);
-    }
-    #shawn-assistant-root #shawn-send-btn,
-    #shawn-assistant-root #shawn-mic-btn {
-      color:#efffe7; background:linear-gradient(135deg,#74d83e,#397d24);
-      border-color:rgba(197,255,159,.34); box-shadow:0 4px 16px rgba(105,219,58,.17);
-    }
+
   `;
   document.head.appendChild(style);
 }
@@ -3307,85 +3263,20 @@ function ensureFlowPageStyles() {
       .flow-empty-rotator span:first-child { opacity:1 !important; transform:none !important; }
     }
 
-    /* FLOW ALIEN THEME — shared app-wide styling for every visitor. */
-    .flow-ai-den-page {
-      --flow-alien-lime:#c8ff70; --flow-alien-bright:#83e34c;
-      --flow-alien-green:#4fbf38; --flow-alien-deep:#0a1b0b; --flow-alien-ink:#030704;
-    }
-    .flow-ai-den-page .flow-ai-card {
-      border-color:rgba(178,255,115,.30); background:linear-gradient(150deg,rgba(15,42,13,.90),rgba(4,14,5,.92));
-      box-shadow:0 24px 58px rgba(0,0,0,.22),0 0 30px rgba(119,255,63,.075),inset 0 1px 0 rgba(231,255,216,.09);
-    }
-    .flow-ai-den-page .flow-ai-card::before {
-      background:conic-gradient(from 0deg,transparent 0 68%,rgba(135,255,75,.18) 76%,rgba(220,255,183,.96) 82%,#82ed48 88%,rgba(72,190,54,.66) 93%,transparent 100%);
-      filter:drop-shadow(0 0 var(--flow-glow-blur) rgba(126,255,68,var(--flow-glow-alpha))) drop-shadow(0 0 var(--flow-glow-blur) rgba(177,255,105,var(--flow-warm-alpha)));
-    }
+
+    /* Retain the alien avatar frame and assistant reply icons; use Flow's original cyan/orange accents. */
     .flow-ai-den-page .flow-avatar-frame {
-      width:64px;height:64px;flex-basis:64px;padding:2px;border:1px solid rgba(192,255,143,.60);border-radius:19px;
-      background:radial-gradient(circle at 50% 38%,rgba(126,255,73,.22),rgba(5,20,6,.96) 72%);
-      box-shadow:0 0 0 3px rgba(133,255,76,.06),0 8px 24px rgba(0,0,0,.30),0 0 24px rgba(105,255,58,.20);box-sizing:border-box;
+      width:64px;height:64px;flex-basis:64px;padding:2px;border:1px solid rgba(125,211,252,.62);border-radius:19px;
+      background:linear-gradient(145deg,rgba(56,189,248,.20),rgba(252,122,0,.16));
+      box-shadow:0 0 0 3px rgba(56,189,248,.06),0 8px 24px rgba(0,0,0,.30),0 0 24px rgba(56,189,248,.18);box-sizing:border-box;
     }
     .flow-ai-den-page .flow-avatar-frame img { width:100%;height:100%;object-fit:contain;object-position:center;padding:0;transform:none;border-radius:13px; }
-    .flow-ai-den-page .flow-heading-copy h2 {
-      background:linear-gradient(108deg,#f7ffe9 0%,#d6ff9f 28%,#8bea51 55%,#c8ff70 78%,#f7ffe9 100%);
-      background-size:250% 100%;filter:drop-shadow(0 0 10px rgba(132,255,73,.33));
-    }
-    .flow-ai-den-page .flow-process-label.is-processing { color:rgba(220,255,205,.94); }
-    .flow-ai-den-page .flow-process-label.is-processing::before { background:#a9ff62;box-shadow:0 0 10px rgba(146,255,78,.85); }
-    .flow-ai-den-page .flow-chat-tab:hover { border-color:rgba(173,255,111,.48); }
-    .flow-ai-den-page .flow-chat-tab[aria-pressed="true"] { color:#eaffdc;border-color:rgba(174,255,113,.58);background:rgba(109,220,59,.15);box-shadow:0 3px 18px rgba(110,227,61,.12),inset 0 1px 0 rgba(231,255,216,.10); }
-    .flow-ai-den-page .flow-chat-tab-state { color:#baff73; }
-    .flow-ai-den-page .flow-presence i { background:#a4ff58;box-shadow:0 0 0 4px rgba(143,255,73,.14),0 0 12px rgba(143,255,73,.55); }
-    .flow-ai-den-page .flow-chat-log {
-      border-color:rgba(149,231,104,.23);
-      background:radial-gradient(ellipse at 14% 12%,rgba(67,133,34,.15),transparent 34%),radial-gradient(ellipse at 88% 84%,rgba(39,105,31,.12),transparent 40%),#030804;
-      box-shadow:inset 0 1px 0 rgba(231,255,216,.045),inset 0 0 38px rgba(0,0,0,.72),0 14px 35px rgba(0,0,0,.20);
-    }
-    .flow-ai-den-page .flow-chat-log.is-processing { border-color:rgba(171,255,105,.48);box-shadow:inset 0 1px 0 rgba(238,255,220,.07),inset 0 0 44px rgba(0,0,0,.76),0 0 30px rgba(111,230,63,.16); }
-    .flow-ai-den-page .flow-chat-log.is-processing::after {
-      background:radial-gradient(ellipse at 15% 18%,rgba(117,222,60,.19),transparent 38%),radial-gradient(ellipse at 85% 76%,rgba(180,255,95,.12),transparent 42%),radial-gradient(ellipse at 50% 105%,rgba(48,128,36,.16),transparent 48%);
-    }
-    .flow-ai-den-page .flow-chat-log .shawn-msg.assistant .shawn-msg-text,
-    .flow-ai-den-page .flow-execution-log .shawn-msg.assistant .shawn-msg-text {
-      color:#e9f7df;background:linear-gradient(145deg,rgba(19,42,16,.96),rgba(6,17,7,.97));
-      border:1px solid rgba(162,244,113,.19);border-top-left-radius:13px;box-shadow:inset 0 1px 0 rgba(231,255,216,.08),0 7px 20px rgba(0,0,0,.16);
-    }
     .flow-ai-den-page .flow-chat-log .shawn-msg.assistant .shawn-msg-text::before,
     .flow-ai-den-page .flow-execution-log .shawn-msg.assistant .shawn-msg-text::before {
-      content:"";display:block;width:29px;height:29px;margin:0 0 8px;border:1px solid rgba(180,255,120,.48);border-radius:9px;
-      background:rgba(6,22,7,.90) url("${SHAWN_AVATAR}") center/contain no-repeat;box-shadow:0 0 16px rgba(131,255,72,.19);
+      content:"";display:block;width:29px;height:29px;margin:0 0 8px;border:1px solid rgba(125,211,252,.50);border-radius:9px;
+      background:rgba(6,15,27,.92) url("${SHAWN_AVATAR}") center/contain no-repeat;box-shadow:0 0 16px rgba(56,189,248,.20);
     }
-    .flow-ai-den-page .flow-chat-log .shawn-msg.user .shawn-msg-text {
-      color:#f5ffec;background:linear-gradient(135deg,rgba(66,105,32,.95),rgba(31,67,22,.97));
-      border-color:rgba(199,255,149,.26);box-shadow:0 5px 18px rgba(83,180,39,.16),inset 0 1px 0 rgba(239,255,223,.13);
-    }
-    .flow-ai-den-page .flow-typing-bubble { border-color:rgba(171,255,115,.23);background:rgba(8,25,8,.96); }
-    .flow-ai-den-page .flow-typing-dot { background:#a8ff65;box-shadow:0 0 9px rgba(158,255,87,.62); }
-    .flow-ai-den-page .flow-composer { border-color:rgba(160,245,112,.22);background:rgba(69,124,37,.09);box-shadow:inset 0 1px 0 rgba(231,255,216,.05),0 8px 24px rgba(0,0,0,.10); }
-    .flow-ai-den-page .flow-mode-btn[aria-pressed="true"] { color:#efffe5;border-color:rgba(178,255,117,.58);background:rgba(103,204,54,.18);box-shadow:0 0 16px rgba(111,227,57,.12); }
-    .flow-ai-den-page .flow-mode-btn:hover { border-color:rgba(177,255,115,.45); }
-    .flow-ai-den-page .flow-input { color:#f0ffe9;border-color:rgba(168,245,119,.26);background:rgba(3,12,4,.70); }
-    .flow-ai-den-page .flow-input::placeholder { color:rgba(217,245,201,.50); }
-    .flow-ai-den-page .flow-attach-btn { color:#dfffca;border-color:rgba(168,245,119,.28);background:rgba(74,145,42,.16); }
-    .flow-ai-den-page .flow-head-new-chat,.flow-ai-den-page .flow-push-btn,.flow-ai-den-page .flow-action-cta {
-      color:#10200a;border:1px solid rgba(222,255,192,.72);background:linear-gradient(135deg,#d8ff9e 0%,#a9f36b 48%,#70d742 100%);
-      box-shadow:0 5px 18px rgba(115,231,61,.22),inset 0 1px 0 rgba(255,255,255,.70);
-    }
-    .flow-ai-den-page .flow-head-new-chat:hover,.flow-ai-den-page .flow-push-btn:hover:not(:disabled),.flow-ai-den-page .flow-action-cta:hover:not(:disabled) { filter:brightness(1.06);transform:translateY(-1px); }
-    .flow-ai-den-page .flow-action-card { border-color:rgba(153,236,104,.24);background:rgba(36,82,26,.25);box-shadow:inset 0 1px 0 rgba(227,255,209,.08),0 8px 24px rgba(0,0,0,.16); }
-    .flow-ai-den-page .flow-action-card-copy strong { color:#e9f8dd; }
-    .flow-ai-den-page .flow-action-card-copy p { color:rgba(219,244,205,.66); }
-    .flow-ai-den-page .flow-execution-log { border-color:rgba(149,231,104,.20);background:radial-gradient(ellipse at 12% 8%,rgba(70,135,35,.11),transparent 36%),#030804; }
-    .flow-ai-den-page .flow-empty-wordmark { background-image:linear-gradient(108deg,#f5ffe7 0%,#baff76 24%,#77df43 48%,#d9ff9e 70%,#f5ffe7 100%);filter:drop-shadow(0 0 12px rgba(136,255,76,.36)); }
-    .flow-ai-den-page .flow-empty-rotator span { color:rgba(226,255,211,.94);text-shadow:0 1px 14px rgba(0,0,0,.85),0 0 7px rgba(118,230,65,.17); }
-    .flow-ai-den-page .flow-history-menu { border-color:rgba(159,244,104,.24);background:rgba(5,18,6,.97);box-shadow:0 22px 54px rgba(0,0,0,.45),0 0 22px rgba(120,255,63,.10); }
-    .flow-ai-den-page .flow-history-menu-head strong { color:#d6ffad; }
-    .flow-ai-den-page .flow-history-menu-new { color:#eaffdf;border-color:rgba(155,241,104,.25);background:rgba(80,140,42,.16); }
-    .flow-ai-den-page .flow-linked-item.is-rotation-active { border-color:rgba(167,255,111,.68);box-shadow:0 0 18px rgba(104,218,56,.18),inset 0 1px 0 rgba(236,255,224,.16); }
-    .flow-ai-den-page .flow-process-label.is-processing::before { animation:flowStatusPulse 1.2s ease-in-out infinite; }
-    @media (prefers-reduced-motion:reduce) {
-      .flow-ai-den-page .flow-avatar-frame img,.flow-ai-den-page .flow-ai-card::before { animation:none !important; }
-    }
+
   `;
   document.head.appendChild(style);
 }
