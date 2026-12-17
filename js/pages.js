@@ -5,7 +5,7 @@ import {
   THEME_COLOR_PRESETS, STUDIO_IMAGE_PRESETS, DEFAULT_EXPLORE_CONFIG, hexToGlow,
   renderFontAwesomeIconHTML, slugify
 } from "./data.js";
-import { readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, session, signIn, signOut } from "./db.js";
+import { readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, session, signIn, signUp, signOut } from "./db.js";
 import {
   getProfile, updateProfile, processAvatarFile, isAdminProfile, isMemberProfile, setAdminLocal, setSupabaseAdminActive,
   getProjects, getProject, createProject, addFilesToProject, getProjectFileRecord, deleteProjectFile,
@@ -739,6 +739,23 @@ const profileRoute = {
         <div class="pg-row"><span class="pg-ico"><i class="fa-solid fa-user-pen"></i></span><span class="pg-grow"><input id="pg-edit-name" class="pg-inline-input" value="${esc(displayName)}" placeholder="Enter your name" /><input id="pg-edit-email" class="pg-inline-input pg-inline-sub" value="${esc(displayHandle)}" placeholder="Enter email or handle" /></span><button type="button" id="pg-save-profile" class="pg-pill-btn">Save</button></div>
         <div class="pg-row"><span class="pg-ico"><i class="fa-solid fa-moon"></i></span><span class="pg-grow"><b>Dark mode</b><small>Use Menu → Appearance → System to follow your phone, or set Light/Dark.</small></span><label class="hmpg-switch"><input type="checkbox" id="pg-theme" ${dark ? "checked" : ""} onclick="toggleTheme()" /><span class="hmpg-slider"></span></label></div>
       </section>
+      ${!adminOn ? `
+        <section class="pg-card pg-list pg-member-cloud-access" style="margin-top:14px" id="pg-member-cloud-access">
+          <div class="pg-row">
+            <span class="pg-ico"><i class="fa-solid fa-cloud-bolt"></i></span>
+            <span class="pg-grow"><b>Full Flow AI access</b><small id="pg-member-cloud-status" aria-live="polite">Connect a member account for full cloud AI, live research and file-aware answers.</small></span>
+          </div>
+          <form id="pg-member-cloud-form" class="pg-member-cloud-form">
+            <input type="email" id="pg-member-cloud-email" class="pg-input" placeholder="Member account email" autocomplete="email" required />
+            <input type="password" id="pg-member-cloud-password" class="pg-input" placeholder="Password (at least 6 characters)" autocomplete="current-password" minlength="6" required />
+            <div class="pg-member-cloud-actions">
+              <button type="submit" class="pg-primary-btn" id="pg-member-cloud-signin">Sign in</button>
+              <button type="button" class="pg-ghost-btn" id="pg-member-cloud-signup">Create member account</button>
+            </div>
+          </form>
+          <button type="button" id="pg-member-cloud-signout" class="pg-ghost-btn" hidden>Sign out of cloud account</button>
+          <p class="pg-member-cloud-note">Your local profile remains available without signing in. A Supabase member account unlocks the same primary Flow model used by admins; it does not grant admin permissions.</p>
+        </section>` : ""}
       ${adminOn ? `
         <section class="pg-section" style="margin-top:20px">
           <div class="pg-sec-head">
@@ -770,6 +787,71 @@ const profileRoute = {
     });
     page.querySelector("#pg-quick-create-pouch")?.addEventListener("click", () => navigate("profile/pouch", { create: "1" }));
     page.querySelector("#pg-lock-admin")?.addEventListener("click", async () => { setAdminLocal(false); setSupabaseAdminActive(false); await signOut(); showToast("Admin mode locked"); rerender(); });
+    const memberCloudForm = page.querySelector("#pg-member-cloud-form");
+    const memberCloudStatus = page.querySelector("#pg-member-cloud-status");
+    const memberCloudSignOut = page.querySelector("#pg-member-cloud-signout");
+    const memberCloudEmail = page.querySelector("#pg-member-cloud-email");
+    const memberCloudPassword = page.querySelector("#pg-member-cloud-password");
+    const syncMemberCloudState = async () => {
+      if (!memberCloudForm || !memberCloudStatus) return;
+      let active = null;
+      try { active = await session(); } catch { /* Show the connect form if the session cannot be checked. */ }
+      const connected = Boolean(active?.access_token && active?.user);
+      memberCloudStatus.textContent = connected
+        ? "Connected as " + String(active.user.email || "member account") + ". Full Flow AI is enabled for this signed-in account."
+        : "No cloud member account is connected. Sign in or create an account to unlock full Flow AI.";
+      memberCloudForm.hidden = connected;
+      if (memberCloudSignOut) memberCloudSignOut.hidden = !connected;
+    };
+    memberCloudForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const submit = page.querySelector("#pg-member-cloud-signin");
+      if (submit) submit.disabled = true;
+      try {
+        await signIn(memberCloudEmail.value.trim(), memberCloudPassword.value);
+        memberCloudPassword.value = "";
+        showToast("Member account connected. Full Flow AI is ready.");
+        await syncMemberCloudState();
+      } catch (error) {
+        showToast("Member sign-in failed: " + (error?.message || "Check your credentials."), "error");
+      } finally {
+        if (submit) submit.disabled = false;
+      }
+    });
+    page.querySelector("#pg-member-cloud-signup")?.addEventListener("click", async () => {
+      const email = memberCloudEmail?.value.trim();
+      const password = memberCloudPassword?.value || "";
+      if (!email || password.length < 6) {
+        showToast("Enter a valid email and a password with at least 6 characters.", "info");
+        return;
+      }
+      const button = page.querySelector("#pg-member-cloud-signup");
+      if (button) button.disabled = true;
+      try {
+        const result = await signUp(email, password);
+        memberCloudPassword.value = "";
+        if (result?.session?.access_token) {
+          showToast("Member account created and connected. Full Flow AI is ready.");
+        } else {
+          showToast("Account created. Check your email to confirm it, then sign in here.", "success");
+        }
+        await syncMemberCloudState();
+      } catch (error) {
+        showToast("Account creation failed: " + (error?.message || "Please try again."), "error");
+      } finally {
+        if (button) button.disabled = false;
+      }
+    });
+    memberCloudSignOut?.addEventListener("click", async () => {
+      try {
+        await signOut();
+        showToast("Cloud account signed out");
+        await syncMemberCloudState();
+      } catch (error) {
+        showToast("Sign-out failed: " + (error?.message || "Please try again."), "error");
+      }
+    });
+    void syncMemberCloudState();
   },
 };
 

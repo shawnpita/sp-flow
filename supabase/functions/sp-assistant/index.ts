@@ -1369,7 +1369,7 @@ Deno.serve(async (request: Request) => {
       if (routeDecision.route === "fast" && !workWithInApp && !guideMode && !deepThink && !flowState && !innovate && !researchContext) {
         systemPrompt = "You are flow, the general-purpose AI inside SP-Flow.\n" +
           "Use natural contemporary U.S. English with friendly, direct clarity.\n" +
-          "This is a straightforward factual, definition, greeting, or conversational request. Keep the answer accurate and concise (usually 1–4 direct sentences or brief bullets) without fluff or formal workflow framing.\n" +
+          "This is a straightforward factual, definition, greeting, or conversational request. Answer naturally and directly with enough detail to resolve the question. Do not force an arbitrary 1–4 sentence limit; use a short explanation or a few bullets whenever the user asks for examples or useful context. Avoid fluff and formal workflow framing.\n" +
           "Never claim you browsed the live web, accessed app project data, or completed actions. Be honest if you are unsure.";
       } else {
         const appInstructions = workWithInApp

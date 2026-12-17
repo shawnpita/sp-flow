@@ -145,13 +145,27 @@ function createPageEl(name, params) {
   inner.className = "pg-inner";
   inner.innerHTML = def.render({ params, route: name, navigate, back });
   page.appendChild(inner);
-  def.mount?.(page, {
+  const mountResult = def.mount?.(page, {
     params,
     route: name,
     navigate,
     back,
     rerender: () => rerenderCurrentPage(),
   });
+  if (mountResult && typeof mountResult.then === "function") {
+    page.setAttribute("aria-busy", "true");
+    const skeleton = document.createElement("div");
+    skeleton.className = "pg-page-skeleton";
+    skeleton.setAttribute("aria-hidden", "true");
+    skeleton.innerHTML = '<span class="pg-page-skeleton-heading"></span><span class="pg-page-skeleton-line"></span><span class="pg-page-skeleton-line short"></span><span class="pg-page-skeleton-card"></span><span class="pg-page-skeleton-card"></span>';
+    page.appendChild(skeleton);
+    Promise.resolve(mountResult)
+      .catch((error) => console.warn("SP-Flow page mount failed:", name, error))
+      .finally(() => {
+        skeleton.remove();
+        page.removeAttribute("aria-busy");
+      });
+  }
   return page;
 }
 

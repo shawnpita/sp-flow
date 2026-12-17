@@ -14,7 +14,45 @@ let activeCategoryId = "__all__", slideIndex = 1, slideshowTimer = null, isSlide
 let driftRaf = null, userInteractingUntil = 0, driftBaseScroll = 0, driftStartTime = 0, isProgrammaticDrift = false;
 const SLIDE_INTERVAL_MS = 5500, prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+function setupImageLoadingSkeletons() {
+  try { navigator.storage?.persist?.().catch(() => {}); } catch { /* Persistent storage is optional. */ }
+  const mark = (img, state) => {
+    if (!(img instanceof HTMLImageElement)) return;
+    img.classList.remove("hmpg-img-loading", "hmpg-img-ready", "hmpg-img-failed");
+    img.classList.add(state);
+  };
+  const track = (img) => {
+    if (!(img instanceof HTMLImageElement)) return;
+    if (!img.dataset.hmpgImageTracked) img.dataset.hmpgImageTracked = "1";
+    if (img.complete) mark(img, img.naturalWidth > 0 ? "hmpg-img-ready" : "hmpg-img-failed");
+    else {
+      img.classList.remove("hmpg-img-ready", "hmpg-img-failed");
+      img.classList.add("hmpg-img-loading");
+    }
+  };
+  const scan = (node) => {
+    if (!node || node.nodeType !== 1) return;
+    if (node instanceof HTMLImageElement) track(node);
+    node.querySelectorAll?.("img").forEach(track);
+  };
+  document.addEventListener("load", (event) => {
+    if (event.target instanceof HTMLImageElement) mark(event.target, "hmpg-img-ready");
+  }, true);
+  document.addEventListener("error", (event) => {
+    if (event.target instanceof HTMLImageElement) mark(event.target, "hmpg-img-failed");
+  }, true);
+  document.querySelectorAll("img").forEach(track);
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === "attributes" && record.target instanceof HTMLImageElement) track(record.target);
+      record.addedNodes?.forEach(scan);
+    }
+  });
+  observer.observe(document.documentElement, { childList:true, subtree:true, attributes:true, attributeFilter:["src"] });
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
+  setupImageLoadingSkeletons();
   initializeTheme();
   setupHeaderActions();
   setupMenuInteractions();

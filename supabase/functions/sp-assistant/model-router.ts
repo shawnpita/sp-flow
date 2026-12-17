@@ -25,14 +25,15 @@ export function isCodeGenerationPrompt(prompt: string): boolean {
 }
 
 function isSimpleFastPrompt(prompt: string): boolean {
-  const value = String(prompt || "").trim();
-  if (!value || value.length > 160) return false;
+  const value = String(prompt || "").trim().replace(/\s+/g, " ");
+  if (!value || value.length > 140) return false;
   if (/[`{}\[\]]/.test(value) || value.includes("\n")) return false;
-  if (/\b(deep|detailed|in[- ]depth|comprehensive|thorough|step[- ]by[- ]step|roadmap|strategy|architect(?:ure)?|compare|contrast|trade-?offs?|analy[sz]e|critique|audit|plan\s+out)\b/i.test(value)) {
-    return false;
-  }
-  const sentenceParts = value.split(/[.!?]+/).map((part) => part.trim()).filter(Boolean);
-  return sentenceParts.length <= 2;
+  if (/^(?:hi|hey|hello|yo|good\s+(?:morning|afternoon|evening))\b.{0,90}$/i.test(value)) return true;
+  if (/^(?:thanks?|thank\s+you|thx|ok(?:ay)?|got\s+it|sounds\s+good)\b.{0,45}$/i.test(value)) return true;
+  if (/\b(deep|detailed|in[- ]depth|comprehensive|thorough|step[- ]by[- ]step|roadmap|strategy|architect(?:ure)?|compare|contrast|trade-?offs?|analy[sz]e|critique|audit|plan\s+out|explain|why|how)\b/i.test(value)) return false;
+  if (/^(?:what\s+is|what\x27s|define|meaning\s+of)\b.{1,100}[.!?]*$/i.test(value)) return true;
+  if (/^(?:who|which|where|when)\b.{1,100}[?!.]*$/i.test(value)) return true;
+  return false;
 }
 
 export function classifyAssistantRoute(input: {
@@ -87,7 +88,7 @@ export function classifyAssistantRoute(input: {
     return { route: "advanced", reason: "long_document_or_context", maxTokens: 1900, temperature: 0.45, concise: false };
   }
 
-  const complexReasoningPattern = /\b(analy[sz]e|analysis|architect(?:ure)?|compare|comparison|contrast|trade-?offs?|step[- ]by[- ]step|detailed|comprehensive|in[- ]depth|roadmap|strategy|project\s+plan|plan\s+out|diagnose|troubleshoot|debug|refactor|prove|mathematical|essay|report|audit|critique|synthesize|multi[- ]step|pros\s+and\s+cons|explain\s+(?:in\s+detail|the\s+difference|how\s+.{28,}|why\s+.{24,}))\b/i;
+  const complexReasoningPattern = /\b(analy[sz]e|analysis|architect(?:ure)?|compare|comparison|contrast|trade-?offs?|step[- ]by[- ]step|detailed|comprehensive|in[- ]depth|roadmap|strategy|project\s+plan|plan\s+out|diagnose|troubleshoot|debug|refactor|prove|mathematical|essay|report|audit|critique|synthesize|multi[- ]step|pros\s+and\s+cons|explain|why\s+(?:is|does|do|can|should|would)|how\s+(?:does|do|can|should|would|could|to))\b/i;
   if (complexReasoningPattern.test(latestPrompt)) {
     return { route: "advanced", reason: "complex_reasoning_or_planning", maxTokens: 1800, temperature: 0.5, concise: false };
   }
@@ -100,7 +101,7 @@ export function classifyAssistantRoute(input: {
   return {
     route: "fast",
     reason: "simple_factual_or_chat",
-    maxTokens: 1000,
+    maxTokens: 1400,
     temperature: 0.45,
     concise: true
   };

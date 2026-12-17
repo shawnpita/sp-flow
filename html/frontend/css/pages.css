@@ -3165,12 +3165,38 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
 .flow-ai-den-page { min-height: 100%; }
 
 
+/* All routed page headers are transparent and have no horizontal divider. */
+.pg-page .pg-head {
+  position:relative;
+  isolation:isolate;
+  background:transparent !important;
+  border:0 !important;
+  border-bottom:0 !important;
+  box-shadow:none !important;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+.pg-page .pg-head::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:-18px -100vw -18px;
+  pointer-events:none;
+  background:linear-gradient(
+    180deg,
+    var(--app-chrome-tint) 0%,
+    color-mix(in srgb,var(--app-chrome-tint) 60%,var(--page-bg)) 42%,
+    color-mix(in srgb,var(--page-bg) 40%,transparent) 76%,
+    transparent 100%
+  );
+}
+.pg-page .pg-head::after { content:none !important; display:none !important; border:0 !important; box-shadow:none !important; }
 /* Flow header blends incoming content into the page tone without backdrop blur. */
 .pg-page:has(.flow-ai-den-page) {
-  --flow-header-edge: #F8F3E5;
+  --flow-header-edge: #FFFFFF;
 }
 .hmpg-dark-mode .pg-page:has(.flow-ai-den-page) {
-  --flow-header-edge: #120123;
+  --flow-header-edge: #0B0E14;
 }
 .flow-ai-den-page {
   --flow-surface: var(--glass-surface);
@@ -3200,7 +3226,8 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
   background:linear-gradient(
     180deg,
     var(--flow-header-edge) 0%,
-    color-mix(in srgb,var(--flow-header-edge) 82%,transparent) 48%,
+    color-mix(in srgb,var(--flow-header-edge) 82%,var(--page-bg)) 34%,
+    color-mix(in srgb,var(--page-bg) 76%,transparent) 68%,
     transparent 100%
   );
 }
@@ -3244,3 +3271,11 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
     padding-right:12px !important;
   }
 }
+
+/* Member cloud-account controls on the Profile page. */
+.pg-member-cloud-access { gap:10px; }
+.pg-member-cloud-form { display:grid; gap:9px; padding:10px 14px 12px; }
+.pg-member-cloud-form .pg-input { width:100%; min-width:0; }
+.pg-member-cloud-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.pg-member-cloud-access [hidden] { display:none !important; }
+.pg-member-cloud-note { margin:0 14px 12px; color:var(--ink-secondary); font-size:11px; line-height:1.5; }

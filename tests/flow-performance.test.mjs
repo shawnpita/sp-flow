@@ -25,7 +25,7 @@ function makeMemoryStorage() {
   };
 }
 
-test("classifyAssistantRoute keeps simple questions, greetings, definitions, and short follow-ups on the fast route", () => {
+test("classifyAssistantRoute keeps direct lookups fast and sends explanations and planning to advanced", () => {
   const defaultFlowUi = { deepThink: true, webResearch: true, workWithInApp: false, flowState: false, innovate: false };
 
   const maxVerstappen = classifyAssistantRoute({
@@ -34,7 +34,7 @@ test("classifyAssistantRoute keeps simple questions, greetings, definitions, and
   });
   assert.equal(maxVerstappen.route, "fast");
   assert.equal(maxVerstappen.concise, true);
-  assert.equal(maxVerstappen.maxTokens, 1000);
+  assert.equal(maxVerstappen.maxTokens, 1400);
 
   const greeting = classifyAssistantRoute({
     messages: [{ role: "user", content: "hey!" }],
@@ -52,7 +52,7 @@ test("classifyAssistantRoute keeps simple questions, greetings, definitions, and
     messages: [{ role: "user", content: "How does an audio compressor work?" }],
     flowOptions: defaultFlowUi
   });
-  assert.equal(explanation.route, "fast");
+  assert.equal(explanation.route, "advanced");
 
   const followUp = classifyAssistantRoute({
     messages: [

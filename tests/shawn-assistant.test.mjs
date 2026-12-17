@@ -79,13 +79,17 @@ test("isMemberProfile permits saved members, admins, and authenticated sessions 
   assert.equal(isMemberProfile({ user: { id: "u-1" } }, { name: "", email: "" }), true);
 });
 
-test("buildLocalMemberFlowReply incorporates matched tools and attached conversation context", () => {
+test("local member fallback keeps app guidance but never fabricates AI facts or code", () => {
   const context = { tools, projects: [], routeName: "dev/shawn-chat" };
   const decision = buildShawnDecision("How can I make a beat?", context);
   const reply = buildLocalMemberFlowReply("How can I make a beat?", context, decision, [{ title: "Drum Loop Ideas" }]);
   assert.match(reply, /Audio Remix Studio/);
   assert.match(reply, /Drum Loop Ideas/);
-  assert.match(reply, /Member profile/);
+  assert.match(reply, /Full Flow AI/);
+
+  const pricing = buildLocalMemberFlowReply("What is the current car pricing?", context);
+  assert.doesNotMatch(pricing, /verified vehicle pricing|\$28,500|410 miles/i);
+  assert.doesNotMatch(pricing, /I've generated the requested code implementation/i);
 });
 
 test("Shawn provides Flow-specific guidance when queried on the Flow route", () => {
