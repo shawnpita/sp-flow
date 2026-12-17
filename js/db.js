@@ -1,5 +1,6 @@
 // js/db.js — Supabase data layer + local cache normalization.
 import { defaultData, normalizeAppData } from "./data.js";
+import { optimizePublicImage } from "./image-upload-optimizer.js";
 
 const SUPABASE_URL = "https://wburofbjvlexogtyleto.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndidXJvZmJqdmxleG9ndHlsZXRvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NzEwNDMsImV4cCI6MjExMjU0NzA0M30.uHMkDW6XclmgzOIG4iVy3Wwn0mdx6M0cwuwKAApK2ig";
@@ -70,9 +71,15 @@ export async function saveData(d, { allowLocalOnly = false } = {}) {
 
 export async function uploadImage(file) {
   const sb = await db();
-  const ext = (file.name?.split(".").pop() || "png").toLowerCase();
+  const uploadFile = await optimizePublicImage(file);
+  const ext = uploadFile.type === "image/webp"
+    ? "webp"
+    : (uploadFile.name?.split(".").pop() || "png").toLowerCase();
   const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await sb.storage.from("images").upload(path, file, { cacheControl: "31536000", contentType: file.type });
+  const { error } = await sb.storage.from("images").upload(path, uploadFile, {
+    cacheControl: "31536000",
+    contentType: uploadFile.type || file.type || "application/octet-stream"
+  });
   if (error) throw error;
   return sb.storage.from("images").getPublicUrl(path).data.publicUrl;
 }
