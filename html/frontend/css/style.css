@@ -147,6 +147,23 @@ input, textarea, select { font-size: max(16px, 1rem); touch-action: manipulation
 .install-btn { padding: 12px; width: 100%; margin-bottom: 14px; color: #fff; font-size: 15px; font-weight: 600; background: linear-gradient(135deg, #fc7a00, #ffb347); border-radius: 16px; border: none; cursor: pointer; }
 .hmpg-theme-toggle-container { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px; }
 .hmpg-theme-toggle-label { font-size: 15px; font-weight: 600; }
+
+.hmpg-theme-preference { display: grid; gap: 9px; padding: 8px 4px 10px; }
+.hmpg-theme-preference-copy { display: grid; gap: 3px; }
+.hmpg-theme-preference-label { font-size: 15px; font-weight: 700; }
+.hmpg-theme-preference-copy small { color: var(--ink-secondary); font-size: 11.5px; line-height: 1.4; }
+.hmpg-theme-mode-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid rgba(148,163,184,0.22); border-radius: 14px; background: rgba(148,163,184,0.09); }
+.hmpg-theme-mode-btn { min-width: 0; min-height: 38px; padding: 7px 5px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink-secondary); font: 650 12px var(--apple-font); cursor: pointer; transition: color .18s ease, background .18s ease, box-shadow .18s ease, transform .18s ease; }
+.hmpg-theme-mode-btn i { font-size: 11px; }
+.hmpg-theme-mode-btn.is-active { color: #fff; background: linear-gradient(135deg, #fc7a00, #f59e0b); box-shadow: 0 5px 14px rgba(252,122,0,.2); }
+.hmpg-theme-mode-btn:focus-visible { outline: 2px solid #fc7a00; outline-offset: 2px; }
+.hmpg-dark-mode .hmpg-theme-mode-switch { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.12); }
+.hmpg-dark-mode .hmpg-theme-mode-btn { color: rgba(226,232,240,0.72); }
+.hmpg-dark-mode .hmpg-theme-mode-btn.is-active { color: #fff; }
+@media (max-width: 420px) {
+  .hmpg-theme-mode-btn { font-size: 11px; gap: 4px; padding-inline: 3px; }
+  .hmpg-theme-mode-btn i { font-size: 10px; }
+}
 .hmpg-switch { position: relative; display: inline-block; width: 54px; height: 28px; }
 .hmpg-switch input { opacity: 0; width: 0; height: 0; }
 .hmpg-slider { position: absolute; cursor: pointer; inset: 0; background: rgba(148,163,184,0.3); border-radius: 50px; border: 1px solid rgba(255,255,255,0.45); transition: all 0.35s var(--apple-spring); }

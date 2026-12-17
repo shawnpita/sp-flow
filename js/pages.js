@@ -737,7 +737,7 @@ const profileRoute = {
       </section>
       <section class="pg-card pg-list" style="margin-top:14px">
         <div class="pg-row"><span class="pg-ico"><i class="fa-solid fa-user-pen"></i></span><span class="pg-grow"><input id="pg-edit-name" class="pg-inline-input" value="${esc(displayName)}" placeholder="Enter your name" /><input id="pg-edit-email" class="pg-inline-input pg-inline-sub" value="${esc(displayHandle)}" placeholder="Enter email or handle" /></span><button type="button" id="pg-save-profile" class="pg-pill-btn">Save</button></div>
-        <div class="pg-row"><span class="pg-ico"><i class="fa-solid fa-moon"></i></span><span class="pg-grow"><b>Dark mode</b><small>Syncs across Studio &amp; Offline page</small></span><label class="hmpg-switch"><input type="checkbox" id="pg-theme" ${dark ? "checked" : ""} onclick="toggleTheme()" /><span class="hmpg-slider"></span></label></div>
+        <div class="pg-row"><span class="pg-ico"><i class="fa-solid fa-moon"></i></span><span class="pg-grow"><b>Dark mode</b><small>Use Menu → Appearance → System to follow your phone, or set Light/Dark.</small></span><label class="hmpg-switch"><input type="checkbox" id="pg-theme" ${dark ? "checked" : ""} onclick="toggleTheme()" /><span class="hmpg-slider"></span></label></div>
       </section>
       ${adminOn ? `
         <section class="pg-section" style="margin-top:20px">

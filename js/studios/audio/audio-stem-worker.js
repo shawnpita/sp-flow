@@ -117,7 +117,7 @@ async function fetchModelBytesWithCache(id) {
 
 async function getSession(id) {
   if (modelSession) {
-    return {
+    const reusedSession = {
       session: modelSession,
       modelInitMs: 0,
       modelCached: true,
@@ -126,6 +126,15 @@ async function getSession(id) {
       wasmThreads: activeWasmThreads,
       crossOriginIsolated: Boolean(self.crossOriginIsolated),
     };
+    send(id, "progress", {
+      stage: "engine-ready",
+      executionProvider: reusedSession.executionProvider,
+      wasmThreads: reusedSession.wasmThreads,
+      crossOriginIsolated: reusedSession.crossOriginIsolated,
+      modelCached: reusedSession.modelCached,
+      modelSessionReused: reusedSession.modelSessionReused,
+    });
+    return reusedSession;
   }
 
   const initStartedAt = performance.now();
@@ -201,7 +210,7 @@ async function getSession(id) {
   }
 
   modelSession = nextSession;
-  return {
+  const readySession = {
     session: modelSession,
     modelInitMs: Math.round(performance.now() - initStartedAt),
     modelCached,
@@ -210,6 +219,15 @@ async function getSession(id) {
     wasmThreads: activeWasmThreads,
     crossOriginIsolated: Boolean(self.crossOriginIsolated),
   };
+  send(id, "progress", {
+    stage: "engine-ready",
+    executionProvider: readySession.executionProvider,
+    wasmThreads: readySession.wasmThreads,
+    crossOriginIsolated: readySession.crossOriginIsolated,
+    modelCached: readySession.modelCached,
+    modelSessionReused: readySession.modelSessionReused,
+  });
+  return readySession;
 }
 
 function fft(real, imag, size) {
@@ -345,6 +363,7 @@ async function separateJob(job) {
 
     for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
       throwIfCancelled(id);
+      const chunkStartedAt = performance.now();
       const start = chunkIndex * STRIDE;
       const chunkLength = Math.min(CHUNK_SIZE, totalLength - start);
 
@@ -454,6 +473,12 @@ async function separateJob(job) {
         },
         transferList
       );
+      send(id, "progress", {
+        stage: "chunk-complete",
+        chunk: chunkIndex + 1,
+        total: chunkCount,
+        durationMs: Math.round(performance.now() - chunkStartedAt),
+      });
 
       // Yield briefly so cancel messages and progress events stay responsive between chunks.
       await new Promise((resolve) => setTimeout(resolve, 0));

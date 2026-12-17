@@ -5,6 +5,7 @@ import { db, loadData, readCache, session, signIn } from "./db.js";
 import { getProfile, getProjects, getLastProject, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
 import { initShawnAssistant } from "./shawn-assistant.js";
+import { normalizeThemePreference, resolveThemeIsDark } from "./theme.js";
 
 const cachedAppData = readCache();
 let appData = cachedAppData || normalizeAppData(defaultData);
@@ -729,17 +730,65 @@ function setupDashboardAuthModal() {
   };
 }
 
-function toggleTheme() {
-  const html = document.documentElement;
-  html.classList.toggle("hmpg-dark-mode");
-  const isDark = html.classList.contains("hmpg-dark-mode");
-  localStorage.setItem("theme", isDark ? "dark" : "light");
-  updateThemeToggle(isDark);
+function updateThemeControls(mode, isDark) {
+  const menuToggle = document.getElementById("hmpg-theme-toggle");
+  if (menuToggle) menuToggle.checked = isDark;
+  const profileToggle = document.getElementById("pg-theme");
+  if (profileToggle) profileToggle.checked = isDark;
+
+  document.querySelectorAll("[data-theme-mode]").forEach((button) => {
+    const selected = button.dataset.themeMode === mode;
+    button.classList.toggle("is-active", selected);
+    button.setAttribute("aria-pressed", selected ? "true" : "false");
+  });
 }
-const updateThemeToggle = (d) => { const t = document.getElementById("hmpg-theme-toggle"); if (t) t.checked = d; };
+
+function applyThemePreference(preference) {
+  const mode = normalizeThemePreference(preference);
+  const systemPrefersDark = themeMediaQuery
+    ? themeMediaQuery.matches
+    : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const isDark = resolveThemeIsDark(mode, systemPrefersDark);
+  document.documentElement.classList.toggle("hmpg-dark-mode", isDark);
+
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) themeMeta.setAttribute("content", isDark ? "#0b0e14" : "#eef1f6");
+  updateThemeControls(mode, isDark);
+}
+
+function setThemePreference(preference) {
+  const mode = normalizeThemePreference(preference);
+  localStorage.setItem("theme", mode);
+  applyThemePreference(mode);
+}
+
+function toggleTheme() {
+  const isDark = document.documentElement.classList.contains("hmpg-dark-mode");
+  setThemePreference(isDark ? "light" : "dark");
+}
+
+let themeMediaQuery = null;
 function initializeTheme() {
-  const saved = localStorage.getItem("theme"), isDark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-  document.documentElement.classList.toggle("hmpg-dark-mode", isDark); updateThemeToggle(isDark);
+  themeMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const saved = localStorage.getItem("theme");
+  const mode = normalizeThemePreference(saved || "system");
+  if (saved !== mode) localStorage.setItem("theme", mode);
+  applyThemePreference(mode);
+
+  const handleSystemThemeChange = () => {
+    if (normalizeThemePreference(localStorage.getItem("theme")) === "system") {
+      applyThemePreference("system");
+    }
+  };
+  if (typeof themeMediaQuery.addEventListener === "function") {
+    themeMediaQuery.addEventListener("change", handleSystemThemeChange);
+  } else {
+    themeMediaQuery.addListener?.(handleSystemThemeChange);
+  }
+
+  window.addEventListener("storage", (event) => {
+    if (event.key === "theme") applyThemePreference(event.newValue || "system");
+  });
 }
 
 function setupFooterGlassNavigation() {
@@ -765,3 +814,4 @@ function setupFooterGlassNavigation() {
 
 window.toggleMenu = toggleMenu;
 window.toggleTheme = toggleTheme;
+window.setThemePreference = setThemePreference;

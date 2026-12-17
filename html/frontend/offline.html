@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#eef1f6">
     <title>Offline — Shawnpita Studio</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
     <style>
@@ -44,7 +45,28 @@
       </div>
     </main>
     <script>
-      if (localStorage.getItem("theme") === "dark") document.documentElement.classList.add("dark");
+      const offlineThemeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+      function applyOfflineTheme() {
+        const savedTheme = localStorage.getItem("theme");
+        const preference = savedTheme === "dark" || savedTheme === "light" ? savedTheme : "system";
+        const isDark = preference === "dark" || (preference === "system" && offlineThemeMedia.matches);
+        document.documentElement.classList.toggle("dark", isDark);
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.setAttribute("content", isDark ? "#0b0e14" : "#eef1f6");
+      }
+      applyOfflineTheme();
+      const handleOfflineSystemThemeChange = () => {
+        const preference = localStorage.getItem("theme") || "system";
+        if (preference === "system") applyOfflineTheme();
+      };
+      if (typeof offlineThemeMedia.addEventListener === "function") {
+        offlineThemeMedia.addEventListener("change", handleOfflineSystemThemeChange);
+      } else {
+        offlineThemeMedia.addListener?.(handleOfflineSystemThemeChange);
+      }
+      window.addEventListener("storage", (event) => {
+        if (event.key === "theme") applyOfflineTheme();
+      });
       try { const d = JSON.parse(localStorage.getItem("appData") || "{}"); document.getElementById("off-tools").textContent = (d.tools || d.products || []).length; } catch {}
       try {
         const p = JSON.parse(localStorage.getItem("sp_projects_meta") || "[]");

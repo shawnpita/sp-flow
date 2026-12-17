@@ -29,6 +29,7 @@ import {
   validateStemCompletionManifest,
   getMissingStemNames,
   createStemBenchmarkEntry,
+  summarizeLocalChunkProgress,
   detectBrowserExecutionInfo,
   nextPollDelayMs,
   classifySeparationError,
@@ -861,6 +862,15 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     let resampleMs = 0;
     let encodeMs = 0;
     let uploadMs = 0;
+    let localExecutionProvider = "wasm";
+    let localWasmThreads = 1;
+    let localEngineLabel = "WebAssembly · 1 thread";
+    const localChunkDurationsMs = [];
+    const formatRemainingMs = (value) => {
+      const seconds = Math.max(0, Math.ceil(Number(value) / 1000));
+      if (!seconds) return "finishing up";
+      return seconds < 60 ? `~${seconds}s left` : `~${Math.ceil(seconds / 60)}m left`;
+    };
 
     const controller = new AbortController();
     activeSeparationAbort.set(sourceId, controller);
@@ -929,17 +939,67 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
             status(detail, "working");
           } else if (progress.stage === "model-fallback") {
             stage = PROCESSING_STATES.LOADING_MODEL;
-            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model: "scnet", mode: "local", detail: "Switching to WebAssembly execution…" });
+            const detail = "WebGPU unavailable · switching to CPU WebAssembly…";
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model: "scnet", mode: "local", detail });
+            status(detail, "working");
+          } else if (progress.stage === "engine-ready") {
+            localExecutionProvider = String(progress.executionProvider || "wasm");
+            localWasmThreads = Math.max(1, Math.floor(Number(progress.wasmThreads) || 1));
+            const summary = summarizeLocalChunkProgress({
+              completedChunks: 0,
+              totalChunks: 1,
+              averageChunkMs: 0,
+              executionProvider: localExecutionProvider,
+              wasmThreads: localWasmThreads,
+            });
+            localEngineLabel = summary.engine;
+            const detail = /webgpu/i.test(localExecutionProvider)
+              ? "GPU acceleration active · WebGPU"
+              : `CPU mode · ${localEngineLabel}`;
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model: "scnet", mode: "local", detail });
+            status(`SCNet ready · ${detail}`, "working");
           } else if (progress.stage === "stft") {
             stage = PROCESSING_STATES.SEPARATING;
-            const detail = `Preparing audio · chunk ${progress.chunk}/${progress.total}`;
+            const summary = summarizeLocalChunkProgress({
+              completedChunks: Math.max(0, Number(progress.chunk) - 1),
+              totalChunks: progress.total,
+              executionProvider: localExecutionProvider,
+              wasmThreads: localWasmThreads,
+            });
+            const detail = `Preparing segment ${progress.chunk}/${progress.total} · ${summary.percent}%`;
             setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model: "scnet", mode: "local", detail });
-            status(`Preparing audio for SCNet · chunk ${progress.chunk}/${progress.total}…`, "working");
+            status(`Preparing audio · ${detail} · ${localEngineLabel}`, "working");
           } else if (progress.stage === "inference") {
             stage = PROCESSING_STATES.SEPARATING;
-            const detail = `Separating locally · chunk ${progress.chunk}/${progress.total}`;
+            const summary = summarizeLocalChunkProgress({
+              completedChunks: Math.max(0, Number(progress.chunk) - 1),
+              totalChunks: progress.total,
+              executionProvider: localExecutionProvider,
+              wasmThreads: localWasmThreads,
+            });
+            const detail = `Separating segment ${progress.chunk}/${progress.total} · ${summary.percent}%`;
             setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model: "scnet", mode: "local", detail });
-            status(`Separating locally with SCNet · chunk ${progress.chunk}/${progress.total}…`, "working");
+            status(`${detail} · ${localEngineLabel}`, "working");
+          } else if (progress.stage === "chunk-complete") {
+            const completedDuration = Math.max(0, Number(progress.durationMs) || 0);
+            if (completedDuration > 0) localChunkDurationsMs.push(completedDuration);
+            const recentDurations = localChunkDurationsMs.slice(-5);
+            const averageChunkMs = recentDurations.length
+              ? recentDurations.reduce((sum, duration) => sum + duration, 0) / recentDurations.length
+              : 0;
+            const summary = summarizeLocalChunkProgress({
+              completedChunks: progress.chunk,
+              totalChunks: progress.total,
+              averageChunkMs,
+              executionProvider: localExecutionProvider,
+              wasmThreads: localWasmThreads,
+            });
+            const eta = summary.estimatedRemainingMs > 0
+              ? ` · ${formatRemainingMs(summary.estimatedRemainingMs)}`
+              : "";
+            const detail = `Segment ${summary.completed}/${summary.total} · ${summary.percent}%${eta} · ${summary.engine}`;
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model: "scnet", mode: "local", detail });
+            status(`SCNet · ${detail}`, "working");
           }
         },
       });
