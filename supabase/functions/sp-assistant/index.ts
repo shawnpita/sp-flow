@@ -22,7 +22,6 @@ const CLOUDFLARE_ACCOUNT_ID = Deno.env.get("CLOUDFLARE_ACCOUNT_ID") || "";
 const CLOUDFLARE_API_TOKEN = Deno.env.get("CLOUDFLARE_API_TOKEN") || "";
 const MODEL = Deno.env.get("SP_FLOW_AI_MODEL") || "@cf/google/gemma-4-26b-a4b-it";
 const FALLBACK_MODEL = "@cf/meta/llama-3.2-3b-instruct";
-const FAST_MODEL = Deno.env.get("SP_FLOW_FAST_MODEL") || FALLBACK_MODEL;
 const CODE_MODEL = Deno.env.get("SP_FLOW_CODE_MODEL") || "@cf/qwen/qwen2.5-coder-32b-instruct";
 const CODE_EXTENSIONS = new Set([".js", ".mjs", ".ts", ".tsx", ".jsx", ".css", ".html", ".json", ".sql", ".py", ".sh", ".yml", ".yaml"]);
 const ADMIN_EMAILS = (Deno.env.get("SP_FLOW_ADMIN_EMAILS") || "")
@@ -1476,7 +1475,7 @@ Deno.serve(async (request: Request) => {
         }, 200, corsState.headers);
       }
 
-      const selectedPrimaryModel = routeDecision.route === "fast" ? FAST_MODEL : MODEL;
+      const selectedPrimaryModel = MODEL;
       const selectedSecondaryModel = routeDecision.route === "fast" ? MODEL : FALLBACK_MODEL;
       const chatMessages: Message[] = [{ role: "system", content: systemPrompt }, ...messages];
 
