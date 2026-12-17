@@ -3331,7 +3331,7 @@ function ensureFlowPageStyles() {
       }
       .pg-page:has(.flow-ai-den-page) .pg-inner {
         width:100% !important;height:auto !important;min-height:100% !important;
-        max-width:none !important;margin:0 !important;padding:0 0 calc(180px + env(safe-area-inset-bottom)) !important;
+        max-width:none !important;margin:0 !important;padding:0 !important;
         overflow:visible !important;
       }
       .flow-ai-den-page {
@@ -3344,13 +3344,12 @@ function ensureFlowPageStyles() {
         min-height:0 !important;max-height:none !important;margin:0 !important;
         overflow-x:auto !important;overflow-y:visible !important;
         -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
-        padding:0 0 calc(230px + env(safe-area-inset-bottom)) !important;
+        padding:0 0 calc(150px + env(safe-area-inset-bottom)) !important;
         touch-action:pan-y pan-x pinch-zoom;
       }
       .flow-ai-den-page .flow-chat-layout {
         width:100vw !important;min-width:100vw !important;max-width:100vw !important;
-        height:auto !important;min-height:0 !important;
-        padding-bottom:calc(210px + env(safe-area-inset-bottom)) !important;
+        height:auto !important;min-height:0 !important;padding-bottom:0 !important;
       }
       .flow-ai-den-page .flow-ai-card {
         flex:0 0 auto !important;
@@ -3359,7 +3358,7 @@ function ensureFlowPageStyles() {
       }
       .flow-ai-den-page.is-keyboard-open .flow-chat-section {
         height:auto !important;max-height:none !important;overflow-y:visible !important;
-        padding-bottom:calc(var(--flow-dock-height,130px) + 210px + env(safe-area-inset-bottom)) !important;
+        padding-bottom:calc(var(--flow-dock-height,130px) + 24px + env(safe-area-inset-bottom)) !important;
       }
       .flow-ai-den-page.is-keyboard-open .flow-chat-layout {
         padding-bottom:calc(var(--flow-dock-height,130px) + 210px + env(safe-area-inset-bottom)) !important;
