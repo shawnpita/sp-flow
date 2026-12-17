@@ -3180,7 +3180,7 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
   content:"";
   position:absolute;
   z-index:-1;
-  inset:-18px -16px -18px;
+  inset:-18px calc((100vw - 100%)/-2) -18px;
   pointer-events:none;
   background:linear-gradient(
     180deg,
