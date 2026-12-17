@@ -4896,6 +4896,24 @@ export const devShawnChatRoute = {
       targetLog.appendChild(message);
       return bubble;
     };
+    const centerFlowExecutionCard = (card) => {
+      if (!card || !flowScrollArea?.isConnected) return;
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.requestAnimationFrame(() => {
+        if (!card.isConnected || !flowScrollArea.isConnected) return;
+        const areaRect = flowScrollArea.getBoundingClientRect();
+        const headerRect = flowPageRoot?.querySelector(".pg-head")?.getBoundingClientRect();
+        const dockRect = promptDock?.getBoundingClientRect();
+        const usableTop = Math.max(areaRect.top, headerRect?.bottom || areaRect.top) + 12;
+        const usableBottom = Math.min(areaRect.bottom, dockRect?.top || areaRect.bottom) - 12;
+        const usableCenter = usableTop + Math.max(0, usableBottom - usableTop) / 2;
+        const cardRect = card.getBoundingClientRect();
+        const cardCenter = cardRect.top + Math.min(cardRect.height, flowScrollArea.clientHeight) / 2;
+        const nextTop = Math.max(0, flowScrollArea.scrollTop + cardCenter - usableCenter);
+        flowScrollArea.scrollTo({ top: nextTop, behavior: reducedMotion ? "auto" : "smooth" });
+      });
+    };
+
     const createExecutionNode = (turnNumber, prompt = "") => {
       if (!executionMap) return { card: flowCard, log };
       const card = document.createElement("article");
@@ -4963,6 +4981,7 @@ export const devShawnChatRoute = {
           }
         }
         renderBubble(role, content, activeExecutionLog || log);
+        if (role === "user") centerFlowExecutionCard(activeExecutionCard || flowCard);
         if (role === "assistant") {
           const state = activeExecutionCard?.querySelector(".flow-execution-state");
           const heading = activeExecutionCard?.querySelector(".flow-execution-heading strong");
