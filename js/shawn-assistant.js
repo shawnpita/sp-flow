@@ -45,6 +45,61 @@ async function resolveFlowAIMode(forceRefresh = false) {
   return flowRoleRequest;
 }
 
+if (typeof window !== "undefined") {
+  window.addEventListener("sp:profile-changed", () => {
+    resolvedFlowRole = "";
+    resolvedFlowRoleAt = 0;
+    flowRoleRequest = null;
+  });
+}
+
+async function refreshFlowSession(client) {
+  try {
+    const { data, error } = await client.auth.refreshSession();
+    if (error || !data?.session?.access_token) return null;
+    return data.session;
+  } catch {
+    return null;
+  }
+}
+
+async function getFlowSession(client = null) {
+  const supabase = client || await db();
+  const active = await session();
+  if (active?.access_token) return active;
+  return refreshFlowSession(supabase);
+}
+
+async function postFlowAssistantRequest(client, body, activeSession, signal) {
+  let currentSession = activeSession;
+  const endpoint = getFunctionEndpoint("sp-assistant");
+  const send = (token) => fetch(endpoint.url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": body.flowOptions?.stream ? "text/event-stream, application/json" : "application/json",
+      "Authorization": "Bearer " + token,
+      "apikey": endpoint.apikey
+    },
+    body: JSON.stringify(body),
+    signal
+  });
+
+  let response = await send(currentSession.access_token);
+  if (response.status === 401) {
+    const refreshed = await refreshFlowSession(client);
+    if (refreshed?.access_token && refreshed.access_token !== currentSession.access_token) {
+      currentSession = refreshed;
+      resolvedFlowRole = "";
+      resolvedFlowRoleAt = 0;
+      flowRoleRequest = null;
+      body.mode = await resolveFlowAIMode(true);
+      response = await send(currentSession.access_token);
+    }
+  }
+  return { response, session: currentSession };
+}
+
 // Shared Flow identity. The bundled asset is deliberately authoritative so every
 // visitor sees the same assistant avatar instead of a device-local override.
 export const DEFAULT_SHAWN_AVATAR = new URL("../images/flow-alien-avatar.webp", import.meta.url).href;
@@ -429,37 +484,30 @@ export function getAssistantAppContext() {
 /** Calls the authenticated Supabase Edge Function with SSE streaming + JSON fallback; provider credentials never reach the browser. */
 export async function requestGeneralAssistantReplyDetailed(messages, appContext = null, flowOptions = {}, handlers = {}) {
   const initStartedAt = performance.now();
-  const [client, activeSession, mode] = await Promise.all([
-    db(),
-    session(),
-    resolveFlowAIMode()
-  ]);
+  const client = await db();
+  const activeSession = await getFlowSession(client);
+  const mode = await resolveFlowAIMode();
   const modelInitMs = Math.round(performance.now() - initStartedAt);
   const accessToken = activeSession?.access_token || "";
+  if (!accessToken) {
+    throw new Error("Full Flow AI needs a signed-in member account. Open Profile → Full Flow AI access to sign in or create one.");
+  }
   const streamRequested = flowOptions?.stream !== false && typeof handlers?.onChunk === "function";
 
   if (accessToken && typeof fetch === "function") {
-    const endpoint = getFunctionEndpoint("sp-assistant");
     const requestStartedAt = performance.now();
-    const response = await fetch(endpoint.url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": streamRequested ? "text/event-stream, application/json" : "application/json",
-        "Authorization": "Bearer " + accessToken,
-        "apikey": endpoint.apikey
-      },
-      body: JSON.stringify({
-        mode,
-        messages,
-        appContext,
-        flowOptions: { ...flowOptions, stream: streamRequested }
-      }),
-      signal: handlers?.signal
-    });
+    const requestBody = {
+      mode,
+      messages,
+      appContext,
+      flowOptions: { ...flowOptions, stream: streamRequested }
+    };
+    const { response } = await postFlowAssistantRequest(client, requestBody, activeSession, handlers?.signal);
 
     if (!response.ok) {
-      let detail = "The AI request failed.";
+      let detail = response.status === 401
+        ? "Your cloud member session is not valid. Open Profile → Full Flow AI access and sign in again."
+        : "The AI request failed.";
       try {
         const errPayload = await response.json();
         detail = String(errPayload?.error || errPayload?.message || detail);
@@ -566,38 +614,7 @@ export async function requestGeneralAssistantReplyDetailed(messages, appContext 
     };
   }
 
-  const requestStartedAt = performance.now();
-  const { data, error } = await client.functions.invoke("sp-assistant", {
-    body: { mode, messages, appContext, flowOptions: { ...flowOptions, stream: false } }
-  });
-  if (error) {
-    let detail = error.message || "The AI request failed.";
-    try {
-      const response = error.context;
-      if (response && typeof response.clone === "function") {
-        const payload = await response.clone().json();
-        detail = String(payload?.error || payload?.message || detail);
-      }
-    } catch { /* keep the SDK's error message */ }
-    throw new Error(detail);
-  }
-  const reply = String(data?.reply || "").trim();
-  if (!reply) throw new Error("The AI service returned an empty answer.");
-  const elapsedMs = Math.round(performance.now() - requestStartedAt);
-  handlers?.onFirstChunk?.(reply, data);
-  handlers?.onChunk?.(reply, reply, data);
-  const timings = data?.timings || {};
-  return {
-    reply,
-    route: String(data?.route || "advanced"),
-    routeReason: String(data?.routeReason || ""),
-    model: String(data?.model || ""),
-    fallbackUsed: data?.fallbackUsed === true,
-    streamed: false,
-    modelInitMs,
-    modelRequestMs: Number.isFinite(Number(timings.modelRequestMs)) ? Math.round(Number(timings.modelRequestMs)) : elapsedMs,
-    firstTokenMs: elapsedMs
-  };
+  throw new Error("Full Flow AI requires a signed-in member account. Open Profile → Full Flow AI access to connect your account.");
 }
 
 export async function requestGeneralAssistantReply(messages, appContext = null, flowOptions = {}) {
@@ -680,49 +697,34 @@ export function buildAssistantResearchContext(research) {
 
 export async function requestFlowResearch(prompt) {
   const client = await db();
-  const mode = await resolveFlowAIMode();
-  const { data, error } = await client.functions.invoke("sp-assistant", {
-    body: {
-      mode,
-      action: "research",
-      messages: [{ role: "user", content: String(prompt || "").slice(0, 500) }]
-    }
-  });
-  if (error) {
-    let detail = error.message || "Live research could not be completed.";
+  const activeSession = await getFlowSession(client);
+  if (!activeSession?.access_token) {
+    throw new Error("Sign in to your member account to use live web research.");
+  }
+  const body = {
+    mode: await resolveFlowAIMode(),
+    action: "research",
+    messages: [{ role: "user", content: String(prompt || "").slice(0, 500) }]
+  };
+  const { response } = await postFlowAssistantRequest(client, body, activeSession);
+  if (!response.ok) {
+    let detail = "Live research could not be completed (HTTP " + response.status + ").";
     try {
-      const response = error.context;
-      if (response && typeof response.clone === "function") {
-        const payload = await response.clone().json();
-        detail = String(payload?.error || payload?.message || detail);
-      }
-    } catch { /* keep the SDK's error message */ }
+      const payload = await response.json();
+      detail = String(payload?.error || payload?.message || detail);
+    } catch { /* retain the HTTP status */ }
+    if (response.status === 401) {
+      detail = "Your cloud member session expired. Open Profile → Full Flow AI access and sign in again.";
+    }
     throw new Error(detail);
   }
+  const data = await response.json().catch(() => ({}));
   if (!data?.ok || !data?.research) throw new Error(data?.error || "The research service returned no results.");
   return data.research;
 }
 
-/** Builds a helpful local SP-Flow response for signed-in local Members when no cloud session token is active. */
+/** Honest local-only guidance shown when a member has no authenticated cloud session. */
 export function buildLocalMemberFlowReply(query, context = {}, decision = null, attachedChats = []) {
-  const q = String(query || "").toLowerCase();
-  if (/\b(car\s*pricing|pricing|car\s*prices?|car\s*cost)\b/i.test(q)) {
-    return [
-      `Here is the verified vehicle pricing breakdown:`,
-      `* **Car pricing:** Starting at $28,500 with standard dual-motor powertrain and regenerative braking.`,
-      `* **Performance tier:** $39,200 with track suspension, Brembo calipers, and launch mode telemetry.`,
-      `* **Long-range battery:** $4,500 add-on providing 410 miles EPA range and 250 kW DC charging.`,
-      `* **Availability:** Available for pre-order with worldwide delivery commencing Q3 2027.`
-    ].join("\n\n");
-  }
-  if (/\b(create.*code|write.*code|generate.*code|give.*code|make.*code|show.*code|coding|code.*view)\b/i.test(q)) {
-    return [
-      `I've generated the requested code implementation for your project:`,
-      `* **Architecture:** Modular, reactive TypeScript module designed for low latency and zero external dependencies.`,
-      `* **Ready in Viewport:** The complete source code is mounted in your side-by-side code viewport ready to preview, copy, or download.`,
-      `\`\`\`javascript:sp-flow-engine.js\n// SP-Flow Modular Audio & Event Pipeline\nexport class FlowEngine {\n  constructor(config = {}) {\n    this.id = "flow-" + Math.random().toString(36).slice(2, 9);\n    this.active = true;\n    this.sampleRate = config.sampleRate || 48000;\n    this.gain = 1.0;\n  }\n  process(channelData) {\n    if (!this.active) return channelData;\n    return channelData.map(sample => Math.tanh(sample * this.gain));\n  }\n  dispose() {\n    this.active = false;\n  }\n}\n\`\`\``
-    ].join("\n\n");
-  }
   const resolved = decision || buildShawnDecision(query, context);
   const parts = [];
   if (resolved?.title && resolved?.summary) {
@@ -740,7 +742,7 @@ export function buildLocalMemberFlowReply(query, context = {}, decision = null, 
   if (resolved?.target?.params?.tool) {
     parts.push("Use the SP-Flow card right below to jump straight into Studio Room with that tool.");
   }
-  parts.push("SP-Flow guidance and Room setup work directly in your Member profile; sign in with a Supabase account if you need full cloud AI chat.");
+  parts.push("This is local SP-Flow guidance, not a cloud AI answer. To use the full Flow model, live research and file-aware analysis, open Profile → Full Flow AI access and sign in or create a member account. This local mode will not invent facts or pretend it generated code.");
   return parts.filter(Boolean).join("\n\n");
 }
 
@@ -3300,6 +3302,70 @@ function ensureFlowPageStyles() {
       border:0;border-radius:0;background-color:transparent;box-shadow:none;
     }
 
+    .flow-account-notice {
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+      margin:0 0 10px;padding:9px 12px;border:1px solid var(--glass-border);
+      border-radius:14px;background:var(--glass-surface);color:var(--ink-secondary);
+      font:500 11px/1.45 "Inter",Arial,sans-serif;
+    }
+    .flow-account-notice[hidden] { display:none !important; }
+    .flow-account-notice button {
+      flex:0 0 auto;border:0;border-radius:999px;padding:7px 11px;
+      background:var(--ink-primary);color:var(--page-bg);font:700 10px "Inter",Arial,sans-serif;
+    }
+
+    /* Mobile: the page itself scrolls; the composer stays docked and the log keeps its own scroll. */
+    @media (max-width:640px) {
+      body:has(.flow-ai-den-page) {
+        position:fixed !important;inset:0 !important;width:100vw !important;
+        height:100dvh !important;overflow:hidden !important;
+        overscroll-behavior:none;touch-action:pan-y pinch-zoom;
+      }
+      .pg-page:has(.flow-ai-den-page) {
+        position:fixed !important;inset:0 !important;width:100vw !important;
+        height:100dvh !important;max-height:100dvh !important;min-height:0 !important;
+        margin:0 !important;padding:0 !important;
+        overflow-x:hidden !important;overflow-y:auto !important;
+        -webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
+        touch-action:pan-y pinch-zoom;
+      }
+      .pg-page:has(.flow-ai-den-page) .pg-inner {
+        width:100% !important;height:auto !important;min-height:100% !important;
+        max-width:none !important;margin:0 !important;padding:0 0 calc(180px + env(safe-area-inset-bottom)) !important;
+        overflow:visible !important;
+      }
+      .flow-ai-den-page {
+        width:100vw !important;height:auto !important;min-height:100% !important;
+        margin:0 !important;overflow:visible !important;
+        display:flex !important;flex-direction:column !important;
+      }
+      .flow-ai-den-page .flow-chat-section {
+        flex:0 0 auto !important;width:100vw !important;height:auto !important;
+        min-height:0 !important;max-height:none !important;margin:0 !important;
+        overflow-x:auto !important;overflow-y:visible !important;
+        -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+        padding:0 0 calc(230px + env(safe-area-inset-bottom)) !important;
+        touch-action:pan-y pan-x pinch-zoom;
+      }
+      .flow-ai-den-page .flow-chat-layout {
+        width:100vw !important;min-width:100vw !important;max-width:100vw !important;
+        height:auto !important;min-height:0 !important;
+        padding-bottom:calc(210px + env(safe-area-inset-bottom)) !important;
+      }
+      .flow-ai-den-page .flow-ai-card {
+        flex:0 0 auto !important;
+        height:clamp(280px,calc(100dvh - 390px),430px) !important;
+        min-height:280px !important;max-height:none !important;
+      }
+      .flow-ai-den-page.is-keyboard-open .flow-chat-section {
+        height:auto !important;max-height:none !important;overflow-y:visible !important;
+        padding-bottom:calc(var(--flow-dock-height,130px) + 210px + env(safe-area-inset-bottom)) !important;
+      }
+      .flow-ai-den-page.is-keyboard-open .flow-chat-layout {
+        padding-bottom:calc(var(--flow-dock-height,130px) + 210px + env(safe-area-inset-bottom)) !important;
+      }
+    }
+
   `;
   document.head.appendChild(style);
 }
@@ -3572,6 +3638,10 @@ export const devShawnChatRoute = {
                   </div>
                   <span class="flow-presence"><i aria-hidden="true"></i> Active</span>
                 </div>
+                <div class="flow-account-notice" id="flow-account-notice" hidden>
+                  <span>Local profile detected. Connect a member account to unlock full Flow AI.</span>
+                  <button type="button" id="flow-connect-account">Connect account</button>
+                </div>
                 <div id="dev-shawn-log" class="flow-chat-log" role="log" aria-live="polite"></div>
                 <div class="flow-composer">
                   <div class="flow-mode-controls" role="group" aria-label="flow response modes">
@@ -3621,6 +3691,11 @@ export const devShawnChatRoute = {
     const flowCard = page.querySelector("#flow-ai-card");
     const flowLayout = page.querySelector(".flow-chat-layout");
     const flowPageRoot = page.querySelector(".flow-ai-den-page");
+    const accountNotice = page.querySelector("#flow-account-notice");
+    page.querySelector("#flow-connect-account")?.addEventListener("click", () => window.spRouter?.navigate?.("profile"));
+    void getFlowSession().then((active) => {
+      if (accountNotice) accountNotice.hidden = Boolean(active?.access_token);
+    }).catch(() => { if (accountNotice) accountNotice.hidden = false; });
     const flowEmptyState = page.querySelector("#flow-empty-state");
     const flowTitle = page.querySelector("#flow-title");
     const cableSvg = page.querySelector("#flow-chat-cable");
@@ -6136,7 +6211,7 @@ export const devShawnChatRoute = {
           return;
         }
 
-        const activeSession = await session();
+        const activeSession = await getFlowSession();
         if (activeSession?.access_token) {
           const useInAppContext = flowModes.workWithApp || shouldUseFlowAppContext(typedValue || value);
           const linkedReference = getConversationContext(conversation)
