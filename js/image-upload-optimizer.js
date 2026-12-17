@@ -61,7 +61,7 @@ export async function optimizePublicImage(file) {
     if (!optimizedBlob || optimizedBlob.type !== "image/webp") return file;
     if (optimizedBlob.size >= Number(file.size) * 0.9) return file;
 
-    const originalName = String(file.name || "image").replace(/\\.[^.]+$/, "");
+    const originalName = String(file.name || "image").replace(/\.[^.]+$/, "");
     return new File([optimizedBlob], originalName + ".webp", {
       type: "image/webp",
       lastModified: Number(file.lastModified) || Date.now(),
