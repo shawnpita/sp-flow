@@ -3675,7 +3675,7 @@ export const devShawnChatRoute = {
       </div>
     `;
   },
-  mount: (page, { back } = {}) => {
+  mount: (page, { back, navigate } = {}) => {
     page.querySelector('[data-action="back"]')?.addEventListener("click", () => {
       if (typeof back === "function") back();
       else window.spRouter?.back?.();
@@ -3692,7 +3692,10 @@ export const devShawnChatRoute = {
     const flowLayout = page.querySelector(".flow-chat-layout");
     const flowPageRoot = page.querySelector(".flow-ai-den-page");
     const accountNotice = page.querySelector("#flow-account-notice");
-    page.querySelector("#flow-connect-account")?.addEventListener("click", () => window.spRouter?.navigate?.("profile"));
+    page.querySelector("#flow-connect-account")?.addEventListener("click", () => {
+      if (typeof navigate === "function") navigate("profile");
+      else window.spRouter?.navigate?.("profile");
+    });
     void getFlowSession().then((active) => {
       if (accountNotice) accountNotice.hidden = Boolean(active?.access_token);
     }).catch(() => { if (accountNotice) accountNotice.hidden = false; });
