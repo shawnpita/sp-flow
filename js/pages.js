@@ -754,7 +754,7 @@ const profileRoute = {
             </div>
           </form>
           <button type="button" id="pg-member-cloud-signout" class="pg-ghost-btn" hidden>Sign out of cloud account</button>
-          <p class="pg-member-cloud-note">Your local profile remains available without signing in. A Supabase member account is required for the full cloud model; it does not grant admin permissions.</p>
+          <p class="pg-member-cloud-note">Your local profile remains available without signing in. A Supabase member account unlocks the same primary Flow model used by admins; it does not grant admin permissions.</p>
         </section>` : ""}
       ${adminOn ? `
         <section class="pg-section" style="margin-top:20px">
@@ -794,7 +794,8 @@ const profileRoute = {
     const memberCloudPassword = page.querySelector("#pg-member-cloud-password");
     const syncMemberCloudState = async () => {
       if (!memberCloudForm || !memberCloudStatus) return;
-      const active = await session();
+      let active = null;
+      try { active = await session(); } catch { /* Show the connect form if the session cannot be checked. */ }
       const connected = Boolean(active?.access_token && active?.user);
       memberCloudStatus.textContent = connected
         ? "Connected as " + String(active.user.email || "member account") + ". Full Flow AI is enabled for this signed-in account."
