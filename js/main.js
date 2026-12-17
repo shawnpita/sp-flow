@@ -578,7 +578,7 @@ function syncProfileEverywhere() {
   const slot = document.getElementById("ftrr-profile-icon-slot");
   if (slot) {
     slot.innerHTML = profile.avatarDataUrl
-      ? `<img src="${esc(profile.avatarDataUrl)}" alt="Profile" class="ftrr-profile-thumb" />`
+      ? `<img src="${esc(profile.avatarDataUrl)}" alt="Profile" class="ftrr-profile-thumb"  loading="lazy" decoding="async" />`
       : `<span class="ftrr-profile-placeholder"><i class="fa-regular fa-user"></i></span>`;
   }
 }
