@@ -935,7 +935,8 @@ input:checked + .hmpg-slider:before { transform: translateX(26px); }
   isolation: isolate;
   scroll-margin-top: calc(var(--app-safe-top) + 12px);
 }
-body:not(.pg-open):has(.hmpg-header)::before {
+body:not(.pg-open):has(.hmpg-header)::before,
+body.pg-keep-header:has(.hmpg-header)::before {
   content: "";
   position: fixed;
   z-index: 998;
@@ -957,7 +958,8 @@ body:not(.pg-open):has(.hmpg-header)::before {
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
 }
-body:not(.pg-open):has(.hmpg-header)::before {
+body:not(.pg-open):has(.hmpg-header)::before,
+body.pg-keep-header:has(.hmpg-header)::before {
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
   background:linear-gradient(
