@@ -3,6 +3,7 @@
   <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#eef1f6">
 
   <link rel="icon" href="../../images/icon.jpeg">
   <link rel="stylesheet" href="./css/style.css">
@@ -68,10 +69,17 @@
           </div>
           <hr class="hmpg-divider" />
           <button type="button" class="install-btn" id="install-menu-btn" data-install-app aria-label="Install SP-Flow"><i class="fa-solid fa-download" aria-hidden="true"></i> Install App</button>
-          <div class="hmpg-theme-toggle-container">
-            <span class="hmpg-theme-toggle-label">Light/Dark Mode</span>
-            <label class="hmpg-switch"><input type="checkbox" id="hmpg-theme-toggle" onclick="toggleTheme()" /><span class="hmpg-slider"></span></label>
-          </div>
+          <section class="hmpg-theme-preference" aria-label="Appearance settings">
+            <div class="hmpg-theme-preference-copy">
+              <span class="hmpg-theme-preference-label">Appearance</span>
+              <small>System follows your phone or computer setting.</small>
+            </div>
+            <div class="hmpg-theme-mode-switch" role="group" aria-label="Choose appearance">
+              <button type="button" class="hmpg-theme-mode-btn" data-theme-mode="system" aria-pressed="false" onclick="setThemePreference('system')"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> System</button>
+              <button type="button" class="hmpg-theme-mode-btn" data-theme-mode="light" aria-pressed="false" onclick="setThemePreference('light')"><i class="fa-solid fa-sun" aria-hidden="true"></i> Light</button>
+              <button type="button" class="hmpg-theme-mode-btn" data-theme-mode="dark" aria-pressed="false" onclick="setThemePreference('dark')"><i class="fa-solid fa-moon" aria-hidden="true"></i> Dark</button>
+            </div>
+          </section>
           <hr class="hmpg-divider" />
           <div class="hmpg-nav-links">
             <a href="#" class="hmpg-nav-item" data-go="home"><i class="fa-solid fa-house"></i> Home</a>
