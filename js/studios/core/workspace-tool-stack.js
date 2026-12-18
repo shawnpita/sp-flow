@@ -263,6 +263,12 @@ export function mountWorkspaceToolStack({
       let ffmpegEnablePromise = null;
       body.innerHTML = `
         <section class="cv-workbench" style="display:grid;gap:14px">
+          <style>
+            .cv-workbench .cv-import-glow { position:relative; isolation:isolate; border-color:rgba(56,189,248,.55) !important; box-shadow:0 0 0 1px rgba(56,189,248,.12),0 0 14px rgba(56,189,248,.20),inset 0 0 12px rgba(56,189,248,.06); transition:box-shadow .2s ease,transform .2s ease,border-color .2s ease; animation:cv-import-glow 2.8s ease-in-out infinite; }
+            .cv-workbench .cv-import-glow:hover,.cv-workbench .cv-import-glow:focus-visible { border-color:rgba(125,211,252,.95) !important; box-shadow:0 0 0 2px rgba(56,189,248,.16),0 0 22px rgba(56,189,248,.34),inset 0 0 14px rgba(56,189,248,.10); transform:translateY(-1px); outline:none; }
+            @keyframes cv-import-glow { 0%,100% { box-shadow:0 0 0 1px rgba(56,189,248,.10),0 0 10px rgba(56,189,248,.16),inset 0 0 10px rgba(56,189,248,.04); } 50% { box-shadow:0 0 0 1px rgba(56,189,248,.22),0 0 17px rgba(56,189,248,.28),inset 0 0 12px rgba(56,189,248,.08); } }
+            @media (prefers-reduced-motion:reduce) { .cv-workbench .cv-import-glow { animation:none; transition:none; } }
+          </style>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:10px"><span class="pg-ico pg-ico-blue"><i class="fa-solid fa-arrows-rotate"></i></span><div><strong>Local Converter</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Image · Audio · Video · Stages 1 + 2 active</p></div></div>
             <span style="font-size:10px;font-weight:800;color:#059669;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.24);padding:6px 9px;border-radius:999px">DEVICE-ONLY PROCESSING</span>
@@ -276,14 +282,14 @@ export function mountWorkspaceToolStack({
             <div><strong>Add files</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Choose project files or add files from your device. Originals are stored in local IndexedDB project storage.</p></div>
             <div class="pg-two-col">
               <div style="display:grid;gap:6px"><label class="pg-mini-label" for="cv-existing-${idx}">Existing project file</label><select id="cv-existing-${idx}" class="pg-input" data-cv-existing><option value="">Choose a file…</option>${getProjFiles().map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${formatBytes(f.size)})</option>`).join("")}</select></div>
-              <div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-add-existing><i class="fa-solid fa-plus"></i> Add selected</button><label class="pg-primary-btn" style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><i class="fa-solid fa-folder-open"></i> Browse files<input type="file" multiple accept="image/*,audio/*,video/*,.avif,.flac,.mkv,.mov" data-cv-upload hidden></label></div>
+              <div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap"><button type="button" class="pg-pill-btn cv-import-glow" data-cv-add-existing><i class="fa-solid fa-plus"></i> Add selected</button><label class="pg-primary-btn cv-import-glow" style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><i class="fa-solid fa-folder-open"></i> Import files<input type="file" multiple accept="image/*,audio/*,video/*,.avif,.flac,.mkv,.mov" data-cv-upload hidden></label></div>
             </div>
             <div class="pg-muted" style="font-size:11px;line-height:1.5">Limit: 120 MB per image/audio file, 180 MB per video file and 80 megapixels per image. Video and advanced audio use browser memory; convert sequentially.</div>
           </div>
           <div class="pg-card" style="padding:14px;display:grid;gap:10px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
               <div><strong>Video & advanced audio engine</strong><p class="pg-muted" data-cv-engine-status style="margin:3px 0 0;font-size:11px">Optional first-use download: FFmpeg.wasm core is about 31 MB. It is loaded only when requested and runs locally in a browser Worker.</p></div>
-              <button type="button" class="pg-pill-btn" data-cv-enable-ffmpeg><i class="fa-solid fa-download"></i> Load advanced formats</button>
+              <button type="button" class="pg-pill-btn cv-import-glow" data-cv-enable-ffmpeg><i class="fa-solid fa-download"></i> Load advanced formats</button>
             </div>
             <div data-cv-engine-progress-wrap hidden style="height:5px;border-radius:99px;background:var(--line-soft);overflow:hidden"><span data-cv-engine-progress style="display:block;width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#8b5cf6)"></span></div>
           </div>
@@ -297,7 +303,7 @@ export function mountWorkspaceToolStack({
             <label class="pg-ws-mini-ctrl"><span>JPEG background</span><input type="color" value="#ffffff" data-cv-background></label>
           </div>
           <div class="pg-card" style="padding:14px;display:grid;gap:10px">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><strong>Conversion queue</strong><p class="pg-muted" data-cv-summary style="margin:3px 0 0;font-size:11px">No files queued.</p></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-clear>Clear completed</button><button type="button" class="pg-pill-btn" data-cv-cancel disabled>Cancel queue</button><button type="button" class="pg-primary-btn" data-cv-run disabled><i class="fa-solid fa-play"></i> Convert all</button></div></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><strong>Conversion queue</strong><p class="pg-muted" data-cv-summary style="margin:3px 0 0;font-size:11px">No files queued.</p></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-clear>Clear completed</button><button type="button" class="pg-pill-btn" data-cv-cancel disabled>Cancel queue</button><button type="button" class="pg-primary-btn cv-import-glow" data-cv-run disabled><i class="fa-solid fa-play"></i> Convert all</button></div></div>
             <div data-cv-queue><div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div></div>
             <div class="pg-muted" data-cv-status role="status" aria-live="polite" style="font-size:11px">Conversions run locally. Nothing is sent to the server.</div>
           </div>
@@ -339,7 +345,7 @@ export function mountWorkspaceToolStack({
           const download = item.outputUrl ? `<a href="${esc(item.outputUrl)}" download="${esc(item.outputName)}" class="pg-pill-btn"><i class="fa-solid fa-download"></i> Download</a>` : "";
           return `<div class="pg-card" style="padding:11px;margin-bottom:8px;display:grid;gap:8px">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="min-width:0"><b style="font-size:12px;overflow-wrap:anywhere">${esc(item.name)}</b><div class="pg-muted" style="font-size:10px;margin-top:3px">${esc(item.kind.toUpperCase())} · ${formatBytes(item.size)} · ${esc(stateText)}</div></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">${download}<button type="button" class="pg-icon-mini" data-cv-remove="${item.id}" aria-label="Remove ${esc(item.name)}" ${item.status === "running" ? "disabled" : ""}><i class="fa-solid fa-xmark"></i></button></div></div>
-            ${["image","audio","video"].includes(item.kind) && item.status === "queued" ? `<div style="display:flex;align-items:center;gap:8px"><label class="pg-mini-label" for="cv-format-${item.id}">Output</label><select class="pg-input" id="cv-format-${item.id}" data-cv-format="${item.id}">${formats}</select></div>` : ""}
+            ${["image","audio","video"].includes(item.kind) && item.status === "queued" ? `<div style="display:flex;align-items:center;gap:8px"><label class="pg-mini-label" for="cv-format-${item.id}">Convert ${item.kind} to</label><select class="pg-input" id="cv-format-${item.id}" data-cv-format="${item.id}" aria-label="Convert ${item.kind} file ${esc(item.name)} to format">${formats}</select></div>` : ""}
             ${item.status === "running" ? `<div style="height:5px;border-radius:99px;background:var(--line-soft);overflow:hidden"><span style="display:block;width:${Math.max(0,Math.min(100,item.progress || 0))}%;height:100%;background:linear-gradient(90deg,#38bdf8,#8b5cf6)"></span></div>` : ""}
             ${item.note ? `<div class="pg-muted" style="font-size:10px;line-height:1.45">${esc(item.note)}</div>` : ""}
           </div>`;
