@@ -1,5 +1,6 @@
 // Vertical Multi-Tool Studio Stack (max 3 tools per project) with direct output-to-next-tool handoff & IndexedDB session persistence.
 import { mountAudioStudio } from "../audio/audio-studio-ui.js";
+import { mountCreativeSuite } from "../creative/creative-suite-ui.js";
 import { encodeWav } from "../audio/audio-export.js";
 import { transformAudio } from "../audio/audio-pitch.js";
 import { applyPass2MasterGlue } from "../audio/audio-ai-blender.js";
@@ -20,6 +21,7 @@ const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").r
 function inferWorkbenchKind(tool) {
   if (tool?.registryId === "sp-converter") return "media-converter";
   if (tool?.registryId === "sp-audio-remix") return "audio-studio";
+  if (tool?.id === "creative-suite") return "creative-suite";
   const cats = (tool?.categories || []).map((c) => String(c).toUpperCase());
   if (cats.includes("AUD")) return "audio-fx";
   if (cats.includes("3D")) return "spatial-3d";
@@ -63,6 +65,7 @@ export function mountWorkspaceToolStack({
   const slotState = {}; // slotKey -> { toolId, kind, inputFileId, params, outputMeta, taskState }
   const cleanups = [];
   const audioApis = [];
+  const creativeApis = [];
   let saveTimer = 0;
   let dirty = false;
   let destroyed = false;
@@ -76,7 +79,7 @@ export function mountWorkspaceToolStack({
       clearTimeout(saveTimer);
       saveTimer = 0;
     }
-    const flushes = audioApis.map((api) => api.flush?.()).filter(Boolean);
+    const flushes = [...audioApis, ...creativeApis].map((api) => api.flush?.()).filter(Boolean);
     if (flushes.length) await Promise.allSettled(flushes);
     if (!projectId || (!dirty && !Object.keys(slotState).length)) return;
     try {
@@ -158,7 +161,7 @@ export function mountWorkspaceToolStack({
               <img src="${esc(tool.src)}" alt="" onerror="this.style.display='none'"/>
               <div>
                 <strong>${esc(tool.name)}</strong>
-                <small>${esc((tool.categories || []).join(" · ") || "Studio")} · ${kind === "media-converter" ? "Local Media Converter" : kind === "audio-studio" ? "Multitrack Stem Studio" : kind === "audio-fx" ? "Audio Mastering Chain" : kind === "visual-canvas" ? "Visual & Cover VFX Studio" : kind === "spatial-3d" ? "3D Stage Previewer" : "Code & Manifest Bench"}</small>
+                <small>${esc((tool.categories || []).join(" · ") || "Studio")} · ${kind === "media-converter" ? "Local Media Converter" : kind === "audio-studio" ? "Multitrack Stem Studio" : kind === "audio-fx" ? "Audio Mastering Chain" : kind === "creative-suite" ? "Photoshop-style Image Editor" : kind === "visual-canvas" ? "Visual & Cover VFX Studio" : kind === "spatial-3d" ? "3D Stage Previewer" : "Code & Manifest Bench"}</small>
               </div>
             </div>
             <div class="pg-ws-stack-actions">
@@ -721,6 +724,23 @@ export function mountWorkspaceToolStack({
       return;
     }
 
+    if (kind === "creative-suite") {
+      const api = mountCreativeSuite(body, {
+        projectId,
+        slotState: st,
+        initialFileId: getSelectedFileId(),
+        getFiles: getProjFiles,
+        onStateChange: () => schedulePersist(),
+        onOutput: (meta) => recordSlotOutput(idx, meta),
+        onToast,
+      });
+      if (api) {
+        creativeApis.push(api);
+        cleanups.push(() => api.destroy());
+      }
+      return;
+    }
+
     if (kind === "visual-canvas" || kind === "spatial-3d") {
       const is3D = kind === "spatial-3d";
       const val1 = Number(st.params?.param1 ?? 45);
@@ -887,6 +907,7 @@ export function mountWorkspaceToolStack({
     refreshFiles() {
       refreshUpstreamDropdowns();
       audioApis.forEach((api) => api.onProjectsChanged?.());
+      creativeApis.forEach((api) => api.refreshFiles?.());
     },
     getState() {
       return { slots: slotState };
