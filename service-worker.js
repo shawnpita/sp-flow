@@ -1,6 +1,6 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
-const CACHE_NAME = "sp-flow-v38";
+const CACHE_NAME = "sp-flow-v39";
 const MEDIA_CACHE_NAME = "sp-flow-media-v1";
 
 // Derive the GitHub Pages project root from this file's own URL.
@@ -42,6 +42,8 @@ const PRECACHE_URLS = [
   new URL("js/studios/converter/image-convert.worker.js", BASE).href,
   new URL("js/studios/converter/image-wasm.worker.js", BASE).href,
   new URL("js/studios/converter/wav-encode.worker.js", BASE).href,
+  new URL("js/studios/creative/creative-suite-ui.js", BASE).href,
+  new URL("js/studios/creative/creative-suite.worker.js", BASE).href,
   new URL("js/studios/core/ai-capability-registry.js", BASE).href,
   new URL("js/studios/core/project-ai-copilot.js", BASE).href,
   new URL("js/studios/audio/audio-stretch.js", BASE).href,
