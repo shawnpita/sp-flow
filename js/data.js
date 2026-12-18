@@ -842,6 +842,25 @@ export function normalizeAppData(raw) {
         : defaultData.tools;
 
   const tools = srcTools.map((t, idx) => inferTool(t, idx, taxonomy));
+  if (!tools.some((t) => t.id === "sp-flow-ai" || t.registryId === "sp-flow-ai")) {
+    tools.unshift(inferTool({
+      id: "sp-flow-ai",
+      registryId: "sp-flow-ai",
+      name: "Flow AI",
+      src: "/images/flow-alien-avatar.webp",
+      categories: ["DEV"],
+      pageLink: "#dev/shawn-chat",
+      description: "SP-Flow's integrated AI workspace for conversation, live web research, coding, creative planning, project context, file-aware help, and approved in-app actions.",
+      capabilities: [
+        "General AI conversation and problem solving",
+        "Live web research with source-aware answers",
+        "Code generation and a dedicated code viewport",
+        "Current SP-Flow project and tool context",
+        "File attachments and up to three connected previous chats",
+        "Reviewable action plans for supported app operations"
+      ]
+    }, 0, taxonomy));
+  }
   if (!tools.some((t) => t.registryId === "sp-audio-remix")) {
     tools.push(inferTool({
       id: "sp-audio-remix",

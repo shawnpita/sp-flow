@@ -110,6 +110,35 @@ export function renderToolPreviewVisualHTML(cfg, tool) {
   const items = cfg.previewItems || ["Item 01", "Item 02", "Item 03", "Item 04"];
   const preset = cfg.previewPreset || "audio-daw";
 
+  if (preset === "flow-assistant") {
+    const avatar = esc(resolveAsset(tool?.src || "/images/flow-alien-avatar.webp"));
+    const railItems = items.slice(0, 4).map((item, index) =>
+      '<div class="tl-flow-rail-item"><span class="tl-flow-rail-dot" aria-hidden="true"></span><span>' +
+      esc(item) + '</span><i class="fa-solid ' +
+      (index === 0 ? "fa-circle-check" : "fa-ellipsis") + '" aria-hidden="true"></i></div>'
+    ).join("");
+    return '<div class="tl-flow-stage">' +
+      '<aside class="tl-flow-stage-rail">' +
+        '<div class="tl-flow-brand"><span class="tl-flow-brand-mark">f</span><span><strong>flow</strong><small>AI workspace</small></span></div>' +
+        '<span class="tl-flow-rail-label">WORKSPACE</span>' +
+        '<div class="tl-flow-rail-item is-active"><i class="fa-regular fa-message"></i><span>Current chat</span><b>•</b></div>' +
+        '<div class="tl-flow-rail-item"><i class="fa-regular fa-clock"></i><span>Chat history</span></div>' +
+        '<div class="tl-flow-rail-item"><i class="fa-solid fa-link"></i><span>Attached chats</span><b>2 / 3</b></div>' +
+        '<span class="tl-flow-rail-label">CONNECTED VIEWS</span>' + railItems +
+        '<div class="tl-flow-rail-foot"><span class="tl-flow-online-dot"></span> Context ready</div>' +
+      '</aside>' +
+      '<div class="tl-flow-stage-main">' +
+        '<div class="tl-flow-stage-top"><div class="tl-flow-agent"><img src="' + avatar + '" alt="" /><span><strong>flow</strong><small>Ready for your next idea</small></span></div><span class="tl-flow-stage-status"><i></i> Active</span></div>' +
+        '<div class="tl-flow-dialog">' +
+          '<div class="tl-flow-user-message">Help me turn this idea into a clear plan, research the important details and build the first version.</div>' +
+          '<div class="tl-flow-assistant-message"><div class="tl-flow-assistant-avatar"><img src="' + avatar + '" alt="" /></div><div class="tl-flow-answer"><span class="tl-flow-answer-label">FLOW · RESPONSE</span><p>Let us break this into a practical plan. I can research the current details, use your SP-Flow project context and prepare the next steps for you to review.</p><div class="tl-flow-answer-tags"><span>Research</span><span>Plan</span><span>Build</span></div></div></div>' +
+          '<div class="tl-flow-review-card"><span><i class="fa-solid fa-list-check"></i> Suggested next steps</span><strong>Review before anything runs</strong><small>Supported in-app actions wait for your approval.</small></div>' +
+        '</div>' +
+        '<div class="tl-flow-modebar"><div class="tl-flow-modechips"><span class="is-on">Web</span><span>In-app</span><span>DeepThink</span><span>Flow State</span><span>Innovate</span></div><div class="tl-flow-prompt"><i class="fa-solid fa-paperclip"></i><span>Ask Flow anything…</span><b><i class="fa-solid fa-arrow-up"></i></b></div></div>' +
+      '</div>' +
+    '</div>';
+  }
+
   if (preset === "audio-daw") {
     const lanes = items.map((label, rIdx) => {
       const bars = Array.from({ length: 40 }, (_, bIdx) => {
@@ -274,8 +303,9 @@ export const toolPageRoute = {
     const cfg = normalizeToolPageConfig(tool, data.taxonomy);
     const coverSrc = resolveAsset(tool.src);
     const saved = isItemSaved("tools", tool.id);
-    const explicitProj = params?.project ? getProject(params.project) : null;
-    const activeProj = !explicitProj ? getProject(getActiveProjectId()) : null;
+    const isFlowTool = tool.id === "sp-flow-ai" || tool.registryId === "sp-flow-ai";
+    const explicitProj = isFlowTool ? null : (params?.project ? getProject(params.project) : null);
+    const activeProj = !isFlowTool && !explicitProj ? getProject(getActiveProjectId()) : null;
     const launch = resolveToolLaunchTarget(tool, { projectId: explicitProj?.id || "" });
     const isNew = isToolNew(tool);
     const adminOn = isAdminProfile();
@@ -283,7 +313,7 @@ export const toolPageRoute = {
 
     const tagsHTML = [
       ...(tool.categories || []).map((c) => `<span class="tl-tag">${esc(c)}</span>`),
-      `<span class="tl-tag">${launch.route === "audio-studio" ? "Native Engine" : "Studio Room"}</span>`,
+      `<span class="tl-tag">${isFlowTool ? "AI workspace" : launch.route === "audio-studio" ? "Native Engine" : "Studio Room"}</span>`,
       ...(isNew ? [`<span class="tl-tag is-new">NEW</span>`] : []),
     ].join("");
 
@@ -369,7 +399,7 @@ export const toolPageRoute = {
               <span>Use in ${esc(activeProj.name)}</span>
               <i class="fa-solid fa-folder-open"></i>
             </button>` : ""}
-          <button type="button" class="tl-btn tl-btn-ghost" data-go="room">Browse Studio Room</button>
+          ${!isFlowTool ? `<button type="button" class="tl-btn tl-btn-ghost" data-go="room">Browse Studio Room</button>` : ""}
         </div>
       </section>` : "";
 
@@ -381,7 +411,7 @@ export const toolPageRoute = {
     }
 
     return `
-      <div class="tl-page" style="--tl-accent:${esc(cfg.accentColor)};--tl-secondary:${esc(cfg.secondaryColor)};--tl-cover:url('${esc(coverSrc)}')">
+      <div class="tl-page${isFlowTool ? " tl-flow-showcase" : ""}" data-tool-id="${esc(tool.id)}" style="--tl-accent:${esc(cfg.accentColor)};--tl-secondary:${esc(cfg.secondaryColor)};--tl-cover:url('${esc(coverSrc)}')">
         <header class="tl-hero">
           <div class="tl-hero-bg-wrap" aria-hidden="true">
             <div class="tl-hero-cover"></div>

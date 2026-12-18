@@ -3,6 +3,7 @@
 import { isProjectRequiredRoute } from "./studios/core/session-state.js";
 
 export const PREVIEW_PRESETS = [
+  { id: "flow-assistant", label: "Flow AI Conversation & Research Workspace", heroStripType: "nodes", summary: "Connected conversation, AI modes, research and code workspaces" },
   { id: "audio-daw", label: "Multitrack Waveform DAW", heroStripType: "waveform", summary: "Animated multi-track audio lanes with sweeping playhead" },
   { id: "synth-keys", label: "Synth Keyboard & Step Grid", heroStripType: "waveform", summary: "Illuminated synth keys, harmonic scope, and live step pads" },
   { id: "spatial-3d", label: "3D Viewport & Mesh Gizmo", heroStripType: "mesh", summary: "Rotating 3D wireframe lattice, material orbs, and pass timeline" },
@@ -36,6 +37,48 @@ const CATEGORY_ACCENTS = {
 };
 
 export const DEFAULT_TOOL_SHOWCASE_BY_ID = {
+  "sp-flow-ai": {
+    layout: "visual-first",
+    previewPreset: "flow-assistant",
+    heroStripType: "nodes",
+    accentColor: "#a3e635",
+    secondaryColor: "#16a34a",
+    eyebrow: "Meet your AI workspace",
+    headline: "Flow AI",
+    lede: "A conversational AI workspace built into SP-Flow. Think through ideas, research current topics, write and inspect code, work with your project context, and turn supported app tasks into reviewable action plans.",
+    ctaLabel: "Have a chat",
+    metaBadges: ["AI inside SP-Flow", "Web research · Code · Planning", "Files + up to 3 connected chats"],
+    featuresHeading: "More than a prompt box.",
+    featuresSub: "Flow brings conversation, research, project context and practical creative work into one connected workspace.",
+    features: [
+      { icon: "sparkles", title: "Choose how Flow works", desc: "Use Web for current information, DeepThink for complex reasoning, Flow State to keep constraints in focus, and Innovate to explore fresh directions.", badge: "5 MODES" },
+      { icon: "layers", title: "Work with in-app context", desc: "Let Flow use your current SP-Flow page, projects and tool catalogue to give relevant guidance and prepare supported app actions.", badge: "IN-APP" },
+      { icon: "cloud", title: "Research with sources", desc: "Use the Web mode for live research and review source-aware findings in the dedicated research workspace.", badge: "RESEARCH" },
+      { icon: "terminal", title: "Build and inspect code", desc: "Ask for code and technical help, then review generated code in Flow's separate code viewport.", badge: "CODE" },
+      { icon: "export", title: "Bring your own context", desc: "Attach supported images, audio, documents and source files, or connect up to three previous conversations.", badge: "CONTEXT" },
+      { icon: "bolt", title: "Keep actions in your hands", desc: "Review Flow's proposed steps first. Supported in-app actions only run after you approve the plan.", badge: "APPROVAL" }
+    ],
+    previewEyebrow: "Inside Flow",
+    previewTitle: "A conversation connected to useful workspaces.",
+    previewSubtitle: "Illustrative interface preview: the live Flow page includes response modes, connected chats, file attachments, a research workspace and a code viewport.",
+    previewSessionTitle: "flow — active conversation",
+    previewItems: ["Web research · sources", "Project context · connected", "Code viewport · ready", "Action plan · awaiting approval"],
+    workflowHeading: "Start with a prompt. Guide Flow toward the outcome.",
+    workflow: [
+      { title: "Open Flow and connect", desc: "Save a name or handle in Profile to enter as a Member. Sign in to a member account to unlock the full cloud AI, live research and file-aware answers." },
+      { title: "Describe what you need", desc: "Ask a question, explain a coding task, outline a creative idea, or describe the result you want. Attach supported files or connect up to three earlier chats when context matters." },
+      { title: "Choose the right modes", desc: "Turn on Web for current research, Work with in-app for SP-Flow context, DeepThink for complex tasks, Flow State for constraints, or Innovate for new directions." },
+      { title: "Push, review and continue", desc: "Read the response, inspect research or code in its workspace, and approve a proposed action plan before Flow runs supported in-app operations." }
+    ],
+    stats: [
+      { value: "5", label: "Ways to guide a response" },
+      { value: "3", label: "Previous chats can be connected" },
+      { value: "Web", label: "Dedicated research workspace" },
+      { value: "Code", label: "Separate code viewport" }
+    ],
+    finalTitle: "Have a chat with Flow.",
+    finalSubtitle: "Bring a question, a half-formed idea or a real project task. Flow gives you one place to think, research and build."
+  },
   "sp-audio-remix": {
     previewPreset: "audio-daw",
     heroStripType: "waveform",
@@ -384,10 +427,13 @@ const PRESET_TO_STRIP = {
   "glass-design": "spectrum",
   "cloud-pipeline": "nodes",
   "code-workbench": "telemetry",
+  "flow-assistant": "nodes",
 };
 
 function detectPresetForTool(tool = {}) {
   const name = String(tool.name || "").toLowerCase();
+  const id = String(tool.id || tool.registryId || "").toLowerCase();
+  if (id === "sp-flow-ai" || /\bflow\s*ai\b/.test(name)) return "flow-assistant";
   const cats = (Array.isArray(tool.categories) ? tool.categories : []).map((c) => String(c).toUpperCase());
   const acc = String(tool.acceptedFiles || "").toLowerCase();
 
@@ -434,6 +480,38 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
   const baseDesc = String(tool.description || "").trim();
 
   const domainMap = {
+    "flow-assistant": {
+      headline: name,
+      lede: baseDesc || "A conversational AI workspace inside SP-Flow for research, coding, creative planning and project-aware help.",
+      ctaLabel: "Have a chat",
+      featuresHeading: "One assistant. Several ways to make progress.",
+      featuresSub: "Use the controls and workspaces that match the task, while keeping project context and approval in your hands.",
+      features: [
+        { icon: "sparkles", title: "Adaptive response modes", desc: "Web, DeepThink, Flow State and Innovate help direct research, reasoning, priorities and creative exploration.", badge: "MODES" },
+        { icon: "layers", title: "SP-Flow context", desc: "Work with in-app can include the current page, your projects and the tool catalogue in the conversation.", badge: "IN-APP" },
+        { icon: "cloud", title: "Live research", desc: "Use Web mode for research requests and review findings in the separate research workspace.", badge: "WEB" },
+        { icon: "terminal", title: "Code workspace", desc: "Request technical help and review generated code in a dedicated viewport.", badge: "CODE" },
+        { icon: "export", title: "File and chat context", desc: "Attach supported files or connect up to three previous conversations for more context.", badge: "FILES" },
+        { icon: "bolt", title: "Approved actions", desc: "Review a proposed sequence before approving supported actions inside SP-Flow.", badge: "CONTROL" }
+      ],
+      previewTitle: "Conversation, context and workspaces in one view.",
+      previewSubtitle: "An illustrative view of the dedicated Flow chat, attached conversations, research and code areas.",
+      previewSessionTitle: "flow — current session",
+      previewItems: ["Flow · assistant response", "Web · source review", "In-app · project context", "Code · generated output"],
+      workflowHeading: "A simple loop from question to next step.",
+      workflow: [
+        { title: "Connect your account", desc: "A saved Profile name or handle opens Member access. A signed-in member account enables full cloud AI and the live research and file-aware features." },
+        { title: "Write a clear prompt", desc: "State your goal, constraints and what a useful result should look like. Add relevant files or previous chats if needed." },
+        { title: "Set the working modes", desc: "Choose Web, Work with in-app, DeepThink, Flow State or Innovate according to the task." },
+        { title: "Review the result", desc: "Read the answer, check research or code, and approve any proposed supported in-app actions before execution." }
+      ],
+      stats: [
+        { value: "5", label: "Response controls" },
+        { value: "3", label: "Connected chats maximum" },
+        { value: "Web", label: "Research view" },
+        { value: "Code", label: "Code view" }
+      ]
+    },
     "audio-daw": {
       headline: name,
       lede: baseDesc || `Layer tracks, shape levels and timing, and organize audio sessions inside ${name} — synced with your browser Room workspace.`,
@@ -694,20 +772,22 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
 
   const chosen = domainMap[preset] || domainMap["code-workbench"];
   return {
-    layout: "standard",
+    layout: preset === "flow-assistant" ? "visual-first" : "standard",
     previewPreset: preset,
     heroStripType: PRESET_TO_STRIP[preset] || "waveform",
     accentColor: palette.accent,
     secondaryColor: palette.secondary,
-    eyebrow: "What's inside",
+    eyebrow: preset === "flow-assistant" ? "Meet your AI workspace" : "What's inside",
     headline: chosen.headline,
     lede: chosen.lede,
     ctaLabel: chosen.ctaLabel,
-    metaBadges: [
-      "Ready in your browser",
-      `${cats.join(" · ") || "Studio"} workspace`,
-      fileFormats,
-    ],
+    metaBadges: preset === "flow-assistant"
+      ? ["AI inside SP-Flow", "Web research · Code · Planning", "Files + up to 3 connected chats"]
+      : [
+          "Ready in your browser",
+          `${cats.join(" · ") || "Studio"} workspace`,
+          fileFormats,
+        ],
     sections: {
       heroStrip: true,
       features: true,
@@ -719,7 +799,7 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
     featuresHeading: chosen.featuresHeading,
     featuresSub: chosen.featuresSub,
     features: chosen.features,
-    previewEyebrow: "Inside the tool",
+    previewEyebrow: preset === "flow-assistant" ? "Inside Flow" : "Inside the tool",
     previewTitle: chosen.previewTitle,
     previewSubtitle: chosen.previewSubtitle,
     previewSessionTitle: chosen.previewSessionTitle,
@@ -727,8 +807,10 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
     workflowHeading: chosen.workflowHeading,
     workflow: chosen.workflow,
     stats: chosen.stats,
-    finalTitle: `Ready to open ${name}?`,
-    finalSubtitle: `Launch ${name} inside your workspace, stage your files, and keep everything organized.`,
+    finalTitle: preset === "flow-assistant" ? "Have a chat with Flow." : `Ready to open ${name}?`,
+    finalSubtitle: preset === "flow-assistant"
+      ? "Bring a question, a half-formed idea or a real project task. Flow gives you one place to think, research and build."
+      : `Launch ${name} inside your workspace, stage your files, and keep everything organized.`,
   };
 }
 
