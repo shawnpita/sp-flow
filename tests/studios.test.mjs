@@ -10,6 +10,7 @@ import { createProject } from "../js/studios/audio/audio-project.js";
 import { renderProject } from "../js/studios/audio/audio-renderer.js";
 import { encodeWav } from "../js/studios/audio/audio-export.js";
 import { registerAudioEngine, AUDIO_MANIFEST } from "../js/studios/audio/audio-engine.js";
+import { detectMediaFile, getFileExtension, CONVERTER_LIMITS } from "../js/studios/converter/converter-engine.js";
 
 const SR = 22050;
 const sine = (f, sec = 1, amp = 0.5) => Float32Array.from({ length: Math.round(SR * sec) }, (_, i) => amp * Math.sin((2 * Math.PI * f * i) / SR));
@@ -78,6 +79,25 @@ test("task graph: rejects four tools, cycles and unknown tools", () => {
   assert.match(validateTaskGraph({ steps: [s("1", "t-a"), s("2", "t-b"), s("3", "t-c"), s("4", "t-d")] }, reg).errors[0], /at most 3/);
   assert.match(validateTaskGraph({ steps: [s("1", "t-a", ["2"]), s("2", "t-b", ["1"])] }, reg).errors[0], /cycle/);
   assert.match(validateTaskGraph({ steps: [s("1", "nope")] }, reg).errors[0], /unregistered/);
+});
+
+test("converter: identifies media from file signatures and refuses mismatched extensions", async () => {
+  const namedBlob = (bytes, name, type = "application/octet-stream") => {
+    const blob = new Blob([Uint8Array.from(bytes)], { type });
+    Object.defineProperty(blob, "name", { value: name });
+    return blob;
+  };
+  const png = namedBlob([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a], "cover.png", "image/png");
+  const mp3 = namedBlob([0x49,0x44,0x33,0x04,0x00,0x00], "demo.mp3", "audio/mpeg");
+  const m4a = namedBlob([0x00,0x00,0x00,0x18,0x66,0x74,0x79,0x70,0x69,0x73,0x6f,0x6d], "voice.m4a", "audio/mp4");
+  const mislabeled = namedBlob([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a], "cover.jpg", "image/jpeg");
+
+  assert.equal(getFileExtension("Track.MP3"), "mp3");
+  assert.deepEqual(await detectMediaFile(png), { kind: "image", format: "png" });
+  assert.deepEqual(await detectMediaFile(mp3), { kind: "audio", format: "mp3" });
+  assert.deepEqual(await detectMediaFile(m4a), { kind: "audio", format: "m4a" });
+  await assert.rejects(() => detectMediaFile(mislabeled), /do not match/i);
+  assert.equal(CONVERTER_LIMITS.maxInputBytes, 120 * 1024 * 1024);
 });
 
 test("audio: tempo and pitch change independently", () => {
