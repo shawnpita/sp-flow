@@ -14,6 +14,50 @@ const MIME = Object.freeze({
 });
 const codecCache = new Map();
 
+// Heavy compatibility decoder, loaded only when native/JSquash decoders cannot read
+// a source. The Wasm runtime stays inside this Worker and user files never leave it.
+let magickRuntimePromise = null;
+async function getMagickRuntime() {
+  if (!magickRuntimePromise) {
+    magickRuntimePromise = (async () => {
+      progress(18, "compatibility", "Loading broad ImageMagick WebAssembly decoder");
+      const module = await import("https://esm.sh/@imagemagick/magick-wasm@0.0.47?bundle");
+      await module.initializeImageMagick(
+        new URL("https://cdn.jsdelivr.net/npm/@imagemagick/magick-wasm@0.0.47/dist/x86/magick.wasm"),
+      );
+      return module;
+    })().catch((error) => {
+      magickRuntimePromise = null;
+      throw new Error("The broad ImageMagick decoder could not initialize: " + (error?.message || error));
+    });
+  }
+  return magickRuntimePromise;
+}
+
+async function decodeWithMagick(file) {
+  if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas === "undefined") {
+    throw new Error("ImageMagick fallback requires ImageBitmap and OffscreenCanvas support in this browser.");
+  }
+  const { ImageMagick, MagickFormat } = await getMagickRuntime();
+  progress(52, "compatibility", "Decoding this image with ImageMagick WebAssembly");
+  const sourceBytes = new Uint8Array(await file.arrayBuffer());
+  const pngBytes = await ImageMagick.read(sourceBytes, async (image) =>
+    image.write(MagickFormat.Png, (data) => new Uint8Array(data))
+  );
+  if (!pngBytes?.byteLength) throw new Error("ImageMagick could not produce a readable raster frame.");
+  const bitmap = await createImageBitmap(new Blob([pngBytes], { type: "image/png" }));
+  try {
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Could not create a pixel surface for the decoded image.");
+    context.drawImage(bitmap, 0, 0);
+    return context.getImageData(0, 0, bitmap.width, bitmap.height);
+  } finally {
+    bitmap.close?.();
+  }
+}
+
+
 function progress(value, phase, label) {
   self.postMessage({ type: "progress", progress: value, phase, label });
 }
@@ -72,13 +116,23 @@ async function decodeImage(file, sourceFormat) {
       bitmap?.close?.();
     }
   }
+  let codecError = null;
   try {
-    return await decodeWithCodec(file, sourceFormat);
-  } catch (codecError) {
-    if (nativeError) {
-      throw new Error("This browser could not decode the source image (" + nativeError.message + ") and the dedicated decoder could not read it (" + codecError.message + ").");
+    if (!["heic", "heif", "psd", "tga", "dds", "exr", "hdr", "jp2", "j2k", "pcx", "sgi", "dng", "cr2", "cr3", "nef", "nrw", "arw", "orf", "raf", "rw2", "pef", "srw", "3fr", "iiq"].includes(sourceFormat)) {
+      return await decodeWithCodec(file, sourceFormat);
     }
-    throw codecError;
+  } catch (error) {
+    codecError = error;
+  }
+  try {
+    return await decodeWithMagick(file);
+  } catch (magickError) {
+    const details = [
+      nativeError ? "browser decoder: " + nativeError.message : "",
+      codecError ? "dedicated decoder: " + codecError.message : "",
+      "ImageMagick: " + magickError.message,
+    ].filter(Boolean).join(" · ");
+    throw new Error("This image could not be decoded by the available local engines (" + details + ").");
   }
 }
 
