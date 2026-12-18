@@ -13,13 +13,13 @@ const IMAGE_OUTPUT_PROFILES = Object.freeze({
   ico: { mime: "image/x-icon", label: "ICO · PNG-backed" },
 });
 const AUDIO_EXTENSIONS = new Set(["wav", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "flac", "weba", "wma", "aif", "aiff", "alac", "ac3", "amr", "ape", "mka", "caf", "au", "wv"]);
-const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "jxl", "gif", "bmp", "tif", "tiff", "qoi", "ico", "svg"]);
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "heic", "heif", "jxl", "gif", "bmp", "tif", "tiff", "qoi", "ico", "svg", "psd", "tga", "dds", "exr", "hdr", "jp2", "j2k", "pcx", "sgi", "dng", "cr2", "cr3", "nef", "nrw", "arw", "orf", "raf", "rw2", "pef", "srw", "3fr", "iiq"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "ogv", "3gp", "flv", "wmv", "mpg", "mpeg", "m2v", "ts", "mts", "m2ts", "mxf"]);
 
 export const CONVERTER_LIMITS = Object.freeze({
   maxInputBytes: 120 * 1024 * 1024,
   maxVideoInputBytes: 180 * 1024 * 1024,
-  maxImagePixels: 80_000_000,
+  maxImagePixels: 40_000_000,
   maxOutputBytes: 512 * 1024 * 1024,
   maxAudioOutputBytes: 96 * 1024 * 1024,
 });
@@ -59,7 +59,16 @@ export async function sniffMediaFormat(file) {
   if (String.fromCharCode(...head.slice(0, 6)) === "GIF87a" || String.fromCharCode(...head.slice(0, 6)) === "GIF89a") return { kind: "image", format: "gif" };
   if (String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WEBP") return { kind: "image", format: "webp" };
   if (String.fromCharCode(...head.slice(0, 2)) === "BM") return { kind: "image", format: "bmp" };
-  if (matchesBytes(head, 0, [0x49, 0x49, 0x2a, 0x00]) || matchesBytes(head, 0, [0x4d, 0x4d, 0x00, 0x2a])) return { kind: "image", format: "tiff" };
+  if (matchesBytes(head, 0, [0x49, 0x49, 0x2a, 0x00]) || matchesBytes(head, 0, [0x4d, 0x4d, 0x00, 0x2a])) {
+    const extHint = getFileExtension(file.name);
+    const rawFormats = new Set(["dng", "cr2", "cr3", "nef", "nrw", "arw", "orf", "pef", "rw2", "srw", "3fr", "iiq"]);
+    return { kind: "image", format: rawFormats.has(extHint) ? extHint : "tiff" };
+  }
+  if (String.fromCharCode(...head.slice(0, 4)) === "8BPS") return { kind: "image", format: "psd" };
+  if (String.fromCharCode(...head.slice(0, 4)) === "qoif") return { kind: "image", format: "qoi" };
+  if (matchesBytes(head, 0, [0x00, 0x00, 0x01, 0x00])) return { kind: "image", format: "ico" };
+  if (matchesBytes(head, 0, [0x76, 0x2f, 0x31, 0x01])) return { kind: "image", format: "exr" };
+  if (matchesBytes(head, 0, [0xff, 0x0a])) return { kind: "image", format: "jxl" };
 
   if (String.fromCharCode(...head.slice(0, 4)) === "fLaC") return { kind: "audio", format: "flac" };
   if (String.fromCharCode(...head.slice(0, 4)) === "OggS") { const extHint = getFileExtension(file.name); return { kind: "audio", format: extHint === "opus" ? "opus" : "ogg" }; }
@@ -77,6 +86,9 @@ export async function sniffMediaFormat(file) {
     const brand = String.fromCharCode(...head.slice(8, 12)).toLowerCase();
     if (brand.includes("avif") || brand.includes("avis")) return { kind: "image", format: "avif" };
     const extHint = getFileExtension(file.name);
+    if (["heic", "heix", "hevc", "hevx", "mif1", "msf1"].includes(brand) || ["heic", "heif"].includes(extHint)) {
+      return { kind: "image", format: extHint || (brand.startsWith("heic") ? "heic" : "heif") };
+    }
     if (AUDIO_EXTENSIONS.has(extHint) || ["m4a ", "m4b ", "f4a ", "f4b ", "mp4a"].includes(brand)) return { kind: "audio", format: extHint || "m4a" };
     if (brand === "qt  " || extHint === "m4v") return { kind: "video", format: extHint || "mov" };
     return { kind: "video", format: extHint || "mp4" };
@@ -106,7 +118,7 @@ export async function detectMediaFile(file) {
   const isKnownExt = IMAGE_EXTENSIONS.has(ext) || AUDIO_EXTENSIONS.has(ext) || VIDEO_EXTENSIONS.has(ext);
   if (ext && isKnownExt) {
     const extKind = IMAGE_EXTENSIONS.has(ext) ? "image" : AUDIO_EXTENSIONS.has(ext) ? "audio" : "video";
-    const aliases = { jpeg: "jpg", tif: "tiff", oga: "ogg" };
+    const aliases = { jpeg: "jpg", jpe: "jpg", tif: "tiff", oga: "ogg", dng: "dng", cr2: "cr2", cr3: "cr3", nef: "nef", nrw: "nrw", arw: "arw", orf: "orf", pef: "pef", rw2: "rw2", srw: "srw", "3fr": "3fr", iiq: "iiq" };
     const expectedFormat = aliases[ext] || ext;
     if (detected.kind !== extKind || (detected.format && detected.format !== expectedFormat)) {
       throw new Error("The file contents do not match its ." + ext + " extension.");
