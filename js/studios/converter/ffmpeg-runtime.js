@@ -42,13 +42,13 @@ class FFmpegWorkerClient {
     this.onProgress = null;
     this.onLog = null;
     this.worker.onmessage = (event) => this.handleMessage(event.data || {});
-    this.worker.onerror = (event) => this.failAll(new Error(event.message || "FFmpeg Worker failed to start."));
-    this.worker.onmessageerror = () => this.failAll(new Error("FFmpeg Worker returned an unreadable message."));
+    this.worker.onerror = (event) => this.terminate(new Error(event.message || "FFmpeg Worker failed to start."));
+    this.worker.onmessageerror = () => this.terminate(new Error("FFmpeg Worker returned an unreadable message."));
   }
 
   handleMessage(message) {
     if (message.type === "DOWNLOAD_PROGRESS") {
-      this.onProgress?.({ phase: "download", ...message.data });
+      this.onProgress?.({ ...message.data, phase: "download", asset: message.data?.phase || "engine" });
       return;
     }
     if (message.type === "LOG") {
@@ -269,7 +269,7 @@ export async function convertWithFFmpeg(file, {
       phase: event.phase === "download" ? "engine" : "inspect",
       progress: event.phase === "download" ? Math.round((event.progress || 0) * 0.16) : 18,
       label: event.phase === "download"
-        ? "Loading FFmpeg " + (event.phase || "engine") + " · " + (event.progress || 0) + "%"
+        ? "Loading FFmpeg " + (event.asset || "engine") + " · " + (event.progress || 0) + "%"
         : "Checking available codecs",
     }),
   });
