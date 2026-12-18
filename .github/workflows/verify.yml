@@ -45,6 +45,8 @@ jobs:
           node --check js/tool-page-ui.js
           node --check js/studios/core/workspace-tool-stack.js
           node --check js/studios/converter/converter-engine.js
+          node --check js/studios/converter/ffmpeg-runtime.js
+          node --check js/studios/converter/ffmpeg.worker.js
           node --check js/studios/converter/wav-encode.worker.js
           node --check js/studios/converter/image-convert.worker.js
       - uses: denoland/setup-deno@v2
