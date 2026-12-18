@@ -381,13 +381,43 @@ export function mountCreativeSuite(host, options = {}) {
     }
     setBusy(true, "Opening image…");
     try {
-      const bitmap = await createImageBitmap(blob);
+      let bitmap;
+      try {
+        if (typeof createImageBitmap === "function") bitmap = await createImageBitmap(blob);
+        else throw new Error("Native bitmap decoding is unavailable.");
+      } catch (nativeError) {
+        setStatus("Trying the local advanced image decoder…");
+        const { convertMediaFile } = await import("../converter/converter-engine.js");
+        const decoded = await convertMediaFile(new File([blob], name || "image", { type: blob.type || "application/octet-stream" }), {
+          format: "png",
+          quality: 0.96,
+          onProgress: (progress) => setStatus(progress.label || "Decoding image locally…")
+        });
+        if (!decoded?.file) throw nativeError;
+        if (typeof createImageBitmap === "function") {
+          bitmap = await createImageBitmap(decoded.file);
+        } else {
+          const url = URL.createObjectURL(decoded.file);
+          bitmap = await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => {
+              URL.revokeObjectURL(url);
+              resolve({ width: image.naturalWidth, height: image.naturalHeight, image, close() {} });
+            };
+            image.onerror = () => {
+              URL.revokeObjectURL(url);
+              reject(new Error("The converted image could not be decoded."));
+            };
+            image.src = url;
+          });
+        }
+      }
       const maxPixels = Number(navigator.deviceMemory || 8) <= 4 ? 8000000 : 16000000;
       const scale = Math.min(1, Math.sqrt(maxPixels / (bitmap.width * bitmap.height)), 8192 / bitmap.width, 8192 / bitmap.height);
       imageWidth = Math.max(1, Math.round(bitmap.width * scale));
       imageHeight = Math.max(1, Math.round(bitmap.height * scale));
       [baseCanvas, maskCanvas, displayCanvas, overlayCanvas, maskTintCanvas].forEach((canvas) => { canvas.width = imageWidth; canvas.height = imageHeight; });
-      baseCanvas.getContext("2d", { willReadFrequently: true }).drawImage(bitmap, 0, 0, imageWidth, imageHeight);
+      baseCanvas.getContext("2d", { willReadFrequently: true }).drawImage(bitmap.image || bitmap, 0, 0, imageWidth, imageHeight);
       bitmap.close?.();
       sourceName = String(name || "image").replace(/\.[^.]+$/, "");
       sourceFileId = String(fileId || "");
@@ -531,17 +561,14 @@ export function mountCreativeSuite(host, options = {}) {
     const width = clamp(Math.round(bounds.width), 1, imageWidth - x);
     const height = clamp(Math.round(bounds.height), 1, imageHeight - y);
     const data = baseContext.getImageData(x, y, width, height).data;
-    let light = 0, dark = 0, total = 0;
+    let luminance = 0, total = 0;
     const step = Math.max(1, Math.floor(data.length / 16000 / 4));
     for (let i = 0; i < data.length; i += step * 4) {
-      const luma = .2126 * data[i] + .7152 * data[i + 1] + .0722 * data[i + 2];
-      if (luma > 190) light++;
-      if (luma < 70) dark++;
+      luminance += .2126 * data[i] + .7152 * data[i + 1] + .0722 * data[i + 2];
       total++;
     }
-    const overall = total ? (light + dark) / total : 0;
-    const avg = data.length ? (data[0] + data[1] + data[2]) / 3 : 160;
-    return avg > 125 ? "#202020" : "#ffffff";
+    const average = total ? luminance / total : 160;
+    return average > 145 ? "#202020" : "#ffffff";
   }
 
   function addTextLayer(bounds, eraseFirst) {
@@ -549,9 +576,15 @@ export function mountCreativeSuite(host, options = {}) {
       onToast("Draw a rectangle around the text area first.", "error");
       return;
     }
+    const replacement = String(q("[data-cs-text-input]").value || "").trim();
+    if (!replacement) {
+      onToast("Enter the text you want to add before creating a text layer.", "error");
+      q("[data-cs-text-input]").focus();
+      return;
+    }
     const layer = {
       id: "text-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
-      text: q("[data-cs-text-input]").value || "Your text",
+      text: replacement,
       bounds: Object.assign({}, bounds),
       font: q("[data-cs-font]").value,
       weight: q("[data-cs-weight]").value,
@@ -575,6 +608,12 @@ export function mountCreativeSuite(host, options = {}) {
   async function replaceText() {
     if (!selection || isBusy) {
       onToast("Use the text tool or rectangle tool to select the original text area first.", "error");
+      return;
+    }
+    const replacement = String(q("[data-cs-text-input]").value || "").trim();
+    if (!replacement) {
+      onToast("Type the replacement text first.", "error");
+      q("[data-cs-text-input]").focus();
       return;
     }
     const bounds = { x: selection.x, y: selection.y, width: selection.width, height: selection.height };
@@ -789,8 +828,8 @@ export function mountCreativeSuite(host, options = {}) {
   q("[data-cs-redo]").addEventListener("click", redo);
   q("[data-cs-save]").addEventListener("click", () => saveOutput(false));
   q("[data-cs-bg-remove]").addEventListener("click", removeBackground);
-  q("[data-cs-remove]").addEventListener("click", () => removeMarkedArea("telea"));
-  q("[data-cs-remove-selection]").addEventListener("click", () => removeMarkedArea("telea"));
+  q("[data-cs-remove]").addEventListener("click", () => removeMarkedArea());
+  q("[data-cs-remove-selection]").addEventListener("click", () => removeMarkedArea());
   q("[data-cs-replace]").addEventListener("click", replaceText);
   q("[data-cs-replace-text]").addEventListener("click", replaceText);
   q("[data-cs-add-text]").addEventListener("click", () => {
@@ -905,7 +944,7 @@ export function mountCreativeSuite(host, options = {}) {
   overlayCanvas.addEventListener("pointercancel", finishDrawing);
   overlayCanvas.addEventListener("pointerleave", (event) => { if (drawing && event.buttons === 0) finishDrawing(); });
 
-  window.addEventListener("keydown", (event) => {
+  const onKeyDown = (event) => {
     if (!host.isConnected || destroyed) return;
     const target = event.target;
     const typing = target && /INPUT|TEXTAREA|SELECT/.test(target.tagName);
@@ -917,7 +956,8 @@ export function mountCreativeSuite(host, options = {}) {
     if (typing || event.altKey || event.ctrlKey || event.metaKey) return;
     const shortcuts = { b: "brush", m: "rect", l: "lasso", t: "text", v: "move", e: "erase" };
     if (shortcuts[event.key.toLowerCase()]) setTool(shortcuts[event.key.toLowerCase()]);
-  });
+  };
+  window.addEventListener("keydown", onKeyDown);
 
   q("[data-cs-project-files]")?.addEventListener("change", (event) => loadProjectFile(event.target.value));
   refreshProjectFiles();
@@ -934,6 +974,7 @@ export function mountCreativeSuite(host, options = {}) {
     flush: async () => persistLightState(),
     destroy() {
       destroyed = true;
+      window.removeEventListener("keydown", onKeyDown);
       if (worker) worker.terminate();
       cvPending.forEach((pending) => pending.reject(new Error("Creative Suite closed.")));
       cvPending.clear();
