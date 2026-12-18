@@ -47,7 +47,7 @@ export const DEFAULT_TOOL_SHOWCASE_BY_ID = {
     headline: "Flow AI",
     lede: "A conversational AI workspace built into SP-Flow. Think through ideas, research current topics, write and inspect code, work with your project context, and turn supported app tasks into reviewable action plans.",
     ctaLabel: "Have a chat",
-    metaBadges: ["AI inside SP-Flow", "Web research · Code · Planning", "Files + up to 3 connected chats"],
+    metaBadges: ["AI inside SP-Flow", "Web research · Code · Planning", "Files + up to 5 connected chats"],
     featuresHeading: "More than a prompt box.",
     featuresSub: "Flow brings conversation, research, project context and practical creative work into one connected workspace.",
     features: [
@@ -55,7 +55,7 @@ export const DEFAULT_TOOL_SHOWCASE_BY_ID = {
       { icon: "layers", title: "Work with in-app context", desc: "Let Flow use your current SP-Flow page, projects and tool catalogue to give relevant guidance and prepare supported app actions.", badge: "IN-APP" },
       { icon: "cloud", title: "Research with sources", desc: "Use the Web mode for live research and review source-aware findings in the dedicated research workspace.", badge: "RESEARCH" },
       { icon: "terminal", title: "Build and inspect code", desc: "Ask for code and technical help, then review generated code in Flow's separate code viewport.", badge: "CODE" },
-      { icon: "export", title: "Bring your own context", desc: "Attach supported images, audio, documents and source files, or connect up to three previous conversations.", badge: "CONTEXT" },
+      { icon: "export", title: "Bring your own context", desc: "Attach supported images, audio, documents and source files, or connect up to five previous conversations.", badge: "CONTEXT" },
       { icon: "bolt", title: "Keep actions in your hands", desc: "Review Flow's proposed steps first. Supported in-app actions only run after you approve the plan.", badge: "APPROVAL" }
     ],
     previewEyebrow: "Inside Flow",
@@ -66,13 +66,13 @@ export const DEFAULT_TOOL_SHOWCASE_BY_ID = {
     workflowHeading: "Start with a prompt. Guide Flow toward the outcome.",
     workflow: [
       { title: "Open Flow and connect", desc: "Save a name or handle in Profile to enter as a Member. Sign in to a member account to unlock the full cloud AI, live research and file-aware answers." },
-      { title: "Describe what you need", desc: "Ask a question, explain a coding task, outline a creative idea, or describe the result you want. Attach supported files or connect up to three earlier chats when context matters." },
+      { title: "Describe what you need", desc: "Ask a question, explain a coding task, outline a creative idea, or describe the result you want. Attach supported files or connect up to five earlier chats when context matters." },
       { title: "Choose the right modes", desc: "Turn on Web for current research, Work with in-app for SP-Flow context, DeepThink for complex tasks, Flow State for constraints, or Innovate for new directions." },
       { title: "Push, review and continue", desc: "Read the response, inspect research or code in its workspace, and approve a proposed action plan before Flow runs supported in-app operations." }
     ],
     stats: [
       { value: "5", label: "Ways to guide a response" },
-      { value: "3", label: "Previous chats can be connected" },
+      { value: "5", label: "Previous chats can be connected" },
       { value: "Web", label: "Dedicated research workspace" },
       { value: "Code", label: "Separate code viewport" }
     ],
@@ -491,7 +491,7 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
         { icon: "layers", title: "SP-Flow context", desc: "Work with in-app can include the current page, your projects and the tool catalogue in the conversation.", badge: "IN-APP" },
         { icon: "cloud", title: "Live research", desc: "Use Web mode for research requests and review findings in the separate research workspace.", badge: "WEB" },
         { icon: "terminal", title: "Code workspace", desc: "Request technical help and review generated code in a dedicated viewport.", badge: "CODE" },
-        { icon: "export", title: "File and chat context", desc: "Attach supported files or connect up to three previous conversations for more context.", badge: "FILES" },
+        { icon: "export", title: "File and chat context", desc: "Attach supported files or connect up to five previous conversations for more context.", badge: "FILES" },
         { icon: "bolt", title: "Approved actions", desc: "Review a proposed sequence before approving supported actions inside SP-Flow.", badge: "CONTROL" }
       ],
       previewTitle: "Conversation, context and workspaces in one view.",
@@ -507,7 +507,7 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
       ],
       stats: [
         { value: "5", label: "Response controls" },
-        { value: "3", label: "Connected chats maximum" },
+        { value: "5", label: "Connected chats maximum" },
         { value: "Web", label: "Research view" },
         { value: "Code", label: "Code view" }
       ]
@@ -782,7 +782,7 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
     lede: chosen.lede,
     ctaLabel: chosen.ctaLabel,
     metaBadges: preset === "flow-assistant"
-      ? ["AI inside SP-Flow", "Web research · Code · Planning", "Files + up to 3 connected chats"]
+      ? ["AI inside SP-Flow", "Web research · Code · Planning", "Files + up to 5 connected chats"]
       : [
           "Ready in your browser",
           `${cats.join(" · ") || "Studio"} workspace`,
