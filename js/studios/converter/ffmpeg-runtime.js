@@ -177,7 +177,7 @@ export function parseFFmpegEncoders(output = "") {
   const found = new Set();
   const text = String(output);
   for (const name of ENCODER_NAMES) {
-    if (new RegExp("(^|[^a-z0-9_])" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^a-z0-9_]|$)", "im").test(text)) found.add(name);
+    if (new RegExp("\\b" + name + "\\b", "i").test(text)) found.add(name);
   }
   const audio = Object.entries(AUDIO_PROFILES)
     .filter(([, profile]) => found.has(profile.encoder))
@@ -226,14 +226,16 @@ export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality =
   const maxHeight = Number(maxVideoHeight) || 0;
   if (maxHeight > 0) args.push("-vf", "scale=-2:min(" + maxHeight + ",ih)");
   if (format === "mp4") {
-    args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(Math.round(40 - q * 0.22)), "-pix_fmt", "yuv420p");\n    if (available.has("aac")) args.push("-c:a", "aac", "-b:a", audioBitrate); else args.push("-an");\n    args.push("-movflags", "+faststart");
+    args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(Math.round(40 - q * 0.22)), "-pix_fmt", "yuv420p");
+    if (available.has("aac")) args.push("-c:a", "aac", "-b:a", audioBitrate); else args.push("-an");
+    args.push("-movflags", "+faststart");
   } else if (format === "webm") {
     args.push("-c:v", available.has("libvpx-vp9") ? "libvpx-vp9" : "libvpx", "-deadline", "realtime", "-cpu-used", "5", "-crf", String(Math.round(45 - q * 0.25)), "-b:v", "0");
     if (available.has("libopus")) args.push("-c:a", "libopus", "-b:a", audioBitrate);
     else if (available.has("libvorbis")) args.push("-c:a", "libvorbis", "-q:a", String(Math.max(1, Math.min(9, Math.round(q / 10)))));
     else args.push("-an");
   } else if (format === "ogv") {
-    args.push("-c:v", "libtheora", "-q:v", String(Math.max(1, Math.min(10, Math.round(q / 10))));
+    args.push("-c:v", "libtheora", "-q:v", String(Math.max(1, Math.min(10, Math.round(q / 10)))));
     if (available.has("libvorbis")) args.push("-c:a", "libvorbis", "-q:a", "4");
     else args.push("-an");
   } else if (format === "gif") {
