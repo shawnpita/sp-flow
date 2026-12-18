@@ -24,6 +24,7 @@ const VIDEO_PROFILES = Object.freeze({
 let sharedClient = null;
 let sharedLoadPromise = null;
 let supportedFormatsCache = null;
+let sharedFormatsPromise = null;
 
 function makeAbortError() {
   return new DOMException("Conversion cancelled.", "AbortError");
@@ -132,6 +133,10 @@ class FFmpegWorkerClient {
     return this.send("READ_FILE", { path }, { signal });
   }
 
+  async statFile(path, { signal } = {}) {
+    return this.send("STAT_FILE", { path }, { signal });
+  }
+
   async deleteFile(path) {
     if (!this.worker || !this.loaded) return;
     try { await this.send("DELETE_FILE", { path }); } catch { /* worker may already be terminated */ }
@@ -192,19 +197,28 @@ export function parseFFmpegEncoders(output = "") {
 
 export async function getSupportedFFmpegFormats({ signal, onProgress } = {}) {
   if (supportedFormatsCache) return supportedFormatsCache;
-  const client = await ensureLoaded({ signal, onProgress });
-  const lines = [];
-  const code = await client.exec(["-hide_banner", "-encoders"], {
-    signal,
-    onProgress,
-    onLog: (line) => lines.push(String(line)),
-  });
-  assertNotAborted(signal);
-  if (code !== 0) throw new Error("FFmpeg could not inspect its available encoders.");
-  const formats = parseFFmpegEncoders(lines.join("\n"));
-  if (!formats.audio.length && !formats.video.length) throw new Error("The FFmpeg core loaded but did not report any supported output encoders.");
-  supportedFormatsCache = formats;
-  return formats;
+  if (!sharedFormatsPromise) {
+    sharedFormatsPromise = (async () => {
+      const client = await ensureLoaded({ signal, onProgress });
+      const lines = [];
+      const code = await client.exec(["-hide_banner", "-encoders"], {
+        signal,
+        onProgress,
+        onLog: (line) => lines.push(String(line)),
+      });
+      assertNotAborted(signal);
+      if (code !== 0) throw new Error("FFmpeg could not inspect its available encoders.");
+      const formats = parseFFmpegEncoders(lines.join("\\n"));
+      if (!formats.audio.length && !formats.video.length) {
+        throw new Error("The FFmpeg core loaded but did not report any supported output encoders.");
+      }
+      supportedFormatsCache = formats;
+      return formats;
+    })().finally(() => {
+      sharedFormatsPromise = null;
+    });
+  }
+  return sharedFormatsPromise;
 }
 
 export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality = 90, maxVideoHeight = 0, encoders = [] }) {
@@ -310,10 +324,12 @@ export async function convertWithFFmpeg(file, {
     });
     assertNotAborted(signal);
     if (code !== 0) throw new Error("FFmpeg could not convert this file. This input codec or the selected output options may not be supported.");
+    const outputBytes = Number(await client.statFile(outputPath, { signal }));
+    if (!Number.isFinite(outputBytes) || outputBytes <= 0) throw new Error("FFmpeg did not create a usable output file.");
+    if (outputBytes > 512 * 1024 * 1024) throw new Error("The converted file exceeds the 512 MB browser output safety limit.");
     const data = await client.readFile(outputPath, { signal });
     assertNotAborted(signal);
     if (!(data instanceof Uint8Array) || !data.byteLength) throw new Error("FFmpeg returned an empty output file.");
-    if (data.byteLength > 512 * 1024 * 1024) throw new Error("The converted file exceeds the 512 MB browser output safety limit.");
     const mime = selected.value === "mp4" || selected.value === "m4a" ? (selected.value === "mp4" ? "video/mp4" : "audio/mp4")
       : selected.value === "webm" ? "video/webm"
       : selected.value === "ogv" ? "video/ogg"
