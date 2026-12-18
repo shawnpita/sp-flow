@@ -423,7 +423,7 @@ export function mountWorkspaceToolStack({
             if (event.phase === "download") {
               const progress = Number(event.progress) || 0;
               engineProgress.style.width = progress + "%";
-              engineStatus.textContent = "Downloading FFmpeg " + (event.label || event.phase) + " · " + progress + "%";
+              engineStatus.textContent = "Downloading FFmpeg " + (event.asset || "engine") + " · " + progress + "%";
             } else {
               engineStatus.textContent = "Checking supported encoders…";
             }
