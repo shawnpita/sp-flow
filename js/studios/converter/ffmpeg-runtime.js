@@ -152,6 +152,7 @@ class FFmpegWorkerClient {
       sharedClient = null;
       sharedLoadPromise = null;
       supportedFormatsCache = null;
+      sharedFormatsPromise = null;
     }
   }
 }
@@ -208,7 +209,7 @@ export async function getSupportedFFmpegFormats({ signal, onProgress } = {}) {
       });
       assertNotAborted(signal);
       if (code !== 0) throw new Error("FFmpeg could not inspect its available encoders.");
-      const formats = parseFFmpegEncoders(lines.join("\\n"));
+      const formats = parseFFmpegEncoders(lines.join("\n"));
       if (!formats.audio.length && !formats.video.length) {
         throw new Error("The FFmpeg core loaded but did not report any supported output encoders.");
       }
@@ -358,4 +359,5 @@ export function terminateFFmpegRuntime() {
   sharedClient = null;
   sharedLoadPromise = null;
   supportedFormatsCache = null;
+  sharedFormatsPromise = null;
 }
