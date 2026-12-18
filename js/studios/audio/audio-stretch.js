@@ -1,35 +1,53 @@
 // WSOLA time stretching: changes duration without changing pitch.
-// Frame alignment is searched on the mono mix so stereo channels stay phase-coherent.
-const FRAME = 2048, HOP = FRAME / 2, SEARCH = 96;
-const hann = Float32Array.from({ length: FRAME }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FRAME));
+// Stereo alignment is calculated from a mono reference, then applied identically to both channels.
+const FRAME = 2048;
+const HOP = 512;
+const SEARCH = 192;
+const hann = Float32Array.from({ length: FRAME }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (FRAME - 1)));
+
+function normalizedCorrelation(reference, candidate, startA, startB, length) {
+  let dot = 0;
+  let energyA = 1e-12;
+  let energyB = 1e-12;
+  // Decimate the correlation probe to keep the search inexpensive.
+  for (let i = 0; i < length; i += 4) {
+    const a = reference[startA + i];
+    const b = candidate[startB + i];
+    dot += a * b;
+    energyA += a * a;
+    energyB += b * b;
+  }
+  return dot / Math.sqrt(energyA * energyB);
+}
 
 function framePositions(mono, rate, outLen) {
   const positions = [];
-  let prev = 0;
-  for (let k = 0; k * HOP < outLen; k++) {
-    let pos = Math.round(k * HOP * rate);
-    const target = prev + HOP; // natural continuation of the previous frame
-    if (k > 0 && target + HOP <= mono.length) {
-      let best = pos, bestScore = -Infinity;
-      for (let c = pos - SEARCH; c <= pos + SEARCH; c += 2) {
-        if (c < 0 || c + HOP > mono.length) continue;
-        let dot = 0, targetEnergy = 0, candidateEnergy = 0;
-        for (let i = 0; i < HOP; i += 4) {
-          const a = mono[target + i];
-          const b = mono[c + i];
-          dot += a * b;
-          targetEnergy += a * a;
-          candidateEnergy += b * b;
-        }
-        const correlation = dot / Math.sqrt(targetEnergy * candidateEnergy + 1e-12);
-        const localityPenalty = Math.abs(c - pos) / SEARCH * 0.012;
-        const score = correlation - localityPenalty;
-        if (score > bestScore) { bestScore = score; best = c; }
-      }
-      pos = best;
+  let previous = 0;
+  for (let frame = 0; frame * HOP < outLen; frame++) {
+    if (frame === 0) {
+      positions.push(0);
+      continue;
     }
-    positions.push(pos);
-    prev = pos;
+
+    // WSOLA searches around the expected analysis hop from the actual previous frame.
+    const expected = previous + HOP * rate;
+    const referenceStart = previous + HOP;
+    const min = Math.max(0, Math.round(expected - SEARCH));
+    const max = Math.min(mono.length - HOP, Math.round(expected + SEARCH));
+    let best = Math.max(0, Math.min(mono.length - HOP, Math.round(expected)));
+    let bestScore = -Infinity;
+
+    if (referenceStart + HOP <= mono.length) {
+      for (let candidate = min; candidate <= max; candidate += 2) {
+        const score = normalizedCorrelation(mono, mono, referenceStart, candidate, HOP);
+        if (score > bestScore) {
+          bestScore = score;
+          best = candidate;
+        }
+      }
+    }
+    positions.push(best);
+    previous = best;
   }
   return positions;
 }
@@ -37,23 +55,33 @@ function framePositions(mono, rate, outLen) {
 // rate 2 = twice as fast (half as long), 0.5 = half speed. Pitch is preserved.
 export function timeStretchChannels(channels, rate) {
   if (!(rate > 0.05 && rate < 20)) throw new RangeError("Stretch rate is out of range");
-  if (Math.abs(rate - 1) < 1e-6) return channels.map((c) => c.slice());
-  const n = channels[0].length;
-  const outLen = Math.max(1, Math.round(n / rate));
-  const mono = channels.length === 1 ? channels[0] : channels[0].map((v, i) => (v + channels[1][i]) / 2);
+  if (!Array.isArray(channels) || !channels[0]?.length) return channels.map(() => new Float32Array(0));
+  if (Math.abs(rate - 1) < 1e-6) return channels.map((channel) => channel.slice());
+
+  const inputLength = channels[0].length;
+  const outLen = Math.max(1, Math.round(inputLength / rate));
+  const right = channels[1] || channels[0];
+  const mono = new Float32Array(inputLength);
+  for (let i = 0; i < inputLength; i++) mono[i] = (channels[0][i] + right[i]) * 0.5;
   const positions = framePositions(mono, rate, outLen);
-  return channels.map((x) => {
-    const y = new Float32Array(outLen + FRAME), norm = new Float32Array(outLen + FRAME);
-    positions.forEach((pos, k) => {
-      const o = k * HOP;
-      for (let i = 0; i < FRAME; i++) {
-        const xi = pos + i;
-        y[o + i] += (xi < n ? x[xi] : 0) * hann[i];
-        norm[o + i] += hann[i];
+
+  return channels.map((channel) => {
+    const output = new Float32Array(outLen + FRAME);
+    const normalization = new Float32Array(outLen + FRAME);
+    for (let frame = 0; frame < positions.length; frame++) {
+      const sourceStart = positions[frame];
+      const outputStart = frame * HOP;
+      const available = Math.min(FRAME, Math.max(0, inputLength - sourceStart), Math.max(0, outLen - outputStart));
+      for (let i = 0; i < available; i++) {
+        const weight = hann[i];
+        output[outputStart + i] += channel[sourceStart + i] * weight;
+        normalization[outputStart + i] += weight;
       }
-    });
-    const out = new Float32Array(outLen);
-    for (let i = 0; i < outLen; i++) out[i] = norm[i] > 1e-3 ? y[i] / norm[i] : 0;
-    return out;
+    }
+    const result = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      result[i] = normalization[i] > 1e-5 ? output[i] / normalization[i] : 0;
+    }
+    return result;
   });
 }
