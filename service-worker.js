@@ -1,6 +1,6 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
-const CACHE_NAME = "sp-flow-v37";
+const CACHE_NAME = "sp-flow-v38";
 const MEDIA_CACHE_NAME = "sp-flow-media-v1";
 
 // Derive the GitHub Pages project root from this file's own URL.
@@ -36,6 +36,12 @@ const PRECACHE_URLS = [
   new URL("js/studios/core/task-scheduler.js", BASE).href,
   new URL("js/studios/core/session-state.js", BASE).href,
   new URL("js/studios/core/workspace-tool-stack.js", BASE).href,
+  new URL("js/studios/converter/converter-engine.js", BASE).href,
+  new URL("js/studios/converter/ffmpeg-runtime.js", BASE).href,
+  new URL("js/studios/converter/ffmpeg.worker.js", BASE).href,
+  new URL("js/studios/converter/image-convert.worker.js", BASE).href,
+  new URL("js/studios/converter/image-wasm.worker.js", BASE).href,
+  new URL("js/studios/converter/wav-encode.worker.js", BASE).href,
   new URL("js/studios/core/ai-capability-registry.js", BASE).href,
   new URL("js/studios/core/project-ai-copilot.js", BASE).href,
   new URL("js/studios/audio/audio-stretch.js", BASE).href,
@@ -162,6 +168,25 @@ self.addEventListener("fetch", (event) => {
 
   // Never cache Supabase API calls or authentication responses.
   if (url.hostname.includes("supabase.co")) return;
+
+  // Fetch app-code assets from the network first so deployed fixes are not
+  // hidden behind an old cache-first response. Keep cached copies for offline use.
+  const isAppCodeAsset =
+    url.origin === self.location.origin &&
+    /\.(?:js|mjs|css)$/i.test(url.pathname);
+  if (isAppCodeAsset) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const response = await fetch(request, { cache: "no-cache" });
+        if (response?.ok) cache.put(request, response.clone()).catch(() => {});
+        return response;
+      } catch {
+        return (await cache.match(request)) || Response.error();
+      }
+    })());
+    return;
+  }
 
   if (request.mode === "navigate") {
     event.respondWith((async () => {
