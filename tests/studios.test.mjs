@@ -181,3 +181,11 @@ test("audio engine registers as an executable tool and runs mix then export thro
   assert.equal(res.status, "done");
   assert.ok(res.steps.wav.output.wav.byteLength > 44);
 });
+
+
+test("converter: identifies Matroska/WebM containers by their filename hint", async () => {
+  const blob = new Blob([Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0x93])], { type: "video/x-matroska" });
+  Object.defineProperty(blob, "name", { value: "camera-take.mkv" });
+  assert.deepEqual(await detectMediaFile(blob), { kind: "video", format: "mkv" });
+  assert.equal(CONVERTER_LIMITS.maxVideoInputBytes, 180 * 1024 * 1024);
+});
