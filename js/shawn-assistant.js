@@ -3911,24 +3911,53 @@ function ensureFlowPageStyles() {
         min-height:0 !important;
         overflow:hidden !important;
       }
+      /* Let the desktop conversation scroll underneath the floating Flow controls. */
+      .flow-ai-den-page {
+        position:relative !important;
+      }
       .flow-ai-den-page > .pg-head {
-        flex:0 0 auto !important;
+        position:absolute !important;
+        top:14px !important;
+        left:24px !important;
+        right:24px !important;
+        z-index:100 !important;
+        display:flex !important;
+        align-items:center !important;
+        justify-content:space-between !important;
+        min-height:48px !important;
         margin:0 !important;
-        padding:12px 24px 8px !important;
+        padding:0 !important;
+        pointer-events:none !important;
+      }
+      .flow-ai-den-page > .pg-head .pg-head-left,
+      .flow-ai-den-page > .pg-head .pg-head-right {
+        position:relative !important;
+        z-index:1 !important;
+        pointer-events:auto !important;
       }
       .flow-ai-den-page > .flow-chat-section {
-        flex:1 1 0 !important;
+        position:absolute !important;
+        inset:0 !important;
+        z-index:1 !important;
+        display:flex !important;
+        box-sizing:border-box !important;
         width:100% !important;
         min-height:0 !important;
-        height:auto !important;
+        height:100% !important;
+        max-height:none !important;
         margin:0 !important;
-        padding:6px 24px 176px !important;
+        padding:82px 24px 176px !important;
         overflow-x:auto !important;
         overflow-y:auto !important;
         overscroll-behavior:contain;
-        scroll-padding-top:8px;
+        scroll-padding-top:82px;
         scroll-padding-bottom:176px;
         scrollbar-width:thin;
+      }
+      .flow-ai-den-page .flow-history-menu {
+        z-index:120 !important;
+        top:72px !important;
+        right:24px !important;
       }
       .flow-ai-den-page .flow-chat-layout {
         min-height:100% !important;
