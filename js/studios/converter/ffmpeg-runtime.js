@@ -177,13 +177,15 @@ export function parseFFmpegEncoders(output = "") {
   const found = new Set();
   const text = String(output);
   for (const name of ENCODER_NAMES) {
-    if (new RegExp("\\b" + name + "\\b", "i").test(text)) found.add(name);
+    if (new RegExp("(^|\\\\s)" + name + "(\\\\s|$)", "im").test(text)) found.add(name);
   }
   const audio = Object.entries(AUDIO_PROFILES)
     .filter(([, profile]) => found.has(profile.encoder))
     .map(([value, profile]) => ({ value, label: profile.label }));
   const video = Object.entries(VIDEO_PROFILES)
-    .filter(([, profile]) => found.has(profile.encoder))
+    .filter(([value, profile]) => value === "webm"
+      ? found.has("libvpx") || found.has("libvpx-vp9")
+      : found.has(profile.encoder))
     .map(([value, profile]) => ({ value, label: profile.label }));
   return { audio, video, encoders: [...found] };
 }
@@ -221,10 +223,10 @@ export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality =
   }
   if (kind !== "video") throw new Error("FFmpeg conversion only supports audio or video files.");
   const profile = VIDEO_PROFILES[format];
-  if (!profile || !available.has(profile.encoder)) throw new Error("That video output format is not available in this FFmpeg build.");
+  if (!profile || (format === "webm" ? !available.has("libvpx") && !available.has("libvpx-vp9") : !available.has(profile.encoder))) throw new Error("That video output format is not available in this FFmpeg build.");
   const args = ["-i", inputPath, "-map", "0:v:0", "-map", "0:a?"];
   const maxHeight = Number(maxVideoHeight) || 0;
-  if (maxHeight > 0) args.push("-vf", "scale=-2:min(" + maxHeight + ",ih)");
+  if (maxHeight > 0) args.push("-vf", "scale=-2:min(" + maxHeight + "\\,ih)");
   if (format === "mp4") {
     args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(Math.round(40 - q * 0.22)), "-pix_fmt", "yuv420p");
     if (available.has("aac")) args.push("-c:a", "aac", "-b:a", audioBitrate); else args.push("-an");
