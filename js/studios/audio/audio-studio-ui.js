@@ -1909,8 +1909,11 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
         const runTrackSeparation = async (forcedModel = null) => {
           const modelSelect = $(".as-separation-model");
+          const hasExistingTrackStems = t.clips.some((clip) => clip.stems && Object.keys(clip.stems).length > 0);
           const chosenModel = safeStemModel(
-            forcedModel || (modelSelect?.dataset.userSelected === "true" ? modelSelect.value : (t.stemModel || modelSelect?.value || "scnet"))
+            forcedModel || (modelSelect?.dataset.userSelected === "true"
+              ? modelSelect.value
+              : (hasExistingTrackStems ? (t.stemModel || modelSelect?.value || "fast_preview") : (modelSelect?.value || "fast_preview")))
           );
           const chosenMeta = getSeparationModelMeta(chosenModel);
           const targetRate = t.clips[0]?.sampleRate || project.sampleRate;
