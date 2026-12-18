@@ -4,8 +4,7 @@ import { getProject } from "./store.js";
 import { buildRouteCacheKey, createRoutePageCache, resolveProjectGate } from "./studios/core/session-state.js";
 
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
-const DUR = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 560;
-const FULL = "inset(0px 0px 0px 0px round 0px)";
+const DUR = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 460;
 
 const links = [...document.querySelectorAll(".ftrr-footer-link")];
 const linkOf = (name) => links.find((l) => l.dataset.page === name);
@@ -66,9 +65,6 @@ function buildHash(name, params = {}) {
   const qs = new URLSearchParams(entries).toString();
   return `#${name}${qs ? `?${qs}` : ""}`;
 }
-
-const clipOf = (r) => `inset(${Math.max(0, r.top)}px ${Math.max(0, stack.clientWidth - r.right)}px ${Math.max(0, stack.clientHeight - r.bottom)}px ${Math.max(0, r.left)}px round ${Math.max(12, Math.min(r.width, r.height) / 2)}px)`;
-const centre = (r, dy = 0) => `${r.left + r.width / 2}px ${r.top + r.height / 2 + dy}px`;
 
 function syncNavUI(parentTab) {
   const targetBtn = linkOf(parentTab) || linkOf("home");
@@ -283,34 +279,45 @@ async function transitionToPage(name, params, {
   syncNavUI(def.parentTab);
   if (savedScroll) applyPageScroll(page, savedScroll);
 
-  const btn = triggerEl || linkOf(def.parentTab);
-  const o = { duration: DUR, easing: EASE };
+  const o = { duration: DUR, easing: EASE, fill: "both" };
   const runs = [];
 
   if (DUR > 1) {
-    const inner = page.firstElementChild;
     if (isNested && direction === "forward") {
       runs.push(
-        page.animate([{ transform: "translate3d(100%, 0, 0)" }, { transform: "translate3d(0, 0, 0)" }], o),
-        prev?.animate([{ transform: "translate3d(0,0,0) scale(1)", opacity: 1 }, { transform: "translate3d(-16%,0,0) scale(0.95)", opacity: 0.45 }], { ...o, fill: "forwards" })
+        page.animate([
+          { transform: "translate3d(22px,0,0) scale(.99)", opacity: 0 },
+          { transform: "translate3d(0,0,0) scale(1)", opacity: 1 }
+        ], o),
+        prev?.animate([
+          { transform: "translate3d(0,0,0) scale(1)", opacity: 1 },
+          { transform: "translate3d(-12px,0,0) scale(.99)", opacity: .52 }
+        ], o)
       );
     } else if (isNested && direction === "back" && prev) {
       runs.push(
-        prev.animate([{ transform: "translate3d(0, 0, 0)" }, { transform: "translate3d(100%, 0, 0)" }], { ...o, fill: "forwards" }),
-        page.animate([{ transform: "translate3d(-16%,0,0) scale(0.95)", opacity: 0.5 }, { transform: "translate3d(0,0,0) scale(1)", opacity: 1 }], o)
+        prev.animate([
+          { transform: "translate3d(0,0,0) scale(1)", opacity: 1 },
+          { transform: "translate3d(22px,0,0) scale(.99)", opacity: 0 }
+        ], o),
+        page.animate([
+          { transform: "translate3d(-12px,0,0) scale(.99)", opacity: .52 },
+          { transform: "translate3d(0,0,0) scale(1)", opacity: 1 }
+        ], o)
       );
-    } else if (btn?.getBoundingClientRect) {
-      const r = btn.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && inner) {
-        inner.style.transformOrigin = centre(r);
-        runs.push(
-          page.animate({ clipPath: [clipOf(r), FULL] }, o),
-          inner.animate([{ transform: "scale(0.62)", opacity: 0 }, { transform: "none", opacity: 1 }], { ...o, fill: "backwards" })
-        );
-      } else {
-        runs.push(page.animate([{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "none" }], o));
-      }
-      if (prev) runs.push(prev.animate([{ transform: "none", opacity: 1 }, { transform: "scale(0.94)", opacity: 0.25 }], { ...o, fill: "forwards" }));
+    } else {
+      runs.push(
+        page.animate([
+          { transform: "translate3d(0,14px,0) scale(.985)", opacity: 0 },
+          { transform: "translate3d(0,0,0) scale(1)", opacity: 1 }
+        ], o)
+      );
+      if (prev) runs.push(
+        prev.animate([
+          { transform: "translate3d(0,0,0) scale(1)", opacity: 1 },
+          { transform: "translate3d(0,5px,0) scale(.992)", opacity: .48 }
+        ], o)
+      );
     }
   }
 
@@ -341,21 +348,14 @@ async function closeToHome(triggerEl = null, {
   page.style.pointerEvents = "none";
 
   if (DUR > 1) {
-    const btn = triggerEl || linkOf("home");
-    const inner = page.firstElementChild;
-    const r = btn?.getBoundingClientRect?.();
-    const o = { duration: Math.round(DUR * 0.85), easing: EASE, fill: "forwards" };
-    const runs = [];
-    if (r && r.width > 0 && r.height > 0 && inner) {
-      inner.style.transformOrigin = centre(r, page.scrollTop);
-      runs.push(
-        page.animate({ clipPath: [FULL, clipOf(r)] }, o),
-        inner.animate([{ transform: "none", opacity: 1 }, { transform: "scale(0.55)", opacity: 0 }], o)
-      );
-    } else {
-      runs.push(page.animate([{ opacity: 1 }, { opacity: 0 }], o));
-    }
-    await waitForAnimations(runs, Math.round(DUR * 0.85) + 140);
+    const o = { duration: Math.round(DUR * 0.82), easing: EASE, fill: "both" };
+    const runs = [
+      page.animate([
+        { transform: "translate3d(0,0,0) scale(1)", opacity: 1 },
+        { transform: "translate3d(0,9px,0) scale(.99)", opacity: 0 }
+      ], o)
+    ];
+    await waitForAnimations(runs, Math.round(DUR * 0.82) + 140);
   }
 
   sweepLeavingSiblings(null, prevRouteKey, prevRouteDef, prevEntryId, { evictPrev });
