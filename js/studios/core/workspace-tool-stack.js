@@ -274,7 +274,7 @@ export function mountWorkspaceToolStack({
             <span style="font-size:10px;font-weight:800;color:#059669;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.24);padding:6px 9px;border-radius:999px">DEVICE-ONLY PROCESSING</span>
           </div>
           <div class="pg-ws-mini-grid">
-            <div class="pg-card" style="padding:12px"><b><i class="fa-regular fa-image"></i> Images</b><p class="pg-muted" style="margin:5px 0 0">PNG · JPG · WebP · AVIF, depending on browser support.</p></div>
+            <div class="pg-card" style="padding:12px"><b><i class="fa-regular fa-image"></i> Images</b><p class="pg-muted" style="margin:5px 0 0">JPG · PNG · WebP · AVIF · JPEG XL · TIFF · BMP · GIF · QOI · ICO, using local codecs.</p></div>
             <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-wave-square"></i> Audio</b><p class="pg-muted" style="margin:5px 0 0">WAV plus MP3 · M4A/AAC · OGG · OPUS · FLAC when the local FFmpeg engine is loaded.</p></div>
             <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-film"></i> Video</b><p class="pg-muted" style="margin:5px 0 0">MP4 · WebM · OGV · animated GIF, limited to encoders detected in the local engine.</p></div>
           </div>
@@ -303,11 +303,11 @@ export function mountWorkspaceToolStack({
             <label class="pg-ws-mini-ctrl"><span>JPEG background</span><input type="color" value="#ffffff" data-cv-background></label>
           </div>
           <div class="pg-card" style="padding:14px;display:grid;gap:10px">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><strong>Conversion queue</strong><p class="pg-muted" data-cv-summary style="margin:3px 0 0;font-size:11px">No files queued.</p></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-clear>Clear completed</button><button type="button" class="pg-pill-btn" data-cv-cancel disabled>Cancel queue</button><button type="button" class="pg-primary-btn cv-import-glow" data-cv-run disabled><i class="fa-solid fa-play"></i> Convert all</button></div></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><strong>Conversion queue</strong><p class="pg-muted" data-cv-summary style="margin:3px 0 0;font-size:11px">Choose an output format on each file card, then convert.</p></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-clear>Clear completed</button><button type="button" class="pg-pill-btn" data-cv-cancel disabled>Cancel queue</button><button type="button" class="pg-primary-btn cv-import-glow" data-cv-run disabled><i class="fa-solid fa-play"></i> Convert all</button></div></div>
             <div data-cv-queue><div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div></div>
             <div class="pg-muted" data-cv-status role="status" aria-live="polite" style="font-size:11px">Conversions run locally. Nothing is sent to the server.</div>
           </div>
-          <div class="pg-muted" style="font-size:11px;line-height:1.55">Image formats are checked against the active browser. FFmpeg output formats are detected from the loaded codec list. FFmpeg progress is approximate; very large files can still exceed device memory. Image exports do not retain EXIF metadata, and animated image formats are exported as still frames. User media remains in the local browser project store.</div>
+          <div class="pg-muted" style="font-size:11px;line-height:1.55">Image outputs use local WebAssembly codecs and dedicated encoders. FFmpeg output formats are detected from the loaded codec list. FFmpeg progress is approximate; very large files can still exceed device memory. Image exports do not retain EXIF metadata, and animated image formats are exported as still frames. User media remains in the local browser project store.</div>
         </section>`;
 
       const queueHost = body.querySelector("[data-cv-queue]");
@@ -340,13 +340,7 @@ export function mountWorkspaceToolStack({
         }
         return [];
       };
-      const pickDefaultFormat = (item, formats) => {
-        if (!formats.length) return "";
-        const preferred = item.kind === "image" ? ["webp", "jpg", "png", "avif"]
-          : item.kind === "audio" ? ["wav", "mp3", "m4a", "flac", "ogg", "opus"]
-          : ["mp4", "webm", "ogv", "gif"];
-        return formats.find((entry) => preferred.includes(entry.value))?.value || formats[0].value;
-      };
+      const pickDefaultFormat = () => ""; // Make the user choose the output destination explicitly.
       const renderQueue = () => {
         const pending = queue.filter((item) => item.status === "queued").length;
         const convertible = queue.filter((item) => item.status === "queued" && item.format).length;
@@ -367,8 +361,8 @@ export function mountWorkspaceToolStack({
           const validSelection = availableFormats.some((entry) => entry.value === item.format);
           if (item.status === "queued" && item.format && !validSelection) item.format = "";
           const formats = availableFormats.length
-            ? availableFormats.map((format) => `<option value="${esc(format.value)}" ${item.format === format.value ? "selected" : ""}>${esc(format.label)}</option>`).join("")
-            : `<option value="">${item.kind === "image" ? "No alternate image format available" : ffmpegFormatsLoaded ? "No alternate output encoder available" : "Load advanced formats to view options"}</option>`;
+            ? `<option value="" disabled ${!item.format ? "selected" : ""}>Choose output format…</option>` + availableFormats.map((format) => `<option value="${esc(format.value)}" ${item.format === format.value ? "selected" : ""}>${esc(format.label)}</option>`).join("")
+            : `<option value="">${item.kind === "image" ? "No image output format available" : ffmpegFormatsLoaded ? "No alternate output encoder available" : "Load advanced formats to view options"}</option>`;
           const stateText = item.status === "running" ? `${item.progress || 0}% · ${esc(item.phase || "Processing")}`
             : item.status === "done" ? "Complete"
             : item.status === "failed" ? esc(item.error || "Failed")
@@ -377,13 +371,13 @@ export function mountWorkspaceToolStack({
             : !item.format ? "Choose an output format" : "Ready";
           const download = item.outputUrl ? `<a href="${esc(item.outputUrl)}" download="${esc(item.outputName)}" class="pg-pill-btn"><i class="fa-solid fa-download"></i> Download</a>` : "";
           const needsEngine = item.status === "queued" && !item.format && !ffmpegFormatsLoaded && (item.kind === "audio" || item.kind === "video");
-          const convertAction = item.status === "queued"
+          const convertAction = ["queued", "failed", "cancelled"].includes(item.status)
             ? needsEngine
               ? `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-load-item><i class="fa-solid fa-download"></i> Load formats</button>`
               : `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-convert="${item.id}" ${!item.format || running ? "disabled" : ""}><i class="fa-solid fa-play"></i> Convert</button>`
             : "";
           const formatRow = ["image", "audio", "video"].includes(item.kind) && item.status === "queued"
-            ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px"><div style="display:grid;gap:5px;min-width:0"><label class="pg-mini-label" for="cv-format-${item.id}">Convert ${item.kind} to</label><select class="pg-input" id="cv-format-${item.id}" data-cv-format="${item.id}" aria-label="Convert ${item.kind} file ${esc(item.name)} to format" ${!availableFormats.length ? "disabled" : ""}>${formats}</select><small class="pg-muted">Current format: ${esc(String(item.sourceFormat || "unknown").toUpperCase())}. Same-format output is excluded.</small></div>${convertAction}</div>`
+            ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px"><div style="display:grid;gap:5px;min-width:0"><label class="pg-mini-label" for="cv-format-${item.id}">Convert ${item.kind} to</label><select class="pg-input" style="width:100%;min-width:0" id="cv-format-${item.id}" data-cv-format="${item.id}" aria-label="Choose output format for ${esc(item.name)}" ${!availableFormats.length ? "disabled" : ""}>${formats}</select><small class="pg-muted">Current format: ${esc(String(item.sourceFormat || "unknown").toUpperCase())}. Same-format output is excluded.</small></div>${convertAction}</div>`
             : "";
           return `<div class="pg-card" style="padding:11px;margin-bottom:8px;display:grid;gap:8px">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="min-width:0"><b style="font-size:12px;overflow-wrap:anywhere">${esc(item.name)}</b><div class="pg-muted" style="font-size:10px;margin-top:3px">${esc(item.kind.toUpperCase())} · ${formatBytes(item.size)} · ${esc(stateText)}</div></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">${download}<button type="button" class="pg-icon-mini" data-cv-remove="${item.id}" aria-label="Remove ${esc(item.name)}" ${item.status === "running" ? "disabled" : ""}><i class="fa-solid fa-xmark"></i></button></div></div>
@@ -431,7 +425,7 @@ export function mountWorkspaceToolStack({
           note: "",
         };
         const available = getQueueFormats(item);
-        item.format = pickDefaultFormat(item, available);
+        item.format = "";
         const unsupportedReason = item.kind === "image" && !available.length
           ? "This browser does not expose another supported Canvas image format."
           : (item.kind === "audio" || item.kind === "video") && ffmpegFormatsLoaded && !available.length
@@ -477,6 +471,7 @@ export function mountWorkspaceToolStack({
         const item = queue.find((entry) => entry.id === Number(select.dataset.cvFormat));
         if (item && item.status === "queued") {
           item.format = select.value;
+          statusEl.textContent = item.format ? `${item.name} is set to ${item.format.toUpperCase()}.` : "Choose an output format for each file.";
           renderQueue();
         }
       });
@@ -534,7 +529,7 @@ export function mountWorkspaceToolStack({
               return;
             }
             if (!options.some((option) => option.value === item.format)) {
-              item.format = pickDefaultFormat(item, options);
+              item.format = "";
             }
             if (item.status === "unsupported") { item.status = "queued"; item.error = ""; }
           });
@@ -569,7 +564,7 @@ export function mountWorkspaceToolStack({
         if (running) return;
         const selectedIds = onlyIds ? new Set(onlyIds) : null;
         const pendingItems = queue.filter((item) =>
-          item.status === "queued" && item.format && (!selectedIds || selectedIds.has(item.id))
+          ["queued", "failed", "cancelled"].includes(item.status) && item.format && (!selectedIds || selectedIds.has(item.id))
         );
         if (!pendingItems.length) {
           statusEl.textContent = "Choose an output format first. For video or additional audio formats, load advanced formats.";
@@ -584,6 +579,7 @@ export function mountWorkspaceToolStack({
             if (cancelRequested || destroyed) { item.status = "cancelled"; continue; }
             currentController = new AbortController();
             item.status = "running";
+            item.error = "";
             item.progress = 2;
             item.phase = "Starting";
             statusEl.textContent = `Preparing ${item.name} locally…`;
