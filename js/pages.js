@@ -685,7 +685,7 @@ const resources = [
   { icon: "fa-brands fa-github", name: "GitHub", note: "Your repositories", href: "https://github.com" },
 ];
 const getDevTools = () => [
-  ...(isMemberProfile() ? [{ icon: "fa-solid fa-wand-magic-sparkles", name: "Flow", note: "Your AI assistant", route: "dev/shawn-chat" }] : []),
+  ...(isMemberProfile() ? [{ icon: "fa-solid fa-wand-magic-sparkles", name: "Flow", note: "Research, think, create & build", route: "dev/flow" }] : []),
   { icon: "fa-solid fa-terminal", name: "Console", note: "Run snippets" },
   { icon: "fa-solid fa-palette", name: "Colors", note: "Pick and convert" },
   { icon: "fa-solid fa-bezier-curve", name: "Easing", note: "Curve playground" },
@@ -3051,6 +3051,7 @@ const exploreSavedRoute = {
 
 import { audioStudioRoute } from "./studios/audio/audio-studio-ui.js";
 import { devShawnChatRoute } from "./shawn-assistant.js";
+import { flowShowcaseRoute } from "./flow-showcase.js";
 
 export function registerBuiltInRoutes(registerRoute) {
   registerRoute("explore", exploreRoute);
@@ -3062,6 +3063,7 @@ export function registerBuiltInRoutes(registerRoute) {
   registerRoute("tool", toolPageRoute);
   registerRoute("audio-studio", audioStudioRoute);
   registerRoute("dev", devRoute);
+  registerRoute("dev/flow", flowShowcaseRoute);
   registerRoute("dev/shawn-chat", devShawnChatRoute);
   registerRoute("profile", profileRoute);
   registerRoute("profile/admin", adminDashboardRoute);
