@@ -3436,3 +3436,34 @@ body.pg-open:not(.pg-keep-header) .pg-stack { z-index:880 !important; }
 @media (prefers-reduced-motion:reduce) {
   #pg-ah-save.is-dirty { animation:none; box-shadow:0 0 0 2px rgba(252,122,0,.30); }
 }
+
+
+/* A restrained top-only glass fade for routed pages.
+   The header stays fully readable while its background gently blends into the page. */
+.pg-page:not(:has(.flow-ai-den-page)):not(:has(.pg-profile-bg))::before {
+  content:"";
+  position:sticky;
+  top:0;
+  z-index:0;
+  display:block;
+  width:100%;
+  height:124px;
+  margin-bottom:-124px;
+  pointer-events:none;
+  background:linear-gradient(
+    180deg,
+    color-mix(in srgb,var(--page-bg) 38%,transparent) 0%,
+    color-mix(in srgb,var(--page-bg) 25%,transparent) 46%,
+    color-mix(in srgb,var(--page-bg) 11%,transparent) 76%,
+    transparent 100%
+  );
+}
+.pg-page:not(:has(.flow-ai-den-page)):not(:has(.pg-profile-bg)) .pg-head {
+  position:relative;
+  z-index:2;
+}
+@media (prefers-reduced-motion:reduce) {
+  .pg-page:not(:has(.flow-ai-den-page)):not(:has(.pg-profile-bg))::before {
+    scroll-behavior:auto;
+  }
+}
