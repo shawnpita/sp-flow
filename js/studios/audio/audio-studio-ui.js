@@ -1253,7 +1253,21 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       const started = await client.functions.invoke("audio-separate", {
         body: { action: "start", sourcePath, signedUrl: signed.data.signedUrl, model },
       });
-      if (started.error) throw new Error(started.error.message || "Studio Quality could not start.");
+      if (started.error) {
+        let detail = started.error.message || "Studio Quality could not start.";
+        const response = started.error.context;
+        const httpStatus = Number(response?.status) || 0;
+        if (response && typeof response.json === "function") {
+          try {
+            const bodyResponse = typeof response.clone === "function" ? response.clone() : response;
+            const payload = await bodyResponse.json();
+            const providerMessage = payload?.error || payload?.message || payload?.details;
+            if (providerMessage) detail = String(providerMessage);
+          } catch { /* Keep the original client message when no JSON body is available. */ }
+        }
+        if (httpStatus && !/HTTP \\d{3}/i.test(detail)) detail += ` (HTTP ${httpStatus})`;
+        throw new Error(detail);
+      }
       const job = started.data || {};
       if (!job.ok) throw new Error(String(job.error || "Studio Quality could not start."));
       const predictionId = String(job.predictionId || "");
