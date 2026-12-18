@@ -69,6 +69,139 @@ body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: 
 .pg-input { width: 100%; padding: 11px 14px; border-radius: 14px; border: 1px solid rgba(148,163,184,0.32); background: rgba(255,255,255,0.55); color: inherit; font-family: inherit; font-size: max(16px, 1rem); outline: none; margin-top: 8px; }
 .hmpg-dark-mode .pg-input { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.14); }
 .pg-input:focus { border-color: #3b82f6; }
+
+/* Shared, theme-aware dropdown treatment for every tool workspace. */
+.pg-page select:not([multiple]):not([size]) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 42px 10px 14px;
+  border: 1px solid rgba(100, 116, 139, 0.34);
+  border-radius: 14px;
+  background-color: #f3f7ff;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #52627a 50%),
+    linear-gradient(135deg, #52627a 50%, transparent 50%);
+  background-repeat: no-repeat;
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50%;
+  background-size: 5px 5px;
+  color: #172033 !important;
+  color-scheme: light;
+  font: 600 max(16px, 1rem)/1.25 var(--apple-font);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  appearance: none;
+  -webkit-appearance: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 4px 14px rgba(37, 99, 235, 0.055);
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+.pg-page select:not([multiple]):not([size]):hover:not(:disabled) {
+  background-color: #eaf1ff;
+  border-color: rgba(59, 130, 246, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 5px 18px rgba(37, 99, 235, 0.10);
+}
+
+.pg-page select:not([multiple]):not([size]):focus,
+.pg-page select:not([multiple]):not([size]):focus-visible {
+  outline: none;
+  border-color: #3b82f6;
+  background-color: #edf4ff;
+  box-shadow:
+    0 0 0 3px rgba(59, 130, 246, 0.17),
+    0 8px 22px rgba(37, 99, 235, 0.10);
+}
+
+.pg-page select:not([multiple]):not([size]):disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.pg-page select:not([multiple]):not([size]) option,
+.pg-page select:not([multiple]):not([size]) optgroup {
+  background: #f8faff;
+  color: #172033;
+  font-family: var(--apple-font);
+  font-weight: 550;
+}
+
+.pg-page select:not([multiple]):not([size]) option:checked {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+/* Native option menus use the same readable contrast as the selected control. */
+.hmpg-dark-mode .pg-page select:not([multiple]):not([size]) {
+  border-color: rgba(148, 163, 184, 0.30);
+  background-color: #172234;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #c5d3e7 50%),
+    linear-gradient(135deg, #c5d3e7 50%, transparent 50%);
+  color: #f1f5f9 !important;
+  color-scheme: dark;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 5px 17px rgba(0, 0, 0, 0.16);
+}
+
+.hmpg-dark-mode .pg-page select:not([multiple]):not([size]):hover:not(:disabled) {
+  background-color: #1d2c42;
+  border-color: rgba(96, 165, 250, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 0 0 1px rgba(96, 165, 250, 0.10),
+    0 7px 20px rgba(0, 0, 0, 0.20);
+}
+
+.hmpg-dark-mode .pg-page select:not([multiple]):not([size]):focus,
+.hmpg-dark-mode .pg-page select:not([multiple]):not([size]):focus-visible {
+  background-color: #1b2b43;
+  border-color: #60a5fa;
+  box-shadow:
+    0 0 0 3px rgba(96, 165, 250, 0.20),
+    0 8px 24px rgba(0, 0, 0, 0.24);
+}
+
+.hmpg-dark-mode .pg-page select:not([multiple]):not([size]) option,
+.hmpg-dark-mode .pg-page select:not([multiple]):not([size]) optgroup {
+  background: #172234;
+  color: #f1f5f9;
+}
+
+.hmpg-dark-mode .pg-page select:not([multiple]):not([size]) option:checked {
+  background: #263d5b;
+  color: #bfdbfe;
+}
+
+/* Preserve native listbox behaviour for multi-select and sized controls. */
+.pg-page select[multiple],
+.pg-page select[size] {
+  color: var(--ink-primary);
+  color-scheme: light;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+}
+
+.hmpg-dark-mode .pg-page select[multiple],
+.hmpg-dark-mode .pg-page select[size] {
+  color-scheme: dark;
+  background: var(--glass-surface);
+}
+
 .pg-textarea { resize: vertical; }
 
 .pg-tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
