@@ -904,11 +904,11 @@ export function normalizeAppData(raw) {
     id: converterId,
     registryId: "sp-converter",
     name: "Converter",
-    src: existingConverter?.src || "/images/icon.png",
+    src: existingConverter?.src || "/images/icon.jpeg",
     categories: ["IMG", "VID", "AUD"],
     pageLink: `#room/create?tool=${encodeURIComponent(converterId)}`,
     acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.wav,.mp3,.m4a,.aac,.ogg,.flac,.mp4,.mov,.webm,.mkv",
-    description: "A local-first image, audio and video converter planned for SP-Flow. Conversion is designed to run in the browser using Canvas, Web Audio and FFmpeg.wasm Workers, without uploading media to SP-Flow servers or third-party conversion APIs. Features will ship in three verified stages.",
+    description: "A local-first image and browser-supported audio converter in SP-Flow. Convert images to browser-supported PNG, JPG, WebP or AVIF and decode supported audio to 16-bit PCM WAV. Image processing and WAV encoding run in browser Workers; original and output files stay in local project storage. Video conversion is planned for Stage 2. No conversion APIs or media uploads to SP-Flow servers.",
     pageConfig: null,
   };
   const normalizedConverter = inferTool(converterConfig, converterIndex >= 0 ? converterIndex : tools.length, taxonomy);
