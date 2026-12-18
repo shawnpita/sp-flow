@@ -46,6 +46,7 @@ jobs:
           node --check js/studios/core/workspace-tool-stack.js
           node --check js/studios/converter/converter-engine.js
           node --check js/studios/converter/wav-encode.worker.js
+          node --check js/studios/converter/image-convert.worker.js
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
