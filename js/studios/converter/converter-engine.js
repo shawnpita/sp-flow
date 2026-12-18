@@ -118,6 +118,47 @@ export async function getSupportedImageOutputFormats() {
   return formats;
 }
 
+function convertImageInWorker(file, {
+  format, mime, quality, maxDimension, background, signal, onProgress,
+}) {
+  const worker = new Worker(new URL("./image-convert.worker.js", import.meta.url), { type: "module" });
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      signal?.removeEventListener("abort", onAbort);
+      worker.terminate();
+    };
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn(value);
+    };
+    const onAbort = () => finish(reject, abortError());
+    signal?.addEventListener("abort", onAbort, { once: true });
+    worker.onerror = (event) => finish(reject, new Error(event.message || "Image conversion Worker failed."));
+    worker.onmessage = (event) => {
+      const message = event.data || {};
+      if (message.type === "progress") {
+        onProgress({ phase: message.phase, progress: message.progress, label: message.label });
+      } else if (message.type === "error") {
+        finish(reject, new Error(message.error || "Image conversion failed."));
+      } else if (message.type === "done") {
+        finish(resolve, message);
+      }
+    };
+    try {
+      worker.postMessage({
+        file, format, mime, quality, maxDimension, background,
+        maxPixels: CONVERTER_LIMITS.maxImagePixels,
+        maxBytes: CONVERTER_LIMITS.maxOutputBytes,
+      });
+    } catch (error) {
+      finish(reject, error);
+    }
+  });
+}
+
 export async function convertImageFile(file, {
   format = "webp",
   quality = 0.9,
@@ -129,48 +170,62 @@ export async function convertImageFile(file, {
   const mime = IMAGE_FORMATS[String(format).toLowerCase()];
   if (!mime || format === "jpeg") throw new Error("Choose PNG, JPG, WebP or AVIF output.");
   assertNotAborted(signal);
-  onProgress({ phase: "decode", progress: 10, label: "Decoding image" });
+  onProgress({ phase: "decode", progress: 10, label: "Preparing image conversion" });
 
+  const outputName = String(file.name || "image").replace(/\\.[^.]+$/, "") + "." + (format === "jpg" ? "jpg" : format);
+  const workerCanvasAvailable = typeof Worker !== "undefined"
+    && typeof OffscreenCanvas !== "undefined"
+    && typeof OffscreenCanvas.prototype.convertToBlob === "function"
+    && typeof createImageBitmap === "function";
+
+  if (workerCanvasAvailable) {
+    const result = await convertImageInWorker(file, {
+      format, mime, quality, maxDimension, background, signal, onProgress,
+    });
+    assertNotAborted(signal);
+    return {
+      file: new File([result.blob], outputName, { type: mime, lastModified: Date.now() }),
+      width: result.width,
+      height: result.height,
+      sourceWidth: result.sourceWidth,
+      sourceHeight: result.sourceHeight,
+      note: result.note,
+    };
+  }
+
+  // Compatibility fallback for browsers without OffscreenCanvas Workers.
   if (typeof createImageBitmap !== "function") throw new Error("This browser does not support image decoding required by Converter.");
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
     assertNotAborted(signal);
     const sourcePixels = bitmap.width * bitmap.height;
-    if (!bitmap.width || !bitmap.height || sourcePixels > CONVERTER_LIMITS.maxImagePixels) {
-      throw new Error("Image dimensions are too large for safe browser conversion (80 megapixels maximum).");
+    if (!bitmap.width || !bitmap.height || sourcePixels > Math.min(CONVERTER_LIMITS.maxImagePixels, 20_000_000)) {
+      throw new Error("This browser can safely convert fallback images up to 20 megapixels.");
     }
     const scale = maxDimension > 0 ? Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height)) : 1;
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
     onProgress({ phase: "render", progress: 35, label: "Preparing " + width + " × " + height });
-
-    let canvas;
-    if (typeof OffscreenCanvas !== "undefined") canvas = new OffscreenCanvas(width, height);
-    else {
-      canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-    }
-    const context = canvas.getContext("2d", { alpha: format !== "jpg" && format !== "jpeg" });
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { alpha: format !== "jpg" });
     if (!context) throw new Error("The browser could not create an image canvas.");
-    if (format === "jpg" || format === "jpeg") {
+    if (format === "jpg") {
       context.fillStyle = background;
       context.fillRect(0, 0, width, height);
     }
     context.drawImage(bitmap, 0, 0, width, height);
     assertNotAborted(signal);
     onProgress({ phase: "encode", progress: 70, label: "Encoding " + format.toUpperCase() });
-
     const blob = await canvasToBlob(canvas, mime, Math.max(0.1, Math.min(1, Number(quality) || 0.9)));
     assertNotAborted(signal);
     if (blob.type !== mime) throw new Error(format.toUpperCase() + " encoding is not supported by this browser. Choose another output format.");
     if (blob.size > CONVERTER_LIMITS.maxOutputBytes) throw new Error("The converted image is too large to keep in browser memory.");
-    onProgress({ phase: "verify", progress: 92, label: "Verifying output" });
-    const outputName = String(file.name || "image").replace(/\.[^.]+$/, "") + "." + (format === "jpg" ? "jpg" : format);
     return {
       file: new File([blob], outputName, { type: mime, lastModified: Date.now() }),
       width, height, sourceWidth: bitmap.width, sourceHeight: bitmap.height,
-      note: /\.(gif|webp)$/i.test(file.name || "") ? "Animation and embedded metadata are not retained; this export contains a still frame." : "Canvas export does not retain EXIF or other embedded metadata.",
+      note: /\\.(gif|webp)$/i.test(file.name || "") ? "Animation and embedded metadata are not retained; this export contains a still frame." : "Canvas export does not retain EXIF or other embedded metadata.",
     };
   } finally {
     bitmap.close?.();
