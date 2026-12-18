@@ -4311,8 +4311,8 @@ export const devShawnChatRoute = {
               </div>
             </div>
             <aside class="flow-linked-rail" aria-label="Connected conversations">
-              <div class="flow-linked-head"><span>Attached chats</span><span class="flow-linked-hint">Swipe chat to switch</span><span class="flow-linked-count" id="flow-linked-count">0 / 3</span></div>
-              <div class="flow-linked-list" id="flow-linked-list"><p class="flow-linked-empty">Connect up to three previous chats from the menu to give this conversation more context.</p></div>
+              <div class="flow-linked-head"><span>Attached chats</span><span class="flow-linked-hint">Swipe chat to switch</span><span class="flow-linked-count" id="flow-linked-count">0 / 5</span></div>
+              <div class="flow-linked-list" id="flow-linked-list"><p class="flow-linked-empty">Connect up to five previous chats from the menu to give this conversation more context.</p></div>
             </aside>
             <svg class="flow-chat-cable" id="flow-chat-cable" viewBox="0 0 68 600" preserveAspectRatio="none" aria-hidden="true">
               <defs>
