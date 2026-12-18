@@ -3467,3 +3467,33 @@ body.pg-open:not(.pg-keep-header) .pg-stack { z-index:880 !important; }
     scroll-behavior:auto;
   }
 }
+
+
+/* Full-viewport workspace surface for the nested page section.
+   Keep sizing local to this target so other page sections retain their layout. */
+body > .pg-stack > section.pg-page > div > div > section {
+  display:flex;
+  flex-direction:column;
+  box-sizing:border-box;
+  width:100% !important;
+  max-width:none !important;
+  min-width:0;
+  min-height:calc(100dvh - 124px);
+  margin-inline:0 !important;
+  align-self:stretch;
+}
+@supports (height: 100svh) {
+  body > .pg-stack > section.pg-page > div > div > section {
+    min-height:calc(100svh - 124px);
+  }
+}
+@media (min-width:768px) {
+  body > .pg-stack > section.pg-page > div > div > section {
+    min-height:calc(100dvh - 104px);
+  }
+}
+@media (max-width:767px) {
+  body > .pg-stack > section.pg-page > div > div > section {
+    min-height:calc(100dvh - 98px);
+  }
+}
