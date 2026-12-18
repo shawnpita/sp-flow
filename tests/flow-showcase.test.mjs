@@ -15,7 +15,7 @@ test("Flow showcase explains the real assistant capabilities and working modes",
     "Flow State",
     "Innovate",
     "Profile → Full Flow AI access",
-    "How to use it"
+    "HOW TO USE IT"
   ]) assert.ok(html.includes(phrase), `Expected Flow showcase to include: ${phrase}`);
 });
 
