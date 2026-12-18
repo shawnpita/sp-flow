@@ -47,7 +47,7 @@ export async function sniffMediaFormat(file) {
     const extHint = getFileExtension(file.name);
     return AUDIO_EXTENSIONS.has(extHint)
       ? { kind: "audio", format: extHint }
-      : { kind: "video", format: "webm" };
+      : { kind: "video", format: extHint || "webm" };
   }
   if (String.fromCharCode(...head.slice(4, 8)) === "ftyp") {
     const brand = String.fromCharCode(...head.slice(8, 12)).toLowerCase();
