@@ -5,7 +5,7 @@
   --apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   --apple-spring: cubic-bezier(0.32, 0.72, 0, 1);
   --apple-bounce: cubic-bezier(0.22, 1.25, 0.36, 1);
-  --page-bg: #eef1f6; --ink-primary: #0f172a; --ink-secondary: #475569;
+  --page-bg: #F7F8FA; --ink-primary: #0f172a; --ink-secondary: #596579;
   --glass-bg: linear-gradient(135deg, rgba(255,255,255,0.68) 0%, rgba(245,247,252,0.48) 100%);
   --glass-surface: rgba(255,255,255,0.74);
   --glass-border: rgba(255,255,255,0.72);
@@ -27,12 +27,12 @@ html { overflow-x: clip; scroll-behavior: smooth; scrollbar-width: none; -ms-ove
 html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 body {
   font-family: var(--apple-font); margin: 0; padding: 0; background-color: var(--page-bg);
-  background-image: radial-gradient(circle at 12% 8%, rgba(99,102,241,0.14), transparent 38%), radial-gradient(circle at 88% 18%, rgba(251,146,60,0.12), transparent 36%);
+  background-image: radial-gradient(circle at 12% 8%, rgba(99,102,241,0.075), transparent 40%), radial-gradient(circle at 88% 18%, rgba(251,146,60,0.055), transparent 38%);
   color: var(--ink-primary); min-height: 100dvh; overflow-x: clip; scrollbar-width: none; -ms-overflow-style: none; -webkit-font-smoothing: antialiased;
   touch-action: pan-y pinch-zoom;
   transition: background-color 0.35s ease, color 0.35s ease;
 }
-.hmpg-dark-mode body { background-image: radial-gradient(circle at 14% 8%, rgba(56,189,248,0.14), transparent 42%), radial-gradient(circle at 86% 20%, rgba(168,85,247,0.12), transparent 40%); }
+.hmpg-dark-mode body { background-image: radial-gradient(circle at 14% 8%, rgba(56,189,248,0.085), transparent 44%), radial-gradient(circle at 86% 20%, rgba(168,85,247,0.07), transparent 42%); }
 input, textarea, select { font-size: max(16px, 1rem); touch-action: manipulation; }
 .hmpg-svg-defs { position: absolute; width: 0; height: 0; pointer-events: none; }
 .hmpg-main { padding: 20px 14px 118px; max-width: 100%; }
@@ -1025,4 +1025,11 @@ img.hmpg-img-ready,img.hmpg-img-failed { background-image:none !important;animat
 .hmpg-header {
   background:transparent !important; border:0 !important; box-shadow:none !important;
   -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+}
+
+
+/* Hide the bottom navigation only while Flow is the active routed page.
+   Cached or outgoing Flow pages never affect Room, Dev or admin navigation. */
+body:has(.pg-stack > .pg-page:not(.is-cached):not(.is-leaving) .flow-ai-den-page) .ftrr-footer {
+  display:none !important;
 }
