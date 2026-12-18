@@ -49,6 +49,7 @@ jobs:
           node --check js/studios/converter/ffmpeg.worker.js
           node --check js/studios/converter/wav-encode.worker.js
           node --check js/studios/converter/image-convert.worker.js
+          node --check js/studios/converter/image-wasm.worker.js
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
