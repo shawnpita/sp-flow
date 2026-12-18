@@ -201,7 +201,7 @@ test("Flow AI is always available as a first-class showcase tool and opens its d
   assert.deepEqual(DEFAULT_TOOL_SHOWCASE_BY_ID["sp-flow-ai"].metaBadges, [
     "AI inside SP-Flow",
     "Web research · Code · Planning",
-    "Files + up to 3 connected chats",
+    "Files + up to 5 connected chats",
   ]);
 
   const directLaunch = resolveToolLaunchTarget(flowTool);
@@ -215,4 +215,29 @@ test("Flow AI is always available as a first-class showcase tool and opens its d
     { mode: "route", route: "dev/shawn-chat", params: { project: "proj_123" } }
   );
   assert.ok(PREVIEW_PRESETS.some((preset) => preset.id === "flow-assistant"));
+});
+
+test("Flow AI showcase reuses the uploaded image from the existing flow ai catalogue tool", () => {
+  const uploadedFlowImage = "https://wburofbjvlexogtyleto.supabase.co/storage/v1/object/public/images/1797472825283-wxh95v.jpg";
+  const existingFlowTool = {
+    id: "flow-ai-uploaded",
+    name: "flow ai",
+    src: uploadedFlowImage,
+    categories: ["VFX", "IMG"],
+    pageLink: "#room/create?tool=flow-ai-uploaded",
+  };
+  const normalized = normalizeAppData({
+    ...defaultData,
+    tools: [...defaultData.tools.filter((tool) => tool.id !== "sp-flow-ai"), existingFlowTool],
+  });
+  const flowTool = normalized.tools.find((tool) => tool.id === "sp-flow-ai");
+
+  assert.ok(flowTool);
+  assert.equal(flowTool.src, uploadedFlowImage);
+  assert.equal(flowTool.pageLink, "#dev/shawn-chat");
+
+  const cfg = normalizeToolPageConfig(flowTool, normalized.taxonomy);
+  assert.equal(cfg.stats.find((stat) => stat.label === "Previous chats can be connected")?.value, "5");
+  assert.ok(cfg.features.some((feature) => /up to five previous conversations/i.test(feature.desc)));
+  assert.ok(cfg.workflow.some((step) => /up to five earlier chats/i.test(step.desc)));
 });
