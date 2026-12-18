@@ -81,3 +81,27 @@ test("MODNet matte is composited as source transparency instead of replacing the
   assert.match(editor, /Xenova\/modnet/);
   assert.doesNotMatch(editor, /device:\s*["']wasm["']/);
 });
+
+test("LaMa is the preferred local AI-fill backend with WebGPU/WASM and OpenCV fallback", async () => {
+  const worker = await readFile(workerUrl, "utf8");
+  const editor = await readFile(editorUrl, "utf8");
+  for (const phrase of [
+    "lama_int4_int8_r4.onnx",
+    "executionProviders: [\"webgpu\"]",
+    "executionProviders: [\"wasm\"]",
+    "disable_quant_qdq",
+    "async function runLama",
+    "data.progress",
+    "runOpenCV",
+    "fallbackFill"
+  ]) assert.ok(worker.includes(phrase), "Expected LaMa processing feature: " + phrase);
+  assert.match(editor, /pending\.onProgress/);
+  assert.match(editor, /data-cs-inpaint-method="lama"/);
+  assert.match(editor, /host\.dataset\.inpaintMethod = "lama"/);
+});
+
+test("LaMa inpainting progress messages do not resolve the processing promise prematurely", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  assert.match(editor, /if\s*\(data\.progress\s*!==\s*undefined\)\s*\{[\s\S]*?pending\.onProgress\?\./);
+  assert.match(editor, /cvPending\.delete\(data\.id\)[\s\S]*?pending\.resolve\(data\)/);
+});
