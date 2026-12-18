@@ -179,6 +179,53 @@ test("resolveAsset repairs stale origin/subpath /images/ URLs while preserving S
   assert.equal(fixedBareRelative, "https://shawnpita.github.io/sp-flow/images/th.png");
 });
 
+test("Converter gets a dedicated local-first showcase with the three agreed implementation stages", () => {
+  const converterTool = {
+    id: "sp-converter",
+    registryId: "sp-converter",
+    name: "Converter",
+    categories: ["IMG", "VID", "AUD"],
+    acceptedFiles: ".png,.jpg,.webp,.wav,.mp3,.mp4,.mov",
+    description: "Local-first image, audio and video conversion without media uploads to SP-Flow servers or third-party conversion APIs.",
+  };
+  const cfg = suggestToolPageConfig(converterTool, defaultData.taxonomy);
+
+  assert.ok(PREVIEW_PRESETS.some((preset) => preset.id === "media-converter"));
+  assert.equal(cfg.previewPreset, "media-converter");
+  assert.equal(cfg.heroStripType, "spectrum");
+  assert.equal(cfg.ctaLabel, "Create Project");
+  assert.equal(cfg.workflow.length, 4);
+  assert.equal(cfg.stats.length, 4);
+  assert.ok(cfg.features.some((feature) => /Stage 1/.test(feature.title)));
+  assert.ok(cfg.features.some((feature) => /Stage 2/.test(feature.title)));
+  assert.ok(cfg.features.some((feature) => /Stage 3/.test(feature.title)));
+  assert.ok(cfg.features.some((feature) => /No Conversion-Service Uploads/.test(feature.title)));
+  assert.match(cfg.lede, /without media uploads/i);
+  assert.ok(cfg.metaBadges.some((badge) => /No conversion API uploads/i.test(badge)));
+});
+
+test("Converter is injected into the client-side tool catalogue and opens through project creation", () => {
+  const normalized = normalizeAppData({
+    ...defaultData,
+    tools: defaultData.tools.filter((tool) => tool.id !== "sp-converter" && tool.registryId !== "sp-converter"),
+  });
+  const converter = normalized.tools.find((tool) => tool.id === "sp-converter");
+
+  assert.ok(converter, "Converter is added even when the remote tool list omits it");
+  assert.equal(converter.registryId, "sp-converter");
+  assert.equal(converter.name, "Converter");
+  assert.deepEqual(converter.categories, ["IMG", "VID", "AUD"]);
+  assert.equal(converter.pageLink, "#room/create?tool=sp-converter");
+  assert.match(converter.description, /Canvas, Web Audio and FFmpeg\.wasm Workers/i);
+  assert.equal(converter.pageConfig.previewPreset, "media-converter");
+  assert.ok(converter.pageConfig.features.some((feature) => /Stage 3/.test(feature.title)));
+  assert.deepEqual(resolveToolLaunchTarget(converter), {
+    mode: "route",
+    route: "room/create",
+    params: { tool: "sp-converter" },
+  });
+});
+
 test("Flow AI is always available as a first-class showcase tool and opens its dedicated chat route", () => {
   const normalized = normalizeAppData({
     ...defaultData,
