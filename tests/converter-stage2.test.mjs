@@ -32,7 +32,7 @@ test("Stage 2 builds a quality-controlled MP4 command and supports optional reso
 
   assert.ok(args.includes("libx264"));
   assert.ok(args.includes("-crf"));
-  assert.ok(args.includes("scale=-2:min(720,ih)"));
+  assert.ok(args.includes("scale=-2:min(720\\,ih)"));
   assert.ok(args.includes("+faststart"));
   assert.ok(args.includes("aac"));
 });
@@ -46,7 +46,7 @@ test("Stage 2 builds broader audio output commands and refuses unavailable codec
     quality: 90,
     encoders: ["libmp3lame"],
   });
-  assert.deepEqual(mp3.slice(-2), ["output.mp3", "-unused"].slice(0, 0)); // args are checked below
+  assert.equal(mp3.at(-1), "output.mp3");
   assert.ok(mp3.includes("libmp3lame"));
   assert.ok(mp3.includes("-b:a"));
 
