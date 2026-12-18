@@ -156,6 +156,40 @@ test("migrateLegacyAudioSettings and normalizeAudioSessionState preserve multi-c
   assert.equal(v2.tracks[0].clips[1].rawDurationSec, 2.5);
 });
 
+test("normalizeAudioSessionState preserves independent stem lane linkage and source reference settings", () => {
+  const state = normalizeAudioSessionState({
+    tracks: [
+      {
+        sourceId: "song-1",
+        name: "Song",
+        stemSourceReference: true,
+        stemOriginalMute: false,
+        stemOriginalSolo: false,
+        stemLaneKeys: ["mainVoice", "drums"],
+        clips: [{ delay: 0, sourceOffsetSec: 0, rawDurationSec: 3 }],
+      },
+      {
+        id: "lane-1",
+        role: "stem",
+        stemLane: true,
+        stemSourceId: "song-1",
+        stemKey: "mainVoice",
+        stemLabel: "Vocals",
+        name: "Song · Vocals",
+        clips: [{ delay: 0, sourceOffsetSec: 0, rawDurationSec: 3 }],
+      },
+    ],
+  });
+
+  assert.equal(state.tracks[0].stemSourceReference, true);
+  assert.deepEqual(state.tracks[0].stemLaneKeys, ["mainVoice", "drums"]);
+  assert.equal(state.tracks[1].role, "stem");
+  assert.equal(state.tracks[1].stemLane, true);
+  assert.equal(state.tracks[1].stemSourceId, "song-1");
+  assert.equal(state.tracks[1].stemKey, "mainVoice");
+  assert.equal(state.tracks[1].stemLabel, "Vocals");
+});
+
 test("normalizeWorkspaceSession and buildTaskSignature normalize slot states deterministically", () => {
   const ws = normalizeWorkspaceSession({
     draftName: "My Draft",
