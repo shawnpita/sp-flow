@@ -37,6 +37,7 @@ export async function sniffMediaFormat(file) {
   if (String.fromCharCode(...head.slice(0, 4)) === "fLaC") return { kind: "audio", format: "flac" };
   if (String.fromCharCode(...head.slice(0, 4)) === "OggS") return { kind: "audio", format: "ogg" };
   if (String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WAVE") return { kind: "audio", format: "wav" };
+  if (head[0] === 0xff && (head[1] === 0xf1 || head[1] === 0xf9)) return { kind: "audio", format: "aac" };
   if (String.fromCharCode(...head.slice(0, 3)) === "ID3" || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) return { kind: "audio", format: "mp3" };
 
   if (matchesBytes(head, 0, [0x1a, 0x45, 0xdf, 0xa3])) {
@@ -76,7 +77,11 @@ export async function detectMediaFile(file) {
   const isKnownExt = IMAGE_EXTENSIONS.has(ext) || AUDIO_EXTENSIONS.has(ext) || VIDEO_EXTENSIONS.has(ext);
   if (ext && isKnownExt) {
     const extKind = IMAGE_EXTENSIONS.has(ext) ? "image" : AUDIO_EXTENSIONS.has(ext) ? "audio" : "video";
-    if (detected.kind !== extKind) throw new Error("The file contents do not match its ." + ext + " extension.");
+    const aliases = { jpeg: "jpg", tif: "tiff", oga: "ogg" };
+    const expectedFormat = aliases[ext] || ext;
+    if (detected.kind !== extKind || (detected.format && detected.format !== expectedFormat)) {
+      throw new Error("The file contents do not match its ." + ext + " extension.");
+    }
   }
   return detected;
 }
