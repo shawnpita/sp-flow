@@ -842,12 +842,24 @@ export function normalizeAppData(raw) {
         : defaultData.tools;
 
   const tools = srcTools.map((t, idx) => inferTool(t, idx, taxonomy));
-  if (!tools.some((t) => t.id === "sp-flow-ai" || t.registryId === "sp-flow-ai")) {
+  // Reuse the image already uploaded for the user's existing "flow ai" tool.
+  // Keep this lookup separate from the built-in showcase entry so normalization
+  // can refresh the image even when sp-flow-ai is already present in cached data.
+  const existingFlowAiTool = srcTools.find((item) =>
+    item?.id !== "sp-flow-ai" &&
+    item?.registryId !== "sp-flow-ai" &&
+    String(item?.name || "").trim().toLowerCase() === "flow ai" &&
+    typeof item?.src === "string" &&
+    item.src.trim()
+  );
+  const existingFlowAiImage = existingFlowAiTool?.src || "";
+  const flowToolIndex = tools.findIndex((item) => item.id === "sp-flow-ai" || item.registryId === "sp-flow-ai");
+  if (flowToolIndex === -1) {
     tools.unshift(inferTool({
       id: "sp-flow-ai",
       registryId: "sp-flow-ai",
       name: "Flow AI",
-      src: "/images/flow-alien-avatar.webp",
+      src: existingFlowAiImage || "/images/flow-alien-avatar.webp",
       categories: ["DEV"],
       pageLink: "#dev/shawn-chat",
       description: "SP-Flow's integrated AI workspace for conversation, live web research, coding, creative planning, project context, file-aware help, and approved in-app actions.",
@@ -856,10 +868,15 @@ export function normalizeAppData(raw) {
         "Live web research with source-aware answers",
         "Code generation and a dedicated code viewport",
         "Current SP-Flow project and tool context",
-        "File attachments and up to three connected previous chats",
+        "File attachments and up to five connected previous chats",
         "Reviewable action plans for supported app operations"
       ]
     }, 0, taxonomy));
+  } else if (existingFlowAiImage) {
+    tools[flowToolIndex] = inferTool({
+      ...tools[flowToolIndex],
+      src: existingFlowAiImage
+    }, flowToolIndex, taxonomy);
   }
   if (!tools.some((t) => t.registryId === "sp-audio-remix")) {
     tools.push(inferTool({
