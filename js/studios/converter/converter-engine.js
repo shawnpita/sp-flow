@@ -1,4 +1,5 @@
-// Local-first Converter engine. All media work runs in the browser; this module makes no network requests.
+// Local-first Converter engine. User media stays in the browser; FFmpeg runtime assets are fetched lazily.
+import { convertWithFFmpeg, getSupportedFFmpegFormats, terminateFFmpegRuntime } from "./ffmpeg-runtime.js";
 const IMAGE_FORMATS = Object.freeze({
   png: "image/png",
   jpg: "image/jpeg",
@@ -12,6 +13,7 @@ const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "og
 
 export const CONVERTER_LIMITS = Object.freeze({
   maxInputBytes: 120 * 1024 * 1024,
+  maxVideoInputBytes: 180 * 1024 * 1024,
   maxImagePixels: 80_000_000,
   maxOutputBytes: 512 * 1024 * 1024,
   maxAudioOutputBytes: 96 * 1024 * 1024,
@@ -69,11 +71,13 @@ export async function sniffMediaFormat(file) {
 
 export async function detectMediaFile(file) {
   if (!file || typeof file.slice !== "function") throw new Error("Choose a valid file first.");
-  if (file.size > CONVERTER_LIMITS.maxInputBytes) {
-    throw new Error("This browser-first converter currently accepts files up to 120 MB per file.");
-  }
   const detected = await sniffMediaFormat(file);
   if (detected.kind === "unknown") throw new Error("The file format could not be identified safely.");
+  const maxBytes = detected.kind === "video" ? CONVERTER_LIMITS.maxVideoInputBytes : CONVERTER_LIMITS.maxInputBytes;
+  if (file.size > maxBytes) {
+    const limitLabel = detected.kind === "video" ? "180 MB video" : "120 MB image/audio";
+    throw new Error("This browser-first Converter currently accepts files up to " + limitLabel + " per file.");
+  }
   const ext = getFileExtension(file.name);
   const isKnownExt = IMAGE_EXTENSIONS.has(ext) || AUDIO_EXTENSIONS.has(ext) || VIDEO_EXTENSIONS.has(ext);
   if (ext && isKnownExt) {
@@ -341,10 +345,34 @@ export async function convertMediaFile(file, options = {}) {
     return { kind: "image", detected, ...(await convertImageFile(file, options)) };
   }
   if (detected.kind === "audio") {
-    return { kind: "audio", detected, ...(await convertAudioToWav(file, options)) };
+    const requestedFormat = String(options.format || "wav").toLowerCase();
+    if (requestedFormat !== "wav") {
+      return {
+        kind: "audio",
+        detected,
+        ...(await convertWithFFmpeg(file, { ...options, kind: "audio", format: requestedFormat })),
+      };
+    }
+    try {
+      return { kind: "audio", detected, ...(await convertAudioToWav(file, options)) };
+    } catch (error) {
+      if (error?.name === "AbortError" || options.signal?.aborted) throw error;
+      options.onProgress?.({ phase: "engine", progress: 8, label: "Browser decoder unavailable · switching to local FFmpeg" });
+      return {
+        kind: "audio",
+        detected,
+        ...(await convertWithFFmpeg(file, { ...options, kind: "audio", format: "wav" })),
+      };
+    }
   }
   if (detected.kind === "video") {
-    throw new Error("Video conversion is planned for Stage 2. It will use FFmpeg.wasm in a browser Worker; no video conversion has been run.");
+    return {
+      kind: "video",
+      detected,
+      ...(await convertWithFFmpeg(file, { ...options, kind: "video", format: options.format || "mp4" })),
+    };
   }
   throw new Error("This media type is not supported.");
 }
+
+export { getSupportedFFmpegFormats, terminateFFmpegRuntime };
