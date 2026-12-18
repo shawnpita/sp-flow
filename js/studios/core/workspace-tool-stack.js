@@ -364,7 +364,7 @@ export function mountWorkspaceToolStack({
         const detected = await detectMediaFile(file);
         if (queue.some((item) => item.fileId && item.fileId === meta?.id && item.status !== "failed")) return;
         if (detected.kind === "image") await imageFormatsPromise;
-        const defaultFormat = detected.kind === "image" ? (supportedImageFormats.find((f) => f.value === "webp")?.value || supportedImageFormats[0]?.value || "") : detected.kind === "audio" ? "wav" : "";
+        const defaultFormat = detected.kind === "image" ? (supportedImageFormats.find((f) => f.value === "webp")?.value || supportedImageFormats[0]?.value || "") : detected.kind === "audio" ? "wav" : "mp4";
         const unsupportedReason = detected.kind === "image" && !defaultFormat ? "This browser does not expose a supported Canvas image encoder." : "";
         queue.push({ id: ++queueId, file, fileId: meta?.id || "", name: file.name || meta?.name || "media-file", size: file.size, kind: detected.kind, format: defaultFormat, status: unsupportedReason ? "unsupported" : "queued", error: unsupportedReason, progress: 0, phase: "", outputUrl: "", outputName: "", note: "" });
         renderQueue();
