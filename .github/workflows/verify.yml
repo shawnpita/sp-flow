@@ -40,6 +40,10 @@ jobs:
           node --check js/studios/audio/audio-stem-worker.js
           node --check js/studios/audio/audio-studio-ui.js
           node --check js/studios/core/session-state.js
+          node --check js/data.js
+          node --check js/tool-showcase.js
+          node --check js/tool-page-ui.js
+          node --check js/studios/core/workspace-tool-stack.js
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
