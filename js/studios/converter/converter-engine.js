@@ -13,7 +13,7 @@ const IMAGE_OUTPUT_PROFILES = Object.freeze({
   ico: { mime: "image/x-icon", label: "ICO · PNG-backed" },
 });
 const AUDIO_EXTENSIONS = new Set(["wav", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "flac", "weba", "wma", "aif", "aiff", "alac", "ac3", "amr", "ape", "mka", "caf", "au", "wv"]);
-const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "heic", "heif", "jxl", "gif", "bmp", "tif", "tiff", "qoi", "ico", "svg", "psd", "tga", "dds", "exr", "hdr", "jp2", "j2k", "pcx", "sgi", "dng", "cr2", "cr3", "nef", "nrw", "arw", "orf", "raf", "rw2", "pef", "srw", "3fr", "iiq"]);
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "heic", "heif", "jxl", "gif", "bmp", "tif", "tiff", "qoi", "ico", "svg", "psd", "psb", "tga", "dds", "exr", "hdr", "jp2", "j2k", "pcx", "sgi", "dng", "cr2", "cr3", "nef", "nrw", "arw", "orf", "raf", "rw2", "pef", "srw", "3fr", "iiq"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "ogv", "3gp", "flv", "wmv", "mpg", "mpeg", "m2v", "ts", "mts", "m2ts", "mxf"]);
 
 export const CONVERTER_LIMITS = Object.freeze({
@@ -85,6 +85,7 @@ export async function sniffMediaFormat(file) {
   if (String.fromCharCode(...head.slice(4, 8)) === "ftyp") {
     const brand = String.fromCharCode(...head.slice(8, 12)).toLowerCase();
     if (brand.includes("avif") || brand.includes("avis")) return { kind: "image", format: "avif" };
+    if (brand.includes("jxl")) return { kind: "image", format: "jxl" };
     const extHint = getFileExtension(file.name);
     if (["heic", "heix", "hevc", "hevx", "mif1", "msf1"].includes(brand) || ["heic", "heif"].includes(extHint)) {
       return { kind: "image", format: extHint || (brand.startsWith("heic") ? "heic" : "heif") };
