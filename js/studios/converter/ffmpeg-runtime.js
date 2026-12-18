@@ -289,8 +289,11 @@ export async function convertWithFFmpeg(file, {
     assertNotAborted(signal);
     await client.writeFile(inputPath, bytes, { signal });
     wroteInput = true;
+    const qualityPercent = Number(quality) <= 1
+      ? Math.round(Number(quality) * 100)
+      : Number(quality);
     const args = buildFFmpegArgs({
-      kind, inputPath, outputPath, format: selected.value, quality, maxVideoHeight, encoders,
+      kind, inputPath, outputPath, format: selected.value, quality: qualityPercent, maxVideoHeight, encoders,
     });
     onProgress({ phase: "transcode", progress: 25, label: "Transcoding locally · estimated progress" });
     const code = await client.exec(args, {
