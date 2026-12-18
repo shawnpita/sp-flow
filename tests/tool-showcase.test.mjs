@@ -216,7 +216,7 @@ test("Converter is injected into the client-side tool catalogue and opens throug
   assert.equal(converter.name, "Converter");
   assert.deepEqual(converter.categories, ["IMG", "VID", "AUD"]);
   assert.equal(converter.pageLink, "#room/create?tool=sp-converter");
-  assert.match(converter.description, /Canvas API.*Web Audio/i);
+  assert.match(converter.description, /Canvas API.*FFmpeg\.wasm/i);
   assert.equal(converter.pageConfig.previewPreset, "media-converter");
   assert.ok(converter.pageConfig.features.some((feature) => /Stage 3/.test(feature.title)));
   assert.deepEqual(resolveToolLaunchTarget(converter), {
