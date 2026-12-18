@@ -17,6 +17,7 @@ import { normalizeWorkspaceSession } from "./session-state.js";
 const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function inferWorkbenchKind(tool) {
+  if (tool?.registryId === "sp-converter") return "media-converter";
   if (tool?.registryId === "sp-audio-remix") return "audio-studio";
   const cats = (tool?.categories || []).map((c) => String(c).toUpperCase());
   if (cats.includes("AUD")) return "audio-fx";
@@ -247,6 +248,23 @@ export function mountWorkspaceToolStack({
     const key = slotKeyOf(tool, idx);
     const st = slotState[key];
     const getSelectedFileId = () => host.querySelector(`[data-ws-input-select="${idx}"]`)?.value || getProjFiles()[getProjFiles().length - 1]?.id || "";
+
+    if (kind === "media-converter") {
+      body.innerHTML = `
+        <div style="display:grid;gap:12px">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span class="pg-ico pg-ico-blue"><i class="fa-solid fa-arrows-rotate"></i></span>
+            <div><strong>Local-first Converter</strong><p class="pg-muted" style="margin:3px 0 0">Browser processing roadmap · no server conversion jobs</p></div>
+          </div>
+          <div class="pg-ws-mini-grid">
+            <div class="pg-card" style="padding:12px"><b>Stage 1 · Core</b><p class="pg-muted" style="margin:5px 0 0">Canvas image conversion, supported Web Audio decoding and WAV export.</p></div>
+            <div class="pg-card" style="padding:12px"><b>Stage 2 · Expansion</b><p class="pg-muted" style="margin:5px 0 0">FFmpeg.wasm Workers for broader audio and video formats, batch jobs and cancellation.</p></div>
+            <div class="pg-card" style="padding:12px"><b>Stage 3 · Advanced</b><p class="pg-muted" style="margin:5px 0 0">Larger local video jobs, tested format expansion and local conversion history.</p></div>
+          </div>
+          <p class="pg-muted" style="font-size:12px;line-height:1.55;margin:0">The conversion engine is not active yet. This project panel records the planned workflow only; it does not upload media, call Supabase or start a backend job.</p>
+        </div>`;
+      return;
+    }
 
     if (kind === "audio-studio") {
       const api = mountAudioStudio(body, {
