@@ -488,7 +488,7 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
       lede: baseDesc || "Convert images, audio and video locally in SP-Flow. Stage 2 adds a lazily loaded single-thread FFmpeg.wasm Worker for video and broader audio formats; output availability is detected at runtime. Media is not uploaded to SP-Flow servers or external conversion APIs.",
       ctaLabel: "Create Project",
       featuresHeading: "A media conversion pipeline that stays on your device.",
-      featuresSub: "The rollout prioritizes reliable browser-native conversion first, then expands formats and file sizes without adding conversion traffic to the server.",
+      featuresSub: "Image conversion and the FFmpeg-backed audio/video pipeline now run in local browser workers, while the next stage focuses on larger files, additional verified formats and local history.",
       features: [
         { icon: "palette", title: "Stage 1 · Active Core Converter", desc: "Convert images with a background Canvas Worker and browser-supported audio to 16-bit PCM WAV. Queue files from the project or device, then save and download results locally.", badge: "ACTIVE" },
         { icon: "waves", title: "Stage 2 · Video & Codec Expansion", desc: "Use a lazily loaded single-thread FFmpeg.wasm Worker for video conversion and broader audio codecs, with detected output formats, quality and resolution controls, sequential batch jobs and cancellation.", badge: "ACTIVE" },
@@ -500,7 +500,7 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
       previewTitle: "One queue for image, audio and video formats.",
       previewSubtitle: "Illustrative Converter interface preview; active conversion jobs run in the project workspace and process media locally.",
       previewSessionTitle: "converter — local_media_queue",
-      previewItems: ["Image · Canvas engine", "Audio · Web Audio / WAV", "Video · FFmpeg.wasm", "Export · local download"],
+      previewItems: ["Image · Canvas engine", "Audio · Web Audio + FFmpeg", "Video · FFmpeg.wasm Worker", "Export · local download"],
       workflowHeading: "Three development stages, one local-first workflow.",
       workflow: [
         { title: "Stage 1 · Convert locally", desc: "Add images or audio from the device or existing project files. Convert images to an output format supported by the browser, or decode supported audio into WAV, then save the result to local project storage or download it." },
@@ -509,7 +509,7 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
         { title: "Choose, convert and download", desc: "Select a source file, choose an output format that the active engine actually supports, process it locally, verify the result and download it." }
       ],
       stats: [
-        { value: "3", label: "Planned delivery stages" },
+        { value: "1", label: "Remaining delivery stage" },
         { value: "0", label: "Conversion API uploads" },
         { value: "Local", label: "Browser-first processing" },
         { value: "Batch", label: "Sequential local queue" }
