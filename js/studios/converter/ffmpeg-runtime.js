@@ -214,7 +214,7 @@ export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality =
     if (!profile || !available.has(profile.encoder)) throw new Error("That audio output format is not available in this FFmpeg build.");
     const args = ["-i", inputPath, "-vn", "-c:a", profile.encoder];
     if (format === "mp3" || format === "m4a" || format === "opus") args.push("-b:a", audioBitrate);
-    if (format === "ogg") args.push("-q:a", String(Math.max(1, Math.min(9, Math.round(q / 10))));
+    if (format === "ogg") args.push("-q:a", String(Math.max(1, Math.min(9, Math.round(q / 10)))));
     if (format === "wav") args.push("-sample_fmt", "s16");
     args.push(outputPath);
     return args;
@@ -226,11 +226,11 @@ export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality =
   const maxHeight = Number(maxVideoHeight) || 0;
   if (maxHeight > 0) args.push("-vf", "scale=-2:min(" + maxHeight + ",ih)");
   if (format === "mp4") {
-    args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(Math.round(40 - q * 0.22)), "-pix_fmt", "yuv420p", "-c:a", available.has("aac") ? "aac" : "none", "-b:a", audioBitrate, "-movflags", "+faststart");
+    args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(Math.round(40 - q * 0.22)), "-pix_fmt", "yuv420p");\n    if (available.has("aac")) args.push("-c:a", "aac", "-b:a", audioBitrate); else args.push("-an");\n    args.push("-movflags", "+faststart");
   } else if (format === "webm") {
     args.push("-c:v", available.has("libvpx-vp9") ? "libvpx-vp9" : "libvpx", "-deadline", "realtime", "-cpu-used", "5", "-crf", String(Math.round(45 - q * 0.25)), "-b:v", "0");
     if (available.has("libopus")) args.push("-c:a", "libopus", "-b:a", audioBitrate);
-    else if (available.has("libvorbis")) args.push("-c:a", "libvorbis", "-q:a", String(Math.max(1, Math.min(9, Math.round(q / 10))));
+    else if (available.has("libvorbis")) args.push("-c:a", "libvorbis", "-q:a", String(Math.max(1, Math.min(9, Math.round(q / 10)))));
     else args.push("-an");
   } else if (format === "ogv") {
     args.push("-c:v", "libtheora", "-q:v", String(Math.max(1, Math.min(10, Math.round(q / 10))));
