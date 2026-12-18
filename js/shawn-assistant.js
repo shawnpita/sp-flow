@@ -2875,7 +2875,6 @@ function ensureFlowPageStyles() {
     body:has(.flow-ai-den-page) #hmpg-menu { display:none !important; pointer-events:none !important; }
     /* Mobile Flow: hide the site's home chrome and keep Flow's own controls. */
     body:has(.flow-ai-den-page) .hmpg-header,
-    body:has(.flow-ai-den-page) .ftrr-footer,
     body:has(.flow-ai-den-page) .hmpg-menu {
       display:none !important;
       pointer-events:none !important;
@@ -3180,7 +3179,7 @@ function ensureFlowPageStyles() {
       .flow-ai-den-page .flow-code-viewport,
       .flow-ai-den-page .flow-research-viewport { height:clamp(280px,52dvh,430px); }
       .flow-prompt-dock {
-        z-index:500; left:50% !important; bottom:calc(6px + env(safe-area-inset-bottom,0px)) !important;
+        z-index:500; left:50% !important; bottom:calc(84px + env(safe-area-inset-bottom,0px)) !important;
         width:calc(100vw - 16px) !important; max-width:calc(100vw - 16px) !important;
         transform:translateX(-50%); box-sizing:border-box;
       }
@@ -3349,7 +3348,7 @@ function ensureFlowPageStyles() {
       .flow-ai-den-page .flow-chat-section {
         flex:1 1 auto !important; width:100vw !important; height:auto !important;
         min-height:0 !important; max-height:none !important; margin:0 !important;
-        padding:0 0 calc(var(--flow-dock-height,130px) + 28px + env(safe-area-inset-bottom)) !important;
+        padding:0 0 calc(var(--flow-dock-height,130px) + 112px + env(safe-area-inset-bottom)) !important;
         overflow-x:hidden !important; overflow-y:auto !important;
         -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
         touch-action:pan-y pinch-zoom;
@@ -3390,7 +3389,7 @@ function ensureFlowPageStyles() {
 
       .flow-ai-den-page .flow-prompt-dock {
         position:fixed !important; z-index:500 !important; left:50% !important;
-        bottom:calc(6px + env(safe-area-inset-bottom,0px)) !important;
+        bottom:calc(84px + env(safe-area-inset-bottom,0px)) !important;
         width:calc(100vw - 16px) !important; max-width:calc(100vw - 16px) !important;
         min-width:0 !important; margin:0 !important; transform:translateX(-50%) !important;
         box-sizing:border-box;
@@ -3424,12 +3423,15 @@ function ensureFlowPageStyles() {
       .flow-ai-den-page.is-keyboard-open .flow-chat-section {
         padding-bottom:calc(var(--flow-dock-height,130px) + 22px + env(safe-area-inset-bottom)) !important;
       }
+      .flow-ai-den-page.is-keyboard-open .flow-research-viewport {
+        bottom:calc(var(--flow-dock-height,130px) + var(--flow-keyboard-offset,0px) + 16px + env(safe-area-inset-bottom,0px)) !important;
+      }
 
       /* Live search is a floating sheet: it moves independently while the chat page stays locked. */
       .flow-ai-den-page .flow-research-viewport {
         position:fixed !important; z-index:480 !important;
         left:8px !important; right:8px !important;
-        bottom:calc(var(--flow-dock-height,130px) + var(--flow-keyboard-offset,0px) + 16px + env(safe-area-inset-bottom,0px)) !important;
+        bottom:calc(var(--flow-dock-height,130px) + 102px + env(safe-area-inset-bottom,0px)) !important;
         width:auto !important; min-width:0 !important; max-width:none !important;
         height:min(56dvh,460px) !important; min-height:190px !important;
         max-height:calc(var(--flow-visual-height,100dvh) - 120px) !important;
