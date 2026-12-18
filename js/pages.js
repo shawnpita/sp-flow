@@ -973,6 +973,7 @@ const adminHomeRoute = {
         draft = structuredClone(norm);
         backup = structuredClone(norm);
         renderTab();
+        syncAdminSaveState();
       }
     });
 
@@ -992,6 +993,32 @@ const adminHomeRoute = {
       : activeTab === "explore" ? renderExploreEditor()
       : renderSlides()
     );
+
+    let adminSaveFrame = 0;
+    const syncAdminSaveState = () => {
+      const saveButton = page.querySelector("#pg-ah-save");
+      if (!saveButton) return;
+      const dirty = JSON.stringify(draft) !== JSON.stringify(backup);
+      saveButton.classList.toggle("is-dirty", dirty);
+      saveButton.setAttribute("aria-label", dirty ? "Save unsaved Home and Explore changes" : "Home and Explore changes saved");
+      saveButton.setAttribute("aria-pressed", String(dirty));
+    };
+    const queueAdminSaveState = () => {
+      if (adminSaveFrame) cancelAnimationFrame(adminSaveFrame);
+      adminSaveFrame = requestAnimationFrame(() => {
+        adminSaveFrame = 0;
+        syncAdminSaveState();
+      });
+    };
+    page.addEventListener("input", (event) => {
+      if (event.target.closest?.("#pg-ah-body")) queueAdminSaveState();
+    });
+    page.addEventListener("change", (event) => {
+      if (event.target.closest?.("#pg-ah-body")) queueAdminSaveState();
+    });
+    page.addEventListener("click", (event) => {
+      if (event.target.closest?.("#pg-ah-body") && !event.target.closest?.("#pg-ah-save")) queueAdminSaveState();
+    });
 
     function renderTools() {
       const ed = editIdx >= 0 ? draft.tools[editIdx] : null;
@@ -1236,7 +1263,7 @@ const adminHomeRoute = {
         syncToolMetaFromDom();
         body.querySelectorAll("[data-pick-code]").forEach((x) => x.classList.toggle("is-selected", selCats.has(x.dataset.pickCode)));
       }));
-      body.querySelector("#ah-t-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-t-img").value = await smartUploadImage(e.target.files[0]); syncToolMetaFromDom(); showToast("Image ready"); } });
+      body.querySelector("#ah-t-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-t-img").value = await smartUploadImage(e.target.files[0]); syncToolMetaFromDom(); syncAdminSaveState(); showToast("Image ready"); } });
       body.querySelector("#ah-t-cancel")?.addEventListener("click", () => { editIdx = -1; toolMetaDraft = null; toolPageDraft = null; toolPagePanelOpen = false; renderTools(); });
       body.querySelector("#ah-t-save")?.addEventListener("click", () => {
         syncToolMetaFromDom();
@@ -1322,7 +1349,7 @@ const adminHomeRoute = {
         <h3 class="pg-h2" style="margin-top:18px">Categories (${draft.categories.length})</h3>
         <div class="pg-admin-list">${draft.categories.map((c, i) => `<div class="pg-card pg-admin-item"><img src="${esc(c.src)}" alt="" class="pg-admin-thumb pg-round-thumb" onerror="this.style.display='none'" loading="lazy" decoding="async" /><div class="pg-admin-item-info pg-two-col"><input class="pg-input" data-cl="${i}" value="${esc(c.label)}" /><input class="pg-input" data-cc="${i}" maxlength="4" value="${esc(c.code)}" /></div><div class="pg-admin-item-actions"><label class="pg-pill-btn">Image<input type="file" accept="image/*" data-ci="${i}" hidden /></label><button type="button" class="pg-ghost-danger" data-dc="${i}"><i class="fa-regular fa-trash-can"></i></button></div></div>`).join("")}</div>`;
 
-      body.querySelector("#ah-c-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-c-img").value = await smartUploadImage(e.target.files[0]); showToast("Image ready"); } });
+      body.querySelector("#ah-c-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-c-img").value = await smartUploadImage(e.target.files[0]); syncAdminSaveState(); showToast("Image ready"); } });
       body.querySelector("#ah-c-add")?.addEventListener("click", () => {
         const label = body.querySelector("#ah-c-lbl").value.trim(), code = (body.querySelector("#ah-c-code").value.trim() || label.slice(0, 3)).toUpperCase().slice(0, 4), src = body.querySelector("#ah-c-img").value.trim() || "/images/icon.jpeg", color = body.querySelector("#ah-c-col").value || "#38bdf8";
         if (!label) return showToast("Enter label", "error");
@@ -1332,7 +1359,7 @@ const adminHomeRoute = {
       });
       body.querySelectorAll("[data-cl]").forEach((el) => el.addEventListener("change", () => (draft.categories[Number(el.dataset.cl)].label = el.value.trim())));
       body.querySelectorAll("[data-cc]").forEach((el) => el.addEventListener("change", () => (draft.categories[Number(el.dataset.cc)].code = el.value.trim().toUpperCase().slice(0, 4))));
-      body.querySelectorAll("[data-ci]").forEach((el) => el.addEventListener("change", async (e) => { if (e.target.files?.[0]) { draft.categories[Number(el.dataset.ci)].src = await smartUploadImage(e.target.files[0]); renderCats(); } }));
+      body.querySelectorAll("[data-ci]").forEach((el) => el.addEventListener("change", async (e) => { if (e.target.files?.[0]) { draft.categories[Number(el.dataset.ci)].src = await smartUploadImage(e.target.files[0]); syncAdminSaveState(); renderCats(); } }));
       body.querySelectorAll("[data-dc]").forEach((el) => el.addEventListener("click", () => { draft.categories.splice(Number(el.dataset.dc), 1); renderCats(); }));
     }
 
@@ -1377,7 +1404,7 @@ const adminHomeRoute = {
       };
       pinUrl?.addEventListener("input", () => { draft.pinnedImage = pinUrl.value.trim(); if (pinPrev && draft.pinnedImage) pinPrev.src = draft.pinnedImage; });
       pinUrl?.addEventListener("change", () => setPin(pinUrl.value));
-      body.querySelector("#ah-pin-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { setPin(await smartUploadImage(e.target.files[0])); showToast("Pinned image ready — click Save to apply"); } });
+      body.querySelector("#ah-pin-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { setPin(await smartUploadImage(e.target.files[0])); syncAdminSaveState(); showToast("Pinned image ready — click Save to apply"); } });
       body.querySelector("#ah-pin-reset")?.addEventListener("click", () => { setPin("/images/DESIGN _.jpg"); showToast("Pinned image reset to default"); });
 
       body.querySelector("#ah-s-file")?.addEventListener("change", async (e) => { if (e.target.files?.[0]) { body.querySelector("#ah-s-url").value = await smartUploadImage(e.target.files[0]); showToast("Slide image ready"); } });
@@ -1394,7 +1421,7 @@ const adminHomeRoute = {
         while (s.cards.length <= Number(ci)) s.cards.push({ heading: "", text: "" });
         s.cards[Number(ci)][f === "h" ? "heading" : "text"] = el.value;
       }));
-      body.querySelectorAll("[data-si]").forEach((el) => el.addEventListener("change", async (e) => { if (e.target.files?.[0]) { draft.slideshow[Number(el.dataset.si)].src = await smartUploadImage(e.target.files[0]); renderSlides(); } }));
+      body.querySelectorAll("[data-si]").forEach((el) => el.addEventListener("change", async (e) => { if (e.target.files?.[0]) { draft.slideshow[Number(el.dataset.si)].src = await smartUploadImage(e.target.files[0]); syncAdminSaveState(); renderSlides(); } }));
       body.querySelectorAll("[data-ds]").forEach((el) => el.addEventListener("click", () => { draft.slideshow.splice(Number(el.dataset.ds), 1); renderSlides(); }));
     }
 
@@ -2023,6 +2050,7 @@ const adminHomeRoute = {
         const sec = cfg.sectionsBelow[Number(inp.dataset.secFile)];
         if (sec && e.target.files?.[0]) {
           sec.image = await smartUploadImage(e.target.files[0]);
+          syncAdminSaveState();
           renderExploreEditor();
           showToast("Spotlight image ready");
         }
@@ -2060,17 +2088,20 @@ const adminHomeRoute = {
       intEditIdx = -1;
       intDraft = createBlankInterest();
       renderTab();
+      syncAdminSaveState();
       showToast("Reverted unsaved changes");
     });
     page.querySelector("#pg-ah-save")?.addEventListener("click", async () => {
       const btn = page.querySelector("#pg-ah-save"); btn.disabled = true;
       try {
         const res = await saveData(draft, { allowLocalOnly: true });
-        backup = structuredClone(res.data);
+        backup = structuredClone(draft);
+        syncAdminSaveState();
         showToast(res.synced ? "Published to Supabase & updated Home/Explore!" : "Saved locally! Connect Supabase in Dashboard to sync globally.");
-      } catch (err) { showToast("Save error: " + err.message, "error"); } finally { btn.disabled = false; }
+      } catch (err) { showToast("Save error: " + err.message, "error"); } finally { btn.disabled = false; syncAdminSaveState(); }
     });
     renderTab();
+    syncAdminSaveState();
   },
 };
 
