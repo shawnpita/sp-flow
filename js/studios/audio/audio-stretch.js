@@ -1,6 +1,6 @@
 // WSOLA time stretching: changes duration without changing pitch.
 // Frame alignment is searched on the mono mix so stereo channels stay phase-coherent.
-const FRAME = 2048, HOP = FRAME / 2, SEARCH = 128;
+const FRAME = 2048, HOP = FRAME / 2, SEARCH = 96;
 const hann = Float32Array.from({ length: FRAME }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FRAME));
 
 function framePositions(mono, rate, outLen) {
@@ -13,9 +13,18 @@ function framePositions(mono, rate, outLen) {
       let best = pos, bestScore = -Infinity;
       for (let c = pos - SEARCH; c <= pos + SEARCH; c += 2) {
         if (c < 0 || c + HOP > mono.length) continue;
-        let s = 0;
-        for (let i = 0; i < HOP; i += 4) s += mono[target + i] * mono[c + i];
-        if (s > bestScore) { bestScore = s; best = c; }
+        let dot = 0, targetEnergy = 0, candidateEnergy = 0;
+        for (let i = 0; i < HOP; i += 4) {
+          const a = mono[target + i];
+          const b = mono[c + i];
+          dot += a * b;
+          targetEnergy += a * a;
+          candidateEnergy += b * b;
+        }
+        const correlation = dot / Math.sqrt(targetEnergy * candidateEnergy + 1e-12);
+        const localityPenalty = Math.abs(c - pos) / SEARCH * 0.012;
+        const score = correlation - localityPenalty;
+        if (score > bestScore) { bestScore = score; best = c; }
       }
       pos = best;
     }
