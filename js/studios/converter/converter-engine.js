@@ -48,9 +48,10 @@ export async function sniffMediaFormat(file) {
   if (String.fromCharCode(...head.slice(4, 8)) === "ftyp") {
     const brand = String.fromCharCode(...head.slice(8, 12)).toLowerCase();
     if (brand.includes("avif") || brand.includes("avis")) return { kind: "image", format: "avif" };
-    if (["m4a ", "m4b ", "f4a ", "f4b ", "mp4a"].includes(brand)) return { kind: "audio", format: "m4a" };
-    if (brand === "qt  ") return { kind: "video", format: "mov" };
-    return { kind: "video", format: "mp4" };
+    const extHint = getFileExtension(file.name);
+    if (AUDIO_EXTENSIONS.has(extHint) || ["m4a ", "m4b ", "f4a ", "f4b ", "mp4a"].includes(brand)) return { kind: "audio", format: extHint || "m4a" };
+    if (brand === "qt  " || extHint === "m4v") return { kind: "video", format: extHint || "mov" };
+    return { kind: "video", format: extHint || "mp4" };
   }
 
   const ext = getFileExtension(file.name);
