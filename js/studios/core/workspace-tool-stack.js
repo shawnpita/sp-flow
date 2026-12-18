@@ -13,7 +13,7 @@ import {
   MAX_TOOLS_PER_PROJECT,
 } from "../../store.js";
 import { normalizeWorkspaceSession } from "./session-state.js";
-import { detectMediaFile, convertMediaFile, getSupportedImageOutputFormats, getSupportedFFmpegFormats, terminateFFmpegRuntime } from "../converter/converter-engine.js";
+import { detectMediaFile, convertMediaFile, getSupportedImageOutputFormats, getSupportedFFmpegFormats, getAlternativeOutputFormats, terminateFFmpegRuntime } from "../converter/converter-engine.js";
 
 const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -324,29 +324,71 @@ export function mountWorkspaceToolStack({
       const engineStatus = body.querySelector("[data-cv-engine-status]");
       const engineProgressWrap = body.querySelector("[data-cv-engine-progress-wrap]");
       const engineProgress = body.querySelector("[data-cv-engine-progress]");
+      const getQueueFormats = (item) => {
+        if (item.kind === "image") {
+          return getAlternativeOutputFormats("image", item.sourceFormat, supportedImageFormats);
+        }
+        if (item.kind === "audio") {
+          const audioFormats = [
+            { value: "wav", label: "WAV · 16-bit PCM" },
+            ...ffmpegFormats.audio.filter((entry) => entry.value !== "wav"),
+          ];
+          return getAlternativeOutputFormats("audio", item.sourceFormat, audioFormats);
+        }
+        if (item.kind === "video") {
+          return getAlternativeOutputFormats("video", item.sourceFormat, ffmpegFormats.video);
+        }
+        return [];
+      };
+      const pickDefaultFormat = (item, formats) => {
+        if (!formats.length) return "";
+        const preferred = item.kind === "image" ? ["webp", "jpg", "png", "avif"]
+          : item.kind === "audio" ? ["wav", "mp3", "m4a", "flac", "ogg", "opus"]
+          : ["mp4", "webm", "ogv", "gif"];
+        return formats.find((entry) => preferred.includes(entry.value))?.value || formats[0].value;
+      };
       const renderQueue = () => {
         const pending = queue.filter((item) => item.status === "queued").length;
+        const convertible = queue.filter((item) => item.status === "queued" && item.format).length;
+        const waitingForFormats = queue.filter((item) => item.status === "queued" && !item.format).length;
         const complete = queue.filter((item) => item.status === "done").length;
         const failed = queue.filter((item) => item.status === "failed").length;
         const blocked = queue.filter((item) => item.status === "unsupported").length;
         const active = queue.filter((item) => item.status === "running").length;
-        body.querySelector("[data-cv-summary]").textContent = `${queue.length} file${queue.length === 1 ? "" : "s"} · ${complete} complete · ${pending} queued${failed ? ` · ${failed} failed` : ""}${blocked ? ` · ${blocked} not available yet` : ""}${active ? " · processing" : ""}`;
-        runBtn.disabled = running || pending === 0;
+        body.querySelector("[data-cv-summary]").textContent = `${queue.length} file${queue.length === 1 ? "" : "s"} · ${complete} complete · ${pending} queued${waitingForFormats ? ` · ${waitingForFormats} need formats` : ""}${failed ? ` · ${failed} failed` : ""}${blocked ? ` · ${blocked} unavailable` : ""}${active ? " · processing" : ""}`;
+        runBtn.disabled = running || convertible === 0;
         cancelBtn.disabled = !running;
-        if (!queue.length) { queueHost.innerHTML = `<div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div>`; return; }
+        if (!queue.length) {
+          queueHost.innerHTML = `<div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div>`;
+          return;
+        }
         queueHost.innerHTML = queue.map((item) => {
-          const availableFormats = item.kind === "image" ? supportedImageFormats : item.kind === "audio" ? [{ value: "wav", label: "WAV · 16-bit PCM" }, ...ffmpegFormats.audio.filter((entry) => entry.value !== "wav")] : ffmpegFormats.video;
+          const availableFormats = getQueueFormats(item);
+          const validSelection = availableFormats.some((entry) => entry.value === item.format);
+          if (item.status === "queued" && item.format && !validSelection) item.format = "";
           const formats = availableFormats.length
-            ? availableFormats.map((f) => `<option value="${esc(f.value)}" ${item.format === f.value ? "selected" : ""}>${esc(f.label)}</option>`).join("")
-            : item.kind === "image" ? `<option value="">No browser encoder</option>`
-            : item.kind === "audio" ? `<option value="wav" selected>WAV · browser decoder</option>`
-            : `<option value="mp4" selected>MP4 · load engine to verify</option>`;
-          const stateText = item.status === "running" ? `${item.progress || 0}% · ${esc(item.phase || "Processing")}` : item.status === "done" ? "Complete" : item.status === "failed" ? esc(item.error || "Failed") : item.status === "cancelled" ? "Cancelled" : item.status === "unsupported" ? esc(item.error || "Not available in this browser") : "Ready";
+            ? availableFormats.map((format) => `<option value="${esc(format.value)}" ${item.format === format.value ? "selected" : ""}>${esc(format.label)}</option>`).join("")
+            : `<option value="">${item.kind === "image" ? "No alternate image format available" : ffmpegFormatsLoaded ? "No alternate output encoder available" : "Load advanced formats to view options"}</option>`;
+          const stateText = item.status === "running" ? `${item.progress || 0}% · ${esc(item.phase || "Processing")}`
+            : item.status === "done" ? "Complete"
+            : item.status === "failed" ? esc(item.error || "Failed")
+            : item.status === "cancelled" ? "Cancelled"
+            : item.status === "unsupported" ? esc(item.error || "Not available in this browser")
+            : !item.format ? "Choose an output format" : "Ready";
           const download = item.outputUrl ? `<a href="${esc(item.outputUrl)}" download="${esc(item.outputName)}" class="pg-pill-btn"><i class="fa-solid fa-download"></i> Download</a>` : "";
+          const needsEngine = item.status === "queued" && !item.format && !ffmpegFormatsLoaded && (item.kind === "audio" || item.kind === "video");
+          const convertAction = item.status === "queued"
+            ? needsEngine
+              ? `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-load-item><i class="fa-solid fa-download"></i> Load formats</button>`
+              : `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-convert="${item.id}" ${!item.format || running ? "disabled" : ""}><i class="fa-solid fa-play"></i> Convert</button>`
+            : "";
+          const formatRow = ["image", "audio", "video"].includes(item.kind) && item.status === "queued"
+            ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px"><div style="display:grid;gap:5px;min-width:0"><label class="pg-mini-label" for="cv-format-${item.id}">Convert ${item.kind} to</label><select class="pg-input" id="cv-format-${item.id}" data-cv-format="${item.id}" aria-label="Convert ${item.kind} file ${esc(item.name)} to format" ${!availableFormats.length ? "disabled" : ""}>${formats}</select><small class="pg-muted">Current format: ${esc(String(item.sourceFormat || "unknown").toUpperCase())}. Same-format output is excluded.</small></div>${convertAction}</div>`
+            : "";
           return `<div class="pg-card" style="padding:11px;margin-bottom:8px;display:grid;gap:8px">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="min-width:0"><b style="font-size:12px;overflow-wrap:anywhere">${esc(item.name)}</b><div class="pg-muted" style="font-size:10px;margin-top:3px">${esc(item.kind.toUpperCase())} · ${formatBytes(item.size)} · ${esc(stateText)}</div></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">${download}<button type="button" class="pg-icon-mini" data-cv-remove="${item.id}" aria-label="Remove ${esc(item.name)}" ${item.status === "running" ? "disabled" : ""}><i class="fa-solid fa-xmark"></i></button></div></div>
-            ${["image","audio","video"].includes(item.kind) && item.status === "queued" ? `<div style="display:flex;align-items:center;gap:8px"><label class="pg-mini-label" for="cv-format-${item.id}">Convert ${item.kind} to</label><select class="pg-input" id="cv-format-${item.id}" data-cv-format="${item.id}" aria-label="Convert ${item.kind} file ${esc(item.name)} to format">${formats}</select></div>` : ""}
-            ${item.status === "running" ? `<div style="height:5px;border-radius:99px;background:var(--line-soft);overflow:hidden"><span style="display:block;width:${Math.max(0,Math.min(100,item.progress || 0))}%;height:100%;background:linear-gradient(90deg,#38bdf8,#8b5cf6)"></span></div>` : ""}
+            ${formatRow}
+            ${item.status === "running" ? `<div style="height:5px;border-radius:99px;background:var(--line-soft);overflow:hidden"><span style="display:block;width:${Math.max(0, Math.min(100, item.progress || 0))}%;height:100%;background:linear-gradient(90deg,#38bdf8,#8b5cf6)"></span></div>` : ""}
             ${item.note ? `<div class="pg-muted" style="font-size:10px;line-height:1.45">${esc(item.note)}</div>` : ""}
           </div>`;
         }).join("");
@@ -371,16 +413,35 @@ export function mountWorkspaceToolStack({
         const detected = await detectMediaFile(file);
         if (queue.some((item) => item.fileId && item.fileId === meta?.id && item.status !== "failed")) return;
         if (detected.kind === "image") await imageFormatsPromise;
-        const defaultFormat = detected.kind === "image"
-          ? (supportedImageFormats.find((f) => f.value === "webp")?.value || supportedImageFormats[0]?.value || "")
-          : detected.kind === "audio" ? "wav"
-          : (ffmpegFormats.video.find((format) => format.value === "mp4")?.value || ffmpegFormats.video[0]?.value || "mp4");
-        const unsupportedReason = detected.kind === "image" && !defaultFormat
-          ? "This browser does not expose a supported Canvas image encoder."
-          : detected.kind === "video" && ffmpegFormatsLoaded && !ffmpegFormats.video.length
-            ? "This FFmpeg build does not expose a compatible video output encoder."
+        const item = {
+          id: ++queueId,
+          file,
+          fileId: meta?.id || "",
+          name: file.name || meta?.name || "media-file",
+          size: file.size,
+          kind: detected.kind,
+          sourceFormat: detected.format || "",
+          format: "",
+          status: "queued",
+          error: "",
+          progress: 0,
+          phase: "",
+          outputUrl: "",
+          outputName: "",
+          note: "",
+        };
+        const available = getQueueFormats(item);
+        item.format = pickDefaultFormat(item, available);
+        const unsupportedReason = item.kind === "image" && !available.length
+          ? "This browser does not expose another supported Canvas image format."
+          : (item.kind === "audio" || item.kind === "video") && ffmpegFormatsLoaded && !available.length
+            ? "No alternate output format is available in this FFmpeg build."
             : "";
-        queue.push({ id: ++queueId, file, fileId: meta?.id || "", name: file.name || meta?.name || "media-file", size: file.size, kind: detected.kind, format: defaultFormat, status: unsupportedReason ? "unsupported" : "queued", error: unsupportedReason, progress: 0, phase: "", outputUrl: "", outputName: "", note: "" });
+        if (unsupportedReason) {
+          item.status = "unsupported";
+          item.error = unsupportedReason;
+        }
+        queue.push(item);
         renderQueue();
       };
       body.querySelector("[data-cv-add-existing]").addEventListener("click", async () => {
@@ -414,9 +475,27 @@ export function mountWorkspaceToolStack({
         const select = event.target.closest?.("[data-cv-format]");
         if (!select) return;
         const item = queue.find((entry) => entry.id === Number(select.dataset.cvFormat));
-        if (item && item.status === "queued") item.format = select.value;
+        if (item && item.status === "queued") {
+          item.format = select.value;
+          renderQueue();
+        }
       });
       queueHost.addEventListener("click", (event) => {
+        const loadButton = event.target.closest?.("[data-cv-load-item]");
+        if (loadButton) {
+          loadFFmpegFormats().then(() => {
+            statusEl.textContent = "Advanced formats are ready. Select an output format, then press Convert.";
+          }).catch((error) => {
+            statusEl.textContent = "Could not load advanced formats: " + (error?.message || "check your connection and retry.");
+          });
+          return;
+        }
+        const convertButton = event.target.closest?.("[data-cv-convert]");
+        if (convertButton) {
+          const id = Number(convertButton.dataset.cvConvert);
+          processQueue([id]);
+          return;
+        }
         const button = event.target.closest?.("[data-cv-remove]");
         if (!button) return;
         const id = Number(button.dataset.cvRemove);
@@ -447,17 +526,15 @@ export function mountWorkspaceToolStack({
           ffmpegFormatsLoaded = true;
           queue.forEach((item) => {
             if (item.kind !== "audio" && item.kind !== "video") return;
-            const options = item.kind === "audio"
-              ? [{ value: "wav", label: "WAV · 16-bit PCM" }, ...formats.audio.filter((entry) => entry.value !== "wav")]
-              : formats.video;
+            const options = getQueueFormats(item);
             if (!options.length) {
               item.status = "unsupported";
-              item.error = "This FFmpeg build does not expose a compatible output encoder.";
+              item.error = "No alternate output format is available in this FFmpeg build.";
+              item.format = "";
               return;
             }
             if (!options.some((option) => option.value === item.format)) {
-              const preferred = item.kind === "video" ? "mp4" : "wav";
-              item.format = options.find((option) => option.value === preferred)?.value || options[0].value;
+              item.format = pickDefaultFormat(item, options);
             }
             if (item.status === "unsupported") { item.status = "queued"; item.error = ""; }
           });
@@ -488,14 +565,22 @@ export function mountWorkspaceToolStack({
         currentController?.abort();
         statusEl.textContent = "Cancelling current conversion and stopping remaining queued jobs…";
       });
-      runBtn.addEventListener("click", async () => {
+      const processQueue = async (onlyIds = null) => {
         if (running) return;
+        const selectedIds = onlyIds ? new Set(onlyIds) : null;
+        const pendingItems = queue.filter((item) =>
+          item.status === "queued" && item.format && (!selectedIds || selectedIds.has(item.id))
+        );
+        if (!pendingItems.length) {
+          statusEl.textContent = "Choose an output format first. For video or additional audio formats, load advanced formats.";
+          return;
+        }
         running = true;
         cancelRequested = false;
+        const failures = [];
         renderQueue();
         try {
-          for (const item of queue) {
-            if (item.status !== "queued") continue;
+          for (const item of pendingItems) {
             if (cancelRequested || destroyed) { item.status = "cancelled"; continue; }
             currentController = new AbortController();
             item.status = "running";
@@ -535,7 +620,10 @@ export function mountWorkspaceToolStack({
             } catch (error) {
               item.status = error?.name === "AbortError" ? "cancelled" : "failed";
               item.error = error?.message || "Conversion failed.";
-              if (item.status === "failed") statusEl.textContent = `${item.name}: ${item.error}`;
+              if (item.status === "failed") {
+                failures.push(`${item.name}: ${item.error}`);
+                statusEl.textContent = `Conversion failed — ${item.name}: ${item.error}`;
+              }
             } finally {
               currentController = null;
               renderQueue();
@@ -544,12 +632,21 @@ export function mountWorkspaceToolStack({
         } finally {
           running = false;
           currentController = null;
-          const done = queue.filter((item) => item.status === "done").length;
-          const failed = queue.filter((item) => item.status === "failed").length;
-          statusEl.textContent = cancelRequested ? `Queue cancelled · ${done} completed · ${failed} failed.` : `Queue finished · ${done} completed · ${failed} failed. Outputs remain in local project storage.`;
+          const done = pendingItems.filter((item) => item.status === "done").length;
+          const failed = pendingItems.filter((item) => item.status === "failed").length;
+          const cancelled = pendingItems.filter((item) => item.status === "cancelled").length;
+          if (cancelRequested) {
+            statusEl.textContent = `Queue cancelled · ${done} completed · ${failed} failed · ${cancelled} cancelled.`;
+          } else if (failed) {
+            statusEl.textContent = `Queue finished · ${done} completed · ${failed} failed. ${failures[0] || "Open the failed file card for details."}`;
+          } else {
+            statusEl.textContent = `Queue finished · ${done} completed. Outputs remain in local project storage.`;
+          }
           renderQueue();
         }
-      });
+      };
+      runBtn.addEventListener("click", () => { processQueue(); });
+
       renderQueue();
       cleanups.push(() => {
         cancelRequested = true;
