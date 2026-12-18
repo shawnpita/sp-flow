@@ -6,6 +6,7 @@ const editorUrl = new URL("../js/studios/creative/creative-suite-ui.js", import.
 const workerUrl = new URL("../js/studios/creative/creative-suite.worker.js", import.meta.url);
 const stackUrl = new URL("../js/studios/core/workspace-tool-stack.js", import.meta.url);
 const swUrl = new URL("../service-worker.js", import.meta.url);
+const showcaseUrl = new URL("../js/tool-showcase.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
@@ -49,4 +50,16 @@ test("Creative Suite editor and its processing worker are included in the servic
   assert.match(sw, /sp-flow-v39/);
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
   assert.match(sw, /js\/studios\/creative\/creative-suite\.worker\.js/);
+});
+
+test("Creative Suite showcase explains the live photo-editing workflow", async () => {
+  const showcase = await readFile(showcaseUrl, "utf8");
+  for (const phrase of [
+    "Photoshop-style image editor",
+    "Brush, Lasso & Precision Masks",
+    "Background & Object Removal",
+    "Replace Text in the Image",
+    "Color Grading Controls",
+    "Open a project image"
+  ]) assert.ok(showcase.includes(phrase), "Expected showcase detail: " + phrase);
 });
