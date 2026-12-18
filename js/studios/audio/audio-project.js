@@ -263,20 +263,45 @@ export function createProject({ sampleRate = 44100 } = {}) {
       clip.sourceOffsetSec = (clip.sourceOffsetSec || 0) + tStart;
       return clip;
     },
-    // "layer": every song starts at its placed delay/offset (mixing). "sequence": clips play one after another with an equal-power crossfade.
+    // Stem lanes belonging to one song remain grouped in sequence mode, so the
+    // vocals, drums and instruments never get placed one after another.
     arrange(mode = "layer", crossfade = 0) {
-      const clips = project.tracks.flatMap((t) => [...t.clips].sort((a, b) => a.delay - b.delay));
-      let cursor = 0, prev = null;
-      for (const c of clips) {
-        c.fadeIn = 0; c.fadeOut = 0;
-        if (mode !== "sequence") { c.start = c.delay; continue; }
-        const d = clipDuration(c);
-        const x = prev ? Math.min(crossfade, d / 2, clipDuration(prev) / 2) : 0;
-        c.start = cursor - x;
-        c.fadeIn = x;
-        if (prev) prev.fadeOut = x;
-        cursor = c.start + d;
-        prev = c;
+      const roots = project.tracks.filter((track) => track.role !== "stem");
+      for (const track of project.tracks) {
+        for (const clip of track.clips) {
+          clip.fadeIn = 0;
+          clip.fadeOut = 0;
+          if (mode !== "sequence") clip.start = clip.delay;
+        }
+      }
+      if (mode !== "sequence") return;
+
+      let cursor = 0, previousGroupDuration = 0;
+      for (const root of roots) {
+        const groupTracks = root.role === "song" && root.sourceId
+          ? [root, ...project.tracks.filter((track) => track.role === "stem" && track.stemSourceId === root.sourceId)]
+          : [root];
+        const clips = groupTracks.flatMap((track) => track.clips);
+        if (!clips.length) continue;
+
+        const groupStartOffset = Math.min(...clips.map((clip) => clip.delay));
+        const groupEndOffset = Math.max(...clips.map((clip) => clip.delay + clipDuration(clip)));
+        const groupDuration = Math.max(0, groupEndOffset - groupStartOffset);
+        const overlap = previousGroupDuration
+          ? Math.min(Math.max(0, Number(crossfade) || 0), groupDuration / 2, previousGroupDuration / 2)
+          : 0;
+        const groupStart = cursor - overlap;
+
+        for (const clip of clips) {
+          const relativeStart = clip.delay - groupStartOffset;
+          const relativeEnd = relativeStart + clipDuration(clip);
+          clip.start = groupStart + relativeStart;
+          if (Math.abs(relativeStart) < 0.02) clip.fadeIn = overlap;
+          if (Math.abs(relativeEnd - groupDuration) < 0.02) clip.fadeOut = overlap;
+        }
+
+        cursor = groupStart + groupDuration;
+        previousGroupDuration = groupDuration;
       }
     },
   };
