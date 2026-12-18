@@ -1795,8 +1795,10 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               : sourcePair[0].length - start;
             const end = Math.min(sourcePair[0].length, start + Math.max(1, requestedLength));
             if (end <= start) continue;
+            const channels = sourcePair.map((channel) => channel.slice(start, end));
             project.addClip(child, {
-              channels: sourcePair.map((channel) => channel.slice(start, end)),
+              channels,
+              peaks: computePeaks(channels, 360),
               sampleRate: sourceRate,
               start: Number(clipMeta.start ?? clipMeta.delay ?? 0),
               delay: Number(clipMeta.delay ?? clipMeta.start ?? 0),
@@ -1814,8 +1816,10 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           for (const sourceClip of parent.clips) {
             const pair = sourceClip.stems?.[key];
             if (!pair?.[0]?.length) continue;
+            const channels = pair.map((channel) => channel.slice());
             project.addClip(child, {
-              channels: pair.map((channel) => channel.slice()),
+              channels,
+              peaks: computePeaks(channels, 360),
               sampleRate: sourceClip.sampleRate,
               start: sourceClip.start,
               delay: sourceClip.delay,
@@ -2025,10 +2029,11 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         btnInst.title = "Keep available instrument stems active and mute vocals";
         btnInst.addEventListener("click", () => applyStemMask({ ...createDefaultStemMask(false), ...Object.fromEntries(availableStemKeys.filter((key) => key !== "mainVoice" && (key !== "backingVoice" || t.stemLabels?.[key] === "Guitar")).map((key) => [key, true])) }, `${t.name}: instrumental stems selected.`));
         stemQuick.append(btnAll, btnInst);
-        stemHead.append(modeBadge, stemQuick);
+        if (t.stemSourceReference) stemHead.append(modeBadge);
+        else stemHead.append(modeBadge, stemQuick);
 
         const stemGrid = document.createElement("div"); stemGrid.className = "as-stem-grid";
-        for (const key of availableStemKeys) {
+        if (!t.stemSourceReference) for (const key of availableStemKeys) {
           const info = STEM_META[key];
           const isOn = t.enabledStems?.[key] !== false;
           const b = document.createElement("button");
@@ -2056,7 +2061,9 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         statusBox.className = "as-stem-status";
         statusBox.hidden = !sepState;
 
-        stemBox.append(stemHead, stemGrid, statusBox);
+        stemBox.append(stemHead);
+        if (!t.stemSourceReference) stemBox.append(stemGrid);
+        stemBox.append(statusBox);
 
         const runTrackSeparation = async (forcedModel = null) => {
           const modelSelect = $(".as-separation-model");
