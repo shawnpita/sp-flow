@@ -72,3 +72,11 @@ test("Selected text can be replaced in a contextual canvas box and positioned by
   assert.match(editor, /movingLayer\.offsetX/);
   assert.match(editor, /movingLayer\.offsetY/);
 });
+
+test("MODNet matte is composited as source transparency instead of replacing the source pixels", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  assert.match(editor, /sourcePixels\.data\[i\] = sourcePixels\.data\[i\]/);
+  assert.match(editor, /sourcePixels\.data\[i\s*\+\s*3\]\s*=\s*Math\.round\(sourcePixels\.data\[i\s*\+\s*3\]\s*\*\s*alpha\s*\/\s*255\)/);
+  assert.match(editor, /Xenova\/modnet/);
+  assert.doesNotMatch(editor, /device:\s*["']wasm["']/);
+});
