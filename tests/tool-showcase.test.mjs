@@ -197,7 +197,7 @@ test("Converter gets a dedicated local-first showcase with the three agreed impl
   assert.equal(cfg.workflow.length, 4);
   assert.equal(cfg.stats.length, 4);
   assert.ok(cfg.features.some((feature) => /Stage 1/.test(feature.title)));
-  assert.ok(cfg.features.some((feature) => /Stage 2/.test(feature.title)));
+  assert.ok(cfg.features.some((feature) => /Stage 2/.test(feature.title) && feature.badge === "ACTIVE"));
   assert.ok(cfg.features.some((feature) => /Stage 3/.test(feature.title)));
   assert.ok(cfg.features.some((feature) => /No Conversion-Service Uploads/.test(feature.title)));
   assert.match(cfg.lede, /without media uploads/i);
