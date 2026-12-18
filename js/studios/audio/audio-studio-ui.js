@@ -1968,17 +1968,20 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
                 error: null,
               });
             }
-            edited("Real AI stems are ready for " + t.name + ".");
+            const isApproximatePreview = separated.stemModel === "fast_preview";
+            const completedLabel = isApproximatePreview ? "Quick Preview · approximate" : chosenMeta.shortLabel;
+            edited((isApproximatePreview ? "Approximate preview stems are ready for " : "AI stems are ready for ") + t.name + ".");
             await persistNow();
             status(
-              (cached ? "Restored saved " : "Created ") + Object.keys(fullStems).length + " " + chosenMeta.shortLabel +
-              " stems for " + t.name + "." + (separated.benchmark?.elapsedMs ? ` (${(separated.benchmark.elapsedMs / 1000).toFixed(1)}s)` : ""),
+              (cached ? "Restored saved " : "Created ") + Object.keys(fullStems).length + " " + completedLabel +
+              " stems for " + t.name + "." + (separated.cloudFallback ? " Cloud processing failed, so this is an approximate local fallback." : "") +
+              (separated.benchmark?.elapsedMs ? ` (${(separated.benchmark.elapsedMs / 1000).toFixed(1)}s)` : ""),
               "good"
             );
             redrawTimeline();
           } catch (error) {
             if (error?.name === "AbortError") {
-              status("Canceled local SCNet separation for " + t.name + ".");
+              status("Canceled audio separation for " + t.name + ".");
             } else {
               status("Could not separate " + t.name + ": " + error.message, "error");
             }
