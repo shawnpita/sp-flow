@@ -24,7 +24,6 @@ async function responseToBlobUrl(url, mimeType, phase) {
   if (!response.ok) throw new Error("Could not download the FFmpeg " + phase + " (" + response.status + ").");
   const total = Number(response.headers.get("content-length") || 0);
   const reader = response.body?.getReader?.();
-  let bytes;
   if (reader) {
     const chunks = [];
     let loaded = 0;
@@ -40,15 +39,10 @@ async function responseToBlobUrl(url, mimeType, phase) {
         total,
       });
     }
-    bytes = new Uint8Array(loaded);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-  } else {
-    bytes = new Uint8Array(await response.arrayBuffer());
+    if (!loaded) throw new Error("The FFmpeg " + phase + " download was empty.");
+    return URL.createObjectURL(new Blob(chunks, { type: mimeType }));
   }
+  const bytes = await response.arrayBuffer();
   if (!bytes.byteLength) throw new Error("The FFmpeg " + phase + " download was empty.");
   return URL.createObjectURL(new Blob([bytes], { type: mimeType }));
 }
