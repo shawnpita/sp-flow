@@ -890,6 +890,21 @@ export function normalizeAppData(raw) {
       description: "Mix songs, set tempo and pitch independently, and export a WAV."
     }, tools.length, taxonomy));
   }
+  // Built-in Converter card is added at runtime so it is present even when the
+  // remotely stored catalogue omits it. This is client-side metadata only:
+  // it does not upload media or create any server-side conversion jobs.
+  if (!tools.some((t) => t.id === "sp-converter" || t.registryId === "sp-converter")) {
+    tools.push(inferTool({
+      id: "sp-converter",
+      registryId: "sp-converter",
+      name: "Converter",
+      src: "/images/icon.png",
+      categories: ["IMG", "VID", "AUD"],
+      pageLink: "#room/create?tool=sp-converter",
+      acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.wav,.mp3,.m4a,.aac,.ogg,.flac,.mp4,.mov,.webm,.mkv",
+      description: "A local-first image, audio and video converter planned for SP-Flow. Conversion is designed to run in the browser using Canvas, Web Audio and FFmpeg.wasm Workers, without uploading media to SP-Flow servers or third-party conversion APIs. Features will ship in three verified stages."
+    }, tools.length, taxonomy));
+  }
 
   const pinnedImage = resolveAsset(
     base.pinnedImage || defaultData.pinnedImage || "/images/DESIGN _.jpg"
