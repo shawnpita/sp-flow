@@ -189,3 +189,10 @@ test("converter: identifies Matroska/WebM containers by their filename hint", as
   assert.deepEqual(await detectMediaFile(blob), { kind: "video", format: "mkv" });
   assert.equal(CONVERTER_LIMITS.maxVideoInputBytes, 180 * 1024 * 1024);
 });
+
+
+test("converter: accepts Ogg Opus files without misclassifying their container", async () => {
+  const blob = new Blob([new TextEncoder().encode("OggS" + "\\0".repeat(16))], { type: "audio/opus" });
+  Object.defineProperty(blob, "name", { value: "spoken.opus" });
+  assert.deepEqual(await detectMediaFile(blob), { kind: "audio", format: "opus" });
+});
