@@ -158,7 +158,7 @@ export function mountWorkspaceToolStack({
               <img src="${esc(tool.src)}" alt="" onerror="this.style.display='none'"/>
               <div>
                 <strong>${esc(tool.name)}</strong>
-                <small>${esc((tool.categories || []).join(" · ") || "Studio")} · ${kind === "audio-studio" ? "Multitrack Stem Studio" : kind === "audio-fx" ? "Audio Mastering Chain" : kind === "visual-canvas" ? "Visual & Cover VFX Studio" : kind === "spatial-3d" ? "3D Stage Previewer" : "Code & Manifest Bench"}</small>
+                <small>${esc((tool.categories || []).join(" · ") || "Studio")} · ${kind === "media-converter" ? "Local Media Converter" : kind === "audio-studio" ? "Multitrack Stem Studio" : kind === "audio-fx" ? "Audio Mastering Chain" : kind === "visual-canvas" ? "Visual & Cover VFX Studio" : kind === "spatial-3d" ? "3D Stage Previewer" : "Code & Manifest Bench"}</small>
               </div>
             </div>
             <div class="pg-ws-stack-actions">
@@ -168,7 +168,7 @@ export function mountWorkspaceToolStack({
             </div>
           </div>
 
-          ${!isFirst ? `
+          ${!isFirst && kind !== "media-converter" ? `
             <div class="pg-ws-input-bar">
               <label for="ws-inp-${idx}">Input asset</label>
               <select id="ws-inp-${idx}" class="pg-input pg-select-sm" data-ws-input-select="${idx}">${renderFileOptions(files, preferredInput)}</select>
@@ -257,7 +257,7 @@ export function mountWorkspaceToolStack({
       let cancelRequested = false;
       let currentController = null;
       const downloadUrls = new Set();
-      let supportedImageFormats = [{ value: "png", label: "PNG" }, { value: "jpg", label: "JPG" }, { value: "webp", label: "WebP" }];
+      let supportedImageFormats = [];
       body.innerHTML = `
         <section class="cv-workbench" style="display:grid;gap:14px">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
@@ -306,14 +306,15 @@ export function mountWorkspaceToolStack({
         const pending = queue.filter((item) => item.status === "queued").length;
         const complete = queue.filter((item) => item.status === "done").length;
         const failed = queue.filter((item) => item.status === "failed").length;
+        const blocked = queue.filter((item) => item.status === "unsupported").length;
         const active = queue.filter((item) => item.status === "running").length;
-        body.querySelector("[data-cv-summary]").textContent = `${queue.length} file${queue.length === 1 ? "" : "s"} · ${complete} complete · ${pending} queued${failed ? ` · ${failed} failed` : ""}${active ? " · processing" : ""}`;
+        body.querySelector("[data-cv-summary]").textContent = `${queue.length} file${queue.length === 1 ? "" : "s"} · ${complete} complete · ${pending} queued${failed ? ` · ${failed} failed` : ""}${blocked ? ` · ${blocked} not available yet` : ""}${active ? " · processing" : ""}`;
         runBtn.disabled = running || pending === 0;
         cancelBtn.disabled = !running;
         if (!queue.length) { queueHost.innerHTML = `<div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div>`; return; }
         queueHost.innerHTML = queue.map((item) => {
           const formats = item.kind === "image" ? supportedImageFormats.map((f) => `<option value="${esc(f.value)}" ${item.format === f.value ? "selected" : ""}>${esc(f.label)}</option>`).join("") : item.kind === "audio" ? `<option value="wav" selected>WAV · 16-bit PCM</option>` : `<option value="">Stage 2 · not available</option>`;
-          const stateText = item.status === "running" ? `${item.progress || 0}% · ${esc(item.phase || "Processing")}` : item.status === "done" ? "Complete" : item.status === "failed" ? esc(item.error || "Failed") : item.status === "cancelled" ? "Cancelled" : item.kind === "video" ? "Video conversion · Stage 2" : "Ready";
+          const stateText = item.status === "running" ? `${item.progress || 0}% · ${esc(item.phase || "Processing")}` : item.status === "done" ? "Complete" : item.status === "failed" ? esc(item.error || "Failed") : item.status === "cancelled" ? "Cancelled" : item.status === "unsupported" ? esc(item.error || "Not available in this browser") : "Ready";
           const download = item.outputUrl ? `<a href="${esc(item.outputUrl)}" download="${esc(item.outputName)}" class="pg-pill-btn"><i class="fa-solid fa-download"></i> Download</a>` : "";
           return `<div class="pg-card" style="padding:11px;margin-bottom:8px;display:grid;gap:8px">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="min-width:0"><b style="font-size:12px;overflow-wrap:anywhere">${esc(item.name)}</b><div class="pg-muted" style="font-size:10px;margin-top:3px">${esc(item.kind.toUpperCase())} · ${formatBytes(item.size)} · ${esc(stateText)}</div></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">${download}<button type="button" class="pg-icon-mini" data-cv-remove="${item.id}" aria-label="Remove ${esc(item.name)}" ${item.status === "running" ? "disabled" : ""}><i class="fa-solid fa-xmark"></i></button></div></div>
@@ -323,6 +324,18 @@ export function mountWorkspaceToolStack({
           </div>`;
         }).join("");
       };
+      const imageFormatsPromise = getSupportedImageOutputFormats().then((formats) => {
+        supportedImageFormats = formats;
+        queue.forEach((item) => {
+          if (item.kind === "image" && item.status === "unsupported" && formats.length) {
+            item.status = "queued";
+            item.error = "";
+            item.format = formats.find((format) => format.value === "webp")?.value || formats[0].value;
+          }
+        });
+        renderQueue();
+        return formats;
+      }).catch(() => []);
       const refreshExistingSelect = (preferred = "") => {
         const files = getProjFiles();
         existingSelect.innerHTML = `<option value="">Choose a file…</option>` + files.map((file) => `<option value="${esc(file.id)}" ${file.id === preferred ? "selected" : ""}>${esc(file.name)} (${formatBytes(file.size)})</option>`).join("");
@@ -330,8 +343,10 @@ export function mountWorkspaceToolStack({
       const addQueueItem = async (file, meta = null) => {
         const detected = await detectMediaFile(file);
         if (queue.some((item) => item.fileId && item.fileId === meta?.id && item.status !== "failed")) return;
-        const defaultFormat = detected.kind === "image" ? (supportedImageFormats.some((f) => f.value === "webp") ? "webp" : supportedImageFormats[0]?.value || "png") : detected.kind === "audio" ? "wav" : "";
-        queue.push({ id: ++queueId, file, fileId: meta?.id || "", name: file.name || meta?.name || "media-file", size: file.size, kind: detected.kind, format: defaultFormat, status: "queued", progress: 0, phase: "", outputUrl: "", outputName: "", note: "" });
+        if (detected.kind === "image") await imageFormatsPromise;
+        const defaultFormat = detected.kind === "image" ? (supportedImageFormats.find((f) => f.value === "webp")?.value || supportedImageFormats[0]?.value || "") : detected.kind === "audio" ? "wav" : "";
+        const unsupportedReason = detected.kind === "video" ? "Video conversion is planned for Stage 2 (FFmpeg.wasm Worker)." : detected.kind === "image" && !defaultFormat ? "This browser does not expose a supported Canvas image encoder." : "";
+        queue.push({ id: ++queueId, file, fileId: meta?.id || "", name: file.name || meta?.name || "media-file", size: file.size, kind: detected.kind, format: defaultFormat, status: unsupportedReason ? "unsupported" : "queued", error: unsupportedReason, progress: 0, phase: "", outputUrl: "", outputName: "", note: "" });
         renderQueue();
       };
       body.querySelector("[data-cv-add-existing]").addEventListener("click", async () => {
@@ -378,10 +393,10 @@ export function mountWorkspaceToolStack({
       });
       qualityInput.addEventListener("input", () => { qualityValue.textContent = `${qualityInput.value}%`; });
       body.querySelector("[data-cv-clear]").addEventListener("click", () => {
-        queue.filter((item) => ["done", "failed", "cancelled"].includes(item.status)).forEach((item) => {
+        queue.filter((item) => ["done", "failed", "cancelled", "unsupported"].includes(item.status)).forEach((item) => {
           if (item.outputUrl) { URL.revokeObjectURL(item.outputUrl); downloadUrls.delete(item.outputUrl); }
         });
-        queue = queue.filter((item) => !["done", "failed", "cancelled"].includes(item.status));
+        queue = queue.filter((item) => !["done", "failed", "cancelled", "unsupported"].includes(item.status));
         renderQueue();
       });
       cancelBtn.addEventListener("click", () => {
@@ -450,13 +465,6 @@ export function mountWorkspaceToolStack({
           renderQueue();
         }
       });
-      getSupportedImageOutputFormats().then((formats) => {
-        if (formats.length) supportedImageFormats = formats;
-        queue.forEach((item) => {
-          if (item.kind === "image" && !supportedImageFormats.some((format) => format.value === item.format)) item.format = supportedImageFormats[0]?.value || "png";
-        });
-        renderQueue();
-      }).catch(() => {});
       renderQueue();
       cleanups.push(() => {
         cancelRequested = true;
