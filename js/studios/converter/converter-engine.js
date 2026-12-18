@@ -39,10 +39,16 @@ export async function sniffMediaFormat(file) {
   if (String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WAVE") return { kind: "audio", format: "wav" };
   if (String.fromCharCode(...head.slice(0, 3)) === "ID3" || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) return { kind: "audio", format: "mp3" };
 
-  if (matchesBytes(head, 0, [0x1a, 0x45, 0xdf, 0xa3])) return { kind: "video", format: "webm" };
+  if (matchesBytes(head, 0, [0x1a, 0x45, 0xdf, 0xa3])) {
+    const extHint = getFileExtension(file.name);
+    return AUDIO_EXTENSIONS.has(extHint)
+      ? { kind: "audio", format: extHint }
+      : { kind: "video", format: "webm" };
+  }
   if (String.fromCharCode(...head.slice(4, 8)) === "ftyp") {
     const brand = String.fromCharCode(...head.slice(8, 12)).toLowerCase();
     if (brand.includes("avif") || brand.includes("avis")) return { kind: "image", format: "avif" };
+    if (["m4a ", "m4b ", "f4a ", "f4b ", "mp4a"].includes(brand)) return { kind: "audio", format: "m4a" };
     if (brand === "qt  ") return { kind: "video", format: "mov" };
     return { kind: "video", format: "mp4" };
   }
@@ -94,7 +100,7 @@ export async function getSupportedImageOutputFormats() {
   for (const [extension, mime] of Object.entries(IMAGE_FORMATS)) {
     if (extension === "jpeg") continue;
     let blob = null;
-    if (typeof OffscreenCanvas !== "undefined") {
+    if (typeof OffscreenCanvas !== "undefined" && typeof OffscreenCanvas.prototype.convertToBlob === "function") {
       blob = await new OffscreenCanvas(1, 1).convertToBlob({ type: mime }).catch(() => null);
     } else if (typeof document !== "undefined") {
       const canvas = document.createElement("canvas");
