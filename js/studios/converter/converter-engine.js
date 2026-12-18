@@ -24,6 +24,25 @@ export function getFileExtension(name = "") {
   return match ? match[1] : "";
 }
 
+const OUTPUT_FORMAT_ALIASES = Object.freeze({
+  image: Object.freeze({ jpeg: "jpg", tif: "tiff" }),
+  audio: Object.freeze({ oga: "ogg" }),
+  video: Object.freeze({ m4v: "mp4" }),
+});
+
+export function getAlternativeOutputFormats(kind, inputFormat, formats = []) {
+  const aliases = OUTPUT_FORMAT_ALIASES[kind] || {};
+  const normalize = (format) => {
+    const value = String(format || "").toLowerCase().replace(/^\./, "");
+    return aliases[value] || value;
+  };
+  const source = normalize(inputFormat);
+  return (Array.isArray(formats) ? formats : []).filter((entry) => {
+    if (!entry?.value) return false;
+    return normalize(entry.value) !== source;
+  });
+}
+
 function matchesBytes(bytes, offset, expected) {
   return expected.every((value, index) => bytes[offset + index] === value);
 }
