@@ -13,6 +13,7 @@ import {
   MAX_TOOLS_PER_PROJECT,
 } from "../../store.js";
 import { normalizeWorkspaceSession } from "./session-state.js";
+import { detectMediaFile, convertMediaFile, getSupportedImageOutputFormats } from "../converter/converter-engine.js";
 
 const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -250,19 +251,217 @@ export function mountWorkspaceToolStack({
     const getSelectedFileId = () => host.querySelector(`[data-ws-input-select="${idx}"]`)?.value || getProjFiles()[getProjFiles().length - 1]?.id || "";
 
     if (kind === "media-converter") {
+      let queue = [];
+      let queueId = 0;
+      let running = false;
+      let cancelRequested = false;
+      let currentController = null;
+      const downloadUrls = new Set();
+      let supportedImageFormats = [{ value: "png", label: "PNG" }, { value: "jpg", label: "JPG" }, { value: "webp", label: "WebP" }];
       body.innerHTML = `
-        <div style="display:grid;gap:12px">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <span class="pg-ico pg-ico-blue"><i class="fa-solid fa-arrows-rotate"></i></span>
-            <div><strong>Local-first Converter</strong><p class="pg-muted" style="margin:3px 0 0">Browser processing roadmap · no server conversion jobs</p></div>
+        <section class="cv-workbench" style="display:grid;gap:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:10px"><span class="pg-ico pg-ico-blue"><i class="fa-solid fa-arrows-rotate"></i></span><div><strong>Local Converter</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Image + browser-supported audio · Stage 1 active</p></div></div>
+            <span style="font-size:10px;font-weight:800;color:#059669;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.24);padding:6px 9px;border-radius:999px">DEVICE-ONLY PROCESSING</span>
           </div>
           <div class="pg-ws-mini-grid">
-            <div class="pg-card" style="padding:12px"><b>Stage 1 · Core</b><p class="pg-muted" style="margin:5px 0 0">Canvas image conversion, supported Web Audio decoding and WAV export.</p></div>
-            <div class="pg-card" style="padding:12px"><b>Stage 2 · Expansion</b><p class="pg-muted" style="margin:5px 0 0">FFmpeg.wasm Workers for broader audio and video formats, batch jobs and cancellation.</p></div>
-            <div class="pg-card" style="padding:12px"><b>Stage 3 · Advanced</b><p class="pg-muted" style="margin:5px 0 0">Larger local video jobs, tested format expansion and local conversion history.</p></div>
+            <div class="pg-card" style="padding:12px"><b><i class="fa-regular fa-image"></i> Images</b><p class="pg-muted" style="margin:5px 0 0">PNG · JPG · WebP · AVIF, depending on browser support.</p></div>
+            <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-wave-square"></i> Audio</b><p class="pg-muted" style="margin:5px 0 0">Decode supported formats and export 16-bit PCM WAV.</p></div>
+            <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-film"></i> Video</b><p class="pg-muted" style="margin:5px 0 0">Stage 2 · FFmpeg.wasm browser Worker is not installed yet.</p></div>
           </div>
-          <p class="pg-muted" style="font-size:12px;line-height:1.55;margin:0">The conversion engine is not active yet. This project panel records the planned workflow only; it does not upload media, call Supabase or start a backend job.</p>
-        </div>`;
+          <div class="pg-card" style="padding:14px;display:grid;gap:10px">
+            <div><strong>Add files</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Choose project files or add files from your device. Originals are stored in local IndexedDB project storage.</p></div>
+            <div class="pg-two-col">
+              <div style="display:grid;gap:6px"><label class="pg-mini-label" for="cv-existing-${idx}">Existing project file</label><select id="cv-existing-${idx}" class="pg-input" data-cv-existing><option value="">Choose a file…</option>${getProjFiles().map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${formatBytes(f.size)})</option>`).join("")}</select></div>
+              <div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-add-existing><i class="fa-solid fa-plus"></i> Add selected</button><label class="pg-primary-btn" style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><i class="fa-solid fa-folder-open"></i> Browse files<input type="file" multiple accept="image/*,audio/*,video/*,.avif,.flac,.mkv,.mov" data-cv-upload hidden></label></div>
+            </div>
+            <div class="pg-muted" style="font-size:11px;line-height:1.5">Limit: 120 MB per input file and 80 megapixels per image. Large media uses browser memory; convert sequentially to avoid competing jobs.</div>
+          </div>
+          <div class="pg-card" style="padding:14px;display:grid;gap:10px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>Conversion settings</strong><span class="pg-muted" style="font-size:10px">Applied to queued image files</span></div>
+            <div class="pg-two-col">
+              <label class="pg-ws-mini-ctrl"><span>Image quality <b data-cv-quality-value>90%</b></span><input type="range" min="10" max="100" step="5" value="90" data-cv-quality></label>
+              <label class="pg-ws-mini-ctrl"><span>Maximum image dimension</span><select class="pg-input" data-cv-dimension><option value="0">Original size</option><option value="4096">4096 px</option><option value="2048">2048 px</option></select></label>
+            </div>
+            <label class="pg-ws-mini-ctrl"><span>JPEG background</span><input type="color" value="#ffffff" data-cv-background></label>
+          </div>
+          <div class="pg-card" style="padding:14px;display:grid;gap:10px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><strong>Conversion queue</strong><p class="pg-muted" data-cv-summary style="margin:3px 0 0;font-size:11px">No files queued.</p></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-clear>Clear completed</button><button type="button" class="pg-pill-btn" data-cv-cancel disabled>Cancel queue</button><button type="button" class="pg-primary-btn" data-cv-run disabled><i class="fa-solid fa-play"></i> Convert all</button></div></div>
+            <div data-cv-queue><div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div></div>
+            <div class="pg-muted" data-cv-status role="status" aria-live="polite" style="font-size:11px">Conversions run locally. Nothing is sent to the server.</div>
+          </div>
+          <div class="pg-muted" style="font-size:11px;line-height:1.55">Browser limitations: a format is offered only when the current browser can encode it. Canvas conversion does not retain EXIF metadata, and animated files are exported as still frames. Audio decoding is limited to codecs supported by the browser. Video conversion arrives in Stage 2.</div>
+        </section>`;
+
+      const queueHost = body.querySelector("[data-cv-queue]");
+      const statusEl = body.querySelector("[data-cv-status]");
+      const runBtn = body.querySelector("[data-cv-run]");
+      const cancelBtn = body.querySelector("[data-cv-cancel]");
+      const existingSelect = body.querySelector("[data-cv-existing]");
+      const qualityInput = body.querySelector("[data-cv-quality]");
+      const qualityValue = body.querySelector("[data-cv-quality-value]");
+      const dimensionInput = body.querySelector("[data-cv-dimension]");
+      const backgroundInput = body.querySelector("[data-cv-background]");
+      const renderQueue = () => {
+        const pending = queue.filter((item) => item.status === "queued").length;
+        const complete = queue.filter((item) => item.status === "done").length;
+        const failed = queue.filter((item) => item.status === "failed").length;
+        const active = queue.filter((item) => item.status === "running").length;
+        body.querySelector("[data-cv-summary]").textContent = `${queue.length} file${queue.length === 1 ? "" : "s"} · ${complete} complete · ${pending} queued${failed ? ` · ${failed} failed` : ""}${active ? " · processing" : ""}`;
+        runBtn.disabled = running || pending === 0;
+        cancelBtn.disabled = !running;
+        if (!queue.length) { queueHost.innerHTML = `<div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div>`; return; }
+        queueHost.innerHTML = queue.map((item) => {
+          const formats = item.kind === "image" ? supportedImageFormats.map((f) => `<option value="${esc(f.value)}" ${item.format === f.value ? "selected" : ""}>${esc(f.label)}</option>`).join("") : item.kind === "audio" ? `<option value="wav" selected>WAV · 16-bit PCM</option>` : `<option value="">Stage 2 · not available</option>`;
+          const stateText = item.status === "running" ? `${item.progress || 0}% · ${esc(item.phase || "Processing")}` : item.status === "done" ? "Complete" : item.status === "failed" ? esc(item.error || "Failed") : item.status === "cancelled" ? "Cancelled" : item.kind === "video" ? "Video conversion · Stage 2" : "Ready";
+          const download = item.outputUrl ? `<a href="${esc(item.outputUrl)}" download="${esc(item.outputName)}" class="pg-pill-btn"><i class="fa-solid fa-download"></i> Download</a>` : "";
+          return `<div class="pg-card" style="padding:11px;margin-bottom:8px;display:grid;gap:8px">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="min-width:0"><b style="font-size:12px;overflow-wrap:anywhere">${esc(item.name)}</b><div class="pg-muted" style="font-size:10px;margin-top:3px">${esc(item.kind.toUpperCase())} · ${formatBytes(item.size)} · ${esc(stateText)}</div></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">${download}<button type="button" class="pg-icon-mini" data-cv-remove="${item.id}" aria-label="Remove ${esc(item.name)}" ${item.status === "running" ? "disabled" : ""}><i class="fa-solid fa-xmark"></i></button></div></div>
+            ${item.kind === "image" && item.status === "queued" ? `<div style="display:flex;align-items:center;gap:8px"><label class="pg-mini-label" for="cv-format-${item.id}">Output</label><select class="pg-input" id="cv-format-${item.id}" data-cv-format="${item.id}">${formats}</select></div>` : item.kind === "audio" ? `<div class="pg-muted" style="font-size:10px">Output format: WAV</div>` : ""}
+            ${item.status === "running" ? `<div style="height:5px;border-radius:99px;background:var(--line-soft);overflow:hidden"><span style="display:block;width:${Math.max(0,Math.min(100,item.progress || 0))}%;height:100%;background:linear-gradient(90deg,#38bdf8,#8b5cf6)"></span></div>` : ""}
+            ${item.note ? `<div class="pg-muted" style="font-size:10px;line-height:1.45">${esc(item.note)}</div>` : ""}
+          </div>`;
+        }).join("");
+      };
+      const refreshExistingSelect = (preferred = "") => {
+        const files = getProjFiles();
+        existingSelect.innerHTML = `<option value="">Choose a file…</option>` + files.map((file) => `<option value="${esc(file.id)}" ${file.id === preferred ? "selected" : ""}>${esc(file.name)} (${formatBytes(file.size)})</option>`).join("");
+      };
+      const addQueueItem = async (file, meta = null) => {
+        const detected = await detectMediaFile(file);
+        if (queue.some((item) => item.fileId && item.fileId === meta?.id && item.status !== "failed")) return;
+        const defaultFormat = detected.kind === "image" ? (supportedImageFormats.some((f) => f.value === "webp") ? "webp" : supportedImageFormats[0]?.value || "png") : detected.kind === "audio" ? "wav" : "";
+        queue.push({ id: ++queueId, file, fileId: meta?.id || "", name: file.name || meta?.name || "media-file", size: file.size, kind: detected.kind, format: defaultFormat, status: "queued", progress: 0, phase: "", outputUrl: "", outputName: "", note: "" });
+        renderQueue();
+      };
+      body.querySelector("[data-cv-add-existing]").addEventListener("click", async () => {
+        const fileId = existingSelect.value;
+        if (!fileId) { onToast("Choose a project file first.", "info"); return; }
+        const record = await getProjectFileRecord(fileId);
+        if (!record?.blob) { onToast("That project file is no longer available in local storage.", "error"); return; }
+        try { await addQueueItem(record.blob, { id: fileId, name: record.name }); onToast("Added to the Converter queue."); }
+        catch (error) { onToast(error.message || "Could not identify this file.", "error"); }
+      });
+      body.querySelector("[data-cv-upload]").addEventListener("change", async (event) => {
+        const files = Array.from(event.currentTarget.files || []);
+        event.currentTarget.value = "";
+        for (const file of files) {
+          try {
+            await detectMediaFile(file);
+            const updated = await addFilesToProject(projectId, [{ file, role: "converter-source" }], { silent: true });
+            const meta = updated?.files?.[updated.files.length - 1];
+            if (!meta) throw new Error("Could not add the original file to this project.");
+            const record = await getProjectFileRecord(meta.id);
+            await addQueueItem(record?.blob || file, meta);
+            refreshExistingSelect(meta.id);
+          } catch (error) {
+            onToast(`${file.name}: ${error.message || "Could not add this file."}`, "error");
+          }
+        }
+        if (typeof onFilesUpdated === "function") onFilesUpdated(getProjFiles());
+      });
+      queueHost.addEventListener("change", (event) => {
+        const select = event.target.closest?.("[data-cv-format]");
+        if (!select) return;
+        const item = queue.find((entry) => entry.id === Number(select.dataset.cvFormat));
+        if (item && item.status === "queued") item.format = select.value;
+      });
+      queueHost.addEventListener("click", (event) => {
+        const button = event.target.closest?.("[data-cv-remove]");
+        if (!button) return;
+        const id = Number(button.dataset.cvRemove);
+        const item = queue.find((entry) => entry.id === id);
+        if (item?.outputUrl) { URL.revokeObjectURL(item.outputUrl); downloadUrls.delete(item.outputUrl); }
+        queue = queue.filter((entry) => entry.id !== id);
+        renderQueue();
+      });
+      qualityInput.addEventListener("input", () => { qualityValue.textContent = `${qualityInput.value}%`; });
+      body.querySelector("[data-cv-clear]").addEventListener("click", () => {
+        queue.filter((item) => ["done", "failed", "cancelled"].includes(item.status)).forEach((item) => {
+          if (item.outputUrl) { URL.revokeObjectURL(item.outputUrl); downloadUrls.delete(item.outputUrl); }
+        });
+        queue = queue.filter((item) => !["done", "failed", "cancelled"].includes(item.status));
+        renderQueue();
+      });
+      cancelBtn.addEventListener("click", () => {
+        cancelRequested = true;
+        currentController?.abort();
+        statusEl.textContent = "Cancelling current conversion and stopping remaining queued jobs…";
+      });
+      runBtn.addEventListener("click", async () => {
+        if (running) return;
+        running = true;
+        cancelRequested = false;
+        renderQueue();
+        try {
+          for (const item of queue) {
+            if (item.status !== "queued") continue;
+            if (cancelRequested || destroyed) { item.status = "cancelled"; continue; }
+            currentController = new AbortController();
+            item.status = "running";
+            item.progress = 2;
+            item.phase = "Starting";
+            statusEl.textContent = `Preparing ${item.name} locally…`;
+            renderQueue();
+            try {
+              const result = await convertMediaFile(item.file, {
+                format: item.format,
+                quality: Number(qualityInput.value) / 100,
+                maxDimension: Number(dimensionInput.value),
+                background: backgroundInput.value,
+                signal: currentController.signal,
+                onProgress: (progress) => {
+                  item.progress = progress.progress || 0;
+                  item.phase = progress.label || progress.phase || "Processing";
+                  statusEl.textContent = `${item.name}: ${item.phase}`;
+                  renderQueue();
+                },
+              });
+              if (cancelRequested || destroyed) throw new DOMException("Conversion cancelled.", "AbortError");
+              const updated = await addFilesToProject(projectId, [{ file: result.file, role: "converter-output" }], { silent: true });
+              const meta = updated?.files?.[updated.files.length - 1];
+              if (!meta) throw new Error("Conversion completed but the output could not be saved to this local project.");
+              item.status = "done";
+              item.progress = 100;
+              item.outputName = result.file.name;
+              item.outputUrl = URL.createObjectURL(result.file);
+              item.note = [result.note, result.width ? `${result.width} × ${result.height}` : "", result.sampleRate ? `${result.sampleRate} Hz · ${result.channels} channel(s)` : ""].filter(Boolean).join(" · ");
+              downloadUrls.add(item.outputUrl);
+              recordSlotOutput(idx, meta);
+              if (typeof onFilesUpdated === "function") onFilesUpdated(getProjFiles());
+              statusEl.textContent = `Saved ${result.file.name} to local project files.`;
+            } catch (error) {
+              item.status = error?.name === "AbortError" ? "cancelled" : "failed";
+              item.error = error?.message || "Conversion failed.";
+              if (item.status === "failed") statusEl.textContent = `${item.name}: ${item.error}`;
+            } finally {
+              currentController = null;
+              renderQueue();
+            }
+          }
+        } finally {
+          running = false;
+          currentController = null;
+          const done = queue.filter((item) => item.status === "done").length;
+          const failed = queue.filter((item) => item.status === "failed").length;
+          statusEl.textContent = cancelRequested ? `Queue cancelled · ${done} completed · ${failed} failed.` : `Queue finished · ${done} completed · ${failed} failed. Outputs remain in local project storage.`;
+          renderQueue();
+        }
+      });
+      getSupportedImageOutputFormats().then((formats) => {
+        if (formats.length) supportedImageFormats = formats;
+        queue.forEach((item) => {
+          if (item.kind === "image" && !supportedImageFormats.some((format) => format.value === item.format)) item.format = supportedImageFormats[0]?.value || "png";
+        });
+        renderQueue();
+      }).catch(() => {});
+      renderQueue();
+      cleanups.push(() => {
+        cancelRequested = true;
+        currentController?.abort();
+        downloadUrls.forEach((url) => URL.revokeObjectURL(url));
+        downloadUrls.clear();
+      });
       return;
     }
 
