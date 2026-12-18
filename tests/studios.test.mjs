@@ -90,6 +90,15 @@ test("audio: tempo and pitch change independently", () => {
   close(both.length, SR / 1.5, 0.02); close(freqOf(both), 440 * 2 ** (7 / 12), 0.03);
 });
 
+test("project: stem lanes are editable tracks but do not consume the five-song limit", () => {
+  const p = createProject({ sampleRate: SR });
+  for (let i = 0; i < 5; i++) p.addTrack(`Song ${i + 1}`);
+  const vocalLane = p.addTrack("Song 1 · Vocals", { role: "stem" });
+  assert.equal(vocalLane.role, "stem");
+  assert.equal(p.songCount(), 5);
+  assert.throws(() => p.addTrack("Song 6"), /Maximum 5 songs/);
+});
+
 test("project: layered tracks sum, pan places a track, songs sequence with a crossfade", () => {
   const p = createProject({ sampleRate: SR });
   const a = p.addTrack("a"), b = p.addTrack("b");
