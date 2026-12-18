@@ -907,7 +907,7 @@ export function normalizeAppData(raw) {
     src: existingConverter?.src || "/images/icon.jpeg",
     categories: ["IMG", "VID", "AUD"],
     pageLink: `#room/create?tool=${encodeURIComponent(converterId)}`,
-    acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.wav,.mp3,.m4a,.aac,.ogg,.opus,.flac,.mp4,.mov,.webm,.mkv,.avi,.m4v,.ogv,.3gp",
+    acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.wav,.mp3,.m4a,.m4b,.aac,.ogg,.opus,.flac,.wma,.aif,.aiff,.alac,.ac3,.amr,.ape,.mka,.caf,.au,.wv,.mp4,.mov,.webm,.mkv,.avi,.m4v,.ogv,.3gp,.flv,.wmv,.mpg,.mpeg,.m2v,.ts,.mts,.m2ts,.mxf",
     description: "A local-first image, audio and video converter in SP-Flow. Image conversion uses the Canvas API and browser Workers. Stage 2 adds a lazily loaded single-thread FFmpeg.wasm Worker for video and broader audio codec conversion; available formats are detected from the active codec build. The FFmpeg core is downloaded only when requested. Original and output media stay in local project storage; no conversion API or media upload to SP-Flow servers is used.",
     pageConfig: null,
   };
