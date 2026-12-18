@@ -26,6 +26,8 @@ export function mountCreativeSuite(host, options = {}) {
   let selection = null;
   let drawing = false;
   let drawStart = null;
+  let movingLayer = null;
+  let moveStartOffsets = null;
   let lassoPoints = [];
   let selectedLayerId = "";
   let textLayers = [];
@@ -912,10 +914,21 @@ export function mountCreativeSuite(host, options = {}) {
   });
   q("[data-cs-text-color]").addEventListener("input", (event) => { event.target.dataset.userTouched = "1"; });
   overlayCanvas.addEventListener("pointerdown", (event) => {
-    if (!imageWidth || isBusy || activeTool === "move") return;
+    if (!imageWidth || isBusy) return;
+    const point = pointFromEvent(event);
+    if (activeTool === "move") {
+      const layer = selectedTextLayer();
+      if (!layer) return;
+      event.preventDefault();
+      overlayCanvas.setPointerCapture(event.pointerId);
+      drawing = true;
+      drawStart = point;
+      movingLayer = layer;
+      moveStartOffsets = { x: Number(layer.offsetX) || 0, y: Number(layer.offsetY) || 0 };
+      return;
+    }
     event.preventDefault();
     overlayCanvas.setPointerCapture(event.pointerId);
-    const point = pointFromEvent(event);
     drawing = true;
     drawStart = point;
     if (activeTool === "brush" || activeTool === "erase") {
@@ -942,6 +955,16 @@ export function mountCreativeSuite(host, options = {}) {
   overlayCanvas.addEventListener("pointermove", (event) => {
     if (!drawing || !imageWidth || !drawStart) return;
     const point = pointFromEvent(event);
+    if (activeTool === "move" && movingLayer && moveStartOffsets) {
+      movingLayer.offsetX = clamp(moveStartOffsets.x + (point.x - drawStart.x) / Math.max(1, movingLayer.bounds.width) * 100, -100, 100);
+      movingLayer.offsetY = clamp(moveStartOffsets.y + (point.y - drawStart.y) / Math.max(1, movingLayer.bounds.height) * 100, -100, 100);
+      q("[data-cs-text-x]").value = String(Math.round(movingLayer.offsetX));
+      q("[data-cs-text-y]").value = String(Math.round(movingLayer.offsetY));
+      q("[data-cs-x-value]").textContent = String(Math.round(movingLayer.offsetX));
+      q("[data-cs-y-value]").textContent = String(Math.round(movingLayer.offsetY));
+      render();
+      return;
+    }
     if (activeTool === "brush" || activeTool === "erase") {
       const ctx = maskContext;
       ctx.save();
@@ -970,6 +993,8 @@ export function mountCreativeSuite(host, options = {}) {
     if (!drawing) return;
     drawing = false;
     drawStart = null;
+    movingLayer = null;
+    moveStartOffsets = null;
     if (activeTool === "lasso" && lassoPoints.length > 2 && selection) {
       selection.points = lassoPoints.slice();
     }
