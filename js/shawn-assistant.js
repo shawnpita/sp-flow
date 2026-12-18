@@ -3955,6 +3955,90 @@ function ensureFlowPageStyles() {
     }
 
 
+    /* Desktop Flow scrollbars: quiet glass tracks with a fine luminous accent. */
+    @media (min-width:641px) {
+      .flow-ai-den-page .flow-chat-section,
+      .flow-ai-den-page .flow-chat-log,
+      .flow-ai-den-page .flow-chat-tabs,
+      .flow-ai-den-page .flow-research-results,
+      .flow-ai-den-page .flow-code-tabs,
+      .flow-ai-den-page .flow-code-content,
+      .flow-ai-den-page .flow-code-pre,
+      .flow-ai-den-page .flow-execution-log,
+      .flow-ai-den-page .flow-linked-list,
+      .flow-ai-den-page .flow-history-list {
+        scrollbar-width:thin !important;
+        scrollbar-color:rgba(103,232,249,.38) rgba(148,163,184,.055) !important;
+        scrollbar-gutter:auto;
+      }
+
+      .flow-ai-den-page .flow-chat-section::-webkit-scrollbar,
+      .flow-ai-den-page .flow-chat-log::-webkit-scrollbar,
+      .flow-ai-den-page .flow-chat-tabs::-webkit-scrollbar,
+      .flow-ai-den-page .flow-research-results::-webkit-scrollbar,
+      .flow-ai-den-page .flow-code-tabs::-webkit-scrollbar,
+      .flow-ai-den-page .flow-code-content::-webkit-scrollbar,
+      .flow-ai-den-page .flow-code-pre::-webkit-scrollbar,
+      .flow-ai-den-page .flow-execution-log::-webkit-scrollbar,
+      .flow-ai-den-page .flow-linked-list::-webkit-scrollbar,
+      .flow-ai-den-page .flow-history-list::-webkit-scrollbar {
+        display:block !important;
+        width:8px !important;
+        height:8px !important;
+        background:transparent !important;
+      }
+      .flow-ai-den-page .flow-chat-section::-webkit-scrollbar-track,
+      .flow-ai-den-page .flow-chat-log::-webkit-scrollbar-track,
+      .flow-ai-den-page .flow-chat-tabs::-webkit-scrollbar-track,
+      .flow-ai-den-page .flow-research-results::-webkit-scrollbar-track,
+      .flow-ai-den-page .flow-code-tabs::-webkit-scrollbar-track,
+      .flow-ai-den-page .flow-code-content::-webkit-scrollbar-track,
+      .flow-ai-den-page .flow-code-pre::-webkit-scrollbar-track,
+      .flow-ai-den-page .flow-execution-log::-webkit-scrollbar-track,
+      .flow-ai-den-page .flow-linked-list::-webkit-scrollbar-track,
+      .flow-ai-den-page .flow-history-list::-webkit-scrollbar-track {
+        margin:3px;
+        border-radius:999px;
+        background:rgba(148,163,184,.055) !important;
+      }
+      .flow-ai-den-page .flow-chat-section::-webkit-scrollbar-thumb,
+      .flow-ai-den-page .flow-chat-log::-webkit-scrollbar-thumb,
+      .flow-ai-den-page .flow-chat-tabs::-webkit-scrollbar-thumb,
+      .flow-ai-den-page .flow-research-results::-webkit-scrollbar-thumb,
+      .flow-ai-den-page .flow-code-tabs::-webkit-scrollbar-thumb,
+      .flow-ai-den-page .flow-code-content::-webkit-scrollbar-thumb,
+      .flow-ai-den-page .flow-code-pre::-webkit-scrollbar-thumb,
+      .flow-ai-den-page .flow-execution-log::-webkit-scrollbar-thumb,
+      .flow-ai-den-page .flow-linked-list::-webkit-scrollbar-thumb,
+      .flow-ai-den-page .flow-history-list::-webkit-scrollbar-thumb {
+        min-height:28px;
+        border:2px solid transparent;
+        border-radius:999px;
+        background:linear-gradient(180deg,rgba(103,232,249,.52),rgba(56,189,248,.30) 58%,rgba(163,230,53,.24)) padding-box !important;
+        background-clip:padding-box !important;
+        transition:background .2s ease,opacity .2s ease;
+      }
+      .flow-ai-den-page .flow-chat-section::-webkit-scrollbar-thumb:hover,
+      .flow-ai-den-page .flow-chat-log::-webkit-scrollbar-thumb:hover,
+      .flow-ai-den-page .flow-chat-tabs::-webkit-scrollbar-thumb:hover,
+      .flow-ai-den-page .flow-research-results::-webkit-scrollbar-thumb:hover,
+      .flow-ai-den-page .flow-code-tabs::-webkit-scrollbar-thumb:hover,
+      .flow-ai-den-page .flow-code-content::-webkit-scrollbar-thumb:hover,
+      .flow-ai-den-page .flow-code-pre::-webkit-scrollbar-thumb:hover,
+      .flow-ai-den-page .flow-execution-log::-webkit-scrollbar-thumb:hover,
+      .flow-ai-den-page .flow-linked-list::-webkit-scrollbar-thumb:hover,
+      .flow-ai-den-page .flow-history-list::-webkit-scrollbar-thumb:hover {
+        background:linear-gradient(180deg,rgba(103,232,249,.82),rgba(56,189,248,.58) 58%,rgba(163,230,53,.48)) padding-box !important;
+      }
+      .flow-ai-den-page .flow-chat-section::-webkit-scrollbar-corner,
+      .flow-ai-den-page .flow-chat-log::-webkit-scrollbar-corner,
+      .flow-ai-den-page .flow-code-pre::-webkit-scrollbar-corner,
+      .flow-ai-den-page .flow-code-content::-webkit-scrollbar-corner {
+        background:transparent;
+      }
+    }
+
+
   `;
   document.head.appendChild(style);
 }
