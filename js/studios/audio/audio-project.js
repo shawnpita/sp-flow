@@ -17,13 +17,13 @@ export function createProject({ sampleRate = 44100 } = {}) {
     aiBlendEnabled: false,
     aiPass: 0,
     songCount() {
-      return project.tracks.filter((t) => (t.role || "song") !== "recording").length;
+      return project.tracks.filter((t) => (t.role || "song") === "song").length;
     },
     canAddSong() {
       return project.songCount() < MAX_SONGS;
     },
     addTrack(name = `Track ${project.tracks.length + 1}`, opts = {}) {
-      const role = opts.role === "recording" ? "recording" : "song";
+      const role = opts.role === "recording" ? "recording" : opts.role === "stem" ? "stem" : "song";
       if (role === "song" && !opts.bypassLimit && project.songCount() >= MAX_SONGS) {
         throw new Error(`Maximum ${MAX_SONGS} songs allowed per mix. Record voice tracks or remove a song first.`);
       }
@@ -48,7 +48,23 @@ export function createProject({ sampleRate = 44100 } = {}) {
       return t;
     },
     removeTrack(id) {
+      const removed = project.tracks.find((t) => t.id === id);
+      if (!removed) return false;
+      if (removed.role === "stem" && removed.stemSourceId) {
+        const parent = project.tracks.find((t) => t.role === "song" && t.sourceId === removed.stemSourceId);
+        if (parent && Array.isArray(parent.stemLaneKeys)) {
+          parent.stemLaneKeys = parent.stemLaneKeys.filter((key) => key !== removed.stemKey);
+          if (!parent.stemLaneKeys.length) {
+            parent.mute = Boolean(parent.stemOriginalMute);
+            parent.solo = Boolean(parent.stemOriginalSolo);
+          }
+        }
+      }
+      if (removed.role === "song" && removed.sourceId) {
+        project.tracks = project.tracks.filter((t) => !(t.role === "stem" && t.stemSourceId === removed.sourceId));
+      }
       project.tracks = project.tracks.filter((t) => t.id !== id);
+      return true;
     },
     addClip(track, {
       channels,
