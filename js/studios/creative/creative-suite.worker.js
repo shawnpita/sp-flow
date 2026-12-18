@@ -1,5 +1,11 @@
 let cvPromise = null;
 let cvLibrary = null;
+let lamaSessionPromise = null;
+
+const LAMA_MODEL_URL = "https://huggingface.co/othytenk/lama-int4-int8/resolve/b52ebb642126086fe3da1524a3b1d7629ae4c6a9/lama_int4_int8_r4.onnx";
+const ORT_BASE_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+const LAMA_SIZE = 512;
+const LAMA_STEP = 448;
 
 function loadOpenCV() {
   if (cvLibrary?.Mat) return Promise.resolve(cvLibrary);
@@ -58,6 +64,173 @@ function loadOpenCV() {
   return cvPromise;
 }
 
+async function loadLamaSession() {
+  if (lamaSessionPromise) return lamaSessionPromise;
+  lamaSessionPromise = (async () => {
+    if (!self.ort) {
+      importScripts(ORT_BASE_URL + "ort.webgpu.min.js");
+    }
+    const ort = self.ort;
+    if (!ort?.InferenceSession || !ort?.Tensor) {
+      throw new Error("ONNX Runtime Web did not initialize.");
+    }
+    ort.env.wasm.wasmPaths = ORT_BASE_URL;
+    const isolated = Boolean(self.crossOriginIsolated);
+    const cores = Number(self.navigator?.hardwareConcurrency || 2);
+    ort.env.wasm.numThreads = isolated ? Math.max(1, Math.min(4, cores)) : 1;
+    const response = await fetch(LAMA_MODEL_URL, { mode: "cors", cache: "force-cache" });
+    if (!response.ok) throw new Error("LaMa model download failed (" + response.status + ").");
+    const modelBuffer = await response.arrayBuffer();
+    if (modelBuffer.byteLength < 30000000) throw new Error("The LaMa model download was incomplete.");
+
+    const extra = { session: { disable_quant_qdq: "1" } };
+    if (self.navigator?.gpu) {
+      try {
+        const session = await ort.InferenceSession.create(modelBuffer, {
+          executionProviders: ["webgpu"],
+          extra
+        });
+        return { ort, session, provider: "WebGPU" };
+      } catch (webgpuError) {
+        // GPU support is device/browser dependent. Keep the local WASM path available.
+      }
+    }
+    const session = await ort.InferenceSession.create(modelBuffer, {
+      executionProviders: ["wasm"],
+      extra
+    });
+    return { ort, session, provider: "WASM" };
+  })().catch((error) => {
+    lamaSessionPromise = null;
+    throw error;
+  });
+  return lamaSessionPromise;
+}
+
+function makeAxisStarts(total) {
+  if (total <= LAMA_SIZE) return [0];
+  const starts = [];
+  for (let start = 0; start < total; start += LAMA_STEP) {
+    starts.push(start);
+    if (start + LAMA_SIZE >= total) break;
+  }
+  return starts;
+}
+
+function buildLamaTiles(maskBytes, width, height, bounds) {
+  const xs = makeAxisStarts(width);
+  const ys = makeAxisStarts(height);
+  const tiles = [];
+  for (const y of ys) {
+    for (const x of xs) {
+      if (x > bounds.maxX || y > bounds.maxY || x + LAMA_SIZE <= bounds.minX || y + LAMA_SIZE <= bounds.minY) continue;
+      let hasMask = false;
+      const maxY = Math.min(height, y + LAMA_SIZE);
+      const maxX = Math.min(width, x + LAMA_SIZE);
+      for (let sy = y; sy < maxY && !hasMask; sy++) {
+        const row = sy * width;
+        for (let sx = x; sx < maxX; sx++) {
+          if (maskBytes[(row + sx) * 4 + 3] > 0) {
+            hasMask = true;
+            break;
+          }
+        }
+      }
+      if (hasMask) tiles.push({ x, y });
+    }
+  }
+  return tiles;
+}
+
+async function runLama(message, image, maskBytes, width, height, id) {
+  const { ort, session, provider } = await loadLamaSession();
+  const pixelCount = width * height;
+  const outputImage = new Uint8ClampedArray(image);
+  const bestWeights = new Uint8Array(pixelCount);
+  const bounds = { minX: width, minY: height, maxX: 0, maxY: 0 };
+  let maskCount = 0;
+  for (let index = 0; index < pixelCount; index++) {
+    if (maskBytes[index * 4 + 3] <= 0) continue;
+    const x = index % width;
+    const y = Math.floor(index / width);
+    bounds.minX = Math.min(bounds.minX, x);
+    bounds.minY = Math.min(bounds.minY, y);
+    bounds.maxX = Math.max(bounds.maxX, x);
+    bounds.maxY = Math.max(bounds.maxY, y);
+    maskCount++;
+  }
+  if (!maskCount) throw new Error("The selection mask is empty.");
+
+  const tiles = buildLamaTiles(maskBytes, width, height, bounds);
+  if (!tiles.length) throw new Error("No AI-fill tiles intersect the selected area.");
+  const tilePixels = LAMA_SIZE * LAMA_SIZE;
+
+  for (let tileIndex = 0; tileIndex < tiles.length; tileIndex++) {
+    const { x: tileX, y: tileY } = tiles[tileIndex];
+    const imageTensorData = new Float32Array(tilePixels * 3);
+    const maskTensorData = new Float32Array(tilePixels);
+    for (let tileYpx = 0; tileYpx < LAMA_SIZE; tileYpx++) {
+      const sourceY = Math.min(height - 1, tileY + tileYpx);
+      const tileRow = tileYpx * LAMA_SIZE;
+      const sourceRow = sourceY * width;
+      for (let tileXpx = 0; tileXpx < LAMA_SIZE; tileXpx++) {
+        const sourceX = Math.min(width - 1, tileX + tileXpx);
+        const tileIndexPx = tileRow + tileXpx;
+        const sourceIndex = (sourceRow + sourceX) * 4;
+        imageTensorData[tileIndexPx] = image[sourceIndex] / 255;
+        imageTensorData[tilePixels + tileIndexPx] = image[sourceIndex + 1] / 255;
+        imageTensorData[tilePixels * 2 + tileIndexPx] = image[sourceIndex + 2] / 255;
+        if (tileX + tileXpx < width && tileY + tileYpx < height && maskBytes[sourceIndex + 3] > 0) {
+          maskTensorData[tileIndexPx] = 1;
+        }
+      }
+    }
+
+    const result = await session.run({
+      image: new ort.Tensor("float32", imageTensorData, [1, 3, LAMA_SIZE, LAMA_SIZE]),
+      mask: new ort.Tensor("float32", maskTensorData, [1, 1, LAMA_SIZE, LAMA_SIZE])
+    });
+    const output = result.output || result[session.outputNames?.[0] || "output"];
+    if (!output?.data || output.data.length !== tilePixels * 3) throw new Error("LaMa returned an unexpected output tensor.");
+    const predicted = output.data;
+
+    for (let tileYpx = 0; tileYpx < LAMA_SIZE && tileY + tileYpx < height; tileYpx++) {
+      const sourceY = tileY + tileYpx;
+      for (let tileXpx = 0; tileXpx < LAMA_SIZE && tileX + tileXpx < width; tileXpx++) {
+        const sourceX = tileX + tileXpx;
+        const pixel = sourceY * width + sourceX;
+        const sourceIndex = pixel * 4;
+        if (maskBytes[sourceIndex + 3] <= 0) continue;
+        // Prefer the result from the tile whose prediction is furthest from its edge.
+        let weight = 255;
+        if (tileX > 0) weight = Math.min(weight, Math.round(Math.min(1, tileXpx / 64) * 255));
+        if (tileX + LAMA_SIZE < width) weight = Math.min(weight, Math.round(Math.min(1, (LAMA_SIZE - 1 - tileXpx) / 64) * 255));
+        if (tileY > 0) weight = Math.min(weight, Math.round(Math.min(1, tileYpx / 64) * 255));
+        if (tileY + LAMA_SIZE < height) weight = Math.min(weight, Math.round(Math.min(1, (LAMA_SIZE - 1 - tileYpx) / 64) * 255));
+        weight = Math.max(1, weight);
+        if (weight <= bestWeights[pixel]) continue;
+        bestWeights[pixel] = weight;
+        const tilePixel = tileYpx * LAMA_SIZE + tileXpx;
+        outputImage[sourceIndex] = Math.max(0, Math.min(255, Math.round(predicted[tilePixel])));
+        outputImage[sourceIndex + 1] = Math.max(0, Math.min(255, Math.round(predicted[tilePixels + tilePixel])));
+        outputImage[sourceIndex + 2] = Math.max(0, Math.min(255, Math.round(predicted[tilePixels * 2 + tilePixel])));
+      }
+    }
+
+    self.postMessage({
+      id,
+      progress: Math.round(((tileIndex + 1) / tiles.length) * 100),
+      label: "AI fill · tile " + (tileIndex + 1) + " of " + tiles.length + " · " + provider
+    });
+  }
+
+  return {
+    image: outputImage.buffer,
+    engine: "LaMa AI inpainting · " + provider,
+    warning: ""
+  };
+}
+
 function fallbackFill(image, mask, width, height, radius) {
   const output = new Uint8ClampedArray(image);
   const marked = new Uint8Array(width * height);
@@ -96,6 +269,32 @@ function fallbackFill(image, mask, width, height, radius) {
   return output;
 }
 
+async function runOpenCV(message, image, mask, width, height) {
+  const cv = await loadOpenCV();
+  const rgbaImage = new ImageData(image, width, height);
+  const srcRgba = cv.matFromImageData(rgbaImage);
+  const srcRgb = new cv.Mat();
+  const maskMat = new cv.Mat(height, width, cv.CV_8UC1);
+  const dstRgb = new cv.Mat();
+  const dstRgba = new cv.Mat();
+  try {
+    maskMat.data.set(mask);
+    cv.cvtColor(srcRgba, srcRgb, cv.COLOR_RGBA2RGB);
+    const method = message.method === "ns" ? cv.INPAINT_NS : cv.INPAINT_TELEA;
+    cv.inpaint(srcRgb, maskMat, dstRgb, Math.max(2, Math.min(12, Number(message.radius) || 4)), method);
+    cv.cvtColor(dstRgb, dstRgba, cv.COLOR_RGB2RGBA);
+    const result = new Uint8ClampedArray(dstRgba.data);
+    for (let i = 0; i < width * height; i++) result[i * 4 + 3] = image[i * 4 + 3];
+    return { image: result.buffer, engine: "OpenCV.js · " + (message.method === "ns" ? "Navier–Stokes" : "Telea"), warning: "" };
+  } finally {
+    srcRgba.delete();
+    srcRgb.delete();
+    maskMat.delete();
+    dstRgb.delete();
+    dstRgba.delete();
+  }
+}
+
 async function runInpaint(message) {
   const width = Number(message.width), height = Number(message.height);
   if (!width || !height || width * height > 18000000) throw new Error("Image exceeds the inpainting memory limit.");
@@ -112,30 +311,27 @@ async function runInpaint(message) {
   }
   if (!maskCount) throw new Error("Paint or select the area to remove first.");
 
-  try {
-    const cv = await loadOpenCV();
-    const rgbaImage = new ImageData(image, width, height);
-    const srcRgba = cv.matFromImageData(rgbaImage);
-    const srcRgb = new cv.Mat();
-    const maskMat = new cv.Mat(height, width, cv.CV_8UC1);
-    const dstRgb = new cv.Mat();
-    const dstRgba = new cv.Mat();
+  if (message.method === "lama") {
     try {
-      maskMat.data.set(mask);
-      cv.cvtColor(srcRgba, srcRgb, cv.COLOR_RGBA2RGB);
-      const method = message.method === "ns" ? cv.INPAINT_NS : cv.INPAINT_TELEA;
-      cv.inpaint(srcRgb, maskMat, dstRgb, Math.max(2, Math.min(12, Number(message.radius) || 4)), method);
-      cv.cvtColor(dstRgb, dstRgba, cv.COLOR_RGB2RGBA);
-      const result = new Uint8ClampedArray(dstRgba.data);
-      for (let i = 0; i < width * height; i++) result[i * 4 + 3] = image[i * 4 + 3];
-      return { image: result.buffer, engine: "OpenCV.js · Telea / Navier–Stokes" };
-    } finally {
-      srcRgba.delete();
-      srcRgb.delete();
-      maskMat.delete();
-      dstRgb.delete();
-      dstRgba.delete();
+      return await runLama(message, image, maskBytes, width, height, message.id);
+    } catch (lamaError) {
+      try {
+        const result = await runOpenCV(Object.assign({}, message, { method: "telea" }), image, mask, width, height);
+        result.warning = "LaMa AI fill could not run (" + (lamaError?.message || "model unavailable") + "). OpenCV Telea fill was used instead.";
+        return result;
+      } catch (cvError) {
+        const fallback = fallbackFill(image, maskBytes, width, height, Number(message.radius) || 4);
+        return {
+          image: fallback.buffer,
+          engine: "basic edge-colour fallback",
+          warning: "LaMa and OpenCV were unavailable. This fallback is only suitable for very small marks on simple backgrounds."
+        };
+      }
     }
+  }
+
+  try {
+    return await runOpenCV(message, image, mask, width, height);
   } catch (error) {
     if (message.allowFallback === false) throw error;
     const fallback = fallbackFill(image, maskBytes, width, height, Number(message.radius) || 4);
