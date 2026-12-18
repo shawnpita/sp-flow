@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const editorUrl = new URL("../js/studios/creative/creative-suite-ui.js", import.meta.url);
+const workerUrl = new URL("../js/studios/creative/creative-suite.worker.js", import.meta.url);
+const stackUrl = new URL("../js/studios/core/workspace-tool-stack.js", import.meta.url);
+const swUrl = new URL("../service-worker.js", import.meta.url);
+
+test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
+  const stack = await readFile(stackUrl, "utf8");
+  assert.match(stack, /import\s+\{\s*mountCreativeSuite\s*\}\s+from\s+["']\.\.\/creative\/creative-suite-ui\.js["']/);
+  assert.match(stack, /tool\?\.id\s*===\s*["']creative-suite["']/);
+  assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
+  assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
+});
+
+test("Creative Suite exposes editing, selection, grading, layers and local background matting", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  for (const phrase of [
+    "mountCreativeSuite",
+    "data-cs-tool=\"brush\"",
+    "data-cs-tool=\"rect\"",
+    "data-cs-tool=\"lasso\"",
+    "data-cs-tool=\"text\"",
+    "data-cs-remove-selection",
+    "data-cs-replace-text",
+    "data-cs-adjust=\"brightness\"",
+    "data-cs-adjust=\"contrast\"",
+    "data-cs-adjust=\"saturation\"",
+    "data-cs-layers",
+    "data-cs-bg-remove",
+    "Xenova/modnet",
+    "convertMediaFile",
+    "addFilesToProject"
+  ]) assert.ok(editor.includes(phrase), "Expected Creative Suite feature: " + phrase);
+});
+
+test("Creative Suite delegates object removal to OpenCV inpainting with two supported methods", async () => {
+  const worker = await readFile(workerUrl, "utf8");
+  assert.match(worker, /cv\.inpaint\(/);
+  assert.match(worker, /cv\.INPAINT_TELEA/);
+  assert.match(worker, /cv\.INPAINT_NS/);
+  assert.match(worker, /fallbackFill/);
+});
+
+test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
+  const sw = await readFile(swUrl, "utf8");
+  assert.match(sw, /sp-flow-v39/);
+  assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
+  assert.match(sw, /js\/studios\/creative\/creative-suite\.worker\.js/);
+});
