@@ -1851,6 +1851,21 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     project.tracks.splice(0, project.tracks.length, ...ordered);
   };
 
+  const restoreStemLaneSelection = (savedCfg) => {
+    const selected = savedCfg?.selectedClip;
+    if (!selected) return;
+    const savedTrack = (savedCfg.tracks || []).find((track) => track.id === selected.trackId)
+      || (savedCfg.tracks || [])[selected.trackIndex ?? -1];
+    if (!savedTrack || (savedTrack.role !== "stem" && !savedTrack.stemLane)) return;
+    const lane = project.tracks.find((track) =>
+      track.role === "stem" &&
+      track.stemSourceId === savedTrack.stemSourceId &&
+      track.stemKey === savedTrack.stemKey
+    );
+    const clip = lane?.clips[selected.clipIndex ?? 0] || lane?.clips[0];
+    if (lane && clip) selectedClip = { trackId: lane.id, clipId: clip.id };
+  };
+
   const refreshTrackWaveforms = (track) => {
     for (const c of track.clips) {
       const displayCh = track.role === "recording" || !c.stems
@@ -2517,6 +2532,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     renderMissingBanner(missingList);
     restoreFromSession(previous);
     rebuildStemTimelineTracks(previous?.tracks || []);
+    restoreStemLaneSelection(previous);
     const restoredTrackWithModel = project.tracks.find((tr) => tr.role === "song" && tr.stemModel === "htdemucs_6s" && tr.clips?.[0]?.stems)
       || project.tracks.find((tr) => tr.role === "song" && tr.stemModel && tr.stemModel !== "fast_preview" && tr.clips?.[0]?.stems);
     if (restoredTrackWithModel && $(".as-separation-model") && $(".as-separation-model").dataset.userSelected !== "true") {
@@ -2582,6 +2598,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     if (wsSession.audioStudio) {
       restoreFromSession(wsSession.audioStudio);
       rebuildStemTimelineTracks(wsSession.audioStudio.tracks || []);
+      restoreStemLaneSelection(wsSession.audioStudio);
       project.tracks.forEach(refreshTrackWaveforms);
       redrawTimeline();
       applyScrollRestored(wsSession.audioStudio.timelineScrollLeft || 0);
