@@ -3,6 +3,8 @@ const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const REPLICATE_API_TOKEN = Deno.env.get("REPLICATE_API_TOKEN") || "";
 const DEFAULT_MODEL_VERSION = "ff5ad47d2685b27c0f820ee134c4394140804f08fa755cb20c846459faa4b337";
+// The six-source model has a different public Replicate schema from ryan5453/demucs.
+const SIX_STEM_MODEL_VERSION = "25a173108cff36ef9f80f854c162d01df9e6528be175794b81158fa03836d953";
 const ALLOWED_MODELS = new Set(["htdemucs", "htdemucs_ft", "htdemucs_6s"]);
 const ALL_VALID_STEMS = ["vocals", "drums", "bass", "other", "guitar", "piano"];
 
@@ -66,6 +68,37 @@ function extractProviderUrls(outputPaths: unknown) {
     if (/^https:\/\//i.test(val)) urls[stem] = val;
   }
   return urls;
+}
+
+function modelVersionForRequest(model: string) {
+  if (model === "htdemucs_6s") {
+    return Deno.env.get("REPLICATE_DEMUCS_6S_VERSION") || SIX_STEM_MODEL_VERSION;
+  }
+  return Deno.env.get("REPLICATE_DEMUCS_VERSION") || DEFAULT_MODEL_VERSION;
+}
+
+function replicateInputForModel(model: string, signedUrl: string) {
+  if (model === "htdemucs_6s") {
+    // cjwbw/demucs exposes the six-source output schema and names its inputs differently.
+    return {
+      audio: signedUrl,
+      model_name: "htdemucs_6s",
+      output_format: "wav",
+      overlap: 0.25,
+      shifts: 1,
+      clip_mode: "rescale",
+      float32: false,
+    };
+  }
+  return {
+    audio: signedUrl,
+    model,
+    format: "wav",
+    isolate_stem: "none",
+    split_overlap: 0.25,
+    shifts: 1,
+    clip_mode: "rescale",
+  };
 }
 
 async function authenticate(request: Request, corsHeaders: Record<string, string>) {
@@ -203,7 +236,7 @@ Deno.serve(async (request: Request) => {
   catch { return json({ ok: false, error: "Request body must be valid JSON." }, 400, corsState.headers); }
 
   const action = clean(body.action || "start", 24);
-  const configuredVersion = Deno.env.get("REPLICATE_DEMUCS_VERSION") || DEFAULT_MODEL_VERSION;
+  const configuredVersion = modelVersionForRequest(clean(body.model || "htdemucs", 40));
 
   try {
     if (action === "active") {
@@ -301,17 +334,37 @@ Deno.serve(async (request: Request) => {
         }
       }
 
+      const input = replicateInputForModel(model, signedUrl);
       const predictionResponse = await fetch("https://api.replicate.com/v1/predictions", {
         method: "POST",
         headers: { Authorization: "Bearer " + REPLICATE_API_TOKEN, "Content-Type": "application/json", Prefer: "wait=15" },
-        body: JSON.stringify({
-          version: configuredVersion,
-          input: { audio: signedUrl, model, format: "wav", isolate_stem: "none", split_overlap: 0.25, shifts: 1, clip_mode: "rescale" }
-        })
+        body: JSON.stringify({ version: configuredVersion, input })
       });
-      const prediction = row(await predictionResponse.json().catch(() => ({})));
+      const responseText = await predictionResponse.text();
+      let predictionPayload: Record<string, unknown> = {};
+      try { predictionPayload = row(JSON.parse(responseText)); } catch { predictionPayload = {}; }
+      const prediction = predictionPayload;
       if (!predictionResponse.ok || !prediction.id) {
-        return json({ ok: false, error: clean(prediction.detail || prediction.error || "The separation request could not start.", 500) }, 502, corsState.headers);
+        const providerError = clean(
+          prediction.detail ||
+          row(prediction.error).message ||
+          prediction.error ||
+          prediction.title ||
+          responseText ||
+          "The separation request could not start.",
+          500
+        );
+        console.error("Replicate Demucs start rejected", {
+          model,
+          version: configuredVersion,
+          httpStatus: predictionResponse.status,
+          detail: providerError,
+        });
+        return json({
+          ok: false,
+          error: `Replicate rejected the ${model} request (HTTP ${predictionResponse.status}): ${providerError}`,
+          providerStatus: predictionResponse.status,
+        }, 502, corsState.headers);
       }
       const initialStatus = clean(prediction.status || "starting", 30);
       const initialUrls = initialStatus === "succeeded" ? stemUrls(prediction.output, model) : {};
