@@ -177,7 +177,7 @@ export function parseFFmpegEncoders(output = "") {
   const found = new Set();
   const text = String(output);
   for (const name of ENCODER_NAMES) {
-    if (new RegExp("(^|\\\\s)" + name + "(\\\\s|$)", "im").test(text)) found.add(name);
+    if (new RegExp("(^|\\s)" + name + "(\\s|$)", "im").test(text)) found.add(name);
   }
   const audio = Object.entries(AUDIO_PROFILES)
     .filter(([, profile]) => found.has(profile.encoder))
