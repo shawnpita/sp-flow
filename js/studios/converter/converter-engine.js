@@ -1,0 +1,259 @@
+// Local-first Converter engine. All media work runs in the browser; this module makes no network requests.
+const IMAGE_FORMATS = Object.freeze({
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  avif: "image/avif",
+});
+const AUDIO_EXTENSIONS = new Set(["wav", "mp3", "m4a", "aac", "ogg", "oga", "flac", "weba"]);
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "gif", "bmp", "tif", "tiff"]);
+const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "ogv", "3gp"]);
+
+export const CONVERTER_LIMITS = Object.freeze({
+  maxInputBytes: 120 * 1024 * 1024,
+  maxImagePixels: 80_000_000,
+  maxOutputBytes: 512 * 1024 * 1024,
+});
+
+export function getFileExtension(name = "") {
+  const match = String(name).toLowerCase().match(/\.([a-z0-9]{1,10})$/);
+  return match ? match[1] : "";
+}
+
+function matchesBytes(bytes, offset, expected) {
+  return expected.every((value, index) => bytes[offset + index] === value);
+}
+
+export async function sniffMediaFormat(file) {
+  const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  if (matchesBytes(head, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return { kind: "image", format: "png" };
+  if (matchesBytes(head, 0, [0xff, 0xd8, 0xff])) return { kind: "image", format: "jpg" };
+  if (String.fromCharCode(...head.slice(0, 6)) === "GIF87a" || String.fromCharCode(...head.slice(0, 6)) === "GIF89a") return { kind: "image", format: "gif" };
+  if (String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WEBP") return { kind: "image", format: "webp" };
+  if (String.fromCharCode(...head.slice(0, 2)) === "BM") return { kind: "image", format: "bmp" };
+  if (matchesBytes(head, 0, [0x49, 0x49, 0x2a, 0x00]) || matchesBytes(head, 0, [0x4d, 0x4d, 0x00, 0x2a])) return { kind: "image", format: "tiff" };
+
+  if (String.fromCharCode(...head.slice(0, 4)) === "fLaC") return { kind: "audio", format: "flac" };
+  if (String.fromCharCode(...head.slice(0, 4)) === "OggS") return { kind: "audio", format: "ogg" };
+  if (String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WAVE") return { kind: "audio", format: "wav" };
+  if (String.fromCharCode(...head.slice(0, 3)) === "ID3" || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) return { kind: "audio", format: "mp3" };
+
+  if (matchesBytes(head, 0, [0x1a, 0x45, 0xdf, 0xa3])) return { kind: "video", format: "webm" };
+  if (String.fromCharCode(...head.slice(4, 8)) === "ftyp") {
+    const brand = String.fromCharCode(...head.slice(8, 12)).toLowerCase();
+    if (brand.includes("avif") || brand.includes("avis")) return { kind: "image", format: "avif" };
+    if (brand === "qt  ") return { kind: "video", format: "mov" };
+    return { kind: "video", format: "mp4" };
+  }
+
+  const ext = getFileExtension(file.name);
+  if (IMAGE_EXTENSIONS.has(ext)) return { kind: "image", format: ext };
+  if (AUDIO_EXTENSIONS.has(ext)) return { kind: "audio", format: ext };
+  if (VIDEO_EXTENSIONS.has(ext)) return { kind: "video", format: ext };
+  const type = String(file.type || "").toLowerCase();
+  if (type.startsWith("image/")) return { kind: "image", format: type.slice(6) };
+  if (type.startsWith("audio/")) return { kind: "audio", format: type.slice(6) };
+  if (type.startsWith("video/")) return { kind: "video", format: type.slice(6) };
+  return { kind: "unknown", format: "" };
+}
+
+export async function detectMediaFile(file) {
+  if (!file || typeof file.slice !== "function") throw new Error("Choose a valid file first.");
+  if (file.size > CONVERTER_LIMITS.maxInputBytes) {
+    throw new Error("This browser-first converter currently accepts files up to 120 MB per file.");
+  }
+  const detected = await sniffMediaFormat(file);
+  if (detected.kind === "unknown") throw new Error("The file format could not be identified safely.");
+  const ext = getFileExtension(file.name);
+  const isKnownExt = IMAGE_EXTENSIONS.has(ext) || AUDIO_EXTENSIONS.has(ext) || VIDEO_EXTENSIONS.has(ext);
+  if (ext && isKnownExt) {
+    const extKind = IMAGE_EXTENSIONS.has(ext) ? "image" : AUDIO_EXTENSIONS.has(ext) ? "audio" : "video";
+    if (detected.kind !== extKind) throw new Error("The file contents do not match its ." + ext + " extension.");
+  }
+  return detected;
+}
+
+function abortError() {
+  return new DOMException("Conversion cancelled.", "AbortError");
+}
+
+function assertNotAborted(signal) {
+  if (signal?.aborted) throw abortError();
+}
+
+function canvasToBlob(canvas, type, quality) {
+  if (typeof canvas.convertToBlob === "function") return canvas.convertToBlob({ type, quality });
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("The browser could not encode this image.")), type, quality);
+  });
+}
+
+export async function getSupportedImageOutputFormats() {
+  const formats = [];
+  for (const [extension, mime] of Object.entries(IMAGE_FORMATS)) {
+    if (extension === "jpeg") continue;
+    let blob = null;
+    if (typeof OffscreenCanvas !== "undefined") {
+      blob = await new OffscreenCanvas(1, 1).convertToBlob({ type: mime }).catch(() => null);
+    } else if (typeof document !== "undefined") {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      blob = await canvasToBlob(canvas, mime, 0.8).catch(() => null);
+    }
+    if (blob?.type === mime) formats.push({ value: extension, label: extension.toUpperCase(), mime });
+  }
+  return formats;
+}
+
+export async function convertImageFile(file, {
+  format = "webp",
+  quality = 0.9,
+  maxDimension = 0,
+  background = "#ffffff",
+  signal,
+  onProgress = () => {},
+} = {}) {
+  const mime = IMAGE_FORMATS[String(format).toLowerCase()];
+  if (!mime || format === "jpeg") throw new Error("Choose PNG, JPG, WebP or AVIF output.");
+  assertNotAborted(signal);
+  onProgress({ phase: "decode", progress: 10, label: "Decoding image" });
+
+  if (typeof createImageBitmap !== "function") throw new Error("This browser does not support image decoding required by Converter.");
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    assertNotAborted(signal);
+    const sourcePixels = bitmap.width * bitmap.height;
+    if (!bitmap.width || !bitmap.height || sourcePixels > CONVERTER_LIMITS.maxImagePixels) {
+      throw new Error("Image dimensions are too large for safe browser conversion (80 megapixels maximum).");
+    }
+    const scale = maxDimension > 0 ? Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height)) : 1;
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    onProgress({ phase: "render", progress: 35, label: "Preparing " + width + " × " + height });
+
+    let canvas;
+    if (typeof OffscreenCanvas !== "undefined") canvas = new OffscreenCanvas(width, height);
+    else {
+      canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const context = canvas.getContext("2d", { alpha: format !== "jpg" && format !== "jpeg" });
+    if (!context) throw new Error("The browser could not create an image canvas.");
+    if (format === "jpg" || format === "jpeg") {
+      context.fillStyle = background;
+      context.fillRect(0, 0, width, height);
+    }
+    context.drawImage(bitmap, 0, 0, width, height);
+    assertNotAborted(signal);
+    onProgress({ phase: "encode", progress: 70, label: "Encoding " + format.toUpperCase() });
+
+    const blob = await canvasToBlob(canvas, mime, Math.max(0.1, Math.min(1, Number(quality) || 0.9)));
+    assertNotAborted(signal);
+    if (blob.type !== mime) throw new Error(format.toUpperCase() + " encoding is not supported by this browser. Choose another output format.");
+    if (blob.size > CONVERTER_LIMITS.maxOutputBytes) throw new Error("The converted image is too large to keep in browser memory.");
+    onProgress({ phase: "verify", progress: 92, label: "Verifying output" });
+    const outputName = String(file.name || "image").replace(/\.[^.]+$/, "") + "." + (format === "jpg" ? "jpg" : format);
+    return {
+      file: new File([blob], outputName, { type: mime, lastModified: Date.now() }),
+      width, height, sourceWidth: bitmap.width, sourceHeight: bitmap.height,
+      note: /\.(gif|webp)$/i.test(file.name || "") ? "Animation and embedded metadata are not retained; this export contains a still frame." : "Canvas export does not retain EXIF or other embedded metadata.",
+    };
+  } finally {
+    bitmap.close?.();
+  }
+}
+
+async function encodeWavInWorker(audioBuffer, { signal, onProgress }) {
+  if (typeof Worker === "undefined") throw new Error("This browser does not support the audio encoding worker required for safe conversion.");
+  const channels = Array.from({ length: audioBuffer.numberOfChannels }, (_, channel) => audioBuffer.getChannelData(channel).slice());
+  const sampleCount = channels[0]?.length || 0;
+  const estimatedBytes = 44 + sampleCount * channels.length * 2;
+  if (!sampleCount || estimatedBytes > CONVERTER_LIMITS.maxOutputBytes) {
+    throw new Error("The decoded WAV would exceed the safe 512 MB browser-memory limit.");
+  }
+  onProgress({ phase: "encode", progress: 55, label: "Encoding WAV in a background worker" });
+  const worker = new Worker(new URL("./wav-encode.worker.js", import.meta.url), { type: "module" });
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      signal?.removeEventListener("abort", onAbort);
+      worker.terminate();
+    };
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn(value);
+    };
+    const onAbort = () => finish(reject, abortError());
+    signal?.addEventListener("abort", onAbort, { once: true });
+    worker.onerror = (event) => finish(reject, new Error(event.message || "WAV worker failed."));
+    worker.onmessage = (event) => {
+      if (event.data?.error) return finish(reject, new Error(event.data.error));
+      finish(resolve, event.data.buffer);
+    };
+    try {
+      worker.postMessage({
+        channels: channels.map((channel) => channel.buffer),
+        sampleRate: audioBuffer.sampleRate,
+      }, channels.map((channel) => channel.buffer));
+    } catch (error) {
+      finish(reject, error);
+    }
+  });
+}
+
+export async function convertAudioToWav(file, {
+  signal,
+  onProgress = () => {},
+} = {}) {
+  assertNotAborted(signal);
+  const AudioContextCtor = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!AudioContextCtor) throw new Error("This browser does not provide the Web Audio API required for audio conversion.");
+  onProgress({ phase: "decode", progress: 12, label: "Decoding audio in this browser" });
+  const context = new AudioContextCtor();
+  let buffer;
+  try {
+    const data = await file.arrayBuffer();
+    assertNotAborted(signal);
+    buffer = await context.decodeAudioData(data.slice(0));
+    assertNotAborted(signal);
+  } catch (error) {
+    if (signal?.aborted) throw abortError();
+    throw new Error("This browser could not decode the audio file. The format or codec may not be supported here.");
+  } finally {
+    try { await context.close(); } catch { /* already closed */ }
+  }
+  onProgress({ phase: "decoded", progress: 38, label: buffer.numberOfChannels + " channels · " + Math.round(buffer.duration) + " sec" });
+  const wav = await encodeWavInWorker(buffer, { signal, onProgress });
+  assertNotAborted(signal);
+  const blob = new Blob([wav], { type: "audio/wav" });
+  const outputName = String(file.name || "audio").replace(/\.[^.]+$/, "") + ".wav";
+  onProgress({ phase: "verify", progress: 94, label: "Checking WAV header" });
+  if (blob.size < 44 || new DataView(wav).getUint32(0, false) !== 0x52494646 || new DataView(wav).getUint32(8, false) !== 0x57415645) {
+    throw new Error("The encoded WAV failed output validation.");
+  }
+  return {
+    file: new File([blob], outputName, { type: "audio/wav", lastModified: Date.now() }),
+    sampleRate: buffer.sampleRate,
+    channels: buffer.numberOfChannels,
+    duration: buffer.duration,
+    note: "Decoded by this browser and exported as 16-bit PCM WAV. The browser decoder may resample to its AudioContext sample rate.",
+  };
+}
+
+export async function convertMediaFile(file, options = {}) {
+  const detected = await detectMediaFile(file);
+  if (detected.kind === "image") {
+    return { kind: "image", detected, ...(await convertImageFile(file, options)) };
+  }
+  if (detected.kind === "audio") {
+    return { kind: "audio", detected, ...(await convertAudioToWav(file, options)) };
+  }
+  if (detected.kind === "video") {
+    throw new Error("Video conversion is planned for Stage 2. It will use FFmpeg.wasm in a browser Worker; no video conversion has been run.");
+  }
+  throw new Error("This media type is not supported.");
+}
