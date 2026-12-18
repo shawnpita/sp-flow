@@ -29,10 +29,28 @@ export const PROCESSING_STATE_LABELS = Object.freeze({
 });
 
 export const SEPARATION_MODELS = Object.freeze({
+  fast_preview: Object.freeze({
+    id: "fast_preview",
+    label: "Quick Preview · spectral split (4 approximate stems · instant, on device)",
+    shortLabel: "Quick Preview · approximate",
+    version: "spectral_preview_v1",
+    executionMode: "local",
+    runtime: "browser-worker",
+    stems: Object.freeze(["vocals", "drums", "bass", "other"]),
+    keyMap: Object.freeze({ vocals: "mainVoice", drums: "drums", bass: "bass", other: "guitarKeys" }),
+    stemLabels: Object.freeze({
+      mainVoice: "Vocal focus · approx.",
+      drums: "Percussion focus · approx.",
+      bass: "Low end · approx.",
+      guitarKeys: "Other instruments · approx.",
+    }),
+    maxFileBytes: 50 * 1024 * 1024,
+    maxDurationSec: 8 * 60,
+  }),
   scnet: Object.freeze({
     id: "scnet",
-    label: "Fast local · SCNet (4 stems · runs on device)",
-    shortLabel: "Fast local · SCNet",
+    label: "AI Local · SCNet (4 AI stems · on device)",
+    shortLabel: "AI Local · SCNet",
     version: "scnet_base_onnx_v1",
     executionMode: "local",
     runtime: "browser-worker",
