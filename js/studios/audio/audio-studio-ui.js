@@ -1324,10 +1324,21 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     }
   };
 
-  const separateAudio = (file, sourceId, model, targetSampleRate, opts = {}) =>
-    isHostedModel(model)
-      ? separateAudioHosted(file, sourceId, model, targetSampleRate, opts)
-      : separateAudioLocal(file, sourceId, model, targetSampleRate);
+  const separateAudio = async (file, sourceId, model, targetSampleRate, opts = {}) => {
+    if (!isHostedModel(model)) {
+      return separateAudioLocal(file, sourceId, model, targetSampleRate);
+    }
+    try {
+      return await separateAudioHosted(file, sourceId, model, targetSampleRate, opts);
+    } catch (error) {
+      if (error?.name === "AbortError") throw error;
+      // A failed provider/Edge Function should not leave the track unusable.
+      // Fall back to the no-model spectral preview and clearly identify its approximate quality.
+      status("Studio Quality cloud separation is unavailable. Creating an instant local spectral preview instead…", "working");
+      const preview = await separateAudioLocal(file, sourceId, "fast_preview", targetSampleRate);
+      return { ...preview, cloudFallback: true, cloudError: error?.message || String(error) };
+    }
+  };
 
   const resumePendingHostedJobForTrack = async (track, targetSampleRate) => {
     if (!track?.sourceId || !projectId || track.role === "recording") return false;
