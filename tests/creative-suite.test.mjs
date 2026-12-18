@@ -91,7 +91,7 @@ test("LaMa is the preferred local AI-fill backend with WebGPU/WASM and OpenCV fa
     "executionProviders: [\"wasm\"]",
     "disable_quant_qdq",
     "async function runLama",
-    "data.progress",
+    "progress: Math.round",
     "runOpenCV",
     "fallbackFill"
   ]) assert.ok(worker.includes(phrase), "Expected LaMa processing feature: " + phrase);
