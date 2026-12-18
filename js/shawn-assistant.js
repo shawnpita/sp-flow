@@ -3886,6 +3886,75 @@ function ensureFlowPageStyles() {
     }
 
 
+    /* Final desktop workspace sizing: use the entire routed page and scroll the conversation freely. */
+    @media (min-width:641px) {
+      .pg-page:has(.flow-ai-den-page) {
+        display:flex !important;
+        flex-direction:column !important;
+        padding:0 !important;
+        overflow:hidden !important;
+      }
+      .pg-page:has(.flow-ai-den-page) > .pg-inner {
+        display:flex !important;
+        flex:1 1 auto !important;
+        flex-direction:column !important;
+        width:100% !important;
+        max-width:none !important;
+        height:100% !important;
+        min-height:0 !important;
+        margin:0 !important;
+      }
+      .flow-ai-den-page {
+        flex:1 1 auto !important;
+        width:100% !important;
+        height:100% !important;
+        min-height:0 !important;
+        overflow:hidden !important;
+      }
+      .flow-ai-den-page > .pg-head {
+        flex:0 0 auto !important;
+        margin:0 !important;
+        padding:12px 24px 8px !important;
+      }
+      .flow-ai-den-page > .flow-chat-section {
+        flex:1 1 0 !important;
+        width:100% !important;
+        min-height:0 !important;
+        height:auto !important;
+        margin:0 !important;
+        padding:6px 24px 176px !important;
+        overflow-x:auto !important;
+        overflow-y:auto !important;
+        overscroll-behavior:contain;
+        scroll-padding-top:8px;
+        scroll-padding-bottom:176px;
+        scrollbar-width:thin;
+      }
+      .flow-ai-den-page .flow-chat-layout {
+        min-height:100% !important;
+        height:auto !important;
+        align-content:start !important;
+        align-items:start !important;
+      }
+    }
+
+    /* Keep the mobile composer close to the bottom navigation while respecting the device safe area. */
+    @media (max-width:640px) {
+      .flow-ai-den-page .flow-prompt-dock {
+        bottom:calc(10px + env(safe-area-inset-bottom,0px)) !important;
+      }
+      .flow-ai-den-page .flow-chat-heading .flow-avatar-frame {
+        display:none !important;
+      }
+      .flow-ai-den-page .flow-chat-heading {
+        gap:0 !important;
+      }
+      .flow-ai-den-page .flow-heading-copy {
+        flex:1 1 auto !important;
+      }
+    }
+
+
   `;
   document.head.appendChild(style);
 }
