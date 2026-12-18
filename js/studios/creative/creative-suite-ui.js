@@ -648,7 +648,7 @@ export function mountCreativeSuite(host, options = {}) {
       modelPromise = import("https://esm.sh/@huggingface/transformers@3.8.1?bundle").then((module) => {
         const pipeline = module.pipeline || module.default?.pipeline;
         if (!pipeline) throw new Error("The browser model runtime could not be loaded.");
-        return pipeline("background-removal", "Xenova/modnet", { device: "wasm", dtype: "fp32" });
+        return pipeline("background-removal", "Xenova/modnet");
       }).then((pipeline) => {
         backgroundPipeline = pipeline;
         return pipeline;
@@ -692,15 +692,27 @@ export function mountCreativeSuite(host, options = {}) {
             context.putImageData(new ImageData(rgba, image.width, image.height), 0, 0);
           }
         }
-        if (!resultCanvas) throw new Error("The model returned an unsupported image format.");
+        if (!resultCanvas) throw new Error("The model returned an unsupported matte format.");
+        const matteCanvas = document.createElement("canvas");
+        matteCanvas.width = imageWidth;
+        matteCanvas.height = imageHeight;
+        const matteContext = matteCanvas.getContext("2d", { willReadFrequently: true });
+        matteContext.drawImage(resultCanvas, 0, 0, imageWidth, imageHeight);
+        const mattePixels = matteContext.getImageData(0, 0, imageWidth, imageHeight).data;
+        const sourcePixels = baseContext.getImageData(0, 0, imageWidth, imageHeight);
+        for (let i = 0; i < sourcePixels.data.length; i += 4) {
+          // MODNet returns a soft foreground matte. Preserve the source RGB pixels
+          // and apply the predicted matte as alpha, retaining any existing transparency.
+          const alpha = (mattePixels[i] * .2126 + mattePixels[i + 1] * .7152 + mattePixels[i + 2] * .0722);
+          sourcePixels.data[i + 3] = Math.round(sourcePixels.data[i + 3] * alpha / 255);
+        }
         pushHistory();
-        baseCanvas.width = imageWidth; baseCanvas.height = imageHeight;
-        baseContext.drawImage(resultCanvas, 0, 0, imageWidth, imageHeight);
+        baseContext.putImageData(sourcePixels, 0, 0);
         resetMask();
         aiProgressBar.style.width = "100%";
-        aiNote.textContent = "Background mask applied. Refine edges with the brush and export as PNG for transparency.";
+        aiNote.textContent = "Portrait matte applied to the source image. Export as PNG to preserve transparency; edge quality depends on lighting and subject separation.";
         render();
-        setStatus("Background removal complete · transparent areas are shown with a checkerboard.");
+        setStatus("Background matting complete · foreground pixels preserved with transparent background.");
       } finally {
         URL.revokeObjectURL(url);
       }
