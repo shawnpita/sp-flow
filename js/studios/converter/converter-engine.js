@@ -38,7 +38,7 @@ export async function sniffMediaFormat(file) {
   if (matchesBytes(head, 0, [0x49, 0x49, 0x2a, 0x00]) || matchesBytes(head, 0, [0x4d, 0x4d, 0x00, 0x2a])) return { kind: "image", format: "tiff" };
 
   if (String.fromCharCode(...head.slice(0, 4)) === "fLaC") return { kind: "audio", format: "flac" };
-  if (String.fromCharCode(...head.slice(0, 4)) === "OggS") return { kind: "audio", format: "ogg" };
+  if (String.fromCharCode(...head.slice(0, 4)) === "OggS") { const extHint = getFileExtension(file.name); return { kind: "audio", format: extHint === "opus" ? "opus" : "ogg" }; }
   if (String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WAVE") return { kind: "audio", format: "wav" };
   if (head[0] === 0xff && (head[1] === 0xf1 || head[1] === 0xf9)) return { kind: "audio", format: "aac" };
   if (String.fromCharCode(...head.slice(0, 3)) === "ID3" || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) return { kind: "audio", format: "mp3" };
