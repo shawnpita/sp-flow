@@ -907,8 +907,8 @@ export function normalizeAppData(raw) {
     src: existingConverter?.src || "/images/icon.jpeg",
     categories: ["IMG", "VID", "AUD"],
     pageLink: `#room/create?tool=${encodeURIComponent(converterId)}`,
-    acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.wav,.mp3,.m4a,.aac,.ogg,.flac,.mp4,.mov,.webm,.mkv",
-    description: "A local-first image and browser-supported audio converter in SP-Flow. Use the Canvas API to convert images to browser-supported PNG, JPG, WebP or AVIF, and Web Audio to decode supported audio to 16-bit PCM WAV. Image processing and WAV encoding run in browser Workers; original and output files stay in local project storage. Video conversion is planned for Stage 2. No conversion APIs or media uploads to SP-Flow servers.",
+    acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.wav,.mp3,.m4a,.aac,.ogg,.opus,.flac,.mp4,.mov,.webm,.mkv,.avi,.m4v,.ogv,.3gp",
+    description: "A local-first image, audio and video converter in SP-Flow. Image conversion uses the Canvas API and browser Workers. Stage 2 adds a lazily loaded single-thread FFmpeg.wasm Worker for video and broader audio codec conversion; available formats are detected from the active codec build. The FFmpeg core is downloaded only when requested. Original and output media stay in local project storage; no conversion API or media upload to SP-Flow servers is used.",
     pageConfig: null,
   };
   const normalizedConverter = inferTool(converterConfig, converterIndex >= 0 ? converterIndex : tools.length, taxonomy);
