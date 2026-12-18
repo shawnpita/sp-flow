@@ -226,7 +226,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     `</section>` +
     `<section class="as-panel as-workbar"><div class="as-arrange"><div><span class="as-control-label">Arrangement</span><div class="as-mode-switch"><button type="button" class="as-mode is-active" data-mode="layer">Layered mix</button><button type="button" class="as-mode" data-mode="sequence">Song sequence</button></div></div>` +
       `<label class="as-crossfade"><span class="as-control-label">Crossfade</span><span class="as-crossfade-row"><input class="as-crossfade-input" type="range" min="0" max="20" step="0.5" value="4"><output class="as-crossfade-value">4s</output></span></label>` +
-      `<label class="as-crossfade as-stem-model-label" title="Choose between an immediate approximate preview, full local AI separation, or hosted Studio Quality cloud separation."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="fast_preview">Quick Preview · approximate (instant, on device)</option><option value="scnet">AI Local · SCNet (4 AI stems · on device)</option><option value="htdemucs_ft">Studio Quality · Demucs fine-tuned (4 stems · cloud)</option><option value="htdemucs_6s">Studio Quality · Demucs 6-stem (6 stems · cloud)</option></select></label>` +
+      `<label class="as-crossfade as-stem-model-label" title="AI separation creates independent instrument stems. Studio Quality 6-Stem is the default; Quick Preview is a non-AI approximation."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="htdemucs_6s">AI · Demucs 6-Stem (Vocals, Drums, Bass, Guitar, Piano, Other · cloud)</option><option value="htdemucs_ft">AI · Demucs 4-Stem (Vocals, Drums, Bass, Other · cloud)</option><option value="scnet">AI Local · SCNet (4 stems · on device)</option><option value="fast_preview">No-AI Quick Preview · approximate (instant)</option></select></label>` +
       `<label class="as-ai-toggle" title="Auto-align tempo & polish edited seams on Play"><input type="checkbox" class="as-ai-check" checked><span>2-Pass AI Blend</span></label></div>` +
       `<div class="as-transport">` +
       `<button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>` +
@@ -251,7 +251,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         `<button type="button" class="as-tool-btn as-fullscreen-btn" title="Expand timeline to fullscreen focus"><i class="fa-solid fa-expand"></i> Fullscreen</button>` +
       `</div></div>` +
       `<div class="as-timeline-scroll" data-testid="timeline-scroll"><div class="as-timeline-content"><div class="as-timeline-head"><div class="as-track-head-label"><span>SONG STEMS &amp; MIX</span><span class="as-gutter-count">0/5</span></div><div class="as-ruler"></div></div><div class="as-playhead"></div>` +
-      `<div class="as-track-rows"><div class="as-empty"><div><div class="as-empty-icon"><i class="fa-solid fa-music"></i></div><h3>Ready for multi-song remixing</h3><p>Add up to 5 songs (auto-split into Lead, Backing, Guitar/Keys, Bass &amp; Drums) or record live vocals straight onto the timeline.</p><div class="as-empty-actions"><button type="button" class="as-btn as-btn-primary as-empty-add"><i class="fa-solid fa-plus"></i> Import first song</button><button type="button" class="as-btn as-btn-record as-empty-rec"><i class="fa-solid fa-microphone"></i> Record voice</button></div></div></div></div></div></div></section>` +
+      `<div class="as-track-rows"><div class="as-empty"><div><div class="as-empty-icon"><i class="fa-solid fa-music"></i></div><h3>Ready for multi-song remixing</h3><p>Add up to 5 songs, split them into editable vocal and instrument lanes, or record live vocals straight onto the timeline.</p><div class="as-empty-actions"><button type="button" class="as-btn as-btn-primary as-empty-add"><i class="fa-solid fa-plus"></i> Import first song</button><button type="button" class="as-btn as-btn-record as-empty-rec"><i class="fa-solid fa-microphone"></i> Record voice</button></div></div></div></div></div></div></section>` +
     `<footer class="as-panel as-bottom"><div class="as-status" role="status"><i class="as-status-dot"></i><span class="as-status-text">Ready. Import up to 5 songs or record voice.</span></div><div class="as-master"><span class="as-play-time">00:00</span><div class="as-meter"><div class="as-meter-fill"></div></div><span>MASTER</span></div></footer></main>`;
 
   const root = hostEl.querySelector(".as-studio-shell");
@@ -1327,16 +1327,9 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     if (!isHostedModel(model)) {
       return separateAudioLocal(file, sourceId, model, targetSampleRate);
     }
-    try {
-      return await separateAudioHosted(file, sourceId, model, targetSampleRate, opts);
-    } catch (error) {
-      if (error?.name === "AbortError") throw error;
-      // A failed provider/Edge Function should not leave the track unusable.
-      // Fall back to the no-model spectral preview and clearly identify its approximate quality.
-      status("Studio Quality cloud separation is unavailable. Creating an instant local spectral preview instead…", "working");
-      const preview = await separateAudioLocal(file, sourceId, "fast_preview", targetSampleRate);
-      return { ...preview, cloudFallback: true, cloudError: error?.message || String(error) };
-    }
+    // Keep cloud model failures visible. A non-AI spectral preview must never be returned
+    // as though it were an AI separation result.
+    return separateAudioHosted(file, sourceId, model, targetSampleRate, opts);
   };
 
   const resumePendingHostedJobForTrack = async (track, targetSampleRate) => {
@@ -1482,6 +1475,18 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         sourceId: t.sourceId || "",
         name: t.name,
         role: t.role || "song",
+        ...(t.role === "stem" ? {
+          stemLane: true,
+          stemSourceId: t.stemSourceId || "",
+          stemKey: t.stemKey || "",
+          stemLabel: t.stemLabel || "",
+        } : {}),
+        ...(t.stemSourceReference ? {
+          stemSourceReference: true,
+          stemOriginalMute: Boolean(t.stemOriginalMute),
+          stemOriginalSolo: Boolean(t.stemOriginalSolo),
+          stemLaneKeys: Array.isArray(t.stemLaneKeys) ? [...t.stemLaneKeys] : [],
+        } : {}),
         gain: t.gain,
         pan: t.pan,
         mute: t.mute,
@@ -1606,6 +1611,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
   const restoreFromSession = (savedCfg) => {
     if (!savedCfg) return;
+    project.tracks = project.tracks.filter((track) => track.role !== "stem");
+    const savedTracks = Array.isArray(savedCfg.tracks) ? savedCfg.tracks : [];
     if (savedCfg.sessionId) currentSessionId = savedCfg.sessionId;
     if (savedCfg.createdAt) sessionCreatedAt = savedCfg.createdAt;
     if (savedCfg.updatedAt) lastSavedAtMs = savedCfg.updatedAt;
@@ -1630,9 +1637,9 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     (savedCfg.excluded || []).forEach((id) => excluded.add(id));
 
     for (const [i, t] of project.tracks.entries()) {
-      const item = (savedCfg.tracks || []).find((x) => x.sourceId && x.sourceId === t.sourceId)
-        || (savedCfg.tracks || []).find((x) => !x.sourceId && x.name === t.name)
-        || (savedCfg.tracks || [])[i];
+      const item = savedTracks.find((x) => x.role !== "stem" && !x.stemLane && x.sourceId && x.sourceId === t.sourceId)
+        || savedTracks.find((x) => x.role !== "stem" && !x.stemLane && !x.sourceId && x.name === t.name)
+        || (savedTracks[i]?.role !== "stem" && !savedTracks[i]?.stemLane ? savedTracks[i] : null);
       if (!item) continue;
       if (item.name) t.name = item.name;
       Object.assign(t, {
@@ -1649,6 +1656,12 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       if (item.stemModel) t.stemModel = safeStemModel(item.stemModel);
       if (item.stemManifest) t.stemManifest = { ...item.stemManifest };
       if (item.pendingSeparationJob) t.pendingSeparationJob = { ...item.pendingSeparationJob };
+      if (item.stemSourceReference) {
+        t.stemSourceReference = true;
+        t.stemOriginalMute = Boolean(item.stemOriginalMute);
+        t.stemOriginalSolo = Boolean(item.stemOriginalSolo);
+      }
+      if (Array.isArray(item.stemLaneKeys)) t.stemLaneKeys = [...item.stemLaneKeys];
 
       const srcAsset = t.sourceId ? sourceCache.get(t.sourceId) : null;
       if (Array.isArray(item.clips) && srcAsset) {
@@ -1712,6 +1725,125 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       const sc = st ? (st.clips.find((c) => c.id === savedCfg.selectedClip.clipId) || st.clips[savedCfg.selectedClip.clipIndex ?? 0] || st.clips[0]) : null;
       selectedClip = st && sc ? { trackId: st.id, clipId: sc.id } : null;
     }
+  };
+
+  const rebuildStemTimelineTracks = (savedTracks = [], onlyParent = null) => {
+    const savedRows = Array.isArray(savedTracks) ? savedTracks : [];
+    const preservedLanes = onlyParent
+      ? project.tracks.filter((track) => track.role === "stem" && track.stemSourceId !== onlyParent.sourceId)
+      : [];
+    project.tracks = project.tracks.filter((track) => track.role !== "stem");
+    const parents = onlyParent ? [onlyParent] : project.tracks.filter((track) => track.role === "song");
+    const createdLanes = [];
+
+    for (const parent of parents) {
+      if (!parent?.sourceId || !parent.clips?.length) continue;
+      const sourceAsset = sourceCache.get(parent.sourceId);
+      const availableKeys = STEM_KEYS.filter((key) =>
+        parent.clips.some((clip) => Boolean(clip.stems?.[key])) || Boolean(sourceAsset?.stems?.[key])
+      );
+      if (!availableKeys.length || parent.stemModel === "fast_preview") continue;
+
+      if (!parent.stemSourceReference) {
+        parent.stemOriginalMute = Boolean(parent.mute);
+        parent.stemOriginalSolo = Boolean(parent.solo);
+        parent.stemSourceReference = true;
+        parent.mute = true;
+        parent.solo = false;
+      }
+      const requestedKeys = Array.isArray(parent.stemLaneKeys) ? parent.stemLaneKeys : availableKeys;
+      const laneKeys = requestedKeys.filter((key) => availableKeys.includes(key));
+      parent.stemLaneKeys = [...laneKeys];
+
+      for (const key of laneKeys) {
+        const saved = savedRows.find((row) =>
+          (row.role === "stem" || row.stemLane) &&
+          row.stemSourceId === parent.sourceId &&
+          row.stemKey === key
+        );
+        const label = parent.stemLabels?.[key] || STEM_META[key]?.label || key;
+        const child = project.addTrack(saved?.name || `${parent.name} · ${label}`, { role: "stem" });
+        child.stemLane = true;
+        child.stemSourceId = parent.sourceId;
+        child.stemKey = key;
+        child.stemLabel = saved?.stemLabel || label;
+        child.stemModel = parent.stemModel;
+        child.stemLabels = { ...(parent.stemLabels || {}) };
+        child.gain = Number(saved?.gain ?? parent.gain ?? 1);
+        child.pan = Number(saved?.pan ?? parent.pan ?? 0);
+        child.mute = saved ? Boolean(saved.mute) : Boolean(parent.stemOriginalMute || parent.enabledStems?.[key] === false);
+        child.solo = saved ? Boolean(saved.solo) : Boolean(parent.stemOriginalSolo);
+        child.manualGainLocked = Boolean(saved?.manualGainLocked);
+        child.manualPanLocked = Boolean(saved?.manualPanLocked);
+        child.manualTempoLocked = Boolean(saved?.manualTempoLocked);
+        child.enabledStems = createDefaultStemMask(false);
+        child.enabledStems[key] = true;
+
+        const savedClips = Array.isArray(saved?.clips) && saved.clips.length ? saved.clips : null;
+        const sourcePair = sourceAsset?.stems?.[key];
+        const sourceRate = Number(sourceAsset?.sampleRate) || parent.clips[0]?.sampleRate || project.sampleRate;
+        if (savedClips && sourcePair?.[0]?.length) {
+          for (const clipMeta of savedClips) {
+            const start = Math.max(0, Math.min(sourcePair[0].length - 1, Math.round((Number(clipMeta.sourceOffsetSec) || 0) * sourceRate)));
+            const requestedLength = Number(clipMeta.rawDurationSec) > 0
+              ? Math.round(Number(clipMeta.rawDurationSec) * sourceRate)
+              : sourcePair[0].length - start;
+            const end = Math.min(sourcePair[0].length, start + Math.max(1, requestedLength));
+            if (end <= start) continue;
+            project.addClip(child, {
+              channels: sourcePair.map((channel) => channel.slice(start, end)),
+              sampleRate: sourceRate,
+              start: Number(clipMeta.start ?? clipMeta.delay ?? 0),
+              delay: Number(clipMeta.delay ?? clipMeta.start ?? 0),
+              gain: Number(clipMeta.gain ?? 1),
+              tempo: Number(clipMeta.tempo ?? 1),
+              aiTempoRatio: Number(clipMeta.aiTempoRatio ?? 1),
+              semitones: Number(clipMeta.semitones ?? 0),
+              fadeIn: Number(clipMeta.fadeIn ?? 0),
+              fadeOut: Number(clipMeta.fadeOut ?? 0),
+              sourceOffsetSec: Number(clipMeta.sourceOffsetSec ?? 0),
+              label: clipMeta.label || child.name,
+            });
+          }
+        } else {
+          for (const sourceClip of parent.clips) {
+            const pair = sourceClip.stems?.[key];
+            if (!pair?.[0]?.length) continue;
+            project.addClip(child, {
+              channels: pair.map((channel) => channel.slice()),
+              sampleRate: sourceClip.sampleRate,
+              start: sourceClip.start,
+              delay: sourceClip.delay,
+              gain: sourceClip.gain,
+              tempo: sourceClip.tempo,
+              aiTempoRatio: sourceClip.aiTempoRatio,
+              semitones: sourceClip.semitones,
+              fadeIn: sourceClip.fadeIn,
+              fadeOut: sourceClip.fadeOut,
+              sourceOffsetSec: sourceClip.sourceOffsetSec,
+              label: child.name,
+            });
+          }
+        }
+        if (!child.clips.length) {
+          project.tracks = project.tracks.filter((track) => track.id !== child.id);
+          continue;
+        }
+        createdLanes.push(child);
+      }
+    }
+
+    const allLanes = [...preservedLanes, ...createdLanes];
+    const nonStemTracks = project.tracks.filter((track) => track.role !== "stem");
+    const ordered = [];
+    for (const track of nonStemTracks) {
+      ordered.push(track);
+      if (track.role === "song" && track.sourceId) {
+        ordered.push(...allLanes.filter((lane) => lane.stemSourceId === track.sourceId));
+      }
+    }
+    ordered.push(...allLanes.filter((lane) => !nonStemTracks.some((track) => track.sourceId === lane.stemSourceId)));
+    project.tracks.splice(0, project.tracks.length, ...ordered);
   };
 
   const refreshTrackWaveforms = (track) => {
@@ -1815,7 +1947,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
   const redrawTracks = () => {
     const rows = project.tracks.map((t, index) => {
-      const accent = t.role === "recording" ? "#f43f5e" : TRACK_ACCENTS[index % TRACK_ACCENTS.length];
+      const accent = t.role === "recording" ? "#f43f5e" : t.role === "stem" ? (STEM_META[t.stemKey]?.color || TRACK_ACCENTS[index % TRACK_ACCENTS.length]) : TRACK_ACCENTS[index % TRACK_ACCENTS.length];
       const primaryClip = t.clips[0];
       const row = document.createElement("div"), panel = document.createElement("div"), top = document.createElement("div");
       row.className = "as-track-row";
@@ -1836,15 +1968,15 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       top.append(swatch, no, name);
 
       const bpmText = t.aiFeatures?.bpm ? ` · ${Math.round(t.aiFeatures.bpm)} BPM` : "";
-      const availableStemKeys = t.role === "recording" ? [] : STEM_KEYS.filter((key) => Boolean(t.clips[0]?.stems?.[key]));
-      const stemSummary = t.role === "recording" ? "Voice Mic" : `${activeStemCount(t.enabledStems, availableStemKeys)}/${availableStemKeys.length || 0} stems`;
+      const availableStemKeys = t.role !== "song" ? [] : STEM_KEYS.filter((key) => t.clips.some((clip) => Boolean(clip.stems?.[key])));
+      const stemSummary = t.role === "recording" ? "Voice Mic" : t.role === "stem" ? `Stem lane · ${t.stemLabel || STEM_META[t.stemKey]?.label || "Instrument"}` : `${activeStemCount(t.enabledStems, availableStemKeys)}/${availableStemKeys.length || 0} stems${t.stemSourceReference ? (t.mute ? " · Original mix (muted)" : " · Original mix reference") : ""}`;
       const meta = document.createElement("div"); meta.className = "as-track-meta";
       meta.textContent = `${t.clips.length} seg · ${stemSummary}${bpmText}`;
 
       panel.append(top, meta);
 
       // Left-side pre-edit Stem Selector Box for songs
-      if (t.role !== "recording") {
+      if (t.role === "song") {
         const stemBox = document.createElement("div");
         stemBox.className = "as-stem-box";
         if (t.sourceId) stemBox.dataset.sourceId = t.sourceId;
@@ -1908,12 +2040,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
         const runTrackSeparation = async (forcedModel = null) => {
           const modelSelect = $(".as-separation-model");
-          const hasExistingTrackStems = t.clips.some((clip) => clip.stems && Object.keys(clip.stems).length > 0);
-          const chosenModel = safeStemModel(
-            forcedModel || (modelSelect?.dataset.userSelected === "true"
-              ? modelSelect.value
-              : (hasExistingTrackStems ? (t.stemModel || modelSelect?.value || "fast_preview") : (modelSelect?.value || "fast_preview")))
-          );
+          const chosenModel = safeStemModel(forcedModel || modelSelect?.value || t.stemModel || "htdemucs_6s");
           const chosenMeta = getSeparationModelMeta(chosenModel);
           const targetRate = t.clips[0]?.sampleRate || project.sampleRate;
           const knownDurationSec = t.clips[0]?.channels?.[0]?.length ? t.clips[0].channels[0].length / targetRate : 0;
@@ -1944,6 +2071,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
             t.stemLabels = { ...separated.stemLabels };
             t.stemManifest = separated.manifest || null;
             delete t.pendingSeparationJob;
+            delete t.stemLaneKeys;
 
             sourceCache.set(t.sourceId, {
               ...(sourceCache.get(t.sourceId) || {}),
@@ -1961,6 +2089,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               const display = mixSelectedStems(clip.channels, clip.stems, t.enabledStems);
               clip.peaks = computePeaks(display, 360);
             }
+            if (separated.stemModel !== "fast_preview") rebuildStemTimelineTracks([], t);
             if (cached) {
               setTrackSeparationState(t.sourceId, {
                 state: PROCESSING_STATES.COMPLETED,
@@ -1973,6 +2102,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
             const isApproximatePreview = separated.stemModel === "fast_preview";
             const completedLabel = isApproximatePreview ? "Quick Preview · approximate" : chosenMeta.shortLabel;
             edited((isApproximatePreview ? "Approximate preview stems are ready for " : "AI stems are ready for ") + t.name + ".");
+            if (!isApproximatePreview) edited(`${t.name} separated into ${Object.keys(fullStems).length} independent timeline lanes.`);
             await persistNow();
             status(
               (cached ? "Restored saved " : "Created ") + Object.keys(fullStems).length + " " + completedLabel +
@@ -2002,7 +2132,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         const actionRow = document.createElement("div");
         actionRow.className = "as-stem-actions-row";
         const modelSelect = $(".as-separation-model");
-        const selectedUiModel = safeStemModel(modelSelect?.value || t.stemModel || "scnet");
+        const selectedUiModel = safeStemModel(modelSelect?.value || t.stemModel || "htdemucs_6s");
         const selectedMeta = getSeparationModelMeta(selectedUiModel);
 
         if (isWorkingState && activeSeparationAbort.has(t.sourceId)) {
@@ -2079,7 +2209,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           history.commit();
           if (t.sourceId) excluded.add(t.sourceId);
           project.removeTrack(t.id);
-          if (selectedClip?.trackId === t.id) {
+          if (selectedClip && !project.tracks.some((tr) => tr.id === selectedClip.trackId && tr.clips.some((clip) => clip.id === selectedClip.clipId))) {
             const firstT = project.tracks.find((tr) => tr.clips.length);
             selectedClip = firstT ? { trackId: firstT.id, clipId: firstT.clips[0].id } : null;
           }
@@ -2132,7 +2262,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
     if (!rows.length) {
       const empty = document.createElement("div"); empty.className = "as-empty";
-      empty.innerHTML = '<div><div class="as-empty-icon"><i class="fa-solid fa-music"></i></div><h3>Ready for multi-song remixing</h3><p>Add up to 5 songs (auto-split into Lead, Backing, Guitar/Keys, Bass &amp; Drums) or record live vocals straight onto the timeline.</p><div class="as-empty-actions"><button type="button" class="as-btn as-btn-primary as-empty-add"><i class="fa-solid fa-plus"></i> Import first song</button><button type="button" class="as-btn as-btn-record as-empty-rec"><i class="fa-solid fa-microphone"></i> Record voice</button></div></div>';
+      empty.innerHTML = '<div><div class="as-empty-icon"><i class="fa-solid fa-music"></i></div><h3>Ready for multi-song remixing</h3><p>Add up to 5 songs, split them into editable vocal and instrument lanes, or record live vocals straight onto the timeline.</p><div class="as-empty-actions"><button type="button" class="as-btn as-btn-primary as-empty-add"><i class="fa-solid fa-plus"></i> Import first song</button><button type="button" class="as-btn as-btn-record as-empty-rec"><i class="fa-solid fa-microphone"></i> Record voice</button></div></div>';
       $(".as-track-rows").replaceChildren(empty);
       $(".as-empty-add")?.addEventListener("click", () => $(".as-file-input").click());
       $(".as-empty-rec")?.addEventListener("click", () => toggleMicRecord());
@@ -2198,7 +2328,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     const track = project.addTrack(file.name.replace(/\.[^.]+$/, ""), { role });
     track.sourceId = id || "";
     const clip = project.addClip(track, { channels, sampleRate: buffer.sampleRate, delay: role === "recording" ? offset : 0 });
-    const uiModel = safeStemModel($(".as-separation-model")?.value || "scnet");
+    const uiModel = safeStemModel($(".as-separation-model")?.value || "htdemucs_6s");
     const preferredModel = stemModel ? safeStemModel(stemModel) : uiModel;
     track.stemModel = preferredModel;
     if (stemLabels) track.stemLabels = { ...stemLabels };
@@ -2375,7 +2505,9 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     }
     renderMissingBanner(missingList);
     restoreFromSession(previous);
-    const restoredTrackWithModel = project.tracks.find((tr) => tr.role !== "recording" && tr.stemModel && tr.clips?.[0]?.stems);
+    rebuildStemTimelineTracks(previous?.tracks || []);
+    const restoredTrackWithModel = project.tracks.find((tr) => tr.role === "song" && tr.stemModel === "htdemucs_6s" && tr.clips?.[0]?.stems)
+      || project.tracks.find((tr) => tr.role === "song" && tr.stemModel && tr.stemModel !== "fast_preview" && tr.clips?.[0]?.stems);
     if (restoredTrackWithModel && $(".as-separation-model") && $(".as-separation-model").dataset.userSelected !== "true") {
       $(".as-separation-model").value = safeStemModel(restoredTrackWithModel.stemModel);
     }
@@ -2438,9 +2570,11 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     if (missingList.length) renderMissingBanner(missingList);
     if (wsSession.audioStudio) {
       restoreFromSession(wsSession.audioStudio);
+      rebuildStemTimelineTracks(wsSession.audioStudio.tracks || []);
       project.tracks.forEach(refreshTrackWaveforms);
       redrawTimeline();
       applyScrollRestored(wsSession.audioStudio.timelineScrollLeft || 0);
+      await persistNow();
     }
   };
 
@@ -2928,7 +3062,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           if (!pair || !pair[0]) continue;
           const wav = encodeWav(pair, project.sampleRate);
           const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
-          const a = Object.assign(document.createElement("a"), { href: url, download: `${t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${stemKey}.wav` });
+          const stemName = String(t.stemLabels?.[stemKey] || STEM_META[stemKey]?.label || stemKey).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+          const a = Object.assign(document.createElement("a"), { href: url, download: `${t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${stemName}.wav` });
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 10000);
           count++;
