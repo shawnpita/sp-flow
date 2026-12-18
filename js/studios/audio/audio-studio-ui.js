@@ -1404,6 +1404,11 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         ]));
         clip.peaks = computePeaks(mixSelectedStems(clip.channels, clip.stems, track.enabledStems), 360);
       }
+      if (track.stemSourceReference) {
+        track.mute = true;
+        track.solo = false;
+      }
+      if (separated.stemModel !== "fast_preview") rebuildStemTimelineTracks([], track);
       await persistNow();
       redrawTimeline();
       status(`Resumed & restored ${Object.keys(separated.stems).length} Studio Quality stems for ${track.name}.`, "good");
@@ -1779,7 +1784,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         child.enabledStems = createDefaultStemMask(false);
         child.enabledStems[key] = true;
 
-        const savedClips = Array.isArray(saved?.clips) && saved.clips.length ? saved.clips : null;
+        const savedClips = saved && Array.isArray(saved.clips) ? saved.clips : null;
         const sourcePair = sourceAsset?.stems?.[key];
         const sourceRate = Number(sourceAsset?.sampleRate) || parent.clips[0]?.sampleRate || project.sampleRate;
         if (savedClips && sourcePair?.[0]?.length) {
@@ -1805,7 +1810,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               label: clipMeta.label || child.name,
             });
           }
-        } else {
+        } else if (!saved) {
           for (const sourceClip of parent.clips) {
             const pair = sourceClip.stems?.[key];
             if (!pair?.[0]?.length) continue;
@@ -2089,7 +2094,13 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               const display = mixSelectedStems(clip.channels, clip.stems, t.enabledStems);
               clip.peaks = computePeaks(display, 360);
             }
-            if (separated.stemModel !== "fast_preview") rebuildStemTimelineTracks([], t);
+            if (separated.stemModel !== "fast_preview") {
+              if (t.stemSourceReference) {
+                t.mute = true;
+                t.solo = false;
+              }
+              rebuildStemTimelineTracks([], t);
+            }
             if (cached) {
               setTrackSeparationState(t.sourceId, {
                 state: PROCESSING_STATES.COMPLETED,
