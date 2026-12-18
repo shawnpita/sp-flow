@@ -376,7 +376,7 @@ export function mountWorkspaceToolStack({
               ? `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-load-item><i class="fa-solid fa-download"></i> Load formats</button>`
               : `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-convert="${item.id}" ${!item.format || running ? "disabled" : ""}><i class="fa-solid fa-play"></i> Convert</button>`
             : "";
-          const formatRow = ["image", "audio", "video"].includes(item.kind) && item.status === "queued"
+          const formatRow = ["image", "audio", "video"].includes(item.kind) && ["queued", "failed", "cancelled"].includes(item.status)
             ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px"><div style="display:grid;gap:5px;min-width:0"><label class="pg-mini-label" for="cv-format-${item.id}">Convert ${item.kind} to</label><select class="pg-input" style="width:100%;min-width:0" id="cv-format-${item.id}" data-cv-format="${item.id}" aria-label="Choose output format for ${esc(item.name)}" ${!availableFormats.length ? "disabled" : ""}>${formats}</select><small class="pg-muted">Current format: ${esc(String(item.sourceFormat || "unknown").toUpperCase())}. Same-format output is excluded.</small></div>${convertAction}</div>`
             : "";
           return `<div class="pg-card" style="padding:11px;margin-bottom:8px;display:grid;gap:8px">
@@ -469,7 +469,7 @@ export function mountWorkspaceToolStack({
         const select = event.target.closest?.("[data-cv-format]");
         if (!select) return;
         const item = queue.find((entry) => entry.id === Number(select.dataset.cvFormat));
-        if (item && item.status === "queued") {
+        if (item && ["queued", "failed", "cancelled"].includes(item.status)) {
           item.format = select.value;
           statusEl.textContent = item.format ? `${item.name} is set to ${item.format.toUpperCase()}.` : "Choose an output format for each file.";
           renderQueue();
