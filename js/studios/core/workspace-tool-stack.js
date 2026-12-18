@@ -393,7 +393,7 @@ export function mountWorkspaceToolStack({
           if (item.kind === "image" && item.status === "unsupported" && formats.length) {
             item.status = "queued";
             item.error = "";
-            item.format = formats.find((format) => format.value === "webp")?.value || formats[0].value;
+            item.format = "";
           }
         });
         renderQueue();
