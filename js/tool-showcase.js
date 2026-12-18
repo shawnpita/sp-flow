@@ -4,7 +4,7 @@ import { isProjectRequiredRoute } from "./studios/core/session-state.js";
 
 export const PREVIEW_PRESETS = [
   { id: "flow-assistant", label: "Flow AI Conversation & Research Workspace", heroStripType: "nodes", summary: "Connected conversation, AI modes, research and code workspaces" },
-  { id: "media-converter", label: "Local-First Media Conversion Pipeline", heroStripType: "spectrum", summary: "Browser-based image, audio and video conversion roadmap" },
+  { id: "media-converter", label: "Local-First Media Conversion Pipeline", heroStripType: "spectrum", summary: "Browser-based image and supported-audio conversion, with video planned next" },
   { id: "audio-daw", label: "Multitrack Waveform DAW", heroStripType: "waveform", summary: "Animated multi-track audio lanes with sweeping playhead" },
   { id: "synth-keys", label: "Synth Keyboard & Step Grid", heroStripType: "waveform", summary: "Illuminated synth keys, harmonic scope, and live step pads" },
   { id: "spatial-3d", label: "3D Viewport & Mesh Gizmo", heroStripType: "mesh", summary: "Rotating 3D wireframe lattice, material orbs, and pass timeline" },
@@ -485,13 +485,13 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
   const domainMap = {
     "media-converter": {
       headline: name,
-      lede: baseDesc || "A local-first media converter planned for SP-Flow. Conversion is designed to run in the browser, without uploading media to SP-Flow servers or third-party conversion APIs. Capabilities will ship in three tested stages.",
+      lede: baseDesc || "Convert images and browser-supported audio locally in SP-Flow. Image conversion and WAV export are active in Stage 1; video conversion remains a Stage 2 browser-Worker feature. Media is not uploaded to SP-Flow servers or external conversion APIs.",
       ctaLabel: "Create Project",
       featuresHeading: "A media conversion pipeline that stays on your device.",
       featuresSub: "The rollout prioritizes reliable browser-native conversion first, then expands formats and file sizes without adding conversion traffic to the server.",
       features: [
-        { icon: "palette", title: "Stage 1 · Core Converter", desc: "Start with Canvas-based image conversion, supported Web Audio decoding, WAV export, project entry and a clear conversion queue.", badge: "STAGE 1" },
-        { icon: "waves", title: "Stage 2 · Media Expansion", desc: "Add FFmpeg.wasm in Web Workers for broader audio codecs, video conversion, quality controls, batch jobs and cancellation.", badge: "STAGE 2" },
+        { icon: "palette", title: "Stage 1 · Active Core Converter", desc: "Convert images with a background Canvas Worker and browser-supported audio to 16-bit PCM WAV. Queue files from the project or device, then save and download results locally.", badge: "ACTIVE" },
+        { icon: "waves", title: "Stage 2 · Video & Codec Expansion", desc: "Add FFmpeg.wasm in Web Workers for video conversion and broader codec coverage, with quality controls, batch jobs and cancellation.", badge: "PLANNED" },
         { icon: "layers", title: "Stage 3 · Advanced Conversion", desc: "Tune dedicated browser workers for larger video jobs, extend verified format coverage and add local conversion history.", badge: "STAGE 3" },
         { icon: "cloud", title: "No Conversion-Service Uploads", desc: "Media is processed locally in the browser by default. No per-file conversion API calls, server-side media jobs or Supabase media uploads are part of this design.", badge: "LOCAL ONLY" },
         { icon: "sliders", title: "Honest Format & Quality Controls", desc: "Only show output formats supported by the active browser engine. Preserve quality and metadata where the selected format and encoder allow it.", badge: "VERIFIED" },
@@ -503,8 +503,8 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
       previewItems: ["Image · Canvas engine", "Audio · Web Audio / WAV", "Video · FFmpeg.wasm", "Export · local download"],
       workflowHeading: "Three development stages, one local-first workflow.",
       workflow: [
-        { title: "Stage 1 · Core Converter", desc: "Register the tool, connect it to Projects, build the upload interface and queue, add Canvas image conversion, supported Web Audio decoding and WAV export." },
-        { title: "Stage 2 · Media Expansion", desc: "Introduce FFmpeg.wasm in a Worker for broader audio conversion and video formats, with quality settings, batch processing and cancellation." },
+        { title: "Stage 1 · Convert locally", desc: "Add images or audio from the device or existing project files. Convert images to an output format supported by the browser, or decode supported audio into WAV, then save the result to local project storage or download it." },
+        { title: "Stage 2 · Add video conversion", desc: "Introduce FFmpeg.wasm in a browser Worker for video conversion and additional audio codecs, with quality settings, batch processing and cancellation." },
         { title: "Stage 3 · Advanced Conversion", desc: "Optimize larger video jobs with dedicated browser workers, extend tested format coverage and add conversion history without requiring a media-processing server." },
         { title: "Choose, convert and download", desc: "Select a source file, choose an output format that the active engine actually supports, process it locally, verify the result and download it." }
       ],
