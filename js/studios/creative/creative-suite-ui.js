@@ -334,6 +334,7 @@ export function mountCreativeSuite(host, options = {}) {
     if (imageWidth) maskContext.clearRect(0, 0, imageWidth, imageHeight);
     selection = null;
     lassoPoints = [];
+    hideInlineTextEditor();
     render();
     q("[data-cs-mask-state]").textContent = "NO MASK";
   }
@@ -793,6 +794,45 @@ export function mountCreativeSuite(host, options = {}) {
     setStatus(tool === "brush" ? "Paint over the object to mark the removal area." : tool === "lasso" ? "Trace around the subject to create a freehand selection." : tool === "rect" || tool === "text" ? "Drag to select an area on the image." : "Ready.");
   }
 
+  function hideInlineTextEditor() {
+    canvasHost.querySelector("[data-cs-inline-editor]")?.remove();
+  }
+
+  function showInlineTextEditor(bounds) {
+    hideInlineTextEditor();
+    if (!bounds || !imageWidth || !imageHeight) return;
+    const renderedWidth = canvasHost.clientWidth || imageWidth;
+    const renderedHeight = canvasHost.clientHeight || imageHeight;
+    const width = Math.min(320, Math.max(180, renderedWidth - 16));
+    const left = clamp(bounds.x / imageWidth * renderedWidth, 6, Math.max(6, renderedWidth - width - 6));
+    const topOfSelection = bounds.y / imageHeight * renderedHeight;
+    const selectionBottom = (bounds.y + bounds.height) / imageHeight * renderedHeight;
+    const top = topOfSelection > 78 ? topOfSelection - 72 : Math.min(renderedHeight - 48, selectionBottom + 8);
+    const editor = document.createElement("div");
+    editor.className = "cs-inline-editor";
+    editor.dataset.csInlineEditor = "";
+    editor.style.left = left + "px";
+    editor.style.top = clamp(top, 5, Math.max(5, renderedHeight - 48)) + "px";
+    editor.style.width = width + "px";
+    const input = document.createElement("textarea");
+    input.placeholder = "Type replacement text…";
+    input.setAttribute("aria-label", "Replacement text for selected image area");
+    input.value = q("[data-cs-text-input]").value || "";
+    const replace = document.createElement("button");
+    replace.type = "button";
+    replace.textContent = "Replace";
+    replace.addEventListener("click", () => {
+      q("[data-cs-text-input]").value = input.value;
+      replaceText();
+    });
+    input.addEventListener("input", () => {
+      q("[data-cs-text-input]").value = input.value;
+    });
+    editor.append(input, replace);
+    canvasHost.appendChild(editor);
+    input.focus();
+  }
+
   function updateTextLayerFromControls() {
     const layer = selectedTextLayer();
     if (!layer) return;
@@ -935,7 +975,10 @@ export function mountCreativeSuite(host, options = {}) {
     }
     if ((activeTool === "rect" || activeTool === "text" || activeTool === "lasso") && selection?.width > 1 && selection?.height > 1) {
       q("[data-cs-mask-state]").textContent = "SELECTION";
-      if (activeTool === "text") q("[data-cs-text-panel]").classList.remove("hidden");
+      if (activeTool === "text") {
+        q("[data-cs-text-panel]").classList.remove("hidden");
+        showInlineTextEditor(selection);
+      }
     }
     lassoPoints = [];
     render();
