@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseFFmpegEncoders, buildFFmpegArgs } from "../js/studios/converter/ffmpeg-runtime.js";
-import { getAlternativeOutputFormats } from "../js/studios/converter/converter-engine.js";
+import { getAlternativeOutputFormats, getSupportedImageOutputFormats } from "../js/studios/converter/converter-engine.js";
 
 test("Stage 2 detects only the encoders reported by the active FFmpeg build", () => {
   const detected = parseFFmpegEncoders([
@@ -87,5 +87,22 @@ test("Converter output choices exclude the detected source format and aliases", 
       { value: "mp4" }, { value: "webm" },
     ]).map((entry) => entry.value),
     ["webm"],
+  );
+});
+
+
+test("Converter exposes broad local image output formats independent of native Canvas encoders", async () => {
+  const formats = await getSupportedImageOutputFormats();
+  assert.deepEqual(formats.map((entry) => entry.value), [
+    "jpg", "png", "webp", "avif", "jxl", "tiff", "bmp", "gif", "qoi", "ico",
+  ]);
+  assert.ok(formats.every((entry) => entry.mime && entry.label));
+  assert.deepEqual(
+    getAlternativeOutputFormats("image", "png", formats).map((entry) => entry.value),
+    ["jpg", "webp", "avif", "jxl", "tiff", "bmp", "gif", "qoi", "ico"],
+  );
+  assert.deepEqual(
+    getAlternativeOutputFormats("image", "tif", formats).map((entry) => entry.value),
+    ["jpg", "png", "webp", "avif", "jxl", "bmp", "gif", "qoi", "ico"],
   );
 });
