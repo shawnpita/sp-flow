@@ -339,7 +339,7 @@ export function mountWorkspaceToolStack({
         if (!fileId) { onToast("Choose a project file first.", "info"); return; }
         const record = await getProjectFileRecord(fileId);
         if (!record?.blob) { onToast("That project file is no longer available in local storage.", "error"); return; }
-        try { await addQueueItem(record.blob, { id: fileId, name: record.name }); onToast("Added to the Converter queue."); }
+        try { const source = record.blob instanceof File ? record.blob : new File([record.blob], record.name || "project-file", { type: record.type || record.blob.type || "application/octet-stream" }); await addQueueItem(source, { id: fileId, name: record.name }); onToast("Added to the Converter queue."); }
         catch (error) { onToast(error.message || "Could not identify this file.", "error"); }
       });
       body.querySelector("[data-cv-upload]").addEventListener("change", async (event) => {
@@ -352,7 +352,8 @@ export function mountWorkspaceToolStack({
             const meta = updated?.files?.[updated.files.length - 1];
             if (!meta) throw new Error("Could not add the original file to this project.");
             const record = await getProjectFileRecord(meta.id);
-            await addQueueItem(record?.blob || file, meta);
+            const source = record?.blob instanceof File ? record.blob : new File([record?.blob || file], meta.name || file.name, { type: meta.type || file.type || "application/octet-stream" });
+            await addQueueItem(source, meta);
             refreshExistingSelect(meta.id);
           } catch (error) {
             onToast(`${file.name}: ${error.message || "Could not add this file."}`, "error");
@@ -428,6 +429,7 @@ export function mountWorkspaceToolStack({
               item.note = [result.note, result.width ? `${result.width} × ${result.height}` : "", result.sampleRate ? `${result.sampleRate} Hz · ${result.channels} channel(s)` : ""].filter(Boolean).join(" · ");
               downloadUrls.add(item.outputUrl);
               recordSlotOutput(idx, meta);
+              refreshExistingSelect(meta.id);
               if (typeof onFilesUpdated === "function") onFilesUpdated(getProjFiles());
               statusEl.textContent = `Saved ${result.file.name} to local project files.`;
             } catch (error) {
