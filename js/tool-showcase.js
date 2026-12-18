@@ -4,6 +4,7 @@ import { isProjectRequiredRoute } from "./studios/core/session-state.js";
 
 export const PREVIEW_PRESETS = [
   { id: "flow-assistant", label: "Flow AI Conversation & Research Workspace", heroStripType: "nodes", summary: "Connected conversation, AI modes, research and code workspaces" },
+  { id: "media-converter", label: "Local-First Media Conversion Pipeline", heroStripType: "spectrum", summary: "Browser-based image, audio and video conversion roadmap" },
   { id: "audio-daw", label: "Multitrack Waveform DAW", heroStripType: "waveform", summary: "Animated multi-track audio lanes with sweeping playhead" },
   { id: "synth-keys", label: "Synth Keyboard & Step Grid", heroStripType: "waveform", summary: "Illuminated synth keys, harmonic scope, and live step pads" },
   { id: "spatial-3d", label: "3D Viewport & Mesh Gizmo", heroStripType: "mesh", summary: "Rotating 3D wireframe lattice, material orbs, and pass timeline" },
@@ -428,6 +429,7 @@ const PRESET_TO_STRIP = {
   "cloud-pipeline": "nodes",
   "code-workbench": "telemetry",
   "flow-assistant": "nodes",
+  "media-converter": "spectrum",
 };
 
 function detectPresetForTool(tool = {}) {
@@ -437,6 +439,7 @@ function detectPresetForTool(tool = {}) {
   const cats = (Array.isArray(tool.categories) ? tool.categories : []).map((c) => String(c).toUpperCase());
   const acc = String(tool.acceptedFiles || "").toLowerCase();
 
+  if (/(converter|transcod|format)/.test(name) || id === "sp-converter") return "media-converter";
   if (/(synth|piano|keys|midi|organ|pad)/.test(name)) return "synth-keys";
   if (/(audio|sound|remix|mix|beat|daw|fl|stem|vocal|track|podcast)/.test(name)) return "audio-daw";
   if (/(physics|sim|chem|science|lab|math|orbit|particle|calc)/.test(name)) return "physics-sim";
@@ -480,6 +483,38 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
   const baseDesc = String(tool.description || "").trim();
 
   const domainMap = {
+    "media-converter": {
+      headline: name,
+      lede: baseDesc || "A local-first media converter planned for SP-Flow. Conversion is designed to run in the browser, without uploading media to SP-Flow servers or third-party conversion APIs. Capabilities will ship in three tested stages.",
+      ctaLabel: "Create Project",
+      featuresHeading: "A media conversion pipeline that stays on your device.",
+      featuresSub: "The rollout prioritizes reliable browser-native conversion first, then expands formats and file sizes without adding conversion traffic to the server.",
+      features: [
+        { icon: "palette", title: "Stage 1 · Core Converter", desc: "Start with Canvas-based image conversion, supported Web Audio decoding, WAV export, project entry and a clear conversion queue.", badge: "STAGE 1" },
+        { icon: "waves", title: "Stage 2 · Media Expansion", desc: "Add FFmpeg.wasm in Web Workers for broader audio codecs, video conversion, quality controls, batch jobs and cancellation.", badge: "STAGE 2" },
+        { icon: "layers", title: "Stage 3 · Advanced Conversion", desc: "Tune dedicated browser workers for larger video jobs, extend verified format coverage and add local conversion history.", badge: "STAGE 3" },
+        { icon: "cloud", title: "No Conversion-Service Uploads", desc: "Media is processed locally in the browser by default. No per-file conversion API calls, server-side media jobs or Supabase media uploads are part of this design.", badge: "LOCAL ONLY" },
+        { icon: "sliders", title: "Honest Format & Quality Controls", desc: "Only show output formats supported by the active browser engine. Preserve quality and metadata where the selected format and encoder allow it.", badge: "VERIFIED" },
+        { icon: "export", title: "Batch Queue & Export", desc: "Queue multiple files, track each job, cancel supported tasks and download verified outputs without sending conversion work to the backend.", badge: "BATCH" }
+      ],
+      previewTitle: "One queue for image, audio and video formats.",
+      previewSubtitle: "Concept preview of the planned Converter interface. The rows illustrate how local jobs and staged engine support will be presented; they are not live conversions.",
+      previewSessionTitle: "converter — local_media_queue",
+      previewItems: ["Image · Canvas engine", "Audio · Web Audio / WAV", "Video · FFmpeg.wasm", "Export · local download"],
+      workflowHeading: "Three development stages, one local-first workflow.",
+      workflow: [
+        { title: "Stage 1 · Core Converter", desc: "Register the tool, connect it to Projects, build the upload interface and queue, add Canvas image conversion, supported Web Audio decoding and WAV export." },
+        { title: "Stage 2 · Media Expansion", desc: "Introduce FFmpeg.wasm in a Worker for broader audio conversion and video formats, with quality settings, batch processing and cancellation." },
+        { title: "Stage 3 · Advanced Conversion", desc: "Optimize larger video jobs with dedicated browser workers, extend tested format coverage and add conversion history without requiring a media-processing server." },
+        { title: "Choose, convert and download", desc: "Select a source file, choose an output format that the active engine actually supports, process it locally, verify the result and download it." }
+      ],
+      stats: [
+        { value: "3", label: "Planned delivery stages" },
+        { value: "0", label: "Conversion API uploads" },
+        { value: "Local", label: "Browser-first processing" },
+        { value: "Batch", label: "Multi-file queue in Stage 2" }
+      ],
+    },
     "flow-assistant": {
       headline: name,
       lede: baseDesc || "A conversational AI workspace inside SP-Flow for research, coding, creative planning and project-aware help.",
@@ -783,6 +818,8 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
     ctaLabel: chosen.ctaLabel,
     metaBadges: preset === "flow-assistant"
       ? ["AI inside SP-Flow", "Web research · Code · Planning", "Files + up to 5 connected chats"]
+      : preset === "media-converter"
+        ? ["Browser-first processing", "No conversion API uploads", "Three-stage rollout"]
       : [
           "Ready in your browser",
           `${cats.join(" · ") || "Studio"} workspace`,
@@ -799,7 +836,7 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
     featuresHeading: chosen.featuresHeading,
     featuresSub: chosen.featuresSub,
     features: chosen.features,
-    previewEyebrow: preset === "flow-assistant" ? "Inside Flow" : "Inside the tool",
+    previewEyebrow: preset === "flow-assistant" ? "Inside Flow" : preset === "media-converter" ? "Pipeline concept" : "Inside the tool",
     previewTitle: chosen.previewTitle,
     previewSubtitle: chosen.previewSubtitle,
     previewSessionTitle: chosen.previewSessionTitle,
@@ -807,10 +844,12 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
     workflowHeading: chosen.workflowHeading,
     workflow: chosen.workflow,
     stats: chosen.stats,
-    finalTitle: preset === "flow-assistant" ? "Have a chat with Flow." : `Ready to open ${name}?`,
+    finalTitle: preset === "flow-assistant" ? "Have a chat with Flow." : preset === "media-converter" ? "Conversion without a conversion server." : `Ready to open ${name}?`,
     finalSubtitle: preset === "flow-assistant"
       ? "Bring a question, a half-formed idea or a real project task. Flow gives you one place to think, research and build."
-      : `Launch ${name} inside your workspace, stage your files, and keep everything organized.`,
+      : preset === "media-converter"
+        ? "The Converter roadmap keeps media processing on the device. A local download is the default, and cloud saving is separate and optional if introduced later."
+        : `Launch ${name} inside your workspace, stage your files, and keep everything organized.`,
   };
 }
 
