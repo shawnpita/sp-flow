@@ -37,11 +37,13 @@ export function mountCreativeSuite(host, options = {}) {
   let baseCanvas = document.createElement("canvas");
   let displayCanvas = null;
   let overlayCanvas = null;
-  let objectUrl = "";
+  const maskTintCanvas = document.createElement("canvas");
+  const maskTintContext = maskTintCanvas.getContext("2d");
   let historyLimit = Number(navigator.deviceMemory || 8) <= 4 ? 2 : 4;
 
   const style = document.createElement("style");
   style.textContent = [
+    ".cs-project-files{max-width:150px;min-width:0;border:1px solid rgba(255,255,255,.13);border-radius:8px;background:#111824;color:#e9edf7;padding:6px 8px;font-size:10px;outline:none}",
     ".cs-editor{--cs-bg:#10131b;--cs-panel:#171c27;--cs-panel-2:#1d2431;--cs-line:rgba(255,255,255,.09);--cs-text:#eff3fa;--cs-muted:#9aa6b8;--cs-accent:#9d8cff;display:grid;grid-template-columns:54px minmax(0,1fr) 286px;min-height:740px;height:min(960px,calc(100vh - 175px));max-height:1050px;background:var(--cs-bg);border:1px solid rgba(148,163,184,.2);border-radius:20px;overflow:hidden;color:var(--cs-text);box-shadow:0 18px 55px rgba(15,23,42,.17);font-family:inherit}",
     ".cs-editor *{box-sizing:border-box}.cs-editor button,.cs-editor input,.cs-editor select,.cs-editor textarea{font:inherit}.cs-toolbar{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 6px;background:#121722;border-right:1px solid var(--cs-line)}",
     ".cs-tool{width:40px;height:40px;display:grid;place-items:center;border:1px solid transparent;border-radius:11px;background:transparent;color:#acb8ca;cursor:pointer;transition:.16s}.cs-tool:hover{background:rgba(255,255,255,.08);color:white}.cs-tool.is-active{color:#fff;background:rgba(157,140,255,.2);border-color:rgba(157,140,255,.5);box-shadow:0 0 18px rgba(157,140,255,.13)}.cs-tool i{font-size:15px}.cs-tool-sep{width:26px;height:1px;background:var(--cs-line);margin:3px 0}",
@@ -182,8 +184,10 @@ export function mountCreativeSuite(host, options = {}) {
 
   function filterString() {
     const a = currentAdjustments;
-    const warmth = Math.abs(Number(a.warmth) || 0) / 100;
-    const hue = Number(a.hue) || 0;
+    const rawWarmth = Number(a.warmth) || 0;
+    const warmth = Math.max(0, rawWarmth) / 100;
+    const coolShift = rawWarmth < 0 ? Math.abs(rawWarmth) * .28 : 0;
+    const hue = (Number(a.hue) || 0) + coolShift;
     return "brightness(" + (Number(a.brightness) || 100) + "%) contrast(" + (Number(a.contrast) || 100) + "%) saturate(" + (Number(a.saturation) || 100) + "%) sepia(" + warmth + ") hue-rotate(" + hue + "deg)";
   }
 
@@ -219,15 +223,15 @@ export function mountCreativeSuite(host, options = {}) {
     displayContext.restore();
     textLayers.forEach((layer) => drawTextLayer(displayContext, layer));
     overlayContext.clearRect(0, 0, imageWidth, imageHeight);
-    const tint = document.createElement("canvas");
-    tint.width = imageWidth;
-    tint.height = imageHeight;
-    const tintContext = tint.getContext("2d");
-    tintContext.drawImage(maskCanvas, 0, 0);
-    tintContext.globalCompositeOperation = "source-in";
-    tintContext.fillStyle = "rgba(255,75,105,.48)";
-    tintContext.fillRect(0, 0, imageWidth, imageHeight);
-    overlayContext.drawImage(tint, 0, 0);
+    maskTintCanvas.width = imageWidth;
+    maskTintCanvas.height = imageHeight;
+    maskTintContext.clearRect(0, 0, imageWidth, imageHeight);
+    maskTintContext.drawImage(maskCanvas, 0, 0);
+    maskTintContext.globalCompositeOperation = "source-in";
+    maskTintContext.fillStyle = "rgba(255,75,105,.48)";
+    maskTintContext.fillRect(0, 0, imageWidth, imageHeight);
+    maskTintContext.globalCompositeOperation = "source-over";
+    overlayContext.drawImage(maskTintCanvas, 0, 0);
     if (selection) {
       overlayContext.save();
       overlayContext.fillStyle = "rgba(157,140,255,.08)";
@@ -382,7 +386,7 @@ export function mountCreativeSuite(host, options = {}) {
       const scale = Math.min(1, Math.sqrt(maxPixels / (bitmap.width * bitmap.height)), 8192 / bitmap.width, 8192 / bitmap.height);
       imageWidth = Math.max(1, Math.round(bitmap.width * scale));
       imageHeight = Math.max(1, Math.round(bitmap.height * scale));
-      [baseCanvas, maskCanvas, displayCanvas, overlayCanvas].forEach((canvas) => { canvas.width = imageWidth; canvas.height = imageHeight; });
+      [baseCanvas, maskCanvas, displayCanvas, overlayCanvas, maskTintCanvas].forEach((canvas) => { canvas.width = imageWidth; canvas.height = imageHeight; });
       baseCanvas.getContext("2d", { willReadFrequently: true }).drawImage(bitmap, 0, 0, imageWidth, imageHeight);
       bitmap.close?.();
       sourceName = String(name || "image").replace(/\.[^.]+$/, "");
@@ -487,7 +491,7 @@ export function mountCreativeSuite(host, options = {}) {
           image: image.data.buffer,
           mask: mask.data.buffer,
           radius: clamp(brushSize / 7, 2, 12),
-          method: method || "telea"
+          method: method || host.dataset.inpaintMethod || "telea"
         }, [image.data.buffer, mask.data.buffer]);
       } catch (error) {
         cvPending.delete(id);
@@ -511,7 +515,7 @@ export function mountCreativeSuite(host, options = {}) {
       baseContext.putImageData(new ImageData(pixels, imageWidth, imageHeight), 0, 0);
       resetMask();
       render();
-      setStatus("Area removed with local inpainting. Inspect the edge and repeat with a refined mask if needed.");
+      setStatus(result.warning || ("Area removed with " + (result.engine || "local inpainting") + ". Inspect the edge and refine the mask if needed."));
       persistLightState();
     } catch (error) {
       setStatus("Object removal failed: " + (error?.message || "worker unavailable"));
@@ -933,7 +937,6 @@ export function mountCreativeSuite(host, options = {}) {
       if (worker) worker.terminate();
       cvPending.forEach((pending) => pending.reject(new Error("Creative Suite closed.")));
       cvPending.clear();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
       style.remove();
     }
   };
