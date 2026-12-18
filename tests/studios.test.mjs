@@ -93,10 +93,40 @@ test("audio: tempo and pitch change independently", () => {
 test("project: stem lanes are editable tracks but do not consume the five-song limit", () => {
   const p = createProject({ sampleRate: SR });
   for (let i = 0; i < 5; i++) p.addTrack(`Song ${i + 1}`);
+  const source = p.tracks[0];
+  source.sourceId = "song-source-1";
+  source.stemLaneKeys = ["mainVoice"];
+  source.stemOriginalMute = false;
+  source.mute = true;
   const vocalLane = p.addTrack("Song 1 · Vocals", { role: "stem" });
+  vocalLane.stemSourceId = source.sourceId;
+  vocalLane.stemKey = "mainVoice";
   assert.equal(vocalLane.role, "stem");
   assert.equal(p.songCount(), 5);
   assert.throws(() => p.addTrack("Song 6"), /Maximum 5 songs/);
+  p.removeTrack(vocalLane.id);
+  assert.deepEqual(source.stemLaneKeys, []);
+  assert.equal(source.mute, false);
+  const nextLane = p.addTrack("Song 1 · Drums", { role: "stem" });
+  nextLane.stemSourceId = source.sourceId;
+  nextLane.stemKey = "drums";
+  p.removeTrack(source.id);
+  assert.equal(p.tracks.some((track) => track.role === "stem" && track.stemSourceId === source.sourceId), false);
+});
+
+test("project: sequence mode keeps a song's stem lanes synchronized", () => {
+  const p = createProject({ sampleRate: SR });
+  const source = p.addTrack("Source");
+  source.sourceId = "source-a";
+  const vocals = p.addTrack("Source · Vocals", { role: "stem" });
+  vocals.stemSourceId = source.sourceId;
+  p.addClip(source, { channels: [sine(440, 2)], sampleRate: SR });
+  p.addClip(vocals, { channels: [sine(220, 2)], sampleRate: SR });
+  const next = p.addTrack("Next song");
+  p.addClip(next, { channels: [sine(660, 2)], sampleRate: SR });
+  p.arrange("sequence", 0.5);
+  assert.equal(vocals.clips[0].start, source.clips[0].start);
+  assert.equal(next.clips[0].start, 1.5);
 });
 
 test("project: layered tracks sum, pan places a track, songs sequence with a crossfade", () => {
