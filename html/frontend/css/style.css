@@ -1020,3 +1020,9 @@ img.hmpg-img-ready,img.hmpg-img-failed { background-image:none !important;animat
 @media (prefers-reduced-motion:reduce) {
   .pg-page-skeleton-heading,.pg-page-skeleton-line,.pg-page-skeleton-card { animation:none !important; }
 }
+
+/* Remove the glass panel from the global top header. */
+.hmpg-header {
+  background:transparent !important; border:0 !important; box-shadow:none !important;
+  -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+}
