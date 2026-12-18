@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseFFmpegEncoders, buildFFmpegArgs } from "../js/studios/converter/ffmpeg-runtime.js";
+import { getAlternativeOutputFormats } from "../js/studios/converter/converter-engine.js";
 
 test("Stage 2 detects only the encoders reported by the active FFmpeg build", () => {
   const detected = parseFFmpegEncoders([
@@ -57,4 +58,34 @@ test("Stage 2 builds broader audio output commands and refuses unavailable codec
     format: "mp3",
     encoders: ["aac"],
   }), /not available/i);
+});
+
+
+test("Converter output choices exclude the detected source format and aliases", () => {
+  const imageOptions = [
+    { value: "png", label: "PNG" },
+    { value: "jpg", label: "JPG" },
+    { value: "webp", label: "WebP" },
+    { value: "avif", label: "AVIF" },
+  ];
+  assert.deepEqual(
+    getAlternativeOutputFormats("image", "jpeg", imageOptions).map((entry) => entry.value),
+    ["png", "webp", "avif"],
+  );
+  assert.deepEqual(
+    getAlternativeOutputFormats("image", "png", imageOptions).map((entry) => entry.value),
+    ["jpg", "webp", "avif"],
+  );
+  assert.deepEqual(
+    getAlternativeOutputFormats("audio", "oga", [
+      { value: "wav" }, { value: "ogg" }, { value: "opus" },
+    ]).map((entry) => entry.value),
+    ["wav", "opus"],
+  );
+  assert.deepEqual(
+    getAlternativeOutputFormats("video", "m4v", [
+      { value: "mp4" }, { value: "webm" },
+    ]).map((entry) => entry.value),
+    ["webm"],
+  );
 });
