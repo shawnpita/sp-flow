@@ -36,6 +36,8 @@ test("model metadata clearly separates Fast Local SCNet from Hosted Studio Quali
   assert.deepEqual(hostedStemNames("htdemucs_6s"), ["vocals", "drums", "bass", "other", "guitar", "piano"]);
 
   assert.equal(getSeparationModelMeta("htdemucs_6s").executionMode, "hosted");
+  assert.equal(getSeparationModelMeta("htdemucs_6s").runtime, "supabase-edge-self-hosted-demucs");
+  assert.equal(getSeparationModelMeta("htdemucs_ft").runtime, "supabase-edge-self-hosted-demucs");
   assert.equal(stemLabelsForModel("htdemucs_6s").piano, "Piano");
   assert.equal(stemKeyMap("htdemucs_6s").guitar, "backingVoice");
 });
@@ -153,6 +155,7 @@ test("benchmark entry calculates RTF accurately and distinguishes cold vs warm r
     error: "Transient network error while downloading vocals stem",
   });
   assert.equal(failedHosted.executionMode, "hosted");
+  assert.equal(failedHosted.executionProvider, "self-hosted-demucs");
   assert.equal(failedHosted.status, PROCESSING_STATES.RECOVERABLE_FAILURE);
   assert.equal(failedHosted.failureStage, PROCESSING_STATES.SAVING_STEMS);
 });

@@ -72,11 +72,11 @@ export const SEPARATION_MODELS = Object.freeze({
   }),
   htdemucs_ft: Object.freeze({
     id: "htdemucs_ft",
-    label: "Studio Quality · Demucs fine-tuned (4 stems · cloud)",
+    label: "Studio Quality · Demucs fine-tuned (4 stems · self-hosted worker)",
     shortLabel: "Studio Quality · Demucs Fine-Tuned",
     version: "demucs_htdemucs_ft",
     executionMode: "hosted",
-    runtime: "supabase-edge-replicate",
+    runtime: "supabase-edge-self-hosted-demucs",
     stems: Object.freeze(["vocals", "drums", "bass", "other"]),
     keyMap: Object.freeze({
       vocals: "mainVoice",
@@ -95,11 +95,11 @@ export const SEPARATION_MODELS = Object.freeze({
   }),
   htdemucs_6s: Object.freeze({
     id: "htdemucs_6s",
-    label: "Studio Quality · Demucs 6-stem (6 stems · cloud)",
+    label: "Studio Quality · Demucs 6-stem (6 stems · self-hosted worker)",
     shortLabel: "Studio Quality · Demucs 6-Stem",
     version: "demucs_htdemucs_6s",
     executionMode: "hosted",
-    runtime: "supabase-edge-replicate",
+    runtime: "supabase-edge-self-hosted-demucs",
     stems: Object.freeze(["vocals", "drums", "bass", "other", "guitar", "piano"]),
     keyMap: Object.freeze({
       vocals: "mainVoice",
@@ -375,7 +375,7 @@ export function createStemBenchmarkEntry({
     modelVersion: String(modelVersion || meta.version),
     executionMode: meta.executionMode,
     executionProvider: String(
-      executionProvider || (meta.executionMode === "hosted" ? "replicate-demucs" : "wasm")
+      executionProvider || (meta.executionMode === "hosted" ? "self-hosted-demucs" : "wasm")
     ),
     sourceId: String(sourceId || ""),
     fileName: String(fileName || ""),

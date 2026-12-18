@@ -2,6 +2,9 @@ const APP_ORIGIN = "https://shawnpita.github.io";
 const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const REPLICATE_API_TOKEN = Deno.env.get("REPLICATE_API_TOKEN") || "";
+const STEM_PROVIDER = (Deno.env.get("STEM_PROVIDER") || "self_hosted").trim().toLowerCase();
+const STEM_WORKER_URL = (Deno.env.get("STEM_WORKER_URL") || "").replace(/\/+$/, "");
+const STEM_WORKER_TOKEN = Deno.env.get("STEM_WORKER_TOKEN") || "";
 const DEFAULT_MODEL_VERSION = "ff5ad47d2685b27c0f820ee134c4394140804f08fa755cb20c846459faa4b337";
 // The six-source model has a different public Replicate schema from ryan5453/demucs.
 const SIX_STEM_MODEL_VERSION = "25a173108cff36ef9f80f854c162d01df9e6528be175794b81158fa03836d953";
@@ -218,6 +221,40 @@ async function replicatePrediction(predictionId: string) {
   return payload;
 }
 
+async function selfHostedWorkerRequest(path: string, init: RequestInit = {}) {
+  if (!STEM_WORKER_URL || !STEM_WORKER_TOKEN) {
+    throw new Error("Self-hosted Demucs is not connected yet. Deploy the SP-Flow Demucs worker, then set STEM_WORKER_URL and STEM_WORKER_TOKEN in Supabase Edge Function secrets.");
+  }
+  const base = new URL(STEM_WORKER_URL);
+  if (base.protocol !== "https:") throw new Error("STEM_WORKER_URL must use HTTPS.");
+  const headers = new Headers(init.headers || {});
+  headers.set("Authorization", "Bearer " + STEM_WORKER_TOKEN);
+  return await fetch(STEM_WORKER_URL + path, { ...init, headers });
+}
+
+async function selfHostedWorkerJson(response: Response) {
+  const raw = await response.text();
+  let payload: Record<string, unknown> = {};
+  try { payload = row(JSON.parse(raw)); } catch { payload = {}; }
+  if (!response.ok) throw new Error(clean(payload.detail || payload.error || raw || "The self-hosted Demucs worker rejected the request.", 500) + " (HTTP " + response.status + ")");
+  return payload;
+}
+
+async function startSelfHostedJob(signedUrl: string, sourceName: string, model: string) {
+  const response = await selfHostedWorkerRequest("/v1/jobs", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source_url: signedUrl, source_name: sourceName, model }),
+  });
+  const payload = await selfHostedWorkerJson(response);
+  const id = clean(payload.id || payload.job_id, 100);
+  if (!id) throw new Error("The self-hosted Demucs worker did not return a job ID.");
+  return { id, status: clean(payload.status || "queued", 30), progress: Number(payload.progress) || 0 };
+}
+
+async function getSelfHostedJob(workerJobId: string) {
+  return await selfHostedWorkerJson(await selfHostedWorkerRequest("/v1/jobs/" + encodeURIComponent(workerJobId)));
+}
+
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("Origin") || APP_ORIGIN;
   const corsState = cors(origin);
@@ -236,7 +273,9 @@ Deno.serve(async (request: Request) => {
   catch { return json({ ok: false, error: "Request body must be valid JSON." }, 400, corsState.headers); }
 
   const action = clean(body.action || "start", 24);
-  const configuredVersion = modelVersionForRequest(clean(body.model || "htdemucs", 40));
+  const model = clean(body.model || "htdemucs_6s", 40);
+  const configuredVersion = modelVersionForRequest(model);
+  const providerMode = STEM_PROVIDER || "self_hosted";
 
   try {
     if (action === "active") {
@@ -261,6 +300,7 @@ Deno.serve(async (request: Request) => {
             predictionId: clean(item.prediction_id, 100),
             model,
             modelVersion: `demucs_${model}`,
+            provider: clean(out.provider || "replicate", 30),
             status: clean(item.status, 30),
             sourcePath: clean(item.source_path, 500),
             manifestPath: clean(out.manifestPath, 500) || null,
@@ -275,7 +315,6 @@ Deno.serve(async (request: Request) => {
     }
 
     if (action === "start") {
-      if (!REPLICATE_API_TOKEN) return json({ ok: false, error: "Cloud stem separation is not configured yet. Add REPLICATE_API_TOKEN to Supabase Edge Function secrets." }, 503, corsState.headers);
       const sourcePath = clean(body.sourcePath, 500);
       const signedUrl = clean(body.signedUrl, 4000);
       const model = clean(body.model || "htdemucs", 40);
@@ -301,6 +340,7 @@ Deno.serve(async (request: Request) => {
             predictionId: existing.prediction_id,
             model,
             modelVersion: `demucs_${model}`,
+            provider: clean(out.provider || "replicate", 30),
             status: "succeeded",
             stems: savedStems,
             manifestPath: clean(out.manifestPath, 500) || null,
@@ -316,7 +356,8 @@ Deno.serve(async (request: Request) => {
             model,
             modelVersion: `demucs_${model}`,
             status: "succeeded",
-            providerUrlsReady: Object.keys(urls).length >= expectedStemList(model).length,
+            providerUrlsReady: clean(out.provider, 30) === "self_hosted" || Object.keys(urls).length >= expectedStemList(model).length,
+            provider: clean(out.provider || "replicate", 30),
             stems: urls,
             savedStems,
           }, 200, corsState.headers);
@@ -329,11 +370,29 @@ Deno.serve(async (request: Request) => {
             predictionId: existing.prediction_id,
             model,
             modelVersion: `demucs_${model}`,
+            provider: clean(out.provider || "replicate", 30),
             status: existing.status,
           }, 200, corsState.headers);
         }
       }
 
+      if (providerMode === "self_hosted") {
+        const sourceName = clean(sourcePath.split("/").pop() || "audio.wav", 180);
+        const workerJob = await startSelfHostedJob(signedUrl, sourceName, model);
+        const initialState = workerJob.status === "succeeded" ? "succeeded" : "processing";
+        await createJob({
+          user_id: userId, prediction_id: workerJob.id, source_path: sourcePath,
+          model_name: model, status: initialState,
+          output_paths: { provider: "self_hosted", workerJobId: workerJob.id }
+        }, auth.token);
+        return json({
+          ok: true, cached: false, reusedJob: false, predictionId: workerJob.id,
+          model, modelVersion: `self_hosted_demucs_${model}`, provider: "self_hosted",
+          status: initialState, progress: workerJob.progress,
+        }, 200, corsState.headers);
+      }
+      if (providerMode !== "replicate") return json({ ok: false, error: "Unsupported stem provider. Set STEM_PROVIDER to self_hosted or replicate." }, 503, corsState.headers);
+      if (!REPLICATE_API_TOKEN) return json({ ok: false, error: "Replicate fallback is selected, but REPLICATE_API_TOKEN is not configured." }, 503, corsState.headers);
       const input = replicateInputForModel(model, signedUrl);
       const predictionResponse = await fetch("https://api.replicate.com/v1/predictions", {
         method: "POST",
@@ -374,7 +433,7 @@ Deno.serve(async (request: Request) => {
         source_path: sourcePath,
         model_name: model,
         status: initialStatus === "succeeded" ? "succeeded" : initialStatus === "failed" ? "failed" : "processing",
-        output_paths: initialStatus === "succeeded" ? { providerUrls: initialUrls, stems: {} } : {}
+        output_paths: { provider: "replicate", ...(initialStatus === "succeeded" ? { providerUrls: initialUrls, stems: {} } : {}) }
       }, auth.token);
       if (prediction.status === "failed") {
         await updateJob(String(job.id), auth.token, { status: "failed", error: clean(prediction.error, 500) });
@@ -386,7 +445,7 @@ Deno.serve(async (request: Request) => {
         reusedJob: false,
         predictionId: prediction.id,
         model,
-        modelVersion: `demucs_${model}`,
+        modelVersion: `demucs_${model}`, provider: "replicate",
         providerVersion: configuredVersion,
         status: initialStatus === "succeeded" ? "succeeded" : (prediction.status || "starting"),
         ...(initialStatus === "succeeded" ? { stems: initialUrls } : {}),
@@ -399,6 +458,7 @@ Deno.serve(async (request: Request) => {
       const job = await getJob(predictionId, userId, auth.token);
       if (!job.id) return json({ ok: false, error: "This stem job was not found for your account." }, 404, corsState.headers);
       const model = clean(job.model_name || "htdemucs_ft", 40);
+      const provider = clean(row(job.output_paths).provider || "replicate", 30);
 
       if (action === "complete") {
         const rawSaved = row(body.savedStems);
@@ -420,6 +480,8 @@ Deno.serve(async (request: Request) => {
           status: "succeeded",
           error: null,
           output_paths: {
+            provider,
+            workerJobId: clean(row(job.output_paths).workerJobId, 100) || null,
             providerUrls: existingUrls,
             stems: validatedSaved,
             manifestPath: manifestPath || null,
@@ -431,6 +493,20 @@ Deno.serve(async (request: Request) => {
 
       if (action === "download") {
         const stem = clean(body.stem, 20);
+        if (provider === "self_hosted") {
+          if (!ALL_VALID_STEMS.includes(stem)) return json({ ok: false, error: "Unsupported stem requested." }, 400, corsState.headers);
+          const workerJobId = clean(row(job.output_paths).workerJobId || predictionId, 100);
+          const output = await selfHostedWorkerRequest("/v1/jobs/" + encodeURIComponent(workerJobId) + "/stems/" + encodeURIComponent(stem));
+          if (!output.ok || !output.body) {
+            const detail = await output.text().catch(() => "");
+            return json({ ok: false, error: clean(detail || "The self-hosted worker could not deliver this stem.", 400) }, output.status || 502, corsState.headers);
+          }
+          const headers = new Headers(corsState.headers);
+          headers.set("Content-Type", "audio/wav");
+          headers.set("Cache-Control", "no-store");
+          if (output.headers.get("Content-Length")) headers.set("Content-Length", output.headers.get("Content-Length")!);
+          return new Response(output.body, { status: 200, headers });
+        }
         if (!ALL_VALID_STEMS.includes(stem)) {
           return json({ ok: false, error: "Unsupported stem requested." }, 400, corsState.headers);
         }
@@ -472,6 +548,31 @@ Deno.serve(async (request: Request) => {
       }
 
       const savedStems = extractSavedStoragePaths(job.output_paths, model);
+      if (provider === "self_hosted") {
+        const workerJobId = clean(row(job.output_paths).workerJobId || predictionId, 100);
+        let workerJob: Record<string, unknown>;
+        try { workerJob = await getSelfHostedJob(workerJobId); }
+        catch (error) {
+          return json({ ok: false, error: clean(error instanceof Error ? error.message : error, 500) }, 502, corsState.headers);
+        }
+        const workerState = clean(workerJob.status || "processing", 30);
+        const state = workerState === "queued" ? "starting" : workerState === "running" ? "processing" : workerState;
+        if (state === "succeeded") {
+          await updateJob(String(job.id), auth.token, { status: "succeeded", error: null });
+          return json({ ok: true, status: "succeeded", model,
+            modelVersion: `self_hosted_demucs_${model}`, provider: "self_hosted",
+            providerUrlsReady: true, stems: {}, savedStems, progress: 100,
+            metrics: workerJob.metrics || null }, 200, corsState.headers);
+        }
+        if (state === "failed" || state === "canceled") {
+          const message = clean(workerJob.error || "The self-hosted Demucs worker did not complete the job.", 500);
+          await updateJob(String(job.id), auth.token, { status: state, error: message });
+          return json({ ok: false, status: state, provider: "self_hosted", error: message }, 502, corsState.headers);
+        }
+        if (state === "starting" || state === "processing") await updateJob(String(job.id), auth.token, { status: state });
+        return json({ ok: true, status: state, model, modelVersion: `self_hosted_demucs_${model}`,
+          provider: "self_hosted", progress: Math.max(0, Math.min(100, Number(workerJob.progress) || 0)) }, 200, corsState.headers);
+      }
       if (job.status === "succeeded" && hasAllSavedStems(savedStems, model)) {
         return json({
           ok: true,

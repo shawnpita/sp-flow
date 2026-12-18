@@ -226,7 +226,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     `</section>` +
     `<section class="as-panel as-workbar"><div class="as-arrange"><div><span class="as-control-label">Arrangement</span><div class="as-mode-switch"><button type="button" class="as-mode is-active" data-mode="layer">Layered mix</button><button type="button" class="as-mode" data-mode="sequence">Song sequence</button></div></div>` +
       `<label class="as-crossfade"><span class="as-control-label">Crossfade</span><span class="as-crossfade-row"><input class="as-crossfade-input" type="range" min="0" max="20" step="0.5" value="4"><output class="as-crossfade-value">4s</output></span></label>` +
-      `<label class="as-crossfade as-stem-model-label" title="AI separation creates independent instrument stems. Studio Quality 6-Stem is the default; Quick Preview is a non-AI approximation."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="htdemucs_6s">AI · Demucs 6-Stem (Vocals, Drums, Bass, Guitar, Piano, Other · cloud)</option><option value="htdemucs_ft">AI · Demucs 4-Stem (Vocals, Drums, Bass, Other · cloud)</option><option value="scnet">AI Local · SCNet (4 stems · on device)</option><option value="fast_preview">No-AI Quick Preview · approximate (instant)</option></select></label>` +
+      `<label class="as-crossfade as-stem-model-label" title="AI separation creates independent instrument stems. Studio Quality 6-Stem is the default; Quick Preview is a non-AI approximation."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="htdemucs_6s">AI · Demucs 6-Stem (self-hosted worker)</option><option value="htdemucs_ft">AI · Demucs 4-Stem (self-hosted worker)</option><option value="scnet">AI Local · SCNet (4 stems · on device)</option><option value="fast_preview">No-AI Quick Preview · approximate (instant)</option></select></label>` +
       `<label class="as-ai-toggle" title="Auto-align tempo & polish edited seams on Play"><input type="checkbox" class="as-ai-check" checked><span>2-Pass AI Blend</span></label></div>` +
       `<div class="as-transport">` +
       `<button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>` +
@@ -596,7 +596,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
     try {
       const pollStartedAt = performance.now();
-      const deadline = Date.now() + 25 * 60 * 1000;
+      const deadline = Date.now() + 90 * 60 * 1000;
       let checks = 0;
 
       while (job.status !== "succeeded" && !job.providerUrlsReady && !(job.stems && !job.savedStems && !job.allStemsSaved)) {
@@ -627,7 +627,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           state: PROCESSING_STATES.SEPARATING,
           model,
           mode: "hosted",
-          detail: `Cloud Demucs ${job.status || "processing"} (check ${checks})`,
+          detail: `Self-hosted Demucs ${job.status || "processing"} (check ${checks})`,
           predictionId,
         });
       }
@@ -787,7 +787,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         totalMs,
         modelCached: Boolean(job.cached),
         cachedOutputsUsed: false,
-        executionProvider: "replicate-demucs",
+        executionProvider: String(job.provider || "self-hosted-demucs"),
         browserInfo: detectBrowserExecutionInfo(),
         status: "completed",
       });
@@ -820,7 +820,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         sourceDurationSec,
         fileBytes: Number(file?.size) || 0,
         totalMs: Math.round(performance.now() - startedAt),
-        executionProvider: "replicate-demucs",
+        executionProvider: String(job.provider || "self-hosted-demucs"),
         browserInfo: detectBrowserExecutionInfo(),
         status: classified.kind,
         failureStage: classified.stage,
@@ -1315,7 +1315,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           fileBytes: Number(file?.size) || 0,
           uploadMs: sourceUploadMs,
           totalMs: Math.round(performance.now() - startedAt),
-          executionProvider: "replicate-demucs",
+          executionProvider: String(job.provider || "self-hosted-demucs"),
           browserInfo: detectBrowserExecutionInfo(),
           status: classified.kind,
           failureStage: classified.stage,
@@ -2212,7 +2212,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               ? "Retry (" + selectedMeta.shortLabel + ")"
               : availableStemKeys.length
                 ? "Re-separate (" + (selectedMeta.executionMode === "hosted" ? "Cloud" : selectedMeta.shortLabel) + ")"
-                : "Separate (" + (selectedMeta.executionMode === "hosted" ? "Cloud Demucs" : selectedMeta.shortLabel) + ")";
+                : "Separate (" + (selectedMeta.executionMode === "hosted" ? "Self-hosted Demucs" : selectedMeta.shortLabel) + ")";
           separateBtn.title = selectedMeta.executionMode === "hosted"
             ? "Intentional cloud separation using " + selectedMeta.shortLabel + ". Completed stems stay saved privately."
             : selectedMeta.label + ". Completed stems stay saved privately.";
@@ -2228,7 +2228,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
             const altBtn = document.createElement("button");
             altBtn.type = "button";
             altBtn.className = "as-mini-btn";
-            altBtn.textContent = sepState.mode === "local" ? "Try Cloud Demucs" : "Use Local SCNet";
+            altBtn.textContent = sepState.mode === "local" ? "Try Self-hosted Demucs" : "Use Local SCNet";
             altBtn.addEventListener("click", () => {
               if (modelSelect) {
                 modelSelect.value = altModel;
@@ -2427,13 +2427,13 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
             model: preferredModel,
             mode: isHostedModel(preferredModel) ? "hosted" : "local",
             detail: isHostedModel(preferredModel)
-              ? "Click Separate (Cloud Demucs) to start Studio Quality separation."
+              ? "Click Separate (Self-hosted Demucs) to start Studio Quality separation."
               : "Click Separate (Local SCNet) to split stems.",
             error: null,
           });
           status(
             autoSeparate && isHostedModel(preferredModel)
-              ? "Song loaded. Click Separate (Cloud Demucs) on the track to confirm cloud Studio Quality processing."
+              ? "Song loaded. Click Separate (Self-hosted Demucs) on the track to confirm self-hosted Demucs processing."
               : "Song loaded. Use Separate on its track to split stems."
           );
         }
