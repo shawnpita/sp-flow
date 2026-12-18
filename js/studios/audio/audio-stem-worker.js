@@ -278,7 +278,7 @@ function ifft(real, imag, size) {
   }
 }
 
-function stftInto(signal, outReal, outImag, fftReal, fftImag) {
+function stftInto(signal, outReal, outImag, fftReal, fftImag, onProgress = null) {
   const scale = 1 / Math.sqrt(N_FFT);
   for (let frame = 0; frame < TARGET_FRAMES; frame++) {
     const offset = frame * HOP_SIZE;
@@ -292,6 +292,7 @@ function stftInto(signal, outReal, outImag, fftReal, fftImag) {
       outReal[idx] = fftReal[bin] * scale;
       outImag[idx] = fftImag[bin] * scale;
     }
+    if (onProgress && (frame % 24 === 0 || frame === TARGET_FRAMES - 1)) onProgress(frame + 1);
   }
 }
 
@@ -383,8 +384,12 @@ async function separateJob(job) {
       });
 
       const stftStart = performance.now();
-      stftInto(buf.leftPad, leftRealPlane, leftImagPlane, buf.fftReal, buf.fftImag);
-      stftInto(buf.rightPad, rightRealPlane, rightImagPlane, buf.fftReal, buf.fftImag);
+      stftInto(buf.leftPad, leftRealPlane, leftImagPlane, buf.fftReal, buf.fftImag, (frame) => {
+        send(id, "progress", { stage: "stft-progress", chunk: chunkIndex + 1, total: chunkCount, progress: Math.round((frame / TARGET_FRAMES) * 50) });
+      });
+      stftInto(buf.rightPad, rightRealPlane, rightImagPlane, buf.fftReal, buf.fftImag, (frame) => {
+        send(id, "progress", { stage: "stft-progress", chunk: chunkIndex + 1, total: chunkCount, progress: 50 + Math.round((frame / TARGET_FRAMES) * 50) });
+      });
       stftMs += performance.now() - stftStart;
 
       throwIfCancelled(id);
