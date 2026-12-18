@@ -3710,6 +3710,182 @@ function ensureFlowPageStyles() {
     }
 
 
+    /* Mobile Flow layout: center the conversation and stack secondary workspaces. */
+    @media (max-width:640px) {
+      .flow-ai-den-page .flow-chat-section {
+        display:flex !important;
+        flex:1 1 0 !important;
+        flex-direction:column !important;
+        align-items:stretch !important;
+        justify-content:flex-start !important;
+        min-height:0 !important;
+        margin:0 !important;
+        padding:12px 0 calc(var(--flow-dock-height,130px) + 72px + env(safe-area-inset-bottom,0px)) !important;
+        overflow-x:hidden !important;
+        overflow-y:auto !important;
+        -webkit-overflow-scrolling:touch;
+        overscroll-behavior-y:contain;
+        touch-action:pan-y pinch-zoom;
+        scroll-padding-top:12px !important;
+        scroll-padding-bottom:calc(var(--flow-dock-height,130px) + 72px + env(safe-area-inset-bottom,0px)) !important;
+      }
+      .flow-ai-den-page .flow-chat-layout {
+        display:flex !important;
+        flex:0 0 auto !important;
+        flex-direction:column !important;
+        align-items:center !important;
+        justify-content:flex-start !important;
+        gap:14px !important;
+        width:100% !important;
+        min-width:0 !important;
+        max-width:100% !important;
+        height:auto !important;
+        min-height:100% !important;
+        margin:0 auto !important;
+        padding:0 0 16px !important;
+        box-sizing:border-box !important;
+      }
+      .flow-ai-den-page .flow-chat-layout.is-fresh {
+        min-height:100% !important;
+        justify-content:center !important;
+        padding-bottom:0 !important;
+      }
+      .flow-ai-den-page .flow-linked-rail {
+        flex:0 0 auto !important;
+        width:calc(100vw - 24px) !important;
+        min-width:0 !important;
+        max-width:calc(100vw - 24px) !important;
+        margin:0 auto !important;
+        padding:0 !important;
+      }
+      .flow-ai-den-page .flow-chat-cable,
+      .flow-ai-den-page .flow-research-cable {
+        display:none !important;
+      }
+      .flow-ai-den-page .flow-ai-card {
+        flex:0 0 auto !important;
+        align-self:center !important;
+        width:calc(100vw - 24px) !important;
+        min-width:0 !important;
+        max-width:calc(100vw - 24px) !important;
+        margin:0 auto !important;
+      }
+      .flow-ai-den-page .flow-execution-map:empty {
+        display:none !important;
+        width:0 !important;
+        height:0 !important;
+        min-height:0 !important;
+        margin:0 !important;
+        padding:0 !important;
+      }
+      .flow-ai-den-page .flow-execution-map {
+        flex:0 0 auto !important;
+        align-self:center !important;
+        width:calc(100vw - 24px) !important;
+        min-width:0 !important;
+        max-width:calc(100vw - 24px) !important;
+        margin:8px auto 210px !important;
+      }
+
+      /* Research opens as a taller bottom sheet, stopping above the composer and phone safe area. */
+      .flow-ai-den-page .flow-research-viewport[hidden] {
+        display:none !important;
+      }
+      .flow-ai-den-page .flow-research-viewport:not([hidden]) {
+        position:fixed !important;
+        z-index:480 !important;
+        left:12px !important;
+        right:12px !important;
+        bottom:calc(var(--flow-dock-height,130px) + 30px + env(safe-area-inset-bottom,0px)) !important;
+        width:auto !important;
+        min-width:0 !important;
+        max-width:none !important;
+        height:min(68dvh,560px) !important;
+        min-height:240px !important;
+        max-height:calc(var(--flow-visual-height,100dvh) - var(--flow-dock-height,130px) - 64px - env(safe-area-inset-bottom,0px)) !important;
+        margin:0 !important;
+        border-radius:22px !important;
+        overflow:hidden !important;
+      }
+      .flow-ai-den-page .flow-research-viewport.is-expanded {
+        height:calc(var(--flow-visual-height,100dvh) - var(--flow-dock-height,130px) - 44px - env(safe-area-inset-bottom,0px)) !important;
+        max-height:calc(var(--flow-visual-height,100dvh) - var(--flow-dock-height,130px) - 44px - env(safe-area-inset-bottom,0px)) !important;
+      }
+      .flow-ai-den-page .flow-research-head {
+        gap:8px !important;
+        padding:10px 11px !important;
+      }
+      .flow-ai-den-page .flow-research-head-actions {
+        flex:0 1 auto !important;
+        flex-wrap:wrap !important;
+        gap:5px !important;
+      }
+      .flow-ai-den-page .flow-research-results {
+        min-height:0 !important;
+        overflow-x:hidden !important;
+        overflow-y:auto !important;
+        -webkit-overflow-scrolling:touch;
+        overscroll-behavior:contain;
+      }
+
+      /* Generated code gets its own full-width card below the conversation. */
+      .flow-ai-den-page .flow-code-viewport[hidden] {
+        display:none !important;
+      }
+      .flow-ai-den-page .flow-code-viewport:not([hidden]) {
+        display:flex !important;
+        position:relative !important;
+        flex:0 0 auto !important;
+        align-self:center !important;
+        width:calc(100vw - 24px) !important;
+        min-width:0 !important;
+        max-width:calc(100vw - 24px) !important;
+        height:clamp(300px,58dvh,480px) !important;
+        min-height:280px !important;
+        margin:0 auto !important;
+        border-radius:22px !important;
+      }
+      .flow-ai-den-page .flow-code-head {
+        flex-wrap:wrap !important;
+        align-items:flex-start !important;
+        gap:8px !important;
+        padding:11px 12px !important;
+      }
+      .flow-ai-den-page .flow-code-heading { min-width:0 !important; }
+      .flow-ai-den-page .flow-code-actions {
+        flex:1 1 100% !important;
+        flex-wrap:wrap !important;
+        gap:6px !important;
+      }
+      .flow-ai-den-page .flow-code-action {
+        min-height:29px !important;
+        padding:0 9px !important;
+      }
+      .flow-ai-den-page .flow-code-content {
+        flex:1 1 auto !important;
+        min-height:0 !important;
+        overflow:auto !important;
+        -webkit-overflow-scrolling:touch;
+      }
+      .flow-ai-den-page .flow-code-pre {
+        max-width:100% !important;
+        overflow:auto !important;
+        overscroll-behavior:contain;
+      }
+      .flow-ai-den-page .flow-chat-tabs {
+        width:100% !important;
+        max-width:100% !important;
+      }
+      .flow-ai-den-page.is-keyboard-open .flow-chat-section {
+        padding-bottom:calc(var(--flow-dock-height,130px) + 30px + env(safe-area-inset-bottom,0px)) !important;
+      }
+      .flow-ai-den-page.is-keyboard-open .flow-research-viewport:not([hidden]) {
+        bottom:calc(var(--flow-keyboard-offset,0px) + var(--flow-dock-height,130px) + 10px + env(safe-area-inset-bottom,0px)) !important;
+        max-height:calc(var(--flow-visual-height,100dvh) - var(--flow-dock-height,130px) - 22px) !important;
+      }
+    }
+
+
   `;
   document.head.appendChild(style);
 }
@@ -5678,6 +5854,12 @@ export const devShawnChatRoute = {
       flowEmptyState?.setAttribute("aria-hidden", hasStarted ? "true" : "false");
       flowLayout?.classList.toggle("is-fresh", !hasStarted);
       flowLayout?.classList.remove("is-entering");
+      if (flowScrollArea) {
+        flowScrollArea.scrollTop = 0;
+        window.requestAnimationFrame(() => {
+          if (!flowMountDestroyed && flowScrollArea) flowScrollArea.scrollTop = 0;
+        });
+      }
       if (entryTimer) { window.clearTimeout(entryTimer); entryTimer = null; }
       log.replaceChildren();
       executionMap?.replaceChildren();
