@@ -1254,6 +1254,91 @@ function injectShawnStyles() {
       box-shadow:none;
     }
 
+    /* Mobile chat polish: keep the header outside the scrolling chat viewport. */
+    @media (max-width:640px) {
+      .flow-ai-den-page .pg-head {
+        position:relative !important;
+        top:auto !important;
+        z-index:80 !important;
+        flex:0 0 auto !important;
+        min-height:58px !important;
+        margin:0 !important;
+        padding:calc(env(safe-area-inset-top,0px) + 6px) 14px 8px !important;
+        isolation:isolate;
+        transform:none !important;
+        background:transparent !important;
+        -webkit-backdrop-filter:none !important;
+        backdrop-filter:none !important;
+      }
+      .flow-ai-den-page .pg-head::before,
+      .flow-ai-den-page .pg-head::after {
+        content:none !important;
+        display:none !important;
+      }
+      .flow-ai-den-page .pg-head-left { gap:7px !important; }
+      .flow-ai-den-page .pg-back-btn {
+        width:36px !important;
+        min-width:36px !important;
+        height:36px !important;
+        border-radius:11px !important;
+      }
+      .flow-ai-den-page .pg-back-btn > i { font-size:12px !important; }
+
+      .flow-ai-den-page .flow-chat-section {
+        position:relative !important;
+        z-index:1 !important;
+        flex:1 1 0 !important;
+        min-height:0 !important;
+        margin:0 !important;
+        padding:12px 12px calc(var(--flow-dock-height,130px) + 112px + env(safe-area-inset-bottom,0px)) !important;
+        scroll-padding-top:12px !important;
+        overflow-x:hidden !important;
+        overflow-y:auto !important;
+        -webkit-overflow-scrolling:touch;
+      }
+
+      /* Give each mobile conversation a clear gutter instead of an edge-to-edge slab. */
+      .flow-ai-den-page .flow-ai-card {
+        width:calc(100vw - 24px) !important;
+        min-width:calc(100vw - 24px) !important;
+        max-width:calc(100vw - 24px) !important;
+        height:clamp(250px,calc(var(--flow-visual-height,100dvh) * .46),380px) !important;
+        min-height:250px !important;
+        max-height:none !important;
+        margin:0 auto !important;
+        border:1px solid rgba(130,156,182,.24) !important;
+        border-radius:22px !important;
+        overflow:hidden !important;
+      }
+      .flow-ai-den-page .flow-ai-card.is-processing {
+        border-color:rgba(56,189,248,.48) !important;
+      }
+
+      /* On mobile the conic mask can fall back to a full-card layer in WebKit.
+         Keep the edge highlight, but remove that rotating layer from the chat surface. */
+      .flow-ai-den-page .flow-ai-card.is-processing::before,
+      .flow-ai-den-page .flow-ai-card.is-completing::before {
+        display:none !important;
+        opacity:0 !important;
+        animation:none !important;
+        transform:none !important;
+      }
+
+      .flow-ai-den-page .flow-ai-card-content { padding:10px 10px 9px !important; }
+      .flow-ai-den-page .flow-chat-heading { gap:8px !important; }
+      .flow-ai-den-page .flow-avatar-frame {
+        width:38px !important;
+        height:38px !important;
+        flex:0 0 38px !important;
+      }
+      .flow-ai-den-page .flow-heading-copy h2 { font-size:16px !important; }
+      .flow-ai-den-page .flow-process-label {
+        max-width:calc(100vw - 138px) !important;
+        font-size:8.5px !important;
+      }
+    }
+
+
   `;
   document.head.appendChild(style);
 }
