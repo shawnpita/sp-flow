@@ -13,7 +13,7 @@ import {
   MAX_TOOLS_PER_PROJECT,
 } from "../../store.js";
 import { normalizeWorkspaceSession } from "./session-state.js";
-import { detectMediaFile, convertMediaFile, getSupportedImageOutputFormats } from "../converter/converter-engine.js";
+import { detectMediaFile, convertMediaFile, getSupportedImageOutputFormats, getSupportedFFmpegFormats, terminateFFmpegRuntime } from "../converter/converter-engine.js";
 
 const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -258,16 +258,18 @@ export function mountWorkspaceToolStack({
       let currentController = null;
       const downloadUrls = new Set();
       let supportedImageFormats = [];
+      let ffmpegFormats = { audio: [], video: [], encoders: [] };
+      let ffmpegEnablePromise = null;
       body.innerHTML = `
         <section class="cv-workbench" style="display:grid;gap:14px">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:10px"><span class="pg-ico pg-ico-blue"><i class="fa-solid fa-arrows-rotate"></i></span><div><strong>Local Converter</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Image + browser-supported audio · Stage 1 active</p></div></div>
+            <div style="display:flex;align-items:center;gap:10px"><span class="pg-ico pg-ico-blue"><i class="fa-solid fa-arrows-rotate"></i></span><div><strong>Local Converter</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Image · Audio · Video · Stages 1 + 2 active</p></div></div>
             <span style="font-size:10px;font-weight:800;color:#059669;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.24);padding:6px 9px;border-radius:999px">DEVICE-ONLY PROCESSING</span>
           </div>
           <div class="pg-ws-mini-grid">
             <div class="pg-card" style="padding:12px"><b><i class="fa-regular fa-image"></i> Images</b><p class="pg-muted" style="margin:5px 0 0">PNG · JPG · WebP · AVIF, depending on browser support.</p></div>
-            <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-wave-square"></i> Audio</b><p class="pg-muted" style="margin:5px 0 0">Decode supported formats and export 16-bit PCM WAV.</p></div>
-            <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-film"></i> Video</b><p class="pg-muted" style="margin:5px 0 0">Stage 2 · FFmpeg.wasm browser Worker is not installed yet.</p></div>
+            <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-wave-square"></i> Audio</b><p class="pg-muted" style="margin:5px 0 0">WAV plus MP3 · M4A/AAC · OGG · OPUS · FLAC when the local FFmpeg engine is loaded.</p></div>
+            <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-film"></i> Video</b><p class="pg-muted" style="margin:5px 0 0">MP4 · WebM · OGV · animated GIF, limited to encoders detected in the local engine.</p></div>
           </div>
           <div class="pg-card" style="padding:14px;display:grid;gap:10px">
             <div><strong>Add files</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Choose project files or add files from your device. Originals are stored in local IndexedDB project storage.</p></div>
@@ -275,14 +277,22 @@ export function mountWorkspaceToolStack({
               <div style="display:grid;gap:6px"><label class="pg-mini-label" for="cv-existing-${idx}">Existing project file</label><select id="cv-existing-${idx}" class="pg-input" data-cv-existing><option value="">Choose a file…</option>${getProjFiles().map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${formatBytes(f.size)})</option>`).join("")}</select></div>
               <div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-add-existing><i class="fa-solid fa-plus"></i> Add selected</button><label class="pg-primary-btn" style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><i class="fa-solid fa-folder-open"></i> Browse files<input type="file" multiple accept="image/*,audio/*,video/*,.avif,.flac,.mkv,.mov" data-cv-upload hidden></label></div>
             </div>
-            <div class="pg-muted" style="font-size:11px;line-height:1.5">Limit: 120 MB per input file and 80 megapixels per image. Large media uses browser memory; convert sequentially to avoid competing jobs.</div>
+            <div class="pg-muted" style="font-size:11px;line-height:1.5">Limit: 120 MB per image/audio file, 180 MB per video file and 80 megapixels per image. Video and advanced audio use browser memory; convert sequentially.</div>
           </div>
           <div class="pg-card" style="padding:14px;display:grid;gap:10px">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>Conversion settings</strong><span class="pg-muted" style="font-size:10px">Applied to queued image files</span></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <div><strong>Video & advanced audio engine</strong><p class="pg-muted" data-cv-engine-status style="margin:3px 0 0;font-size:11px">Optional first-use download: FFmpeg.wasm core is about 31 MB. It is loaded only when requested and runs locally in a browser Worker.</p></div>
+              <button type="button" class="pg-pill-btn" data-cv-enable-ffmpeg><i class="fa-solid fa-download"></i> Load advanced formats</button>
+            </div>
+            <div data-cv-engine-progress-wrap hidden style="height:5px;border-radius:99px;background:var(--line-soft);overflow:hidden"><span data-cv-engine-progress style="display:block;width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#8b5cf6)"></span></div>
+          </div>
+          <div class="pg-card" style="padding:14px;display:grid;gap:10px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>Conversion settings</strong><span class="pg-muted" style="font-size:10px">Quality is shared by image, video and audio exports</span></div>
             <div class="pg-two-col">
-              <label class="pg-ws-mini-ctrl"><span>Image quality <b data-cv-quality-value>90%</b></span><input type="range" min="10" max="100" step="5" value="90" data-cv-quality></label>
+              <label class="pg-ws-mini-ctrl"><span>Output quality <b data-cv-quality-value>90%</b></span><input type="range" min="10" max="100" step="5" value="90" data-cv-quality></label>
               <label class="pg-ws-mini-ctrl"><span>Maximum image dimension</span><select class="pg-input" data-cv-dimension><option value="0">Original size</option><option value="4096">4096 px</option><option value="2048">2048 px</option></select></label>
             </div>
+            <label class="pg-ws-mini-ctrl"><span>Maximum video height</span><select class="pg-input" data-cv-video-dimension><option value="0">Original size</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option></select></label>
             <label class="pg-ws-mini-ctrl"><span>JPEG background</span><input type="color" value="#ffffff" data-cv-background></label>
           </div>
           <div class="pg-card" style="padding:14px;display:grid;gap:10px">
@@ -290,7 +300,7 @@ export function mountWorkspaceToolStack({
             <div data-cv-queue><div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div></div>
             <div class="pg-muted" data-cv-status role="status" aria-live="polite" style="font-size:11px">Conversions run locally. Nothing is sent to the server.</div>
           </div>
-          <div class="pg-muted" style="font-size:11px;line-height:1.55">Browser limitations: a format is offered only when the current browser can encode it. Canvas conversion does not retain EXIF metadata, and animated files are exported as still frames. Audio decoding is limited to codecs supported by the browser. Video conversion arrives in Stage 2.</div>
+          <div class="pg-muted" style="font-size:11px;line-height:1.55">Image formats are checked against the active browser. FFmpeg output formats are detected from the loaded codec list. FFmpeg progress is approximate; very large files can still exceed device memory. Image exports do not retain EXIF metadata, and animated image formats are exported as still frames. User media remains in the local browser project store.</div>
         </section>`;
 
       const queueHost = body.querySelector("[data-cv-queue]");
@@ -302,6 +312,11 @@ export function mountWorkspaceToolStack({
       const qualityValue = body.querySelector("[data-cv-quality-value]");
       const dimensionInput = body.querySelector("[data-cv-dimension]");
       const backgroundInput = body.querySelector("[data-cv-background]");
+      const videoDimensionInput = body.querySelector("[data-cv-video-dimension]");
+      const enableFFmpegButton = body.querySelector("[data-cv-enable-ffmpeg]");
+      const engineStatus = body.querySelector("[data-cv-engine-status]");
+      const engineProgressWrap = body.querySelector("[data-cv-engine-progress-wrap]");
+      const engineProgress = body.querySelector("[data-cv-engine-progress]");
       const renderQueue = () => {
         const pending = queue.filter((item) => item.status === "queued").length;
         const complete = queue.filter((item) => item.status === "done").length;
@@ -313,12 +328,17 @@ export function mountWorkspaceToolStack({
         cancelBtn.disabled = !running;
         if (!queue.length) { queueHost.innerHTML = `<div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div>`; return; }
         queueHost.innerHTML = queue.map((item) => {
-          const formats = item.kind === "image" ? supportedImageFormats.map((f) => `<option value="${esc(f.value)}" ${item.format === f.value ? "selected" : ""}>${esc(f.label)}</option>`).join("") : item.kind === "audio" ? `<option value="wav" selected>WAV · 16-bit PCM</option>` : `<option value="">Stage 2 · not available</option>`;
+          const availableFormats = item.kind === "image" ? supportedImageFormats : item.kind === "audio" ? ffmpegFormats.audio : ffmpegFormats.video;
+          const formats = availableFormats.length
+            ? availableFormats.map((f) => `<option value="${esc(f.value)}" ${item.format === f.value ? "selected" : ""}>${esc(f.label)}</option>`).join("")
+            : item.kind === "image" ? `<option value="">No browser encoder</option>`
+            : item.kind === "audio" ? `<option value="wav" selected>WAV · browser decoder</option>`
+            : `<option value="mp4" selected>MP4 · load engine to verify</option>`;
           const stateText = item.status === "running" ? `${item.progress || 0}% · ${esc(item.phase || "Processing")}` : item.status === "done" ? "Complete" : item.status === "failed" ? esc(item.error || "Failed") : item.status === "cancelled" ? "Cancelled" : item.status === "unsupported" ? esc(item.error || "Not available in this browser") : "Ready";
           const download = item.outputUrl ? `<a href="${esc(item.outputUrl)}" download="${esc(item.outputName)}" class="pg-pill-btn"><i class="fa-solid fa-download"></i> Download</a>` : "";
           return `<div class="pg-card" style="padding:11px;margin-bottom:8px;display:grid;gap:8px">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="min-width:0"><b style="font-size:12px;overflow-wrap:anywhere">${esc(item.name)}</b><div class="pg-muted" style="font-size:10px;margin-top:3px">${esc(item.kind.toUpperCase())} · ${formatBytes(item.size)} · ${esc(stateText)}</div></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">${download}<button type="button" class="pg-icon-mini" data-cv-remove="${item.id}" aria-label="Remove ${esc(item.name)}" ${item.status === "running" ? "disabled" : ""}><i class="fa-solid fa-xmark"></i></button></div></div>
-            ${item.kind === "image" && item.status === "queued" ? `<div style="display:flex;align-items:center;gap:8px"><label class="pg-mini-label" for="cv-format-${item.id}">Output</label><select class="pg-input" id="cv-format-${item.id}" data-cv-format="${item.id}">${formats}</select></div>` : item.kind === "audio" ? `<div class="pg-muted" style="font-size:10px">Output format: WAV</div>` : ""}
+            ${["image","audio","video"].includes(item.kind) && item.status === "queued" ? `<div style="display:flex;align-items:center;gap:8px"><label class="pg-mini-label" for="cv-format-${item.id}">Output</label><select class="pg-input" id="cv-format-${item.id}" data-cv-format="${item.id}">${formats}</select></div>` : ""}
             ${item.status === "running" ? `<div style="height:5px;border-radius:99px;background:var(--line-soft);overflow:hidden"><span style="display:block;width:${Math.max(0,Math.min(100,item.progress || 0))}%;height:100%;background:linear-gradient(90deg,#38bdf8,#8b5cf6)"></span></div>` : ""}
             ${item.note ? `<div class="pg-muted" style="font-size:10px;line-height:1.45">${esc(item.note)}</div>` : ""}
           </div>`;
@@ -345,7 +365,7 @@ export function mountWorkspaceToolStack({
         if (queue.some((item) => item.fileId && item.fileId === meta?.id && item.status !== "failed")) return;
         if (detected.kind === "image") await imageFormatsPromise;
         const defaultFormat = detected.kind === "image" ? (supportedImageFormats.find((f) => f.value === "webp")?.value || supportedImageFormats[0]?.value || "") : detected.kind === "audio" ? "wav" : "";
-        const unsupportedReason = detected.kind === "video" ? "Video conversion is planned for Stage 2 (FFmpeg.wasm Worker)." : detected.kind === "image" && !defaultFormat ? "This browser does not expose a supported Canvas image encoder." : "";
+        const unsupportedReason = detected.kind === "image" && !defaultFormat ? "This browser does not expose a supported Canvas image encoder." : "";
         queue.push({ id: ++queueId, file, fileId: meta?.id || "", name: file.name || meta?.name || "media-file", size: file.size, kind: detected.kind, format: defaultFormat, status: unsupportedReason ? "unsupported" : "queued", error: unsupportedReason, progress: 0, phase: "", outputUrl: "", outputName: "", note: "" });
         renderQueue();
       };
@@ -392,6 +412,53 @@ export function mountWorkspaceToolStack({
         renderQueue();
       });
       qualityInput.addEventListener("input", () => { qualityValue.textContent = `${qualityInput.value}%`; });
+      const loadFFmpegFormats = async () => {
+        if (ffmpegEnablePromise) return ffmpegEnablePromise;
+        enableFFmpegButton.disabled = true;
+        engineProgressWrap.hidden = false;
+        engineProgress.style.width = "0%";
+        engineStatus.textContent = "Loading the local FFmpeg engine…";
+        ffmpegEnablePromise = getSupportedFFmpegFormats({
+          onProgress: (event) => {
+            if (event.phase === "download") {
+              const progress = Number(event.progress) || 0;
+              engineProgress.style.width = progress + "%";
+              engineStatus.textContent = "Downloading FFmpeg " + (event.label || event.phase) + " · " + progress + "%";
+            } else {
+              engineStatus.textContent = "Checking supported encoders…";
+            }
+          },
+        }).then((formats) => {
+          ffmpegFormats = formats;
+          queue.forEach((item) => {
+            if (item.kind !== "audio" && item.kind !== "video") return;
+            const options = item.kind === "audio" ? formats.audio : formats.video;
+            if (!options.length) {
+              item.status = "unsupported";
+              item.error = "This FFmpeg build does not expose a compatible output encoder.";
+              return;
+            }
+            if (!options.some((option) => option.value === item.format)) {
+              const preferred = item.kind === "video" ? "mp4" : "wav";
+              item.format = options.find((option) => option.value === preferred)?.value || options[0].value;
+            }
+            if (item.status === "unsupported") { item.status = "queued"; item.error = ""; }
+          });
+          engineStatus.textContent = "Engine ready · " + formats.video.length + " video format(s) · " + formats.audio.length + " audio format(s). Media stays on this device.";
+          engineProgress.style.width = "100%";
+          renderQueue();
+          return formats;
+        }).catch((error) => {
+          engineStatus.textContent = "FFmpeg could not load: " + (error?.message || "check your connection and retry.");
+          throw error;
+        }).finally(() => {
+          ffmpegEnablePromise = null;
+          enableFFmpegButton.disabled = false;
+          enableFFmpegButton.innerHTML = '<i class="fa-solid fa-rotate"></i> Reload formats';
+        });
+        return ffmpegEnablePromise;
+      };
+      enableFFmpegButton.addEventListener("click", () => { loadFFmpegFormats().catch(() => {}); });
       body.querySelector("[data-cv-clear]").addEventListener("click", () => {
         queue.filter((item) => ["done", "failed", "cancelled", "unsupported"].includes(item.status)).forEach((item) => {
           if (item.outputUrl) { URL.revokeObjectURL(item.outputUrl); downloadUrls.delete(item.outputUrl); }
@@ -424,6 +491,7 @@ export function mountWorkspaceToolStack({
                 format: item.format,
                 quality: Number(qualityInput.value) / 100,
                 maxDimension: Number(dimensionInput.value),
+                maxVideoHeight: Number(videoDimensionInput.value),
                 background: backgroundInput.value,
                 signal: currentController.signal,
                 onProgress: (progress) => {
@@ -441,7 +509,7 @@ export function mountWorkspaceToolStack({
               item.progress = 100;
               item.outputName = result.file.name;
               item.outputUrl = URL.createObjectURL(result.file);
-              item.note = [result.note, result.width ? `${result.width} × ${result.height}` : "", result.sampleRate ? `${result.sampleRate} Hz · ${result.channels} channel(s)` : ""].filter(Boolean).join(" · ");
+              item.note = [result.note, result.width ? `${result.width} × ${result.height}` : "", result.sampleRate ? `${result.sampleRate} Hz · ${result.channels} channel(s)` : "", result.duration ? `${Math.round(result.duration)} sec` : ""].filter(Boolean).join(" · ");
               downloadUrls.add(item.outputUrl);
               recordSlotOutput(idx, meta);
               refreshExistingSelect(meta.id);
@@ -469,6 +537,7 @@ export function mountWorkspaceToolStack({
       cleanups.push(() => {
         cancelRequested = true;
         currentController?.abort();
+        terminateFFmpegRuntime();
         downloadUrls.forEach((url) => URL.revokeObjectURL(url));
         downloadUrls.clear();
       });
