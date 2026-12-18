@@ -5,6 +5,7 @@ import { computePeaks, drawWaveform } from "./audio-waveform.js";
 import { STEM_KEYS, STEM_META, mixSelectedStems, activeStemCount, createDefaultStemMask } from "./audio-stems.js";
 import { encodeWav } from "./audio-export.js";
 import { computeMasteringMetrics } from "./audio-renderer.js";
+import { separateInstantPreviewInBrowser } from "./audio-stem-preview.js";
 import {
   separateSCNetInBrowser,
   cancelAllSCNetJobs,
@@ -225,7 +226,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     `</section>` +
     `<section class="as-panel as-workbar"><div class="as-arrange"><div><span class="as-control-label">Arrangement</span><div class="as-mode-switch"><button type="button" class="as-mode is-active" data-mode="layer">Layered mix</button><button type="button" class="as-mode" data-mode="sequence">Song sequence</button></div></div>` +
       `<label class="as-crossfade"><span class="as-control-label">Crossfade</span><span class="as-crossfade-row"><input class="as-crossfade-input" type="range" min="0" max="20" step="0.5" value="4"><output class="as-crossfade-value">4s</output></span></label>` +
-      `<label class="as-crossfade as-stem-model-label" title="Choose between Fast local SCNet (runs on device) or hosted Studio Quality Demucs models (cloud)."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="scnet">Fast local · SCNet (4 stems · on device)</option><option value="htdemucs_ft">Studio Quality · Demucs fine-tuned (4 stems · cloud)</option><option value="htdemucs_6s">Studio Quality · Demucs 6-stem (6 stems · cloud)</option></select></label>` +
+      `<label class="as-crossfade as-stem-model-label" title="Choose between an immediate approximate preview, full local AI separation, or hosted Studio Quality cloud separation."><span class="as-control-label">AI stem separation</span><select class="as-select as-separation-model" aria-label="AI stem separation model"><option value="fast_preview">Quick Preview · approximate (instant, on device)</option><option value="scnet">AI Local · SCNet (4 AI stems · on device)</option><option value="htdemucs_ft">Studio Quality · Demucs fine-tuned (4 stems · cloud)</option><option value="htdemucs_6s">Studio Quality · Demucs 6-stem (6 stems · cloud)</option></select></label>` +
       `<label class="as-ai-toggle" title="Auto-align tempo & polish edited seams on Play"><input type="checkbox" class="as-ai-check" checked><span>2-Pass AI Blend</span></label></div>` +
       `<div class="as-transport">` +
       `<button type="button" class="as-btn as-btn-icon as-undo" title="Undo" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>` +
@@ -843,9 +844,10 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
   const separateAudioLocal = async (file, sourceId, model, targetSampleRate) => {
     const startedAt = performance.now();
-    const meta = getSeparationModelMeta("scnet");
+    const meta = getSeparationModelMeta(model);
+    const engineName = model === "fast_preview" ? "Quick Preview" : "SCNet";
     if (!sourceId || !projectId) throw new Error("Save the source song into this project before separating it.");
-    if (file.size > meta.maxFileBytes) throw new Error("Local SCNet currently accepts source audio files up to 50 MB.");
+    if (file.size > meta.maxFileBytes) throw new Error("Local separation currently accepts source audio files up to 50 MB.");
     const activeSession = await session();
     if (!activeSession?.user?.id) throw new Error("Sign in to SP-Flow to save separated stems to your private project storage.");
     if (hasActiveSCNetJob()) {
@@ -878,7 +880,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     try {
       setTrackSeparationState(sourceId, {
         state: PROCESSING_STATES.PREPARING_AUDIO,
-        model: "scnet",
+        model,
         mode: "local",
         detail: "Decoding & preparing stereo PCM…",
         error: null,
@@ -904,7 +906,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
       if (!decoded || !Number.isFinite(decoded.duration)) throw new Error("The browser could not read this audio file.");
       if (decoded.duration > meta.maxDurationSec) {
-        throw new Error("Local SCNet currently supports tracks up to 8 minutes so each saved WAV stays within the project's 100 MB file limit.");
+        throw new Error("Local separation currently supports tracks up to 8 minutes so each saved WAV stays within the project's 100 MB file limit.");
       }
 
       const resampleStart = performance.now();
@@ -921,26 +923,29 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       stage = PROCESSING_STATES.LOADING_MODEL;
       setTrackSeparationState(sourceId, {
         state: PROCESSING_STATES.LOADING_MODEL,
-        model: "scnet",
+        model,
         mode: "local",
         detail: "Initializing SCNet ONNX runtime…",
       });
-      status("Preparing local SCNet four-stem separation…", "working");
+      status("Preparing local audio separation…", "working");
 
-      const result = await separateSCNetInBrowser(modelChannels, {
-        signal: controller.signal,
-        onProgress: (progress) => {
-          if (progress.stage === "model") {
+      const onLocalProgress = (progress) => {
+          if (progress.stage === "preview") {
+            stage = PROCESSING_STATES.SEPARATING;
+            const detail = "Building quick spectral preview · no AI model download";
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model, mode: "local", detail });
+            status(detail, "working");
+          } else if (progress.stage === "model") {
             stage = PROCESSING_STATES.LOADING_MODEL;
             const detail = progress.cached
               ? "Loading SCNet from local browser cache…"
               : "Downloading SCNet model (~45 MB) & caching locally…";
-            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model: "scnet", mode: "local", detail });
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model, mode: "local", detail });
             status(detail, "working");
           } else if (progress.stage === "model-fallback") {
             stage = PROCESSING_STATES.LOADING_MODEL;
             const detail = "WebGPU unavailable · switching to CPU WebAssembly…";
-            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model: "scnet", mode: "local", detail });
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model, mode: "local", detail });
             status(detail, "working");
           } else if (progress.stage === "engine-ready") {
             localExecutionProvider = String(progress.executionProvider || "wasm");
@@ -954,10 +959,10 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
             });
             localEngineLabel = summary.engine;
             const detail = /webgpu/i.test(localExecutionProvider)
-              ? "GPU acceleration active · WebGPU"
+              ? "WebGPU preferred · CPU fallback may handle unsupported operations"
               : `CPU mode · ${localEngineLabel}`;
-            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model: "scnet", mode: "local", detail });
-            status(`SCNet ready · ${detail}`, "working");
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.LOADING_MODEL, model, mode: "local", detail });
+            status(`${engineName} ready · ${detail}`, "working");
           } else if (progress.stage === "stft") {
             stage = PROCESSING_STATES.SEPARATING;
             const summary = summarizeLocalChunkProgress({
@@ -967,7 +972,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               wasmThreads: localWasmThreads,
             });
             const detail = `Preparing segment ${progress.chunk}/${progress.total} · ${summary.percent}%`;
-            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model: "scnet", mode: "local", detail });
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model, mode: "local", detail });
             status(`Preparing audio · ${detail} · ${localEngineLabel}`, "working");
           } else if (progress.stage === "inference") {
             stage = PROCESSING_STATES.SEPARATING;
@@ -978,7 +983,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               wasmThreads: localWasmThreads,
             });
             const detail = `Separating segment ${progress.chunk}/${progress.total} · ${summary.percent}%`;
-            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model: "scnet", mode: "local", detail });
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model, mode: "local", detail });
             status(`${detail} · ${localEngineLabel}`, "working");
           } else if (progress.stage === "chunk-complete") {
             const completedDuration = Math.max(0, Number(progress.durationMs) || 0);
@@ -998,16 +1003,19 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
               ? ` · ${formatRemainingMs(summary.estimatedRemainingMs)}`
               : "";
             const detail = `Segment ${summary.completed}/${summary.total} · ${summary.percent}%${eta} · ${summary.engine}`;
-            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model: "scnet", mode: "local", detail });
-            status(`SCNet · ${detail}`, "working");
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model, mode: "local", detail });
+            status(`${engineName} · ${detail}`, "working");
           }
-        },
-      });
+      };
+
+      const result = model === "fast_preview"
+        ? await separateInstantPreviewInBrowser(modelChannels, { signal: controller.signal, sampleRate: MODEL_SAMPLE_RATE, onProgress: onLocalProgress })
+        : await separateSCNetInBrowser(modelChannels, { signal: controller.signal, onProgress: onLocalProgress });
 
       stage = PROCESSING_STATES.SAVING_STEMS;
       setTrackSeparationState(sourceId, {
         state: PROCESSING_STATES.SAVING_STEMS,
-        model: "scnet",
+        model,
         mode: "local",
         detail: "Validating & saving stems to private storage…",
       });
@@ -1024,13 +1032,13 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
       for (const name of names) {
         if (controller.signal.aborted) {
-          const abortErr = new Error("Local SCNet separation canceled.");
+          const abortErr = new Error("Local audio separation canceled.");
           abortErr.name = "AbortError";
           throw abortErr;
         }
         const pair = result.stems[name];
         if (!pair || !pair[0]?.length || !pair[1]?.length) {
-          throw new Error("SCNet did not return valid stereo data for the " + name + " stem.");
+          throw new Error("The separator did not return valid stereo data for the " + name + " stem.");
         }
         status("Encoding & saving the " + name + " stem privately…", "working");
         const encStart = performance.now();
@@ -1070,14 +1078,14 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       const manifest = buildStemCompletionManifest({
         sourceId,
         projectId,
-        model: "scnet",
+        model,
         modelVersion: result.modelVersion || meta.version,
         sampleRate: MODEL_SAMPLE_RATE,
         storagePaths: savedStoragePaths,
         stemSizes,
         status: "complete",
       });
-      const manifestCheck = validateStemCompletionManifest(manifest, { projectId, sourceId, model: "scnet" });
+      const manifestCheck = validateStemCompletionManifest(manifest, { projectId, sourceId, model });
       if (!manifestCheck.valid) throw new Error(manifestCheck.reason || "Local stem manifest validation failed.");
 
       const manifestUpStart = performance.now();
@@ -1087,7 +1095,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       const totalMs = Math.round(performance.now() - startedAt);
       const workerMetrics = result.metrics || {};
       const benchmark = recordStemBenchmark({
-        model: "scnet",
+        model,
         modelVersion: result.modelVersion || meta.version,
         sourceId,
         fileName: file?.name || "",
@@ -1104,7 +1112,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         totalMs,
         modelCached: Boolean(workerMetrics.modelCached),
         cachedOutputsUsed: false,
-        executionProvider: workerMetrics.executionProvider || "wasm",
+        executionProvider: workerMetrics.executionProvider || (model === "fast_preview" ? "cpu-preview" : "wasm"),
         browserInfo: {
           ...detectBrowserExecutionInfo(),
           wasmThreads: workerMetrics.wasmThreads || 1,
@@ -1115,9 +1123,9 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
 
       setTrackSeparationState(sourceId, {
         state: PROCESSING_STATES.COMPLETED,
-        model: "scnet",
+        model,
         mode: "local",
-        detail: `${names.length} stems saved (${(totalMs / 1000).toFixed(1)}s${benchmark.rtf ? `, RTF ${benchmark.rtf}x` : ""})`,
+        detail: `${engineName} · ${names.length} stems saved (${(totalMs / 1000).toFixed(1)}s${benchmark.rtf ? `, RTF ${benchmark.rtf}x` : ""})`,
         error: null,
       });
 
@@ -1133,7 +1141,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     } catch (error) {
       const classified = classifySeparationError(error, stage);
       recordStemBenchmark({
-        model: "scnet",
+        model,
         modelVersion: meta.version,
         sourceId,
         fileName: file?.name || "",
@@ -1144,7 +1152,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         encodeMs,
         uploadMs,
         totalMs: Math.round(performance.now() - startedAt),
-        executionProvider: "wasm",
+        executionProvider: model === "fast_preview" ? "cpu-preview" : "wasm",
         browserInfo: detectBrowserExecutionInfo(),
         status: classified.kind,
         failureStage: classified.stage,
@@ -1152,7 +1160,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       });
       setTrackSeparationState(sourceId, {
         state: classified.kind,
-        model: "scnet",
+        model,
         mode: "local",
         detail: classified.message,
         failureKind: classified.kind,
@@ -1317,9 +1325,9 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   };
 
   const separateAudio = (file, sourceId, model, targetSampleRate, opts = {}) =>
-    model === "scnet"
-      ? separateAudioLocal(file, sourceId, model, targetSampleRate)
-      : separateAudioHosted(file, sourceId, model, targetSampleRate, opts);
+    isHostedModel(model)
+      ? separateAudioHosted(file, sourceId, model, targetSampleRate, opts)
+      : separateAudioLocal(file, sourceId, model, targetSampleRate);
 
   const resumePendingHostedJobForTrack = async (track, targetSampleRate) => {
     if (!track?.sourceId || !projectId || track.role === "recording") return false;
@@ -1991,6 +1999,16 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
           });
           actionRow.appendChild(cancelBtn);
         } else {
+          if (selectedUiModel !== "fast_preview") {
+            const previewBtn = document.createElement("button");
+            previewBtn.type = "button";
+            previewBtn.className = "as-mini-btn";
+            previewBtn.textContent = "Quick Preview";
+            previewBtn.title = "Create immediate approximate spectral stems without downloading or running an AI model.";
+            previewBtn.disabled = !t.sourceId || !projectId || Boolean(isWorkingState);
+            previewBtn.addEventListener("click", () => { if (!previewBtn.disabled) void runTrackSeparation("fast_preview"); });
+            actionRow.appendChild(previewBtn);
+          }
           const separateBtn = document.createElement("button");
           separateBtn.type = "button";
           separateBtn.className = "as-mini-btn";
@@ -2000,11 +2018,11 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
             : isFailed
               ? "Retry (" + selectedMeta.shortLabel + ")"
               : availableStemKeys.length
-                ? "Re-separate (" + (selectedMeta.executionMode === "hosted" ? "Cloud" : "Local") + ")"
-                : "Separate (" + (selectedMeta.executionMode === "hosted" ? "Cloud Demucs" : "Local SCNet") + ")";
+                ? "Re-separate (" + (selectedMeta.executionMode === "hosted" ? "Cloud" : selectedMeta.shortLabel) + ")"
+                : "Separate (" + (selectedMeta.executionMode === "hosted" ? "Cloud Demucs" : selectedMeta.shortLabel) + ")";
           separateBtn.title = selectedMeta.executionMode === "hosted"
             ? "Intentional cloud separation using " + selectedMeta.shortLabel + ". Completed stems stay saved privately."
-            : "Fast local on-device SCNet separation. Completed stems stay saved privately.";
+            : selectedMeta.label + ". Completed stems stay saved privately.";
           separateBtn.disabled = !t.sourceId || !projectId || Boolean(isWorkingState);
           separateBtn.addEventListener("click", () => {
             if (!separateBtn.disabled) void runTrackSeparation();
