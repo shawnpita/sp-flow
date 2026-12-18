@@ -908,7 +908,7 @@ export function normalizeAppData(raw) {
     categories: ["IMG", "VID", "AUD"],
     pageLink: `#room/create?tool=${encodeURIComponent(converterId)}`,
     acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.wav,.mp3,.m4a,.aac,.ogg,.flac,.mp4,.mov,.webm,.mkv",
-    description: "A local-first image and browser-supported audio converter in SP-Flow. Convert images to browser-supported PNG, JPG, WebP or AVIF and decode supported audio to 16-bit PCM WAV. Image processing and WAV encoding run in browser Workers; original and output files stay in local project storage. Video conversion is planned for Stage 2. No conversion APIs or media uploads to SP-Flow servers.",
+    description: "A local-first image and browser-supported audio converter in SP-Flow. Use the Canvas API to convert images to browser-supported PNG, JPG, WebP or AVIF, and Web Audio to decode supported audio to 16-bit PCM WAV. Image processing and WAV encoding run in browser Workers; original and output files stay in local project storage. Video conversion is planned for Stage 2. No conversion APIs or media uploads to SP-Flow servers.",
     pageConfig: null,
   };
   const normalizedConverter = inferTool(converterConfig, converterIndex >= 0 ? converterIndex : tools.length, taxonomy);
