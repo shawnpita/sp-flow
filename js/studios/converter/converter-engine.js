@@ -7,9 +7,9 @@ const IMAGE_FORMATS = Object.freeze({
   webp: "image/webp",
   avif: "image/avif",
 });
-const AUDIO_EXTENSIONS = new Set(["wav", "mp3", "m4a", "aac", "ogg", "oga", "flac", "weba"]);
+const AUDIO_EXTENSIONS = new Set(["wav", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "flac", "weba", "wma", "aif", "aiff", "alac", "ac3", "amr", "ape", "mka", "caf", "au", "wv"]);
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "gif", "bmp", "tif", "tiff"]);
-const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "ogv", "3gp"]);
+const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "ogv", "3gp", "flv", "wmv", "mpg", "mpeg", "m2v", "ts", "mts", "m2ts", "mxf"]);
 
 export const CONVERTER_LIMITS = Object.freeze({
   maxInputBytes: 120 * 1024 * 1024,
