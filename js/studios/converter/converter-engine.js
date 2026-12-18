@@ -1,14 +1,19 @@
 // Local-first Converter engine. User media stays in the browser; FFmpeg runtime assets are fetched lazily.
 import { convertWithFFmpeg, getSupportedFFmpegFormats, terminateFFmpegRuntime } from "./ffmpeg-runtime.js";
-const IMAGE_FORMATS = Object.freeze({
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  avif: "image/avif",
+const IMAGE_OUTPUT_PROFILES = Object.freeze({
+  jpg: { mime: "image/jpeg", label: "JPG · JPEG" },
+  png: { mime: "image/png", label: "PNG" },
+  webp: { mime: "image/webp", label: "WebP" },
+  avif: { mime: "image/avif", label: "AVIF" },
+  jxl: { mime: "image/jxl", label: "JPEG XL" },
+  tiff: { mime: "image/tiff", label: "TIFF" },
+  bmp: { mime: "image/bmp", label: "BMP" },
+  gif: { mime: "image/gif", label: "GIF · single frame" },
+  qoi: { mime: "image/qoi", label: "QOI" },
+  ico: { mime: "image/x-icon", label: "ICO · PNG-backed" },
 });
 const AUDIO_EXTENSIONS = new Set(["wav", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "flac", "weba", "wma", "aif", "aiff", "alac", "ac3", "amr", "ape", "mka", "caf", "au", "wv"]);
-const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "gif", "bmp", "tif", "tiff"]);
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "jxl", "gif", "bmp", "tif", "tiff", "qoi", "ico", "svg"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "ogv", "3gp", "flv", "wmv", "mpg", "mpeg", "m2v", "ts", "mts", "m2ts", "mxf"]);
 
 export const CONVERTER_LIMITS = Object.freeze({
@@ -25,7 +30,7 @@ export function getFileExtension(name = "") {
 }
 
 const OUTPUT_FORMAT_ALIASES = Object.freeze({
-  image: Object.freeze({ jpeg: "jpg", tif: "tiff" }),
+  image: Object.freeze({ jpeg: "jpg", jpe: "jpg", tif: "tiff" }),
   audio: Object.freeze({ oga: "ogg" }),
   video: Object.freeze({ m4v: "mp4" }),
 });
@@ -126,26 +131,20 @@ function canvasToBlob(canvas, type, quality) {
 }
 
 export async function getSupportedImageOutputFormats() {
-  const formats = [];
-  for (const [extension, mime] of Object.entries(IMAGE_FORMATS)) {
-    if (extension === "jpeg") continue;
-    let blob = null;
-    if (typeof OffscreenCanvas !== "undefined" && typeof OffscreenCanvas.prototype.convertToBlob === "function") {
-      blob = await new OffscreenCanvas(1, 1).convertToBlob({ type: mime }).catch(() => null);
-    } else if (typeof document !== "undefined") {
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 1;
-      blob = await canvasToBlob(canvas, mime, 0.8).catch(() => null);
-    }
-    if (blob?.type === mime) formats.push({ value: extension, label: extension.toUpperCase(), mime });
-  }
-  return formats;
+  // Dedicated local codecs, rather than the browser's Canvas encoder list,
+  // determine the image targets offered by Converter.
+  return Object.entries(IMAGE_OUTPUT_PROFILES).map(([value, profile]) => ({
+    value,
+    label: profile.label,
+    mime: profile.mime,
+  }));
 }
 
-function convertImageInWorker(file, {
-  format, mime, quality, maxDimension, background, signal, onProgress,
+function runImageWorker(file, {
+  format, quality, maxDimension, background, sourceFormat, signal, onProgress,
+  workerPath = "./image-wasm.worker.js",
 }) {
-  const worker = new Worker(new URL("./image-convert.worker.js", import.meta.url), { type: "module" });
+  const worker = new Worker(new URL(workerPath, import.meta.url), { type: "module" });
   return new Promise((resolve, reject) => {
     let settled = false;
     const cleanup = () => {
@@ -160,7 +159,7 @@ function convertImageInWorker(file, {
     };
     const onAbort = () => finish(reject, abortError());
     signal?.addEventListener("abort", onAbort, { once: true });
-    worker.onerror = (event) => finish(reject, new Error(event.message || "Image conversion Worker failed."));
+    worker.onerror = (event) => finish(reject, new Error(event.message || "Image codec Worker failed to start."));
     worker.onmessage = (event) => {
       const message = event.data || {};
       if (message.type === "progress") {
@@ -173,7 +172,12 @@ function convertImageInWorker(file, {
     };
     try {
       worker.postMessage({
-        file, format, mime, quality, maxDimension, background,
+        file,
+        format,
+        quality,
+        maxDimension,
+        background,
+        sourceFormat,
         maxPixels: CONVERTER_LIMITS.maxImagePixels,
         maxBytes: CONVERTER_LIMITS.maxOutputBytes,
       });
@@ -183,53 +187,22 @@ function convertImageInWorker(file, {
   });
 }
 
-export async function convertImageFile(file, {
-  format = "webp",
-  quality = 0.9,
-  maxDimension = 0,
-  background = "#ffffff",
-  signal,
-  onProgress = () => {},
-} = {}) {
-  const mime = IMAGE_FORMATS[String(format).toLowerCase()];
-  if (!mime || format === "jpeg") throw new Error("Choose PNG, JPG, WebP or AVIF output.");
-  assertNotAborted(signal);
-  onProgress({ phase: "decode", progress: 10, label: "Preparing image conversion" });
-
-  const outputName = String(file.name || "image").replace(/\.[^.]+$/, "") + "." + (format === "jpg" ? "jpg" : format);
-  const workerCanvasAvailable = typeof Worker !== "undefined"
-    && typeof OffscreenCanvas !== "undefined"
-    && typeof OffscreenCanvas.prototype.convertToBlob === "function"
-    && typeof createImageBitmap === "function";
-
-  if (workerCanvasAvailable) {
-    const result = await convertImageInWorker(file, {
-      format, mime, quality, maxDimension, background, signal, onProgress,
-    });
-    assertNotAborted(signal);
-    return {
-      file: new File([result.blob], outputName, { type: mime, lastModified: Date.now() }),
-      width: result.width,
-      height: result.height,
-      sourceWidth: result.sourceWidth,
-      sourceHeight: result.sourceHeight,
-      note: result.note,
-    };
+async function convertImageWithNativeFallback(file, {
+  format, mime, quality, maxDimension, background, signal, onProgress,
+}) {
+  if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
+    throw new Error("This browser does not provide the native image decoder and canvas fallback.");
   }
-
-  // Compatibility fallback for browsers without OffscreenCanvas Workers.
-  if (typeof createImageBitmap !== "function") throw new Error("This browser does not support image decoding required by Converter.");
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
     assertNotAborted(signal);
     const sourcePixels = bitmap.width * bitmap.height;
-    if (!bitmap.width || !bitmap.height || sourcePixels > Math.min(CONVERTER_LIMITS.maxImagePixels, 20_000_000)) {
-      throw new Error("This browser can safely convert fallback images up to 20 megapixels.");
+    if (!bitmap.width || !bitmap.height || sourcePixels > 20_000_000) {
+      throw new Error("The lightweight browser fallback is limited to 20 megapixels. Try the local codec engine on a supported browser.");
     }
     const scale = maxDimension > 0 ? Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height)) : 1;
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
-    onProgress({ phase: "render", progress: 35, label: "Preparing " + width + " × " + height });
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -241,18 +214,91 @@ export async function convertImageFile(file, {
     }
     context.drawImage(bitmap, 0, 0, width, height);
     assertNotAborted(signal);
-    onProgress({ phase: "encode", progress: 70, label: "Encoding " + format.toUpperCase() });
+    onProgress({ phase: "encode", progress: 72, label: "Encoding with the browser fallback" });
     const blob = await canvasToBlob(canvas, mime, Math.max(0.1, Math.min(1, Number(quality) || 0.9)));
     assertNotAborted(signal);
-    if (blob.type !== mime) throw new Error(format.toUpperCase() + " encoding is not supported by this browser. Choose another output format.");
-    if (blob.size > CONVERTER_LIMITS.maxOutputBytes) throw new Error("The converted image is too large to keep in browser memory.");
+    if (blob.type !== mime) throw new Error(format.toUpperCase() + " encoding is not available in this browser.");
+    if (blob.size > CONVERTER_LIMITS.maxOutputBytes) throw new Error("The converted image exceeds the 512 MB browser output limit.");
     return {
-      file: new File([blob], outputName, { type: mime, lastModified: Date.now() }),
-      width, height, sourceWidth: bitmap.width, sourceHeight: bitmap.height,
-      note: /\.(gif|webp)$/i.test(file.name || "") ? "Animation and embedded metadata are not retained; this export contains a still frame." : "Canvas export does not retain EXIF or other embedded metadata.",
+      blob,
+      width,
+      height,
+      sourceWidth: bitmap.width,
+      sourceHeight: bitmap.height,
+      note: "Converted locally with the browser fallback. EXIF and embedded metadata are not copied.",
     };
   } finally {
     bitmap.close?.();
+  }
+}
+
+export async function convertImageFile(file, {
+  format = "webp",
+  quality = 0.9,
+  maxDimension = 0,
+  background = "#ffffff",
+  sourceFormat = "",
+  signal,
+  onProgress = () => {},
+} = {}) {
+  const target = String(format || "").toLowerCase();
+  const profile = IMAGE_OUTPUT_PROFILES[target];
+  if (!profile) throw new Error("Choose one of the listed image output formats.");
+  assertNotAborted(signal);
+  const outputName = String(file.name || "image").replace(/\.[^.]+$/, "") + "." + target;
+  const qualityPercent = Number(quality) <= 1
+    ? Math.round(Number(quality) * 100)
+    : Math.round(Number(quality) || 90);
+  onProgress({ phase: "prepare", progress: 4, label: "Preparing the local image codec" });
+
+  try {
+    const result = await runImageWorker(file, {
+      format: target,
+      quality: qualityPercent,
+      maxDimension,
+      background,
+      sourceFormat,
+      signal,
+      onProgress,
+    });
+    assertNotAborted(signal);
+    return {
+      file: new File([result.blob], outputName, { type: profile.mime, lastModified: Date.now() }),
+      width: result.width,
+      height: result.height,
+      sourceWidth: result.sourceWidth,
+      sourceHeight: result.sourceHeight,
+      note: result.note || "Converted locally using a dedicated WebAssembly image codec.",
+    };
+  } catch (codecError) {
+    if (signal?.aborted || codecError?.name === "AbortError") throw codecError;
+    if (!["jpg", "png", "webp", "avif"].includes(target)) {
+      throw new Error("Local " + target.toUpperCase() + " conversion failed: " + (codecError?.message || "image codec unavailable."));
+    }
+    try {
+      const fallback = await convertImageWithNativeFallback(file, {
+        format: target,
+        mime: profile.mime,
+        quality: qualityPercent / 100,
+        maxDimension,
+        background,
+        signal,
+        onProgress,
+      });
+      return {
+        file: new File([fallback.blob], outputName, { type: profile.mime, lastModified: Date.now() }),
+        width: fallback.width,
+        height: fallback.height,
+        sourceWidth: fallback.sourceWidth,
+        sourceHeight: fallback.sourceHeight,
+        note: fallback.note,
+      };
+    } catch (fallbackError) {
+      throw new Error(
+        "Image conversion failed in the local codec (" + (codecError?.message || "unknown codec error") +
+        ") and browser fallback (" + (fallbackError?.message || "unknown browser error") + ")."
+      );
+    }
   }
 }
 
@@ -361,7 +407,7 @@ export async function convertAudioToWav(file, {
 export async function convertMediaFile(file, options = {}) {
   const detected = await detectMediaFile(file);
   if (detected.kind === "image") {
-    return { kind: "image", detected, ...(await convertImageFile(file, options)) };
+    return { kind: "image", detected, ...(await convertImageFile(file, { ...options, sourceFormat: detected.format })) };
   }
   if (detected.kind === "audio") {
     const requestedFormat = String(options.format || "wav").toLowerCase();
