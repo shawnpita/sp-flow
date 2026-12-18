@@ -106,3 +106,14 @@ test("Converter exposes broad local image output formats independent of native C
     ["jpg", "png", "webp", "avif", "jxl", "bmp", "gif", "qoi", "ico"],
   );
 });
+
+
+test("Image source aliases preserve RAW and HEIF format identity", async () => {
+  const { sniffMediaFormat } = await import("../js/studios/converter/converter-engine.js");
+  const rawTiffHeader = new Uint8Array([0x49, 0x49, 0x2a, 0x00]);
+  const heicHeader = new Uint8Array(16);
+  heicHeader.set([0x00,0x00,0x00,0x10,0x66,0x74,0x79,0x70,0x68,0x65,0x69,0x63]);
+  const makeFile = (bytes, name, type) => new File([bytes], name, { type });
+  assert.deepEqual(await sniffMediaFormat(makeFile(rawTiffHeader, "camera.dng", "image/x-adobe-dng")), { kind: "image", format: "dng" });
+  assert.deepEqual(await sniffMediaFormat(makeFile(heicHeader, "photo.heic", "image/heic")), { kind: "image", format: "heic" });
+});
