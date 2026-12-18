@@ -974,15 +974,14 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
             const detail = `Preparing segment ${progress.chunk}/${progress.total} · ${summary.percent}%`;
             setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model, mode: "local", detail });
             status(`Preparing audio · ${detail} · ${localEngineLabel}`, "working");
+          } else if (progress.stage === "stft-progress") {
+            stage = PROCESSING_STATES.SEPARATING;
+            const detail = `Analyzing segment ${progress.chunk}/${progress.total} · ${Math.max(0, Math.min(100, Number(progress.progress) || 0))}%`;
+            setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model, mode: "local", detail });
+            status(`${detail} · ${localEngineLabel}`, "working");
           } else if (progress.stage === "inference") {
             stage = PROCESSING_STATES.SEPARATING;
-            const summary = summarizeLocalChunkProgress({
-              completedChunks: Math.max(0, Number(progress.chunk) - 1),
-              totalChunks: progress.total,
-              executionProvider: localExecutionProvider,
-              wasmThreads: localWasmThreads,
-            });
-            const detail = `Separating segment ${progress.chunk}/${progress.total} · ${summary.percent}%`;
+            const detail = `Running AI inference · segment ${progress.chunk}/${progress.total}`;
             setTrackSeparationState(sourceId, { state: PROCESSING_STATES.SEPARATING, model, mode: "local", detail });
             status(`${detail} · ${localEngineLabel}`, "working");
           } else if (progress.stage === "chunk-complete") {
