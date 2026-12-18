@@ -14,6 +14,7 @@ export const CONVERTER_LIMITS = Object.freeze({
   maxInputBytes: 120 * 1024 * 1024,
   maxImagePixels: 80_000_000,
   maxOutputBytes: 512 * 1024 * 1024,
+  maxAudioOutputBytes: 96 * 1024 * 1024,
 });
 
 export function getFileExtension(name = "") {
@@ -234,12 +235,32 @@ export async function convertImageFile(file, {
 
 async function encodeWavInWorker(audioBuffer, { signal, onProgress }) {
   if (typeof Worker === "undefined") throw new Error("This browser does not support the audio encoding worker required for safe conversion.");
-  const channels = Array.from({ length: audioBuffer.numberOfChannels }, (_, channel) => audioBuffer.getChannelData(channel).slice());
-  const sampleCount = channels[0]?.length || 0;
-  const estimatedBytes = 44 + sampleCount * channels.length * 2;
-  if (!sampleCount || estimatedBytes > CONVERTER_LIMITS.maxOutputBytes) {
-    throw new Error("The decoded WAV would exceed the safe 512 MB browser-memory limit.");
+  const sampleCount = audioBuffer.length || 0;
+  const channelCount = audioBuffer.numberOfChannels || 0;
+  const estimatedBytes = 44 + sampleCount * channelCount * 2;
+  if (!sampleCount || estimatedBytes > CONVERTER_LIMITS.maxAudioOutputBytes) {
+    throw new Error("The WAV output would exceed the Stage 1 browser-memory limit of 96 MB. Try a shorter audio file.");
   }
+
+  // Copy PCM in small chunks and yield between them so the UI can keep painting.
+  const channels = [];
+  const chunkSize = 262_144;
+  for (let channelIndex = 0; channelIndex < channelCount; channelIndex++) {
+    assertNotAborted(signal);
+    const source = audioBuffer.getChannelData(channelIndex);
+    const target = new Float32Array(source.length);
+    for (let offset = 0; offset < source.length; offset += chunkSize) {
+      const end = Math.min(source.length, offset + chunkSize);
+      target.set(source.subarray(offset, end), offset);
+      if (offset && offset % (chunkSize * 4) === 0) {
+        onProgress({ phase: "prepare", progress: 42 + Math.round((channelIndex + offset / source.length) / channelCount * 10), label: "Preparing audio channel " + (channelIndex + 1) });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        assertNotAborted(signal);
+      }
+    }
+    channels.push(target);
+  }
+
   onProgress({ phase: "encode", progress: 55, label: "Encoding WAV in a background worker" });
   const worker = new Worker(new URL("./wav-encode.worker.js", import.meta.url), { type: "module" });
   return new Promise((resolve, reject) => {
@@ -282,6 +303,8 @@ export async function convertAudioToWav(file, {
   onProgress({ phase: "decode", progress: 12, label: "Decoding audio in this browser" });
   const context = new AudioContextCtor();
   let buffer;
+  const closeOnAbort = () => { context.close().catch(() => {}); };
+  signal?.addEventListener("abort", closeOnAbort, { once: true });
   try {
     const data = await file.arrayBuffer();
     assertNotAborted(signal);
@@ -291,7 +314,8 @@ export async function convertAudioToWav(file, {
     if (signal?.aborted) throw abortError();
     throw new Error("This browser could not decode the audio file. The format or codec may not be supported here.");
   } finally {
-    try { await context.close(); } catch { /* already closed */ }
+    signal?.removeEventListener("abort", closeOnAbort);
+    try { if (context.state !== "closed") await context.close(); } catch { /* already closed */ }
   }
   onProgress({ phase: "decoded", progress: 38, label: buffer.numberOfChannels + " channels · " + Math.round(buffer.duration) + " sec" });
   const wav = await encodeWavInWorker(buffer, { signal, onProgress });
