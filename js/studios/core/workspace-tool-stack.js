@@ -259,6 +259,7 @@ export function mountWorkspaceToolStack({
       const downloadUrls = new Set();
       let supportedImageFormats = [];
       let ffmpegFormats = { audio: [], video: [], encoders: [] };
+      let ffmpegFormatsLoaded = false;
       let ffmpegEnablePromise = null;
       body.innerHTML = `
         <section class="cv-workbench" style="display:grid;gap:14px">
@@ -328,7 +329,7 @@ export function mountWorkspaceToolStack({
         cancelBtn.disabled = !running;
         if (!queue.length) { queueHost.innerHTML = `<div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div>`; return; }
         queueHost.innerHTML = queue.map((item) => {
-          const availableFormats = item.kind === "image" ? supportedImageFormats : item.kind === "audio" ? ffmpegFormats.audio : ffmpegFormats.video;
+          const availableFormats = item.kind === "image" ? supportedImageFormats : item.kind === "audio" ? [{ value: "wav", label: "WAV · 16-bit PCM" }, ...ffmpegFormats.audio.filter((entry) => entry.value !== "wav")] : ffmpegFormats.video;
           const formats = availableFormats.length
             ? availableFormats.map((f) => `<option value="${esc(f.value)}" ${item.format === f.value ? "selected" : ""}>${esc(f.label)}</option>`).join("")
             : item.kind === "image" ? `<option value="">No browser encoder</option>`
@@ -364,8 +365,15 @@ export function mountWorkspaceToolStack({
         const detected = await detectMediaFile(file);
         if (queue.some((item) => item.fileId && item.fileId === meta?.id && item.status !== "failed")) return;
         if (detected.kind === "image") await imageFormatsPromise;
-        const defaultFormat = detected.kind === "image" ? (supportedImageFormats.find((f) => f.value === "webp")?.value || supportedImageFormats[0]?.value || "") : detected.kind === "audio" ? "wav" : "mp4";
-        const unsupportedReason = detected.kind === "image" && !defaultFormat ? "This browser does not expose a supported Canvas image encoder." : "";
+        const defaultFormat = detected.kind === "image"
+          ? (supportedImageFormats.find((f) => f.value === "webp")?.value || supportedImageFormats[0]?.value || "")
+          : detected.kind === "audio" ? "wav"
+          : (ffmpegFormats.video.find((format) => format.value === "mp4")?.value || ffmpegFormats.video[0]?.value || "mp4");
+        const unsupportedReason = detected.kind === "image" && !defaultFormat
+          ? "This browser does not expose a supported Canvas image encoder."
+          : detected.kind === "video" && ffmpegFormatsLoaded && !ffmpegFormats.video.length
+            ? "This FFmpeg build does not expose a compatible video output encoder."
+            : "";
         queue.push({ id: ++queueId, file, fileId: meta?.id || "", name: file.name || meta?.name || "media-file", size: file.size, kind: detected.kind, format: defaultFormat, status: unsupportedReason ? "unsupported" : "queued", error: unsupportedReason, progress: 0, phase: "", outputUrl: "", outputName: "", note: "" });
         renderQueue();
       };
@@ -430,9 +438,12 @@ export function mountWorkspaceToolStack({
           },
         }).then((formats) => {
           ffmpegFormats = formats;
+          ffmpegFormatsLoaded = true;
           queue.forEach((item) => {
             if (item.kind !== "audio" && item.kind !== "video") return;
-            const options = item.kind === "audio" ? formats.audio : formats.video;
+            const options = item.kind === "audio"
+              ? [{ value: "wav", label: "WAV · 16-bit PCM" }, ...formats.audio.filter((entry) => entry.value !== "wav")]
+              : formats.video;
             if (!options.length) {
               item.status = "unsupported";
               item.error = "This FFmpeg build does not expose a compatible output encoder.";
