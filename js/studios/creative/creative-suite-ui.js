@@ -1,0 +1,940 @@
+import { addFilesToProject, getProjectFileRecord } from "../../store.js";
+
+const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
+const esc = (value = "") => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const imageMime = (name = "") => /\.(jpe?g)$/i.test(name) ? "image/jpeg" : /\.webp$/i.test(name) ? "image/webp" : "image/png";
+
+export function mountCreativeSuite(host, options = {}) {
+  const projectId = options.projectId;
+  const slotState = options.slotState || { params: {} };
+  const onToast = typeof options.onToast === "function" ? options.onToast : () => {};
+  const onOutput = typeof options.onOutput === "function" ? options.onOutput : () => {};
+  const getFiles = typeof options.getFiles === "function" ? options.getFiles : () => [];
+  const initialFileId = String(slotState.params?.sourceFileId || options.initialFileId || "");
+  let destroyed = false;
+  let worker = null;
+  let cvJob = 0;
+  let cvPending = new Map();
+  let modelPromise = null;
+  let backgroundPipeline = null;
+  let sourceName = "";
+  let sourceFileId = "";
+  let imageWidth = 0;
+  let imageHeight = 0;
+  let activeTool = "move";
+  let brushSize = Number(slotState.params?.brushSize || 34);
+  let selection = null;
+  let drawing = false;
+  let drawStart = null;
+  let lassoPoints = [];
+  let selectedLayerId = "";
+  let textLayers = [];
+  let history = [];
+  let redoHistory = [];
+  let isBusy = false;
+  let currentAdjustments = Object.assign({ brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 }, slotState.params?.adjustments || {});
+  let maskCanvas = document.createElement("canvas");
+  let baseCanvas = document.createElement("canvas");
+  let displayCanvas = null;
+  let overlayCanvas = null;
+  let objectUrl = "";
+  let historyLimit = Number(navigator.deviceMemory || 8) <= 4 ? 2 : 4;
+
+  const style = document.createElement("style");
+  style.textContent = [
+    ".cs-editor{--cs-bg:#10131b;--cs-panel:#171c27;--cs-panel-2:#1d2431;--cs-line:rgba(255,255,255,.09);--cs-text:#eff3fa;--cs-muted:#9aa6b8;--cs-accent:#9d8cff;display:grid;grid-template-columns:54px minmax(0,1fr) 286px;min-height:740px;height:min(960px,calc(100vh - 175px));max-height:1050px;background:var(--cs-bg);border:1px solid rgba(148,163,184,.2);border-radius:20px;overflow:hidden;color:var(--cs-text);box-shadow:0 18px 55px rgba(15,23,42,.17);font-family:inherit}",
+    ".cs-editor *{box-sizing:border-box}.cs-editor button,.cs-editor input,.cs-editor select,.cs-editor textarea{font:inherit}.cs-toolbar{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 6px;background:#121722;border-right:1px solid var(--cs-line)}",
+    ".cs-tool{width:40px;height:40px;display:grid;place-items:center;border:1px solid transparent;border-radius:11px;background:transparent;color:#acb8ca;cursor:pointer;transition:.16s}.cs-tool:hover{background:rgba(255,255,255,.08);color:white}.cs-tool.is-active{color:#fff;background:rgba(157,140,255,.2);border-color:rgba(157,140,255,.5);box-shadow:0 0 18px rgba(157,140,255,.13)}.cs-tool i{font-size:15px}.cs-tool-sep{width:26px;height:1px;background:var(--cs-line);margin:3px 0}",
+    ".cs-main{min-width:0;display:grid;grid-template-rows:52px minmax(0,1fr) 28px;background:#0c1018}.cs-topbar{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:0 13px;border-bottom:1px solid var(--cs-line);background:#151a25;min-width:0}.cs-brand{display:flex;align-items:center;gap:9px;min-width:0}.cs-brand-mark{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(140deg,#a78bfa,#38bdf8);color:#111827;font-weight:900}.cs-doc-name{font-size:12px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}.cs-top-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.cs-action{border:1px solid var(--cs-line);border-radius:9px;background:#222a38;color:#e9edf7;padding:7px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}.cs-action:hover{border-color:rgba(157,140,255,.7);background:#2a3345}.cs-action.primary{background:#8c79f6;border-color:#8c79f6;color:white}.cs-action:disabled{opacity:.38;cursor:not-allowed}.cs-icon-action{width:31px;height:31px;padding:0;display:grid;place-items:center}.cs-stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;overflow:auto;padding:24px;background-color:#111722;background-image:radial-gradient(rgba(255,255,255,.075) .7px,transparent .7px);background-size:18px 18px}.cs-empty{max-width:400px;text-align:center;padding:30px;color:#aeb8c8}.cs-empty-icon{width:70px;height:70px;margin:0 auto 16px;border-radius:22px;display:grid;place-items:center;background:rgba(157,140,255,.14);color:#c1b6ff;font-size:25px}.cs-empty h3{margin:0 0 7px;font-size:17px;color:#f4f6fb}.cs-empty p{margin:0 0 18px;font-size:12px;line-height:1.6;color:#a5afc0}.cs-canvas-host{position:relative;display:none;max-width:100%;max-height:100%;box-shadow:0 14px 45px rgba(0,0,0,.45);background-color:#fff;background-image:linear-gradient(45deg,#d8dce4 25%,transparent 25%),linear-gradient(-45deg,#d8dce4 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#d8dce4 75%),linear-gradient(-45deg,transparent 75%,#d8dce4 75%);background-size:18px 18px;background-position:0 0,0 9px,9px -9px,-9px 0;overflow:hidden}.cs-canvas-host canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.cs-canvas-host canvas[data-cs-overlay]{touch-action:none;cursor:crosshair}.cs-canvas-host.is-move canvas[data-cs-overlay]{cursor:grab}.cs-canvas-host.is-text canvas[data-cs-overlay]{cursor:text}.cs-canvas-host.is-brush canvas[data-cs-overlay],.cs-canvas-host.is-lasso canvas[data-cs-overlay],.cs-canvas-host.is-rect canvas[data-cs-overlay]{cursor:crosshair}.cs-statusbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;color:#8e9aae;font-size:10px;border-top:1px solid var(--cs-line);background:#141a25}.cs-inspector{min-width:0;overflow:auto;background:#171d29;border-left:1px solid var(--cs-line);padding:13px;display:flex;flex-direction:column;gap:13px}.cs-inspector-head{display:flex;align-items:center;justify-content:space-between}.cs-inspector-head strong{font-size:12px}.cs-panel{border:1px solid var(--cs-line);border-radius:12px;background:#1c2432;padding:11px;display:grid;gap:10px}.cs-panel-title{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;color:#e9edf7}.cs-panel-title small{font-size:9px;color:#91a0b5;font-weight:600}.cs-field{display:grid;gap:5px;min-width:0}.cs-field label{font-size:10px;color:#aab6c9;display:flex;justify-content:space-between;gap:7px}.cs-field label b{color:#e5eaf4;font-variant-numeric:tabular-nums}.cs-field input[type=range]{width:100%;accent-color:#a18dff}.cs-field input[type=text],.cs-field textarea,.cs-field select{width:100%;min-width:0;border:1px solid rgba(255,255,255,.12);border-radius:8px;background:#111824;color:#f2f5fb;padding:8px;font-size:11px;outline:none}.cs-field input[type=color]{width:100%;height:32px;border:1px solid rgba(255,255,255,.15);border-radius:8px;background:#111824;padding:3px}.cs-field select option{background:#111824;color:#fff}.cs-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cs-note{font-size:10px;line-height:1.5;color:#93a0b3}.cs-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:4px 7px;font-size:9px;color:#b5c0d0}.cs-layer{display:flex;align-items:center;gap:8px;padding:7px;border-radius:8px;background:#141b28;border:1px solid transparent;cursor:pointer}.cs-layer.active{border-color:rgba(157,140,255,.65);background:rgba(157,140,255,.11)}.cs-layer span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}.cs-layer i{color:#ad9eff;width:14px;text-align:center}.cs-progress{height:4px;border-radius:9px;background:#303a4b;overflow:hidden}.cs-progress span{display:block;height:100%;width:0;background:linear-gradient(90deg,#8b7cf6,#38bdf8);transition:width .2s}.cs-editor .hidden{display:none!important}.cs-mobile-inspector{display:none}.cs-help{color:#8592a6;font-size:9px;line-height:1.45}",
+    "@media(max-width:1080px){.cs-editor{grid-template-columns:48px minmax(0,1fr) 250px}.cs-stage{padding:15px}.cs-top-actions .cs-long{display:none}}",
+    "@media(max-width:780px){.cs-editor{height:auto;max-height:none;min-height:0;grid-template-columns:44px minmax(0,1fr);border-radius:14px}.cs-main{min-height:660px;grid-column:2;grid-row:1}.cs-stage{min-height:500px;padding:10px}.cs-topbar{padding:0 8px}.cs-doc-name{max-width:100px}.cs-top-actions{gap:4px}.cs-action{padding:7px 8px;font-size:10px}.cs-inspector{grid-column:1/-1;grid-row:2;border-left:0;border-top:1px solid var(--cs-line);max-height:430px}.cs-toolbar{grid-column:1;grid-row:1}.cs-tool{width:34px;height:36px}.cs-main{grid-template-rows:auto minmax(440px,1fr) 28px}.cs-topbar{min-height:52px;flex-wrap:wrap}.cs-brand-mark{width:24px;height:24px}.cs-stage{overflow:auto}.cs-canvas-host{max-width:100%;max-height:100%}}",
+    "@media(prefers-reduced-motion:reduce){.cs-tool,.cs-action,.cs-progress span{transition:none}}"
+  ].join("");
+  host.appendChild(style);
+
+  host.innerHTML = '<section class="cs-editor" aria-label="Creative Suite image editor">' +
+    '<nav class="cs-toolbar" aria-label="Image editing tools">' +
+      '<button type="button" class="cs-tool is-active" data-cs-tool="move" title="Move / view (V)"><i class="fa-solid fa-arrow-pointer"></i></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="brush" title="Brush mask (B)"><i class="fa-solid fa-paintbrush"></i></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="rect" title="Rectangular selection (M)"><i class="fa-regular fa-square"></i></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="lasso" title="Freehand lasso (L)"><i class="fa-solid fa-draw-polygon"></i></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="text" title="Text selection / replacement (T)"><i class="fa-solid fa-font"></i></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="erase" title="Erase mask (E)"><i class="fa-solid fa-eraser"></i></button>' +
+      '<span class="cs-tool-sep"></span>' +
+      '<button type="button" class="cs-tool" data-cs-crop title="Crop to selection"><i class="fa-solid fa-crop-simple"></i></button>' +
+      '<button type="button" class="cs-tool" data-cs-clear-mask title="Clear mask / selection"><i class="fa-solid fa-broom"></i></button>' +
+    '</nav>' +
+    '<main class="cs-main">' +
+      '<header class="cs-topbar">' +
+        '<div class="cs-brand"><span class="cs-brand-mark">S</span><div class="cs-doc-name" data-cs-name>Untitled image</div></div>' +
+        '<div class="cs-top-actions">' +
+          '<button type="button" class="cs-action cs-icon-action" data-cs-undo title="Undo"><i class="fa-solid fa-rotate-left"></i></button>' +
+          '<button type="button" class="cs-action cs-icon-action" data-cs-redo title="Redo"><i class="fa-solid fa-rotate-right"></i></button>' +
+          '<button type="button" class="cs-action cs-long" data-cs-import><i class="fa-solid fa-folder-open"></i> Open</button>' +
+          '<button type="button" class="cs-action cs-long" data-cs-remove><i class="fa-solid fa-wand-magic-sparkles"></i> Remove object</button>' +
+          '<button type="button" class="cs-action cs-long" data-cs-replace><i class="fa-solid fa-i-cursor"></i> Replace text</button>' +
+          '<button type="button" class="cs-action primary" data-cs-save><i class="fa-solid fa-floppy-disk"></i> Save image</button>' +
+        '</div>' +
+        '<input type="file" accept="image/*,.psd,.psb,.heic,.heif,.tif,.tiff,.bmp,.webp,.avif" data-cs-file hidden>' +
+      '</header>' +
+      '<div class="cs-stage">' +
+        '<div class="cs-empty" data-cs-empty><div class="cs-empty-icon"><i class="fa-regular fa-image"></i></div><h3>Start editing an image</h3><p>Open an image from this project or import one from your device. Your image stays in local project storage while you edit.</p><button type="button" class="cs-action primary" data-cs-open-empty><i class="fa-solid fa-plus"></i> Open image</button></div>' +
+        '<div class="cs-canvas-host" data-cs-canvas-host><canvas data-cs-view></canvas><canvas data-cs-overlay></canvas></div>' +
+      '</div>' +
+      '<footer class="cs-statusbar"><span data-cs-status>Ready · local editing</span><span data-cs-dimensions>—</span><span data-cs-zoom>Fit</span></footer>' +
+    '</main>' +
+    '<aside class="cs-inspector">' +
+      '<div class="cs-inspector-head"><strong>Properties &amp; layers</strong><span class="cs-chip" data-cs-mode>MOVE</span></div>' +
+      '<div class="cs-panel">' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-wand-magic-sparkles"></i> AI tools</span><small>ON DEVICE</small></div>' +
+        '<button type="button" class="cs-action primary" data-cs-bg-remove><i class="fa-solid fa-user-astronaut"></i> Remove background</button>' +
+        '<div class="cs-progress hidden" data-cs-ai-progress><span></span></div>' +
+        '<div class="cs-note" data-cs-ai-note>Portrait matting model loads only when requested (about 26 MB). No image upload to a server.</div>' +
+        '<div class="cs-two"><button type="button" class="cs-action" data-cs-inpaint-method="telea">Smooth fill</button><button type="button" class="cs-action" data-cs-inpaint-method="ns">Edge fill</button></div>' +
+      '</div>' +
+      '<div class="cs-panel">' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-sliders"></i> Color grading</span><button type="button" class="cs-action" data-cs-reset-adjust>Reset</button></div>' +
+        '<div class="cs-field"><label>Exposure / brightness <b data-cs-value="brightness">100%</b></label><input type="range" min="50" max="160" value="' + currentAdjustments.brightness + '" data-cs-adjust="brightness"></div>' +
+        '<div class="cs-field"><label>Contrast <b data-cs-value="contrast">100%</b></label><input type="range" min="50" max="160" value="' + currentAdjustments.contrast + '" data-cs-adjust="contrast"></div>' +
+        '<div class="cs-field"><label>Saturation <b data-cs-value="saturation">100%</b></label><input type="range" min="0" max="200" value="' + currentAdjustments.saturation + '" data-cs-adjust="saturation"></div>' +
+        '<div class="cs-field"><label>Warmth <b data-cs-value="warmth">0</b></label><input type="range" min="-40" max="40" value="' + currentAdjustments.warmth + '" data-cs-adjust="warmth"></div>' +
+        '<div class="cs-field"><label>Hue shift <b data-cs-value="hue">0°</b></label><input type="range" min="-90" max="90" value="' + currentAdjustments.hue + '" data-cs-adjust="hue"></div>' +
+      '</div>' +
+      '<div class="cs-panel">' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-brush"></i> Selection &amp; masking</span><small data-cs-mask-state>NO MASK</small></div>' +
+        '<div class="cs-field"><label>Brush size <b data-cs-brush-value>' + brushSize + ' px</b></label><input type="range" min="4" max="180" value="' + brushSize + '" data-cs-brush-size></div>' +
+        '<div class="cs-two"><button type="button" class="cs-action" data-cs-remove-selection>Remove selected</button><button type="button" class="cs-action" data-cs-invert>Invert mask</button></div>' +
+        '<div class="cs-note">Paint over a person or object, drag a rectangle, or draw a lasso. Then remove the marked region with local inpainting.</div>' +
+      '</div>' +
+      '<div class="cs-panel hidden" data-cs-text-panel>' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-font"></i> Text replacement</span><small>EDITABLE</small></div>' +
+        '<div class="cs-field"><label>Replacement text</label><textarea rows="2" data-cs-text-input placeholder="Type the new text"></textarea></div>' +
+        '<div class="cs-two"><div class="cs-field"><label>Font</label><select data-cs-font><option value="Arial, sans-serif">Modern Sans</option><option value="Georgia, serif">Classic Serif</option><option value="Verdana, sans-serif">Verdana</option><option value="Trebuchet MS, sans-serif">Rounded</option><option value="Courier New, monospace">Mono</option></select></div><div class="cs-field"><label>Weight</label><select data-cs-weight><option value="400">Regular</option><option value="600">Semibold</option><option value="700" selected>Bold</option></select></div></div>' +
+        '<div class="cs-two"><div class="cs-field"><label>Text colour</label><input type="color" value="#202020" data-cs-text-color></div><div class="cs-field"><label>Size</label><input type="range" min="8" max="180" value="36" data-cs-text-size></div></div>' +
+        '<div class="cs-two"><div class="cs-field"><label>Horizontal position <b data-cs-x-value>0</b></label><input type="range" min="-100" max="100" value="0" data-cs-text-x></div><div class="cs-field"><label>Vertical position <b data-cs-y-value>0</b></label><input type="range" min="-100" max="100" value="0" data-cs-text-y></div></div>' +
+        '<div class="cs-two"><div class="cs-field"><label>Alignment</label><select data-cs-text-align><option value="center">Center</option><option value="left">Left</option><option value="right">Right</option></select></div><div class="cs-field"><label>Style</label><select data-cs-text-case><option value="none">As typed</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option></select></div></div>' +
+        '<div class="cs-two"><button type="button" class="cs-action" data-cs-add-text>Add text</button><button type="button" class="cs-action primary" data-cs-replace-text>Erase &amp; replace</button></div>' +
+        '<div class="cs-note">The editor samples light/dark contrast and estimates a readable text size. Exact font recognition from flattened pixels is not guaranteed; fine-tune the result here.</div>' +
+      '</div>' +
+      '<div class="cs-panel">' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-layer-group"></i> Layers</span><small data-cs-layer-count>1</small></div>' +
+        '<div data-cs-layers><div class="cs-layer active"><i class="fa-regular fa-image"></i><span>Image layer</span></div></div>' +
+        '<div class="cs-note">Text overlays remain editable until you flatten and save the final image.</div>' +
+      '</div>' +
+      '<div class="cs-panel">' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-file-export"></i> Export</span></div>' +
+        '<div class="cs-field"><label>File format</label><select data-cs-format><option value="image/png">PNG · transparency</option><option value="image/jpeg">JPEG · smaller file</option><option value="image/webp">WebP · web optimized</option></select></div>' +
+        '<div class="cs-note">Saved renders are added to this project and can be passed to another SP-Flow tool.</div>' +
+      '</div>' +
+      '<div class="cs-help">Shortcuts: B brush · M rectangle · L lasso · T text · V move · Ctrl/Cmd+Z undo.</div>' +
+    '</aside>' +
+  '</section>';
+
+  const q = (selector) => host.querySelector(selector);
+  displayCanvas = q("[data-cs-view]");
+  overlayCanvas = q("[data-cs-overlay]");
+  const emptyEl = q("[data-cs-empty]");
+  const canvasHost = q("[data-cs-canvas-host]");
+  const statusEl = q("[data-cs-status]");
+  const fileInput = q("[data-cs-file]");
+  const aiNote = q("[data-cs-ai-note]");
+  const aiProgress = q("[data-cs-ai-progress]");
+  const aiProgressBar = aiProgress.querySelector("span");
+  const maskContext = maskCanvas.getContext("2d", { willReadFrequently: true });
+  const baseContext = baseCanvas.getContext("2d", { willReadFrequently: true });
+  const overlayContext = overlayCanvas.getContext("2d");
+  const displayContext = displayCanvas.getContext("2d");
+
+  function setStatus(message) {
+    if (!destroyed) statusEl.textContent = message;
+  }
+
+  function persistLightState() {
+    slotState.params = Object.assign({}, slotState.params, {
+      sourceFileId,
+      brushSize,
+      adjustments: Object.assign({}, currentAdjustments)
+    });
+    if (typeof options.onStateChange === "function") options.onStateChange(slotState.params);
+  }
+
+  function setBusy(flag, message) {
+    isBusy = Boolean(flag);
+    host.querySelectorAll("button").forEach((button) => {
+      if (button.hasAttribute("data-cs-tool") || button.hasAttribute("data-cs-clear-mask")) return;
+      if (button.dataset.csSave !== undefined || button.dataset.csBgRemove !== undefined || button.dataset.csRemove !== undefined || button.dataset.csReplace !== undefined || button.dataset.csRemoveSelection !== undefined || button.dataset.csReplaceText !== undefined) button.disabled = isBusy;
+    });
+    if (message) setStatus(message);
+  }
+
+  function fitCanvas() {
+    if (!imageWidth || !imageHeight) return;
+    const width = imageWidth, height = imageHeight;
+    canvasHost.style.display = "block";
+    emptyEl.classList.add("hidden");
+    canvasHost.style.aspectRatio = width + " / " + height;
+    canvasHost.style.width = "min(100%, " + width + "px)";
+    canvasHost.style.height = "auto";
+    q("[data-cs-dimensions]").textContent = width + " × " + height;
+    q("[data-cs-zoom]").textContent = "Fit";
+    render();
+  }
+
+  function filterString() {
+    const a = currentAdjustments;
+    const warmth = Math.abs(Number(a.warmth) || 0) / 100;
+    const hue = Number(a.hue) || 0;
+    return "brightness(" + (Number(a.brightness) || 100) + "%) contrast(" + (Number(a.contrast) || 100) + "%) saturate(" + (Number(a.saturation) || 100) + "%) sepia(" + warmth + ") hue-rotate(" + hue + "deg)";
+  }
+
+  function drawTextLayer(context, layer) {
+    if (!layer || !layer.text || !layer.bounds) return;
+    const bounds = layer.bounds;
+    const x = bounds.x + bounds.width / 2 + (Number(layer.offsetX) || 0) * bounds.width / 100;
+    const y = bounds.y + bounds.height / 2 + (Number(layer.offsetY) || 0) * bounds.height / 100;
+    const size = clamp(layer.fontSize, 8, 260);
+    context.save();
+    context.font = (layer.weight || "700") + " " + size + "px " + (layer.font || "Arial, sans-serif");
+    context.fillStyle = layer.color || "#202020";
+    context.textAlign = layer.align || "center";
+    context.textBaseline = "middle";
+    context.shadowColor = layer.shadow ? "rgba(0,0,0,.25)" : "transparent";
+    context.shadowBlur = layer.shadow ? 2 : 0;
+    const lines = String(layer.text).split(/\r?\n/);
+    const lineHeight = size * 1.12;
+    const totalHeight = lines.length * lineHeight;
+    lines.forEach((line, index) => {
+      const yy = y - totalHeight / 2 + lineHeight * (index + .5);
+      context.fillText(line, x, yy, Math.max(4, bounds.width - 8));
+    });
+    context.restore();
+  }
+
+  function render() {
+    if (!imageWidth || !imageHeight || destroyed) return;
+    displayContext.clearRect(0, 0, imageWidth, imageHeight);
+    displayContext.save();
+    displayContext.filter = filterString();
+    displayContext.drawImage(baseCanvas, 0, 0);
+    displayContext.restore();
+    textLayers.forEach((layer) => drawTextLayer(displayContext, layer));
+    overlayContext.clearRect(0, 0, imageWidth, imageHeight);
+    const tint = document.createElement("canvas");
+    tint.width = imageWidth;
+    tint.height = imageHeight;
+    const tintContext = tint.getContext("2d");
+    tintContext.drawImage(maskCanvas, 0, 0);
+    tintContext.globalCompositeOperation = "source-in";
+    tintContext.fillStyle = "rgba(255,75,105,.48)";
+    tintContext.fillRect(0, 0, imageWidth, imageHeight);
+    overlayContext.drawImage(tint, 0, 0);
+    if (selection) {
+      overlayContext.save();
+      overlayContext.fillStyle = "rgba(157,140,255,.08)";
+      overlayContext.fillRect(selection.x, selection.y, selection.width, selection.height);
+      overlayContext.setLineDash([9, 5]);
+      overlayContext.lineWidth = Math.max(1, imageWidth / 1400);
+      overlayContext.strokeStyle = "#c4b5fd";
+      overlayContext.strokeRect(selection.x + .5, selection.y + .5, selection.width, selection.height);
+      overlayContext.restore();
+    }
+    updateLayerList();
+  }
+
+  function updateLayerList() {
+    const layers = q("[data-cs-layers]");
+    const rows = ['<button type="button" class="cs-layer ' + (!selectedLayerId ? "active" : "") + '" data-cs-layer-base><i class="fa-regular fa-image"></i><span>' + esc(sourceName || "Image layer") + "</span></button>"];
+    textLayers.forEach((layer) => {
+      rows.push('<button type="button" class="cs-layer ' + (selectedLayerId === layer.id ? "active" : "") + '" data-cs-layer="' + esc(layer.id) + '"><i class="fa-solid fa-font"></i><span>' + esc(layer.text || "Text layer") + '</span><i class="fa-solid fa-ellipsis"></i></button>');
+    });
+    layers.innerHTML = rows.join("");
+    q("[data-cs-layer-count]").textContent = String(1 + textLayers.length);
+    layers.querySelector("[data-cs-layer-base]")?.addEventListener("click", () => { selectedLayerId = ""; q("[data-cs-text-panel]").classList.add("hidden"); updateLayerList(); });
+    layers.querySelectorAll("[data-cs-layer]").forEach((button) => button.addEventListener("click", () => {
+      selectedLayerId = button.dataset.csLayer;
+      const layer = textLayers.find((item) => item.id === selectedLayerId);
+      if (layer) bindTextLayer(layer);
+      q("[data-cs-text-panel]").classList.remove("hidden");
+      updateLayerList();
+    }));
+  }
+
+  function selectedTextLayer() {
+    return textLayers.find((layer) => layer.id === selectedLayerId) || null;
+  }
+
+  function bindTextLayer(layer) {
+    if (!layer) return;
+    q("[data-cs-text-input]").value = layer.text || "";
+    q("[data-cs-font]").value = layer.font || "Arial, sans-serif";
+    q("[data-cs-weight]").value = layer.weight || "700";
+    q("[data-cs-text-color]").value = layer.color || "#202020";
+    q("[data-cs-text-size]").value = String(clamp(layer.fontSize, 8, 180));
+    q("[data-cs-text-x]").value = String(layer.offsetX || 0);
+    q("[data-cs-text-y]").value = String(layer.offsetY || 0);
+    q("[data-cs-x-value]").textContent = String(layer.offsetX || 0);
+    q("[data-cs-y-value]").textContent = String(layer.offsetY || 0);
+    q("[data-cs-text-align]").value = layer.align || "center";
+    q("[data-cs-text-case]").value = layer.textCase || "none";
+  }
+
+  function pushHistory() {
+    if (!imageWidth || !imageHeight) return;
+    try {
+      history.push({
+        image: baseContext.getImageData(0, 0, imageWidth, imageHeight),
+        textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })),
+        adjustments: Object.assign({}, currentAdjustments)
+      });
+      if (history.length > historyLimit) history.shift();
+      redoHistory = [];
+      updateHistoryButtons();
+    } catch (error) {
+      setStatus("Undo history is limited by available device memory.");
+    }
+  }
+
+  function restoreSnapshot(snapshot) {
+    if (!snapshot || !imageWidth) return;
+    baseContext.putImageData(snapshot.image, 0, 0);
+    textLayers = snapshot.textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) }));
+    currentAdjustments = Object.assign({}, snapshot.adjustments);
+    host.querySelectorAll("[data-cs-adjust]").forEach((input) => {
+      input.value = currentAdjustments[input.dataset.csAdjust];
+      updateAdjustmentValue(input.dataset.csAdjust);
+    });
+    render();
+    persistLightState();
+  }
+
+  function updateHistoryButtons() {
+    q("[data-cs-undo]").disabled = history.length === 0;
+    q("[data-cs-redo]").disabled = redoHistory.length === 0;
+  }
+
+  function undo() {
+    if (!history.length || !imageWidth) return;
+    redoHistory.push({ image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), adjustments: Object.assign({}, currentAdjustments) });
+    restoreSnapshot(history.pop());
+    updateHistoryButtons();
+  }
+
+  function redo() {
+    if (!redoHistory.length || !imageWidth) return;
+    history.push({ image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), adjustments: Object.assign({}, currentAdjustments) });
+    restoreSnapshot(redoHistory.pop());
+    updateHistoryButtons();
+  }
+
+  function resetMask() {
+    if (imageWidth) maskContext.clearRect(0, 0, imageWidth, imageHeight);
+    selection = null;
+    lassoPoints = [];
+    render();
+    q("[data-cs-mask-state]").textContent = "NO MASK";
+  }
+
+  function maskHasPixels() {
+    if (!imageWidth || !imageHeight) return false;
+    const pixels = maskContext.getImageData(0, 0, imageWidth, imageHeight).data;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 8) return true;
+    return false;
+  }
+
+  function drawSelectionMask() {
+    if (!selection || !imageWidth) return false;
+    maskContext.clearRect(0, 0, imageWidth, imageHeight);
+    maskContext.save();
+    maskContext.fillStyle = "#fff";
+    if (selection.points && selection.points.length > 2) {
+      maskContext.beginPath();
+      maskContext.moveTo(selection.points[0].x, selection.points[0].y);
+      selection.points.slice(1).forEach((point) => maskContext.lineTo(point.x, point.y));
+      maskContext.closePath();
+      maskContext.fill();
+    } else {
+      maskContext.fillRect(selection.x, selection.y, selection.width, selection.height);
+    }
+    maskContext.restore();
+    render();
+    q("[data-cs-mask-state]").textContent = "SELECTED";
+    return true;
+  }
+
+  function pointFromEvent(event) {
+    const rect = overlayCanvas.getBoundingClientRect();
+    return {
+      x: clamp((event.clientX - rect.left) * imageWidth / rect.width, 0, imageWidth),
+      y: clamp((event.clientY - rect.top) * imageHeight / rect.height, 0, imageHeight)
+    };
+  }
+
+  async function loadBlob(blob, name, fileId) {
+    if (!blob || destroyed) return;
+    if (!/^image\//i.test(blob.type || "") && !/\.(png|jpe?g|webp|avif|heic|heif|tiff?|bmp|gif|psd|psb)$/i.test(name || "")) {
+      onToast("Choose an image file to edit.", "error");
+      return;
+    }
+    setBusy(true, "Opening image…");
+    try {
+      const bitmap = await createImageBitmap(blob);
+      const maxPixels = Number(navigator.deviceMemory || 8) <= 4 ? 8000000 : 16000000;
+      const scale = Math.min(1, Math.sqrt(maxPixels / (bitmap.width * bitmap.height)), 8192 / bitmap.width, 8192 / bitmap.height);
+      imageWidth = Math.max(1, Math.round(bitmap.width * scale));
+      imageHeight = Math.max(1, Math.round(bitmap.height * scale));
+      [baseCanvas, maskCanvas, displayCanvas, overlayCanvas].forEach((canvas) => { canvas.width = imageWidth; canvas.height = imageHeight; });
+      baseCanvas.getContext("2d", { willReadFrequently: true }).drawImage(bitmap, 0, 0, imageWidth, imageHeight);
+      bitmap.close?.();
+      sourceName = String(name || "image").replace(/\.[^.]+$/, "");
+      sourceFileId = String(fileId || "");
+      textLayers = [];
+      selectedLayerId = "";
+      history = [];
+      redoHistory = [];
+      currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 };
+      host.querySelectorAll("[data-cs-adjust]").forEach((input) => { input.value = currentAdjustments[input.dataset.csAdjust]; updateAdjustmentValue(input.dataset.csAdjust); });
+      resetMask();
+      q("[data-cs-name]").textContent = name || "Untitled image";
+      q("[data-cs-mode]").textContent = activeTool.toUpperCase();
+      fitCanvas();
+      if (scale < 1) setStatus("Loaded at " + imageWidth + " × " + imageHeight + " to protect device memory. The original project file is unchanged.");
+      else setStatus("Opened " + (name || "image") + " · " + imageWidth + " × " + imageHeight);
+      persistLightState();
+    } catch (error) {
+      onToast("Could not open image: " + (error?.message || "unsupported format"), "error");
+      setStatus("Image could not be decoded in this browser. Try PNG, JPEG or WebP.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadProjectFile(fileId) {
+    if (!fileId) return;
+    const record = await getProjectFileRecord(fileId);
+    if (!record?.blob) {
+      setStatus("This project file could not be found.");
+      return;
+    }
+    await loadBlob(record.blob, record.name, record.id);
+  }
+
+  function refreshProjectFiles() {
+    const items = getFiles().filter((file) => /^image\//i.test(file.type || "") || /\.(png|jpe?g|webp|avif|heic|heif|tif|tiff|bmp|gif|psd|psb)$/i.test(file.name || ""));
+    let select = q("[data-cs-project-files]");
+    if (!select) {
+      select = document.createElement("select");
+      select.dataset.csProjectFiles = "";
+      select.className = "cs-project-files";
+      select.setAttribute("aria-label", "Open image from project");
+      select.innerHTML = '<option value="">Project images…</option>';
+      q(".cs-brand").appendChild(select);
+      select.addEventListener("change", () => loadProjectFile(select.value));
+    }
+    const current = sourceFileId;
+    select.innerHTML = '<option value="">Project images…</option>' + items.map((file) => '<option value="' + esc(file.id) + '"' + (file.id === current ? " selected" : "") + ">" + esc(file.name) + "</option>").join("");
+  }
+
+  async function importLocalFile(file) {
+    if (!file) return;
+    try {
+      const updated = await addFilesToProject(projectId, [{ file, role: "creative-source" }], { silent: true });
+      const meta = updated?.files?.[updated.files.length - 1];
+      if (!meta) throw new Error("Could not save the image into this project.");
+      await loadBlob(file, file.name, meta.id);
+      refreshProjectFiles();
+      onToast("Image added to this project.");
+    } catch (error) {
+      onToast("Import failed: " + (error?.message || "storage error"), "error");
+    }
+  }
+
+  function updateAdjustmentValue(key) {
+    const val = Number(currentAdjustments[key]) || 0;
+    const suffix = key === "brightness" || key === "contrast" || key === "saturation" ? "%" : key === "hue" ? "°" : "";
+    const target = q('[data-cs-value="' + key + '"]');
+    if (target) target.textContent = String(val) + suffix;
+  }
+
+  function makeWorker() {
+    if (worker) return worker;
+    worker = new Worker(new URL("./creative-suite.worker.js", import.meta.url), { type: "classic" });
+    worker.onmessage = (event) => {
+      const data = event.data || {};
+      const pending = cvPending.get(data.id);
+      if (!pending) return;
+      cvPending.delete(data.id);
+      if (data.error) pending.reject(new Error(data.error));
+      else pending.resolve(data);
+    };
+    worker.onerror = (event) => {
+      cvPending.forEach((pending) => pending.reject(new Error(event.message || "The image processing worker stopped.")));
+      cvPending.clear();
+    };
+    return worker;
+  }
+
+  function inpaint(maskData, method) {
+    return new Promise((resolve, reject) => {
+      const id = ++cvJob;
+      cvPending.set(id, { resolve, reject });
+      try {
+        const image = baseContext.getImageData(0, 0, imageWidth, imageHeight);
+        const mask = maskData || maskContext.getImageData(0, 0, imageWidth, imageHeight);
+        makeWorker().postMessage({
+          id,
+          width: imageWidth,
+          height: imageHeight,
+          image: image.data.buffer,
+          mask: mask.data.buffer,
+          radius: clamp(brushSize / 7, 2, 12),
+          method: method || "telea"
+        }, [image.data.buffer, mask.data.buffer]);
+      } catch (error) {
+        cvPending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  async function removeMarkedArea(method) {
+    if (!imageWidth || isBusy) return;
+    if (!maskHasPixels()) drawSelectionMask();
+    if (!maskHasPixels()) {
+      onToast("Paint or select the area to remove first.", "error");
+      return;
+    }
+    setBusy(true, "Filling the selected area with nearby image detail…");
+    pushHistory();
+    try {
+      const result = await inpaint(null, method || "telea");
+      const pixels = new Uint8ClampedArray(result.image);
+      baseContext.putImageData(new ImageData(pixels, imageWidth, imageHeight), 0, 0);
+      resetMask();
+      render();
+      setStatus("Area removed with local inpainting. Inspect the edge and repeat with a refined mask if needed.");
+      persistLightState();
+    } catch (error) {
+      setStatus("Object removal failed: " + (error?.message || "worker unavailable"));
+      onToast("Object removal could not run. Check the connection for the OpenCV processing engine and retry.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function estimateTextColor(bounds) {
+    const x = clamp(Math.round(bounds.x), 0, imageWidth - 1);
+    const y = clamp(Math.round(bounds.y), 0, imageHeight - 1);
+    const width = clamp(Math.round(bounds.width), 1, imageWidth - x);
+    const height = clamp(Math.round(bounds.height), 1, imageHeight - y);
+    const data = baseContext.getImageData(x, y, width, height).data;
+    let light = 0, dark = 0, total = 0;
+    const step = Math.max(1, Math.floor(data.length / 16000 / 4));
+    for (let i = 0; i < data.length; i += step * 4) {
+      const luma = .2126 * data[i] + .7152 * data[i + 1] + .0722 * data[i + 2];
+      if (luma > 190) light++;
+      if (luma < 70) dark++;
+      total++;
+    }
+    const overall = total ? (light + dark) / total : 0;
+    const avg = data.length ? (data[0] + data[1] + data[2]) / 3 : 160;
+    return avg > 125 ? "#202020" : "#ffffff";
+  }
+
+  function addTextLayer(bounds, eraseFirst) {
+    if (!bounds || bounds.width < 2 || bounds.height < 2) {
+      onToast("Draw a rectangle around the text area first.", "error");
+      return;
+    }
+    const layer = {
+      id: "text-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+      text: q("[data-cs-text-input]").value || "Your text",
+      bounds: Object.assign({}, bounds),
+      font: q("[data-cs-font]").value,
+      weight: q("[data-cs-weight]").value,
+      color: q("[data-cs-text-color]").value || estimateTextColor(bounds),
+      fontSize: clamp(q("[data-cs-text-size]").value || bounds.height * .58, 8, 180),
+      offsetX: Number(q("[data-cs-text-x]").value) || 0,
+      offsetY: Number(q("[data-cs-text-y]").value) || 0,
+      align: q("[data-cs-text-align]").value,
+      textCase: q("[data-cs-text-case]").value
+    };
+    if (layer.textCase === "upper") layer.text = layer.text.toUpperCase();
+    if (layer.textCase === "lower") layer.text = layer.text.toLowerCase();
+    textLayers.push(layer);
+    selectedLayerId = layer.id;
+    bindTextLayer(layer);
+    q("[data-cs-text-panel]").classList.remove("hidden");
+    render();
+    setStatus(eraseFirst ? "Text replaced as an editable overlay." : "Editable text layer added.");
+  }
+
+  async function replaceText() {
+    if (!selection || isBusy) {
+      onToast("Use the text tool or rectangle tool to select the original text area first.", "error");
+      return;
+    }
+    const bounds = { x: selection.x, y: selection.y, width: selection.width, height: selection.height };
+    drawSelectionMask();
+    setBusy(true, "Removing the original text before placing the replacement…");
+    pushHistory();
+    try {
+      const result = await inpaint(null, "telea");
+      baseContext.putImageData(new ImageData(new Uint8ClampedArray(result.image), imageWidth, imageHeight), 0, 0);
+      resetMask();
+      const guessedColor = estimateTextColor(bounds);
+      if (!q("[data-cs-text-color]").dataset.userTouched) q("[data-cs-text-color]").value = guessedColor;
+      const size = Math.max(12, Math.round(bounds.height * .62));
+      q("[data-cs-text-size]").value = String(clamp(size, 8, 180));
+      addTextLayer(bounds, true);
+      render();
+      setStatus("Original area filled; replacement text is editable in the Layers panel.");
+    } catch (error) {
+      onToast("Could not replace text: " + (error?.message || "OpenCV worker unavailable"), "error");
+      setStatus("Text replacement failed. Refine the selection or retry.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadBackgroundModel() {
+    if (backgroundPipeline) return backgroundPipeline;
+    if (!modelPromise) {
+      modelPromise = import("https://esm.sh/@huggingface/transformers@3.8.1?bundle").then((module) => {
+        const pipeline = module.pipeline || module.default?.pipeline;
+        if (!pipeline) throw new Error("The browser model runtime could not be loaded.");
+        return pipeline("background-removal", "Xenova/modnet", { device: "wasm", dtype: "fp32" });
+      }).then((pipeline) => {
+        backgroundPipeline = pipeline;
+        return pipeline;
+      }).catch((error) => {
+        modelPromise = null;
+        throw error;
+      });
+    }
+    return modelPromise;
+  }
+
+  async function removeBackground() {
+    if (!imageWidth || isBusy) return;
+    setBusy(true, "Loading portrait matting model…");
+    aiProgress.classList.remove("hidden");
+    aiProgressBar.style.width = "4%";
+    try {
+      const pipeline = await loadBackgroundModel();
+      aiProgressBar.style.width = "25%";
+      aiNote.textContent = "Model ready · running locally on this device.";
+      const sourceBlob = await new Promise((resolve, reject) => baseCanvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not read the current image.")), "image/png"));
+      const url = URL.createObjectURL(sourceBlob);
+      try {
+        aiProgressBar.style.width = "40%";
+        const result = await pipeline(url);
+        const image = Array.isArray(result) ? result[0] : result;
+        let resultCanvas = image?.toCanvas ? await image.toCanvas() : null;
+        if (!resultCanvas && image?.data && image?.width && image?.height) {
+          resultCanvas = document.createElement("canvas");
+          resultCanvas.width = image.width;
+          resultCanvas.height = image.height;
+          const context = resultCanvas.getContext("2d");
+          const raw = new Uint8ClampedArray(image.data);
+          const channels = Number(image.channels || 4);
+          if (channels === 4) context.putImageData(new ImageData(raw, image.width, image.height), 0, 0);
+          else {
+            const rgba = new Uint8ClampedArray(image.width * image.height * 4);
+            for (let i = 0, j = 0; i < raw.length; i += channels, j += 4) {
+              rgba[j] = raw[i] || 0; rgba[j + 1] = raw[i + 1] || raw[i] || 0; rgba[j + 2] = raw[i + 2] || raw[i] || 0; rgba[j + 3] = channels === 1 ? raw[i] : 255;
+            }
+            context.putImageData(new ImageData(rgba, image.width, image.height), 0, 0);
+          }
+        }
+        if (!resultCanvas) throw new Error("The model returned an unsupported image format.");
+        pushHistory();
+        baseCanvas.width = imageWidth; baseCanvas.height = imageHeight;
+        baseContext.drawImage(resultCanvas, 0, 0, imageWidth, imageHeight);
+        resetMask();
+        aiProgressBar.style.width = "100%";
+        aiNote.textContent = "Background mask applied. Refine edges with the brush and export as PNG for transparency.";
+        render();
+        setStatus("Background removal complete · transparent areas are shown with a checkerboard.");
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      aiNote.textContent = "Background model unavailable: " + (error?.message || "load failed") + ". Manual masking and removal tools are still available.";
+      onToast("Background removal failed to load. Check your connection and try again.", "error");
+      setStatus("Background removal model could not be loaded.");
+    } finally {
+      setTimeout(() => aiProgress.classList.add("hidden"), 900);
+      setBusy(false);
+    }
+  }
+
+  function exportBlob(type) {
+    return new Promise((resolve, reject) => {
+      if (!imageWidth) return reject(new Error("Open an image first."));
+      render();
+      if (type === "image/jpeg") {
+        const out = document.createElement("canvas");
+        out.width = imageWidth; out.height = imageHeight;
+        const context = out.getContext("2d");
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, imageWidth, imageHeight);
+        context.drawImage(displayCanvas, 0, 0);
+        out.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not encode JPEG.")), type, .94);
+      } else {
+        displayCanvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not encode this image format.")), type, .94);
+      }
+    });
+  }
+
+  async function saveOutput(downloadOnly = false) {
+    if (!imageWidth || isBusy) return;
+    setBusy(true, "Rendering final image…");
+    try {
+      const type = q("[data-cs-format]").value || "image/png";
+      const blob = await exportBlob(type);
+      const ext = type === "image/jpeg" ? "jpg" : type === "image/webp" ? "webp" : "png";
+      const name = (sourceName || "creative-edit") + "-edited-" + Date.now().toString(36) + "." + ext;
+      const file = new File([blob], name, { type });
+      const updated = await addFilesToProject(projectId, [{ file, role: "creative-output" }], { silent: true });
+      const meta = updated?.files?.[updated.files.length - 1];
+      if (!meta) throw new Error("The image was rendered but could not be saved to this project.");
+      onOutput(meta);
+      refreshProjectFiles();
+      setStatus("Saved " + name + " to this project.");
+      onToast("Saved edited image to project files.");
+      if (downloadOnly) {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url; anchor.download = name; anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+    } catch (error) {
+      onToast("Could not save image: " + (error?.message || "export failed"), "error");
+      setStatus("Export failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function cropToSelection() {
+    if (!selection || !imageWidth) {
+      onToast("Select a crop area first.", "error");
+      return;
+    }
+    const x = clamp(Math.round(selection.x), 0, imageWidth - 1);
+    const y = clamp(Math.round(selection.y), 0, imageHeight - 1);
+    const width = clamp(Math.round(selection.width), 1, imageWidth - x);
+    const height = clamp(Math.round(selection.height), 1, imageHeight - y);
+    if (width < 2 || height < 2) return;
+    pushHistory();
+    const image = baseContext.getImageData(x, y, width, height);
+    baseCanvas.width = width; baseCanvas.height = height;
+    baseCanvas.getContext("2d", { willReadFrequently: true }).putImageData(image, 0, 0);
+    imageWidth = width; imageHeight = height;
+    maskCanvas.width = width; maskCanvas.height = height;
+    displayCanvas.width = width; displayCanvas.height = height;
+    overlayCanvas.width = width; overlayCanvas.height = height;
+    textLayers = textLayers.filter((layer) => layer.bounds.x >= x && layer.bounds.y >= y).map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds, { x: layer.bounds.x - x, y: layer.bounds.y - y }) }));
+    selection = null;
+    render();
+    fitCanvas();
+    setStatus("Image cropped to selected area.");
+  }
+
+  function setTool(tool) {
+    activeTool = tool;
+    host.querySelectorAll("[data-cs-tool]").forEach((button) => button.classList.toggle("is-active", button.dataset.csTool === tool));
+    canvasHost.className = "cs-canvas-host is-" + tool;
+    q("[data-cs-mode]").textContent = tool.toUpperCase();
+    if (tool === "text") q("[data-cs-text-panel]").classList.remove("hidden");
+    setStatus(tool === "brush" ? "Paint over the object to mark the removal area." : tool === "lasso" ? "Trace around the subject to create a freehand selection." : tool === "rect" || tool === "text" ? "Drag to select an area on the image." : "Ready.");
+  }
+
+  function updateTextLayerFromControls() {
+    const layer = selectedTextLayer();
+    if (!layer) return;
+    let text = q("[data-cs-text-input]").value;
+    const textCase = q("[data-cs-text-case]").value;
+    if (textCase === "upper") text = text.toUpperCase();
+    if (textCase === "lower") text = text.toLowerCase();
+    Object.assign(layer, {
+      text,
+      font: q("[data-cs-font]").value,
+      weight: q("[data-cs-weight]").value,
+      color: q("[data-cs-text-color]").value,
+      fontSize: Number(q("[data-cs-text-size]").value),
+      offsetX: Number(q("[data-cs-text-x]").value),
+      offsetY: Number(q("[data-cs-text-y]").value),
+      align: q("[data-cs-text-align]").value,
+      textCase
+    });
+    q("[data-cs-x-value]").textContent = String(layer.offsetX);
+    q("[data-cs-y-value]").textContent = String(layer.offsetY);
+    render();
+  }
+
+  q("[data-cs-open-empty]").addEventListener("click", () => fileInput.click());
+  q("[data-cs-import]").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = "";
+    await importLocalFile(file);
+  });
+  host.querySelectorAll("[data-cs-tool]").forEach((button) => button.addEventListener("click", () => setTool(button.dataset.csTool)));
+  q("[data-cs-undo]").addEventListener("click", undo);
+  q("[data-cs-redo]").addEventListener("click", redo);
+  q("[data-cs-save]").addEventListener("click", () => saveOutput(false));
+  q("[data-cs-bg-remove]").addEventListener("click", removeBackground);
+  q("[data-cs-remove]").addEventListener("click", () => removeMarkedArea("telea"));
+  q("[data-cs-remove-selection]").addEventListener("click", () => removeMarkedArea("telea"));
+  q("[data-cs-replace]").addEventListener("click", replaceText);
+  q("[data-cs-replace-text]").addEventListener("click", replaceText);
+  q("[data-cs-add-text]").addEventListener("click", () => {
+    if (!selection) return onToast("Select an area for the new text first.", "error");
+    addTextLayer({ x: selection.x, y: selection.y, width: selection.width, height: selection.height }, false);
+  });
+  q("[data-cs-crop]").addEventListener("click", cropToSelection);
+  q("[data-cs-clear-mask]").addEventListener("click", resetMask);
+  q("[data-cs-reset-adjust]").addEventListener("click", () => {
+    currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 };
+    host.querySelectorAll("[data-cs-adjust]").forEach((input) => { input.value = currentAdjustments[input.dataset.csAdjust]; updateAdjustmentValue(input.dataset.csAdjust); });
+    render(); persistLightState();
+  });
+  q("[data-cs-invert]").addEventListener("click", () => {
+    if (!maskHasPixels()) return onToast("Paint or select a mask first.", "error");
+    const pixels = maskContext.getImageData(0, 0, imageWidth, imageHeight);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const alpha = pixels.data[i + 3];
+      const next = alpha ? 0 : 255;
+      pixels.data[i] = 255; pixels.data[i + 1] = 255; pixels.data[i + 2] = 255; pixels.data[i + 3] = next;
+    }
+    maskContext.putImageData(pixels, 0, 0);
+    q("[data-cs-mask-state]").textContent = "INVERTED";
+    render();
+  });
+  host.querySelectorAll("[data-cs-inpaint-method]").forEach((button) => button.addEventListener("click", () => { host.dataset.inpaintMethod = button.dataset.csInpaintMethod; onToast(button.dataset.csInpaintMethod === "ns" ? "Edge-aware fill selected." : "Smooth fill selected."); }));
+  host.querySelectorAll("[data-cs-adjust]").forEach((input) => input.addEventListener("input", () => {
+    currentAdjustments[input.dataset.csAdjust] = Number(input.value);
+    updateAdjustmentValue(input.dataset.csAdjust);
+    render();
+    persistLightState();
+  }));
+  q("[data-cs-brush-size]").addEventListener("input", (event) => {
+    brushSize = Number(event.target.value);
+    q("[data-cs-brush-value]").textContent = brushSize + " px";
+    persistLightState();
+  });
+  ["input", "change"].forEach((name) => {
+    ["[data-cs-text-input]", "[data-cs-font]", "[data-cs-weight]", "[data-cs-text-color]", "[data-cs-text-size]", "[data-cs-text-x]", "[data-cs-text-y]", "[data-cs-text-align]", "[data-cs-text-case]"].forEach((selector) => q(selector).addEventListener(name, updateTextLayerFromControls));
+  });
+  q("[data-cs-text-color]").addEventListener("input", (event) => { event.target.dataset.userTouched = "1"; });
+  overlayCanvas.addEventListener("pointerdown", (event) => {
+    if (!imageWidth || isBusy || activeTool === "move") return;
+    event.preventDefault();
+    overlayCanvas.setPointerCapture(event.pointerId);
+    const point = pointFromEvent(event);
+    drawing = true;
+    drawStart = point;
+    if (activeTool === "brush" || activeTool === "erase") {
+      const ctx = maskContext;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = brushSize * (imageWidth / Math.max(1, overlayCanvas.getBoundingClientRect().width));
+      ctx.globalCompositeOperation = activeTool === "erase" ? "destination-out" : "source-over";
+      ctx.strokeStyle = "#fff";
+      ctx.beginPath();
+      ctx.moveTo(point.x, point.y);
+      ctx.lineTo(point.x + .01, point.y + .01);
+      ctx.stroke();
+      ctx.restore();
+      q("[data-cs-mask-state]").textContent = "PAINTING";
+      render();
+    } else if (activeTool === "lasso") {
+      lassoPoints = [point];
+    } else {
+      selection = { x: point.x, y: point.y, width: 0, height: 0 };
+    }
+  });
+  overlayCanvas.addEventListener("pointermove", (event) => {
+    if (!drawing || !imageWidth || !drawStart) return;
+    const point = pointFromEvent(event);
+    if (activeTool === "brush" || activeTool === "erase") {
+      const ctx = maskContext;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = brushSize * (imageWidth / Math.max(1, overlayCanvas.getBoundingClientRect().width));
+      ctx.globalCompositeOperation = activeTool === "erase" ? "destination-out" : "source-over";
+      ctx.strokeStyle = "#fff";
+      ctx.beginPath();
+      ctx.moveTo(drawStart.x, drawStart.y);
+      ctx.lineTo(point.x, point.y);
+      ctx.stroke();
+      ctx.restore();
+      drawStart = point;
+      render();
+    } else if (activeTool === "lasso") {
+      lassoPoints.push(point);
+      selection = { x: Math.min(...lassoPoints.map((p) => p.x)), y: Math.min(...lassoPoints.map((p) => p.y)), width: Math.max(...lassoPoints.map((p) => p.x)) - Math.min(...lassoPoints.map((p) => p.x)), height: Math.max(...lassoPoints.map((p) => p.y)) - Math.min(...lassoPoints.map((p) => p.y)), points: lassoPoints.slice() };
+      render();
+    } else {
+      selection = { x: Math.min(drawStart.x, point.x), y: Math.min(drawStart.y, point.y), width: Math.abs(point.x - drawStart.x), height: Math.abs(point.y - drawStart.y) };
+      render();
+    }
+  });
+  const finishDrawing = () => {
+    if (!drawing) return;
+    drawing = false;
+    drawStart = null;
+    if (activeTool === "lasso" && lassoPoints.length > 2 && selection) {
+      selection.points = lassoPoints.slice();
+    }
+    if ((activeTool === "rect" || activeTool === "text" || activeTool === "lasso") && selection?.width > 1 && selection?.height > 1) {
+      q("[data-cs-mask-state]").textContent = "SELECTION";
+      if (activeTool === "text") q("[data-cs-text-panel]").classList.remove("hidden");
+    }
+    lassoPoints = [];
+    render();
+  };
+  overlayCanvas.addEventListener("pointerup", finishDrawing);
+  overlayCanvas.addEventListener("pointercancel", finishDrawing);
+  overlayCanvas.addEventListener("pointerleave", (event) => { if (drawing && event.buttons === 0) finishDrawing(); });
+
+  window.addEventListener("keydown", (event) => {
+    if (!host.isConnected || destroyed) return;
+    const target = event.target;
+    const typing = target && /INPUT|TEXTAREA|SELECT/.test(target.tagName);
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      if (event.shiftKey) redo(); else undo();
+      return;
+    }
+    if (typing || event.altKey || event.ctrlKey || event.metaKey) return;
+    const shortcuts = { b: "brush", m: "rect", l: "lasso", t: "text", v: "move", e: "erase" };
+    if (shortcuts[event.key.toLowerCase()]) setTool(shortcuts[event.key.toLowerCase()]);
+  });
+
+  q("[data-cs-project-files]")?.addEventListener("change", (event) => loadProjectFile(event.target.value));
+  refreshProjectFiles();
+  updateHistoryButtons();
+  setTool("move");
+  if (initialFileId) loadProjectFile(initialFileId);
+  else {
+    const firstImage = getFiles().find((file) => /^image\//i.test(file.type || ""));
+    if (firstImage) loadProjectFile(firstImage.id);
+  }
+
+  return {
+    refreshFiles: refreshProjectFiles,
+    flush: async () => persistLightState(),
+    destroy() {
+      destroyed = true;
+      if (worker) worker.terminate();
+      cvPending.forEach((pending) => pending.reject(new Error("Creative Suite closed.")));
+      cvPending.clear();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      style.remove();
+    }
+  };
+}
