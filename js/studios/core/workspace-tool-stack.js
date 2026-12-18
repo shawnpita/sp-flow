@@ -274,7 +274,7 @@ export function mountWorkspaceToolStack({
             <span style="font-size:10px;font-weight:800;color:#059669;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.24);padding:6px 9px;border-radius:999px">DEVICE-ONLY PROCESSING</span>
           </div>
           <div class="pg-ws-mini-grid">
-            <div class="pg-card" style="padding:12px"><b><i class="fa-regular fa-image"></i> Images</b><p class="pg-muted" style="margin:5px 0 0">JPG · PNG · WebP · AVIF · JPEG XL · TIFF · BMP · GIF · QOI · ICO, using local codecs.</p></div>
+            <div class="pg-card" style="padding:12px"><b><i class="fa-regular fa-image"></i> Images</b><p class="pg-muted" style="margin:5px 0 0">JPG · PNG · WebP · AVIF · JPEG XL · TIFF · BMP · GIF · QOI · ICO. Broad HEIC, PSD and RAW input decoding on demand.</p></div>
             <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-wave-square"></i> Audio</b><p class="pg-muted" style="margin:5px 0 0">WAV plus MP3 · M4A/AAC · OGG · OPUS · FLAC when the local FFmpeg engine is loaded.</p></div>
             <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-film"></i> Video</b><p class="pg-muted" style="margin:5px 0 0">MP4 · WebM · OGV · animated GIF, limited to encoders detected in the local engine.</p></div>
           </div>
@@ -282,7 +282,7 @@ export function mountWorkspaceToolStack({
             <div><strong>Add files</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Choose project files or add files from your device. Originals are stored in local IndexedDB project storage.</p></div>
             <div class="pg-two-col">
               <div style="display:grid;gap:6px"><label class="pg-mini-label" for="cv-existing-${idx}">Existing project file</label><select id="cv-existing-${idx}" class="pg-input" data-cv-existing><option value="">Choose a file…</option>${getProjFiles().map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${formatBytes(f.size)})</option>`).join("")}</select></div>
-              <div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap"><button type="button" class="pg-pill-btn cv-import-glow" data-cv-add-existing><i class="fa-solid fa-plus"></i> Add selected</button><label class="pg-primary-btn cv-import-glow" style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><i class="fa-solid fa-folder-open"></i> Import files<input type="file" multiple accept="image/*,audio/*,video/*,.avif,.flac,.mkv,.mov" data-cv-upload hidden></label></div>
+              <div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap"><button type="button" class="pg-pill-btn cv-import-glow" data-cv-add-existing><i class="fa-solid fa-plus"></i> Add selected</button><label class="pg-primary-btn cv-import-glow" style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><i class="fa-solid fa-folder-open"></i> Import files<input type="file" multiple accept="image/*,audio/*,video/*,.avif,.heic,.heif,.psd,.tga,.dds,.exr,.hdr,.jp2,.j2k,.dng,.cr2,.cr3,.nef,.nrw,.arw,.orf,.raf,.rw2,.pef,.srw,.3fr,.iiq,.flac,.mkv,.mov" data-cv-upload hidden></label></div>
             </div>
             <div class="pg-muted" style="font-size:11px;line-height:1.5">Limit: 120 MB per image/audio file, 180 MB per video file and 80 megapixels per image. Video and advanced audio use browser memory; convert sequentially.</div>
           </div>
@@ -307,7 +307,7 @@ export function mountWorkspaceToolStack({
             <div data-cv-queue><div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div></div>
             <div class="pg-muted" data-cv-status role="status" aria-live="polite" style="font-size:11px">Conversions run locally. Nothing is sent to the server.</div>
           </div>
-          <div class="pg-muted" style="font-size:11px;line-height:1.55">Image outputs use local WebAssembly codecs and dedicated encoders. FFmpeg output formats are detected from the loaded codec list. FFmpeg progress is approximate; very large files can still exceed device memory. Image exports do not retain EXIF metadata, and animated image formats are exported as still frames. User media remains in the local browser project store.</div>
+          <div class="pg-muted" style="font-size:11px;line-height:1.55">Image outputs use local WebAssembly codecs and dedicated encoders. Unsupported source images can use the larger ImageMagick decoder on demand. FFmpeg output formats are detected from the loaded codec list. FFmpeg progress is approximate; very large files can still exceed device memory. Image exports do not retain EXIF metadata, and animated image formats are exported as still frames. User media remains in the local browser project store.</div>
         </section>`;
 
       const queueHost = body.querySelector("[data-cv-queue]");
