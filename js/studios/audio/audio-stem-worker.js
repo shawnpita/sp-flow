@@ -149,8 +149,12 @@ async function getSession(id) {
   let canUseWebGPU = false;
   if (self.navigator?.gpu?.requestAdapter) {
     try {
-      const adapter = await self.navigator.gpu.requestAdapter();
-      canUseWebGPU = Boolean(adapter);
+      const adapter = await self.navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+      if (adapter?.requestDevice) {
+        const probeDevice = await adapter.requestDevice();
+        canUseWebGPU = Boolean(probeDevice);
+        probeDevice?.destroy?.();
+      }
     } catch {
       canUseWebGPU = false;
     }
@@ -184,7 +188,7 @@ async function getSession(id) {
       enableCpuMemArena: true,
       enableMemPattern: true,
     });
-    activeExecutionProvider = canUseWebGPU ? "webgpu + wasm fallback" : "wasm";
+    activeExecutionProvider = canUseWebGPU ? "WebGPU preferred + WASM fallback" : "wasm";
   } catch (error) {
     if (!canUseWebGPU) {
       loadedBytes = null;
@@ -197,7 +201,7 @@ async function getSession(id) {
       enableCpuMemArena: true,
       enableMemPattern: true,
     });
-    activeExecutionProvider = "wasm fallback";
+    activeExecutionProvider = "WASM fallback";
   } finally {
     // Allow GC of the ~45 MB raw weight array once ORT has materialized its session.
     loadedBytes = null;
