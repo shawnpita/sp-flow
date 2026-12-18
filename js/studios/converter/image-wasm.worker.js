@@ -173,7 +173,7 @@ async function encodeImage(imageData, format, quality, background) {
   if (format === "tiff") {
     const mod = await import("https://esm.sh/utif@3.1.0?bundle");
     const UTIF = mod.default || mod;
-    return new Uint8Array(UTIF.encodeImage(imageData.data, imageData.width, imageData.height));
+    return new Uint8Array(UTIF.encodeImage(imageData.data.buffer, imageData.width, imageData.height));
   }
   if (format === "gif") {
     const mod = await import("https://esm.sh/gifenc@1.0.3?bundle");
