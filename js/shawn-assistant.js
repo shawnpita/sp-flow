@@ -3485,6 +3485,28 @@ function ensureFlowPageStyles() {
       }
     }
 
+    /* Keep the route fixed; lift only the active search/composer surfaces. */
+    @media (max-width:640px) {
+      .flow-ai-den-page.is-keyboard-open .flow-prompt-dock {
+        position:fixed !important;
+        bottom:calc(var(--flow-keyboard-offset,0px) + 8px + env(safe-area-inset-bottom,0px)) !important;
+        transform:translate3d(-50%,0,0) !important;
+        will-change:transform;
+      }
+      .flow-ai-den-page.is-keyboard-open .flow-chat-section {
+        height:calc(var(--flow-visual-height,100dvh) - 56px) !important;
+        max-height:calc(var(--flow-visual-height,100dvh) - 56px) !important;
+        min-height:0 !important;
+        overflow-y:auto !important;
+        padding-bottom:calc(var(--flow-dock-height,130px) + 20px + env(safe-area-inset-bottom,0px)) !important;
+        scroll-padding-bottom:calc(var(--flow-dock-height,130px) + 24px);
+      }
+      .flow-ai-den-page.is-keyboard-open .flow-research-viewport {
+        bottom:calc(var(--flow-keyboard-offset,0px) + var(--flow-dock-height,130px) + 16px + env(safe-area-inset-bottom,0px)) !important;
+        max-height:calc(var(--flow-visual-height,100dvh) - var(--flow-dock-height,130px) - 34px) !important;
+      }
+    }
+
   `;
   document.head.appendChild(style);
 }
@@ -6638,18 +6660,19 @@ export const devShawnChatRoute = {
       if (!flowPageRoot) return;
       const mobile = window.matchMedia("(max-width:640px)").matches;
       const viewport = window.visualViewport;
-      const visibleHeight = viewport?.height || window.innerHeight;
-      const visualTop = viewport?.offsetTop || 0;
+      const visibleHeight = Math.max(0, viewport?.height || window.innerHeight);
+      const visualTop = Math.max(0, viewport?.offsetTop || 0);
+      const viewportBottom = visibleHeight + visualTop;
+      const keyboardInset = Math.max(0, flowLayoutHeight - viewportBottom);
       const isFocused = document.activeElement === input;
-      const keyboardOpen = mobile && isFocused;
-      const keyboardInset = Math.max(0, flowLayoutHeight - visibleHeight - visualTop);
+      const keyboardOpen = mobile && isFocused && keyboardInset > 72;
       if (!keyboardOpen) {
         flowLayoutHeight = Math.max(window.innerHeight, document.documentElement.clientHeight || 0);
       }
       document.documentElement.style.setProperty("--flow-layout-height", flowLayoutHeight + "px");
       flowPageRoot.classList.toggle("is-keyboard-open", keyboardOpen);
       flowPageRoot.style.setProperty("--flow-keyboard-offset", (keyboardOpen ? keyboardInset : 0) + "px");
-      flowPageRoot.style.setProperty("--flow-visual-height", flowLayoutHeight + "px");
+      flowPageRoot.style.setProperty("--flow-visual-height", (keyboardOpen ? visibleHeight : flowLayoutHeight) + "px");
       flowPageRoot.style.setProperty("--flow-dock-height", (promptDock?.getBoundingClientRect().height || 130) + "px");
     };
     const onResize = () => {
@@ -6658,12 +6681,13 @@ export const devShawnChatRoute = {
       scheduleCableSync();
       scheduleResearchCableSync();
     };
-    const onInputFocus = () => syncKeyboardDock();
+    const onViewportChange = () => window.requestAnimationFrame(syncKeyboardDock);
+    const onInputFocus = () => window.requestAnimationFrame(syncKeyboardDock);
     const onInputBlur = () => window.setTimeout(syncKeyboardDock, 180);
     window.addEventListener("resize", onResize);
     window.addEventListener("orientationchange", onResize);
-    window.visualViewport?.addEventListener("resize", onResize);
-    window.visualViewport?.addEventListener("scroll", onResize);
+    window.visualViewport?.addEventListener("resize", onViewportChange);
+    window.visualViewport?.addEventListener("scroll", onViewportChange);
     input?.addEventListener("focus", onInputFocus);
     input?.addEventListener("blur", onInputBlur);
     syncKeyboardDock();
@@ -6684,8 +6708,8 @@ export const devShawnChatRoute = {
         if (researchCableRaf) window.cancelAnimationFrame(researchCableRaf);
         cableObserver?.disconnect();
         window.removeEventListener("resize", onResize);
-        window.visualViewport?.removeEventListener("resize", onResize);
-        window.visualViewport?.removeEventListener("scroll", onResize);
+        window.visualViewport?.removeEventListener("resize", onViewportChange);
+        window.visualViewport?.removeEventListener("scroll", onViewportChange);
         input?.removeEventListener("focus", onInputFocus);
         input?.removeEventListener("blur", onInputBlur);
         window.clearInterval(linkedRotationTimer);
