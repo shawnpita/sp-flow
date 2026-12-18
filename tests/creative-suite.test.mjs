@@ -63,3 +63,12 @@ test("Creative Suite showcase explains the live photo-editing workflow", async (
     "Open a project image"
   ]) assert.ok(showcase.includes(phrase), "Expected showcase detail: " + phrase);
 });
+
+test("Selected text can be replaced in a contextual canvas box and positioned by direct dragging", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  assert.match(editor, /function showInlineTextEditor/);
+  assert.match(editor, /data-cs-inline-editor/);
+  assert.match(editor, /moveStartOffsets/);
+  assert.match(editor, /movingLayer\.offsetX/);
+  assert.match(editor, /movingLayer\.offsetY/);
+});
