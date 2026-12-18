@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   PREVIEW_PRESETS,
   LAYOUT_VARIANTS,
+  DEFAULT_TOOL_SHOWCASE_BY_ID,
   suggestToolPageConfig,
   normalizeToolPageConfig,
   resolveToolLaunchTarget,
@@ -176,4 +177,42 @@ test("resolveAsset repairs stale origin/subpath /images/ URLs while preserving S
 
   const fixedBareRelative = resolveAsset("images/th.png");
   assert.equal(fixedBareRelative, "https://shawnpita.github.io/sp-flow/images/th.png");
+});
+
+test("Flow AI is always available as a first-class showcase tool and opens its dedicated chat route", () => {
+  const normalized = normalizeAppData({
+    ...defaultData,
+    tools: defaultData.tools.filter((tool) => tool.id !== "sp-flow-ai"),
+  });
+  const flowTool = normalized.tools.find((tool) => tool.id === "sp-flow-ai");
+
+  assert.ok(flowTool, "Flow AI is added even when the remote tool list omits it");
+  assert.equal(flowTool.registryId, "sp-flow-ai");
+  assert.equal(flowTool.pageLink, "#dev/shawn-chat");
+  assert.ok(flowTool.description.includes("live web research"));
+
+  const cfg = normalizeToolPageConfig(flowTool, normalized.taxonomy);
+  assert.equal(cfg.previewPreset, "flow-assistant");
+  assert.equal(cfg.layout, "visual-first");
+  assert.equal(cfg.ctaLabel, "Have a chat");
+  assert.match(cfg.lede, /conversational AI workspace/i);
+  assert.ok(cfg.features.some((feature) => /research/i.test(feature.title)));
+  assert.ok(cfg.workflow.some((step) => /approve/i.test(step.desc)));
+  assert.deepEqual(DEFAULT_TOOL_SHOWCASE_BY_ID["sp-flow-ai"].metaBadges, [
+    "AI inside SP-Flow",
+    "Web research · Code · Planning",
+    "Files + up to 3 connected chats",
+  ]);
+
+  const directLaunch = resolveToolLaunchTarget(flowTool);
+  assert.deepEqual(directLaunch, {
+    mode: "route",
+    route: "dev/shawn-chat",
+    params: {},
+  });
+  assert.deepEqual(
+    resolveToolLaunchTarget(flowTool, { projectId: "proj_123" }),
+    { mode: "route", route: "dev/shawn-chat", params: { project: "proj_123" } }
+  );
+  assert.ok(PREVIEW_PRESETS.some((preset) => preset.id === "flow-assistant"));
 });
