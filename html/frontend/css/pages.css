@@ -3421,3 +3421,18 @@ body.pg-open:not(.pg-keep-header) .pg-stack { z-index:880 !important; }
 .pg-page:not(:has(.flow-ai-den-page)) .pg-row:hover {
   background:color-mix(in srgb,#64748b 7%,transparent);
 }
+
+
+/* Admin page-level Save pulse: active only when the editor draft is unsaved. */
+#pg-ah-save.is-dirty {
+  animation:pgAdminSavePulse 1.75s ease-in-out infinite;
+  will-change:box-shadow;
+}
+#pg-ah-save.is-dirty:disabled { animation:none; }
+@keyframes pgAdminSavePulse {
+  0%,100% { box-shadow:0 0 0 0 rgba(252,122,0,0),0 3px 9px rgba(15,23,42,.10); }
+  50% { box-shadow:0 0 15px 3px rgba(252,122,0,.34),0 4px 12px rgba(15,23,42,.12); }
+}
+@media (prefers-reduced-motion:reduce) {
+  #pg-ah-save.is-dirty { animation:none; box-shadow:0 0 0 2px rgba(252,122,0,.30); }
+}
