@@ -2,7 +2,7 @@
 // Core bytes are fetched only after the user chooses an FFmpeg-backed conversion.
 const TYPES = Object.freeze({
   LOAD: "LOAD", EXEC: "EXEC", WRITE_FILE: "WRITE_FILE",
-  READ_FILE: "READ_FILE", DELETE_FILE: "DELETE_FILE",
+  READ_FILE: "READ_FILE", STAT_FILE: "STAT_FILE", DELETE_FILE: "DELETE_FILE",
   ERROR: "ERROR", LOG: "LOG", PROGRESS: "PROGRESS",
   DOWNLOAD_PROGRESS: "DOWNLOAD_PROGRESS",
 });
@@ -104,6 +104,10 @@ self.onmessage = async (event) => {
       case TYPES.READ_FILE:
         if (!ffmpeg) throw new Error("FFmpeg is not loaded.");
         result = ffmpeg.FS.readFile(data.path, { encoding: "binary" });
+        break;
+      case TYPES.STAT_FILE:
+        if (!ffmpeg) throw new Error("FFmpeg is not loaded.");
+        result = ffmpeg.FS.stat(data.path).size;
         break;
       case TYPES.DELETE_FILE:
         if (!ffmpeg) throw new Error("FFmpeg is not loaded.");
