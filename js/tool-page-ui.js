@@ -127,6 +127,26 @@ export function renderToolPreviewVisualHTML(cfg, tool) {
       </figure>`;
   }
 
+  if (preset === "media-converter") {
+    return `
+      <div class="tl-converter-preview" style="display:grid;gap:14px;max-width:820px;margin:0 auto;padding:clamp(14px,2.5vw,22px);border:1px solid rgba(148,163,184,.2);border-radius:18px;background:linear-gradient(145deg,rgba(15,23,42,.92),rgba(30,41,59,.72));box-shadow:0 24px 70px rgba(2,6,23,.24);color:#e2e8f0">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div style="display:grid;gap:3px"><strong style="font-size:15px">Converter · media queue</strong><span style="font-size:11px;color:#94a3b8">Illustrative interface · local-first architecture</span></div>
+          <span style="padding:6px 10px;border-radius:999px;border:1px solid rgba(52,211,153,.35);background:rgba(16,185,129,.1);color:#6ee7b7;font-size:10px;font-weight:800">NO SERVER UPLOAD</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px">
+          <div style="padding:12px;border-radius:13px;background:rgba(56,189,248,.09);border:1px solid rgba(56,189,248,.2)"><i class="fa-regular fa-image" style="color:#7dd3fc"></i><strong style="display:block;margin-top:8px;font-size:12px">Image</strong><small style="color:#94a3b8">Canvas · Stage 1</small></div>
+          <div style="padding:12px;border-radius:13px;background:rgba(167,139,250,.09);border:1px solid rgba(167,139,250,.2)"><i class="fa-solid fa-wave-square" style="color:#c4b5fd"></i><strong style="display:block;margin-top:8px;font-size:12px">Audio</strong><small style="color:#94a3b8">Web Audio · Stage 1</small></div>
+          <div style="padding:12px;border-radius:13px;background:rgba(251,146,60,.09);border:1px solid rgba(251,146,60,.2)"><i class="fa-solid fa-film" style="color:#fdba74"></i><strong style="display:block;margin-top:8px;font-size:12px">Video</strong><small style="color:#94a3b8">FFmpeg.wasm · Stage 2</small></div>
+        </div>
+        <div style="display:grid;gap:9px">
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:12px;border-radius:12px;background:rgba(15,23,42,.62);border:1px solid rgba(148,163,184,.14)"><span style="font-size:11px;color:#cbd5e1">cover-photo.png → <strong style="color:#f8fafc">cover-photo.webp</strong><small style="display:block;margin-top:5px;color:#94a3b8">IMAGE · STAGE 1</small></span><b style="font-size:10px">FORMAT PREVIEW</b><span style="grid-column:1/-1;height:4px;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#a78bfa)"></span></div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:12px;border-radius:12px;background:rgba(15,23,42,.62);border:1px solid rgba(148,163,184,.14)"><span style="font-size:11px;color:#cbd5e1">voice-note.mp3 → <strong style="color:#f8fafc">voice-note.wav</strong><small style="display:block;margin-top:5px;color:#94a3b8">AUDIO · STAGE 1</small></span><b style="font-size:10px">ENGINE PREVIEW</b><span style="grid-column:1/-1;height:4px;border-radius:99px;background:linear-gradient(90deg,#a78bfa 72%,rgba(148,163,184,.18) 72%)"></span></div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:12px;border-radius:12px;background:rgba(15,23,42,.62);border:1px solid rgba(148,163,184,.14)"><span style="font-size:11px;color:#cbd5e1">clip.mov → <strong style="color:#f8fafc">clip.webm</strong><small style="display:block;margin-top:5px;color:#94a3b8">VIDEO · STAGE 2</small></span><b style="font-size:10px">ROADMAP</b><span style="grid-column:1/-1;height:4px;border-radius:99px;background:linear-gradient(90deg,#fb923c 28%,rgba(148,163,184,.18) 28%)"></span></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#94a3b8;font-size:10px"><span><i class="fa-solid fa-shield-halved" style="color:#6ee7b7;margin-right:5px"></i>Files stay on this device during conversion</span><span>Concept preview · not a live job</span></div>
+      </div>`;
+  }
   if (preset === "audio-daw") {
     const lanes = items.map((label, rIdx) => {
       const bars = Array.from({ length: 40 }, (_, bIdx) => {
