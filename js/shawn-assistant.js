@@ -5952,12 +5952,12 @@ export const devShawnChatRoute = {
       if (decelerationTimer) { window.clearInterval(decelerationTimer); decelerationTimer = null; }
       if (completionTimer) { window.clearTimeout(completionTimer); completionTimer = null; }
       if (flowCard) {
-        const startDuration = Math.max(1 / 4.5, Number.parseFloat(flowCard.style.getPropertyValue("--flow-beam-duration")) || 1.111);
-        const startBlur = Number.parseFloat(flowCard.style.getPropertyValue("--flow-glow-blur")) || 8;
-        const startGlow = Number.parseFloat(flowCard.style.getPropertyValue("--flow-glow-alpha")) || .16;
-        const startWarm = Number.parseFloat(flowCard.style.getPropertyValue("--flow-warm-alpha")) || .07;
-        const startInnerBlur = Number.parseFloat(flowCard.style.getPropertyValue("--flow-inner-blur")) || 8;
-        const startInnerGlow = Number.parseFloat(flowCard.style.getPropertyValue("--flow-inner-alpha")) || .025;
+        const startDuration = Math.max(1 / 1.1, Number.parseFloat(flowCard.style.getPropertyValue("--flow-beam-duration")) || 1.6);
+        const startBlur = Math.min(12, Number.parseFloat(flowCard.style.getPropertyValue("--flow-glow-blur")) || 5);
+        const startGlow = Math.min(.34, Number.parseFloat(flowCard.style.getPropertyValue("--flow-glow-alpha")) || .14);
+        const startWarm = Math.min(.16, Number.parseFloat(flowCard.style.getPropertyValue("--flow-warm-alpha")) || .06);
+        const startInnerBlur = Math.min(12, Number.parseFloat(flowCard.style.getPropertyValue("--flow-inner-blur")) || 6);
+        const startInnerGlow = Math.min(.065, Number.parseFloat(flowCard.style.getPropertyValue("--flow-inner-alpha")) || .02);
         flowCard.classList.remove("is-processing");
         flowCard.classList.add("is-completing");
         const decelerationStartedAt = Date.now();
@@ -5965,10 +5965,10 @@ export const devShawnChatRoute = {
           const progress = Math.min(1, (Date.now() - decelerationStartedAt) / 950);
           const eased = 1 - Math.pow(1 - progress, 3);
           const duration = startDuration + (8.5 - startDuration) * eased;
-          const blur = startBlur + (8 - startBlur) * eased;
+          const blur = startBlur + (7 - startBlur) * eased;
           const glow = startGlow + (.16 - startGlow) * eased;
           const warm = startWarm + (.07 - startWarm) * eased;
-          const innerBlur = startInnerBlur + (8 - startInnerBlur) * eased;
+          const innerBlur = startInnerBlur + (6 - startInnerBlur) * eased;
           const innerGlow = startInnerGlow + (.025 - startInnerGlow) * eased;
           flowCard.style.setProperty("--flow-beam-duration", duration.toFixed(3) + "s");
           flowCard.style.setProperty("--flow-glow-blur", blur.toFixed(1) + "px");
@@ -6021,12 +6021,12 @@ export const devShawnChatRoute = {
       if (flowCard) {
         flowCard.classList.remove("is-completing");
         flowCard.classList.add("is-processing");
-        flowCard.style.setProperty("--flow-beam-duration", "1.111s");
-        flowCard.style.setProperty("--flow-glow-blur", "10px");
-        flowCard.style.setProperty("--flow-glow-alpha", ".28");
-        flowCard.style.setProperty("--flow-warm-alpha", ".15");
-        flowCard.style.setProperty("--flow-inner-blur", "12px");
-        flowCard.style.setProperty("--flow-inner-alpha", ".05");
+        flowCard.style.setProperty("--flow-beam-duration", "1.6s");
+        flowCard.style.setProperty("--flow-glow-blur", "5px");
+        flowCard.style.setProperty("--flow-glow-alpha", ".14");
+        flowCard.style.setProperty("--flow-warm-alpha", ".06");
+        flowCard.style.setProperty("--flow-inner-blur", "6px");
+        flowCard.style.setProperty("--flow-inner-alpha", ".02");
       }
       if (processingStatus) { processingStatus.hidden = false; processingStatus.textContent = "Getting your idea"; }
       if (contextLabel) {
@@ -6042,15 +6042,15 @@ export const devShawnChatRoute = {
       if (progressTimer) window.clearInterval(progressTimer);
       progressTimer = window.setInterval(() => {
         const elapsed = Date.now() - startedAt;
-        // Ramp up to 4.5 full rotations per second.
+        // Keep the edge light below 1.1 rotations per second and cap the glow.
         const ramp = Math.min(1, elapsed / 8200);
-        const revolutionsPerSecond = 0.9 + ramp * 3.6;
-        const duration = Math.max(1 / 4.5, 1 / revolutionsPerSecond);
-        const glowBlur = 10 + ramp * 34;
-        const glowAlpha = 0.28 + ramp * 0.66;
-        const warmAlpha = 0.15 + ramp * 0.66;
-        const innerBlur = 12 + ramp * 32;
-        const innerAlpha = 0.05 + ramp * 0.27;
+        const revolutionsPerSecond = 0.55 + ramp * 0.55;
+        const duration = Math.max(1 / 1.1, 1 / revolutionsPerSecond);
+        const glowBlur = 5 + ramp * 7;
+        const glowAlpha = 0.14 + ramp * 0.20;
+        const warmAlpha = 0.06 + ramp * 0.10;
+        const innerBlur = 6 + ramp * 6;
+        const innerAlpha = 0.02 + ramp * 0.045;
         flowCard?.style.setProperty("--flow-beam-duration", duration.toFixed(3) + "s");
         flowCard?.style.setProperty("--flow-glow-blur", glowBlur.toFixed(1) + "px");
         flowCard?.style.setProperty("--flow-glow-alpha", glowAlpha.toFixed(2));
