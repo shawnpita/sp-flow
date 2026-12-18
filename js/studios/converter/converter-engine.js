@@ -172,7 +172,7 @@ export async function convertImageFile(file, {
   assertNotAborted(signal);
   onProgress({ phase: "decode", progress: 10, label: "Preparing image conversion" });
 
-  const outputName = String(file.name || "image").replace(/\\.[^.]+$/, "") + "." + (format === "jpg" ? "jpg" : format);
+  const outputName = String(file.name || "image").replace(/\.[^.]+$/, "") + "." + (format === "jpg" ? "jpg" : format);
   const workerCanvasAvailable = typeof Worker !== "undefined"
     && typeof OffscreenCanvas !== "undefined"
     && typeof OffscreenCanvas.prototype.convertToBlob === "function"
@@ -225,7 +225,7 @@ export async function convertImageFile(file, {
     return {
       file: new File([blob], outputName, { type: mime, lastModified: Date.now() }),
       width, height, sourceWidth: bitmap.width, sourceHeight: bitmap.height,
-      note: /\\.(gif|webp)$/i.test(file.name || "") ? "Animation and embedded metadata are not retained; this export contains a still frame." : "Canvas export does not retain EXIF or other embedded metadata.",
+      note: /\.(gif|webp)$/i.test(file.name || "") ? "Animation and embedded metadata are not retained; this export contains a still frame." : "Canvas export does not retain EXIF or other embedded metadata.",
     };
   } finally {
     bitmap.close?.();
