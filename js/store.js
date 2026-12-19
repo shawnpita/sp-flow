@@ -1,6 +1,6 @@
 // js/store.js — Local IndexedDB binary storage, Workspace Sessions, Saved Items, Pending Room Demo, & Physical Folder Exporter.
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
-import { db, session, uploadPouchFileToCloud, downloadPrivateFileBlob } from "./db.js";
+import { db, session, uploadPouchFileToCloud, downloadPrivateFileBlob, deletePrivateFile } from "./db.js";
 import { formatTreeLinkPouchNote, normalizeTreeLink } from "./tree-link-data.js";
 
 const DB_NAME = "sp_flow_db", DB_VERSION = 4;
@@ -703,8 +703,13 @@ export async function deleteProjectAIEmbeddings(projectId, fileId = "") {
 export async function deleteProjectFile(projectId, fileId) {
   const list = getProjects(), p = list.find((x) => x.id === projectId);
   if (!p) return null;
+  const meta = (p.files || []).find((file) => file.id === fileId);
   p.files = (p.files || []).filter((f) => f.id !== fileId); p.updatedAt = Date.now();
   await idbDelete(STORE_PROJECT_FILES, fileId);
+  if (meta?.cloudPath) {
+    try { await deletePrivateFile(meta.cloudPath); }
+    catch (error) { console.warn("[SP-Flow] Private project-file cleanup deferred:", error?.message || error); }
+  }
   await deleteProjectAIEmbeddings(projectId, fileId);
   writeJSON(KEY_PROJECTS, list);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project: p } }));
@@ -747,7 +752,13 @@ export function updateProjectInfo(projectId, patch = {}) {
 
 export async function deleteProject(projectId) {
   const list = getProjects(), target = list.find((p) => p.id === projectId);
-  for (const f of target?.files || []) await idbDelete(STORE_PROJECT_FILES, f.id);
+  for (const file of target?.files || []) {
+    await idbDelete(STORE_PROJECT_FILES, file.id);
+    if (file.cloudPath) {
+      try { await deletePrivateFile(file.cloudPath); }
+      catch (error) { console.warn("[SP-Flow] Private project-file cleanup deferred:", error?.message || error); }
+    }
+  }
   await deleteProjectAIEmbeddings(projectId);
   await deleteWorkspaceSession(projectId);
   if (getActiveProjectId() === projectId) setActiveProjectId("");
@@ -804,7 +815,14 @@ export function createPouch({ name, color = "#fc7a00", description = "" }) {
 
 export async function deletePouch(pouchId) {
   const pouches = getPouches(), target = pouches.find((p) => p.id === pouchId);
-  for (const item of target?.items || []) if (item.kind === "file") await idbDelete(STORE_POUCH_FILES, item.id);
+  for (const item of target?.items || []) {
+    if (item.kind !== "file") continue;
+    await idbDelete(STORE_POUCH_FILES, item.id);
+    if (item.cloudPath) {
+      try { await deletePrivateFile(item.cloudPath); }
+      catch (error) { console.warn("[SP-Flow] Private Pouch-file cleanup deferred:", error?.message || error); }
+    }
+  }
   const next = pouches.filter((p) => p.id !== pouchId); writeJSON(KEY_POUCHES, next);
   window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
   return next;
