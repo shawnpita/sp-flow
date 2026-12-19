@@ -138,7 +138,7 @@ test("MODNet matte is composited as source transparency instead of replacing the
   assert.match(editor, /baseContext\.putImageData\(sourcePixels, 0, 0\)/);
   assert.match(editor, /sourcePixels\.data\[i\s*\+\s*3\]\s*=\s*Math\.round\(sourcePixels\.data\[i\s*\+\s*3\]\s*\*\s*alpha\s*\/\s*255\)/);
   assert.match(editor, /Xenova\/modnet/);
-  assert.doesNotMatch(editor, /device:\s*["']wasm["']/);
+  assert.match(editor, /pipeline\("image-segmentation", "Xenova\/modnet"/);
 });
 
 test("LaMa is the preferred local AI-fill backend with WebGPU/WASM and OpenCV fallback", async () => {
