@@ -4330,26 +4330,41 @@ body > .pg-stack > section.pg-page > div > div > section {
 }
 
 /* ============================================================================
-   EXPLORE FLOATING SPHERES SHOWCASE (Screenshot reference)
-   Dark stage with Connect / Learn more pills and glossy 3D orb cluster.
+   EXPLORE FLOATING SPHERES SHOWCASE (Screenshot reference — Seamless Blend)
+   Open borderless ambient stage blending into the Explore background so every
+   circular orb stands out in full 3D depth.
    ============================================================================ */
 .exp-orbs-showcase {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
-  margin: 12px 0 44px;
-  padding: clamp(36px, 5.5vw, 62px) 20px 0;
-  min-height: clamp(270px, 34vw, 390px);
-  border-radius: 30px;
-  background:
-    radial-gradient(60% 55% at 50% 98%, rgba(56, 189, 248, 0.14) 0%, rgba(168, 85, 247, 0.08) 45%, transparent 72%),
-    linear-gradient(180deg, #000000 0%, #050507 72%, #09090d 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: visible;
+  margin: 18px 0 46px;
+  padding: clamp(22px, 3.6vw, 42px) 16px clamp(18px, 2.8vw, 30px);
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+}
+.exp-orbs-showcase::before {
+  content: "";
+  position: absolute;
+  inset: -14% -6% -8%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(48% 48% at 50% 62%, rgba(99, 102, 241, 0.14) 0%, rgba(56, 189, 248, 0.08) 44%, transparent 74%),
+    radial-gradient(36% 36% at 24% 66%, rgba(168, 85, 247, 0.10) 0%, transparent 72%),
+    radial-gradient(36% 36% at 76% 64%, rgba(56, 189, 248, 0.10) 0%, transparent 72%);
+}
+.hmpg-dark-mode .exp-orbs-showcase::before {
+  background:
+    radial-gradient(50% 50% at 50% 62%, rgba(99, 102, 241, 0.24) 0%, rgba(56, 189, 248, 0.13) 44%, transparent 76%),
+    radial-gradient(36% 36% at 24% 66%, rgba(168, 85, 247, 0.16) 0%, transparent 72%),
+    radial-gradient(36% 36% at 76% 64%, rgba(56, 189, 248, 0.16) 0%, transparent 72%);
 }
 .exp-orbs-actions {
   position: relative;
@@ -4371,35 +4386,60 @@ body > .pg-stack > section.pg-page > div > div > section {
   letter-spacing: -0.015em;
   white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, opacity 0.2s ease;
 }
 .exp-orbs-btn-connect {
-  border: 1px solid #ffffff;
-  background: #ffffff;
-  color: #050507;
-  box-shadow: 0 10px 28px rgba(255, 255, 255, 0.16);
+  border: 1px solid #0f172a;
+  background: #0f172a;
+  color: #ffffff;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
 }
 .exp-orbs-btn-connect:hover {
   transform: translateY(-2px);
-  box-shadow: 0 14px 34px rgba(255, 255, 255, 0.26);
+  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.26);
 }
 .exp-orbs-btn-learn {
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.05);
-  color: #f8fafc;
-  backdrop-filter: blur(12px);
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: rgba(255, 255, 255, 0.68);
+  color: #0f172a;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
 }
 .exp-orbs-btn-learn:hover {
   transform: translateY(-2px);
-  background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(15, 23, 42, 0.32);
+}
+html.hmpg-dark-mode .exp-orbs-btn-connect,
+.hmpg-dark-mode .exp-orbs-btn-connect {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #050507;
+  box-shadow: 0 10px 28px rgba(255, 255, 255, 0.18);
+}
+html.hmpg-dark-mode .exp-orbs-btn-connect:hover,
+.hmpg-dark-mode .exp-orbs-btn-connect:hover {
+  box-shadow: 0 14px 36px rgba(255, 255, 255, 0.28);
+}
+html.hmpg-dark-mode .exp-orbs-btn-learn,
+.hmpg-dark-mode .exp-orbs-btn-learn {
+  border-color: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
+}
+html.hmpg-dark-mode .exp-orbs-btn-learn:hover,
+.hmpg-dark-mode .exp-orbs-btn-learn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.45);
 }
 .exp-orbs-stage {
   position: relative;
+  z-index: 2;
   width: 100%;
-  max-width: 1180px;
-  height: clamp(195px, 24vw, 270px);
-  margin-top: clamp(22px, 3vw, 34px);
+  max-width: 1120px;
+  height: clamp(235px, 28vw, 325px);
+  margin-top: clamp(22px, 3.2vw, 36px);
 }
 .exp-orb {
   position: absolute;
@@ -4411,11 +4451,19 @@ body > .pg-stack > section.pg-page > div > div > section {
   appearance: none;
   background: radial-gradient(circle at 30% 28%, #38bdf8, #4f46e5 55%, #0f172a 100%);
   box-shadow:
-    inset 0 10px 24px rgba(255, 255, 255, 0.32),
-    inset 0 -18px 28px rgba(0, 0, 0, 0.62),
-    0 18px 40px rgba(0, 0, 0, 0.65);
-  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease;
+    inset 0 10px 22px rgba(255, 255, 255, 0.36),
+    inset 0 -16px 26px rgba(0, 0, 0, 0.56),
+    0 22px 44px -10px rgba(15, 23, 42, 0.34),
+    0 6px 16px rgba(15, 23, 42, 0.18);
+  transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease;
   animation: expOrbDrift 7.5s ease-in-out infinite;
+}
+.hmpg-dark-mode .exp-orb {
+  box-shadow:
+    inset 0 10px 24px rgba(255, 255, 255, 0.34),
+    inset 0 -18px 28px rgba(0, 0, 0, 0.65),
+    0 24px 48px rgba(0, 0, 0, 0.72),
+    0 0 26px rgba(99, 102, 241, 0.16);
 }
 .exp-orb img {
   width: 100%;
@@ -4432,45 +4480,45 @@ body > .pg-stack > section.pg-page > div > div > section {
   border-radius: 50%;
   pointer-events: none;
   background:
-    radial-gradient(62% 48% at 32% 20%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.06) 48%, transparent 72%),
-    radial-gradient(100% 100% at 50% 50%, transparent 56%, rgba(0, 0, 0, 0.68) 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+    radial-gradient(62% 48% at 30% 20%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.08) 46%, transparent 72%),
+    radial-gradient(100% 100% at 50% 50%, transparent 56%, rgba(0, 0, 0, 0.56) 100%);
+  box-shadow: inset 0 0 0 1.25px rgba(255, 255, 255, 0.28);
 }
 .exp-orb:hover {
-  transform: translateY(-10px) scale(1.06) !important;
-  z-index: 8;
+  transform: translateY(-12px) scale(1.07) !important;
+  z-index: 9;
   box-shadow:
-    inset 0 12px 26px rgba(255, 255, 255, 0.42),
-    inset 0 -16px 26px rgba(0, 0, 0, 0.48),
-    0 0 32px rgba(125, 211, 252, 0.32),
-    0 24px 48px rgba(0, 0, 0, 0.72);
+    inset 0 12px 26px rgba(255, 255, 255, 0.46),
+    inset 0 -16px 26px rgba(0, 0, 0, 0.44),
+    0 0 34px rgba(129, 140, 248, 0.42),
+    0 28px 52px -8px rgba(15, 23, 42, 0.46);
 }
 .exp-orb:hover img { transform: scale(1.14); }
-.exp-orb:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 3px; }
-/* Sculpted orbital positions matching reference cluster */
-.exp-orb-1 { width: clamp(106px, 14vw, 152px); height: clamp(106px, 14vw, 152px); left: 0%; bottom: -28px; z-index: 3; animation-delay: 0s; background: radial-gradient(circle at 30% 28%, #60a5fa, #1e3a8a 60%, #09090b); }
-.exp-orb-2 { width: clamp(148px, 21vw, 240px); height: clamp(148px, 21vw, 240px); left: 11%; bottom: -56px; z-index: 4; animation-delay: -1.6s; background: radial-gradient(circle at 30% 28%, #22d3ee, #7c3aed 55%, #111827); }
-.exp-orb-3 { width: clamp(114px, 15vw, 168px); height: clamp(114px, 15vw, 168px); left: 32%; bottom: 26%; z-index: 2; animation-delay: -2.8s; background: radial-gradient(circle at 30% 28%, #fb7185, #ea580c 58%, #1f2937); }
-.exp-orb-4 { width: clamp(150px, 22vw, 248px); height: clamp(150px, 22vw, 248px); left: 38%; bottom: -102px; z-index: 5; animation-delay: -0.9s; background: radial-gradient(circle at 30% 28%, #f472b6, #9333ea 58%, #0f172a); }
-.exp-orb-5 { width: clamp(104px, 14vw, 154px); height: clamp(104px, 14vw, 154px); left: 53%; bottom: 22%; z-index: 2; animation-delay: -3.7s; background: radial-gradient(circle at 30% 28%, #a3e635, #10b981 55%, #064e3b); }
-.exp-orb-6 { width: clamp(46px, 5.5vw, 66px); height: clamp(46px, 5.5vw, 66px); left: 64%; bottom: 68%; z-index: 1; animation-delay: -4.2s; background: radial-gradient(circle at 30% 28%, #f9a8d4, #6366f1 62%, #0f172a); }
-.exp-orb-7 { width: clamp(148px, 20vw, 228px); height: clamp(148px, 20vw, 228px); right: 10%; bottom: -56px; z-index: 4; animation-delay: -2.1s; background: radial-gradient(circle at 30% 28%, #bae6fd, #334155 60%, #09090b); }
-.exp-orb-8 { width: clamp(92px, 12vw, 134px); height: clamp(92px, 12vw, 134px); right: -1%; bottom: -32px; z-index: 3; animation-delay: -5.1s; background: radial-gradient(circle at 30% 28%, #38bdf8, #0f172a 65%, #020617); }
+.exp-orb:focus-visible { outline: 2px solid #818cf8; outline-offset: 4px; }
+/* Sculpted open-air constellation of complete circular spheres */
+.exp-orb-1 { width: clamp(92px, 11.5vw, 134px); height: clamp(92px, 11.5vw, 134px); left: 2%; bottom: 18%; z-index: 3; animation-delay: 0s; background: radial-gradient(circle at 30% 28%, #60a5fa, #1e3a8a 60%, #09090b); }
+.exp-orb-2 { width: clamp(134px, 17vw, 198px); height: clamp(134px, 17vw, 198px); left: 13%; bottom: 4%; z-index: 5; animation-delay: -1.6s; background: radial-gradient(circle at 30% 28%, #22d3ee, #7c3aed 55%, #111827); }
+.exp-orb-3 { width: clamp(104px, 13vw, 148px); height: clamp(104px, 13vw, 148px); left: 29%; bottom: 38%; z-index: 2; animation-delay: -2.8s; background: radial-gradient(circle at 30% 28%, #fb7185, #ea580c 58%, #1f2937); }
+.exp-orb-4 { width: clamp(144px, 18.5vw, 214px); height: clamp(144px, 18.5vw, 214px); left: 39%; bottom: 0%; z-index: 6; animation-delay: -0.9s; background: radial-gradient(circle at 30% 28%, #f472b6, #9333ea 58%, #0f172a); }
+.exp-orb-5 { width: clamp(98px, 12.5vw, 142px); height: clamp(98px, 12.5vw, 142px); left: 55%; bottom: 40%; z-index: 3; animation-delay: -3.7s; background: radial-gradient(circle at 30% 28%, #a3e635, #10b981 55%, #064e3b); }
+.exp-orb-6 { width: clamp(50px, 5.8vw, 68px); height: clamp(50px, 5.8vw, 68px); left: 66%; bottom: 72%; z-index: 1; animation-delay: -4.2s; background: radial-gradient(circle at 30% 28%, #f9a8d4, #6366f1 62%, #0f172a); }
+.exp-orb-7 { width: clamp(132px, 16.5vw, 194px); height: clamp(132px, 16.5vw, 194px); right: 12%; bottom: 5%; z-index: 5; animation-delay: -2.1s; background: radial-gradient(circle at 30% 28%, #bae6fd, #334155 60%, #09090b); }
+.exp-orb-8 { width: clamp(86px, 10.5vw, 122px); height: clamp(86px, 10.5vw, 122px); right: 1.5%; bottom: 24%; z-index: 3; animation-delay: -5.1s; background: radial-gradient(circle at 30% 28%, #38bdf8, #0f172a 65%, #020617); }
 @keyframes expOrbDrift {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-7px); }
+  50% { transform: translateY(-9px); }
 }
 @media (max-width: 640px) {
-  .exp-orbs-showcase { padding: 30px 14px 0; min-height: 230px; border-radius: 24px; }
-  .exp-orbs-stage { height: 155px; margin-top: 20px; }
+  .exp-orbs-showcase { padding: 18px 8px 16px; }
+  .exp-orbs-stage { height: 195px; margin-top: 20px; }
   .exp-orb-6 { display: none; }
-  .exp-orb-1 { left: -4%; bottom: -26px; }
-  .exp-orb-2 { left: 10%; bottom: -46px; }
-  .exp-orb-3 { left: 32%; bottom: 24%; }
-  .exp-orb-4 { left: 36%; bottom: -78px; }
-  .exp-orb-5 { left: 56%; bottom: 20%; }
-  .exp-orb-7 { right: 4%; bottom: -48px; }
-  .exp-orb-8 { right: -6%; bottom: -26px; }
+  .exp-orb-1 { left: 1%; bottom: 22%; }
+  .exp-orb-2 { left: 11%; bottom: 4%; }
+  .exp-orb-3 { left: 28%; bottom: 40%; }
+  .exp-orb-4 { left: 36%; bottom: 0%; }
+  .exp-orb-5 { left: 57%; bottom: 38%; }
+  .exp-orb-7 { right: 9%; bottom: 6%; }
+  .exp-orb-8 { right: 0%; bottom: 26%; }
 }
 
 /* ============================================================================
