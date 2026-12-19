@@ -1120,6 +1120,7 @@ const profileRoute = {
       }
     };
     toggleBtn?.addEventListener("click", () => {
+      if (profileSettings && !profileSettings.hidden) showProfileSettings(false);
       const next = !editor?.classList.contains("is-open");
       if (window.innerWidth >= 960) {
         editor?.scrollIntoView({ behavior: "smooth", block: "nearest" });
