@@ -54,7 +54,6 @@ export function mountCreativeSuite(host, options = {}) {
     "@media(max-width:780px){.cs-editor{height:auto;max-height:none;min-height:0;grid-template-columns:44px minmax(0,1fr);border-radius:14px}.cs-main{min-height:660px;grid-column:2;grid-row:1}.cs-stage{min-height:500px;padding:10px}.cs-topbar{padding:0 8px}.cs-doc-name{max-width:100px}.cs-top-actions{gap:4px}.cs-action{padding:7px 8px;font-size:10px}.cs-inspector{grid-column:1/-1;grid-row:2;border-left:0;border-top:1px solid var(--cs-line);max-height:430px}.cs-toolbar{grid-column:1;grid-row:1}.cs-tool{width:34px;height:36px}.cs-main{grid-template-rows:auto minmax(440px,1fr) 28px}.cs-topbar{min-height:52px;flex-wrap:wrap}.cs-brand-mark{width:24px;height:24px}.cs-stage{overflow:auto}.cs-canvas-host{max-width:100%;max-height:100%}}",
     "@media(prefers-reduced-motion:reduce){.cs-tool,.cs-action,.cs-progress span{transition:none}}"
   ].join("");
-  host.appendChild(style);
 
   host.innerHTML = '<section class="cs-editor" aria-label="Creative Suite image editor">' +
     '<nav class="cs-toolbar" aria-label="Image editing tools">' +
@@ -135,6 +134,8 @@ export function mountCreativeSuite(host, options = {}) {
       '<div class="cs-help">Shortcuts: B brush · M rectangle · L lasso · T text · V move · Ctrl/Cmd+Z undo.</div>' +
     '</aside>' +
   '</section>';
+
+  host.prepend(style);
 
   const q = (selector) => host.querySelector(selector);
   displayCanvas = q("[data-cs-view]");
