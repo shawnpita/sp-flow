@@ -11,7 +11,7 @@ const pagesUrl = new URL("../js/pages.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
-  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-creative-suite-pro"'));
+  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-resolve-wheels-v2"'));
   assert.ok(stack.includes('toolId === "creative-suite"'));
   assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
@@ -106,10 +106,12 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v47/);
+  assert.match(sw, /sp-flow-v48/);
   assert.ok(sw.includes("js/studios/creative/creative-studio-resources.js"));
-  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-creative-suite-pro"));
-  assert.ok(sw.includes("creative-studio-resources.js?v=20261219-pro-grading"));
+  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resolve-wheels-v2"));
+  assert.ok(sw.includes("creative-studio-resources.js?v=20261219-resolve-wheels-v2"));
+  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resolve-wheels-v2"));
+  assert.ok(sw.includes("workspace-tool-stack.js?v=20261219-resolve-wheels-v2"));
   assert.ok(sw.includes("js/studios/core/device-operation-notifications.js"));
   assert.ok(sw.includes("js/studios/core/workspace-fullscreen.js"));
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
@@ -175,7 +177,7 @@ test("Creative Suite route accepts name/registry aliases and forces a fresh room
   const pages = await readFile(pagesUrl, "utf8");
   assert.match(stack, /toolName\s*===\s*["']creative suite["']/);
   assert.match(stack, /registryId\s*===\s*["']sp-creative-suite["']/);
-  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-creative-suite-pro'));
+  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-resolve-wheels-v2'));
 });
 
 
@@ -365,4 +367,57 @@ test("Object removal expands mask edges and skips crude fallback for larger regi
     "High-quality AI fill and OpenCV were unavailable"
   ]) assert.ok(worker.includes(phrase), "Expected high-quality removal behaviour: " + phrase);
   assert.match(worker, /await runLama\(message,\s*image,\s*expandedMaskBytes/);
+});
+
+
+test("Creative Suite grading dock follows Resolve primary-wheel layout and collapses into viewport restore control", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  const renderer = await readFile(new URL("../js/studios/creative/creative-studio-resources.js", import.meta.url), "utf8");
+  for (const phrase of [
+    "Primaries · Color Wheels",
+    "data-cs-wheel-reset",
+    "data-cs-wheel-readout",
+    "cs-wheel-housing",
+    "cs-wheel-crosshair",
+    "cs-wheel-hub",
+    "data-cs-grade-reset-all",
+    "data-cs-grade-collapse",
+    "data-cs-grade-restore",
+    "Show colour wheels",
+    "data-cs-adjust=\"temperature\"",
+    "data-cs-adjust=\"tint\"",
+    "data-cs-adjust=\"pivot\"",
+    "data-cs-adjust=\"midDetail\"",
+    "gradeDock.hidden=!visible"
+  ]) assert.ok(editor.includes(phrase), "Expected Resolve-style grading control: " + phrase);
+  assert.match(renderer, /uniform vec4 u_primary/);
+  assert.match(renderer, /adjustments\.temperature/);
+  assert.match(renderer, /adjustments\.tint/);
+  assert.match(renderer, /adjustments\.pivot/);
+  assert.match(editor, /gradeRenderer\.render\(displayCanvas, primaryGrade, currentAdjustments\)/);
+});
+
+test("Creative Suite right inspector contains a working AI panel, Quick Tools, and live RGB/Luma scopes", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  for (const phrase of [
+    "cs-inspector-workspace",
+    "openStudioPanel(\"ai\")",
+    "openStudioPanel(\"scopes\")",
+    "data-cs-open-panel=\"quick\"",
+    "data-cs-open-panel=\"scopes\"",
+    "data-cs-quick-tool=\"brush\"",
+    "data-cs-quick-tool=\"lasso\"",
+    "data-cs-quick-action=\"undo\"",
+    "data-cs-quick-action=\"redo\"",
+    "data-cs-quick-action=\"clear-mask\"",
+    "data-cs-quick-action=\"export\"",
+    "data-cs-quick-action=\"save\"",
+    "function renderScopes()",
+    "data-cs-scope-mode=\"rgb\"",
+    "data-cs-scope-mode=\"luma\"",
+    "scopeSampleContext.getImageData",
+    "setTool(tool)"
+  ]) assert.ok(editor.includes(phrase), "Expected functional inspector tool: " + phrase);
+  assert.match(editor, /registerExtraPanel\("scopes",scopesPanel\)/);
+  assert.match(editor, /registerExtraPanel\("quick",quickPanel\)/);
 });
