@@ -329,7 +329,14 @@ export function mountWorkspaceToolStack({
               <div><strong>Video & advanced audio engine</strong><p class="pg-muted" data-cv-engine-status style="margin:3px 0 0;font-size:11px">Optional first-use download: FFmpeg.wasm core is about 31 MB. It is loaded only when requested and runs locally in a browser Worker.</p></div>
               <button type="button" class="pg-pill-btn cv-import-glow" data-cv-enable-ffmpeg><i class="fa-solid fa-download"></i> Load advanced formats</button>
             </div>
-            <div data-cv-engine-progress-wrap hidden style="height:5px;border-radius:99px;background:var(--line-soft);overflow:hidden"><span data-cv-engine-progress style="display:block;width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#8b5cf6)"></span></div>
+            <div data-cv-engine-progress-wrap hidden class="sp-lime-capsule">
+              <div class="sp-lime-capsule-head">
+                <span class="sp-lime-capsule-icon"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span class="sp-lime-capsule-title">Local Engine Download</span></span>
+                <span class="sp-lime-capsule-badge" data-cv-engine-badge>Now</span>
+              </div>
+              <div class="sp-lime-capsule-track"><span class="sp-lime-capsule-fill" data-cv-engine-progress style="width:0%"></span></div>
+              <div class="sp-lime-capsule-labels"><span>INIT</span><span>CORE</span><span>READY</span></div>
+            </div>
           </div>
           <div class="pg-card" data-cv-settings-card style="padding:14px;display:grid;gap:10px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>Conversion settings</strong><span class="pg-muted" style="font-size:10px">Quality is shared by image, video and audio exports</span></div>
@@ -341,7 +348,7 @@ export function mountWorkspaceToolStack({
             <label class="pg-ws-mini-ctrl"><span>JPEG background</span><input type="color" value="#ffffff" data-cv-background></label>
           </div>
           <div class="pg-card" data-cv-queue-card style="padding:14px;display:grid;gap:10px">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><strong>Conversion queue</strong><p class="pg-muted" data-cv-summary style="margin:3px 0 0;font-size:11px">Choose an output format on each file card, then convert.</p></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-clear>Clear completed</button><button type="button" class="pg-pill-btn" data-cv-cancel disabled>Cancel queue</button><button type="button" class="pg-primary-btn cv-import-glow" data-cv-run disabled><i class="fa-solid fa-play"></i> Convert all</button></div></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div style="display:flex;align-items:center;gap:12px"><div class="sp-radial-gauge is-sm" data-cv-queue-gauge aria-hidden="true"><svg viewBox="0 0 88 88"><defs><linearGradient id="spRgGrad-cv" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#f5f3ff"/><stop offset="55%" stop-color="#c4b5fd"/><stop offset="100%" stop-color="#7c3aed"/></linearGradient></defs><circle class="sp-radial-gauge-track" cx="44" cy="44" r="34" stroke-dasharray="162.4 213.6" transform="rotate(136 44 44)" /><circle class="sp-radial-gauge-arc" data-cv-queue-arc cx="44" cy="44" r="34" stroke="url(#spRgGrad-cv)" stroke-dasharray="0 213.6" transform="rotate(136 44 44)" /></svg><div class="sp-radial-gauge-core"><strong class="sp-radial-gauge-value" data-cv-queue-pct>0</strong><span class="sp-radial-gauge-unit">%</span></div></div><div><strong>Conversion queue</strong><p class="pg-muted" data-cv-summary style="margin:3px 0 0;font-size:11px">Choose an output format on each file card, then convert.</p></div></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-clear>Clear completed</button><button type="button" class="pg-pill-btn" data-cv-cancel disabled>Cancel queue</button><button type="button" class="pg-primary-btn sp-iri-btn cv-import-glow" data-cv-run disabled><i class="fa-solid fa-play"></i> Convert all</button></div></div>
             <div data-cv-queue><div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div></div>
             <div class="pg-muted" data-cv-status role="status" aria-live="polite" style="font-size:11px">Conversions run locally. Nothing is sent to the server.</div>
           </div>
@@ -379,6 +386,9 @@ export function mountWorkspaceToolStack({
       const engineStatus = cvQ("[data-cv-engine-status]");
       const engineProgressWrap = cvQ("[data-cv-engine-progress-wrap]");
       const engineProgress = cvQ("[data-cv-engine-progress]");
+      const engineBadge = cvQ("[data-cv-engine-badge]");
+      const queueArc = cvQ("[data-cv-queue-arc]");
+      const queuePct = cvQ("[data-cv-queue-pct]");
       if (ffmpegAssetsCached) {
         enableFFmpegButton.hidden = true;
         engineStatus.textContent = "FFmpeg engine files were downloaded previously. Cached files will be reused when an audio or video conversion needs them.";
@@ -409,6 +419,11 @@ export function mountWorkspaceToolStack({
         const failed = queue.filter((item) => item.status === "failed").length;
         const blocked = queue.filter((item) => item.status === "unsupported").length;
         const active = queue.filter((item) => item.status === "running").length;
+        const avgProgress = queue.length
+          ? Math.round(queue.reduce((sum, item) => sum + (item.status === "done" ? 100 : item.status === "running" ? Math.max(0, Math.min(99, Number(item.progress) || 0)) : 0), 0) / queue.length)
+          : 0;
+        if (queuePct) queuePct.textContent = String(avgProgress);
+        if (queueArc) queueArc.setAttribute("stroke-dasharray", `${(162.4 * avgProgress / 100).toFixed(1)} 213.6`);
         cvQ("[data-cv-summary]").textContent = `${queue.length} file${queue.length === 1 ? "" : "s"} · ${complete} complete · ${pending} queued${waitingForFormats ? ` · ${waitingForFormats} need formats` : ""}${failed ? ` · ${failed} failed` : ""}${blocked ? ` · ${blocked} unavailable` : ""}${active ? " · processing" : ""}`;
         runBtn.disabled = running || convertible === 0;
         cancelBtn.disabled = !running;
@@ -571,8 +586,10 @@ export function mountWorkspaceToolStack({
             if (event.phase === "download") {
               const progress = Number(event.progress) || 0;
               engineProgress.style.width = progress + "%";
+              if (engineBadge) engineBadge.textContent = Math.round(progress) + "%";
               engineStatus.textContent = "Downloading FFmpeg " + (event.asset || "engine") + " · " + progress + "%";
             } else {
+              if (engineBadge) engineBadge.textContent = "Check";
               engineStatus.textContent = "Checking supported encoders…";
             }
           },
@@ -599,6 +616,7 @@ export function mountWorkspaceToolStack({
           try { localStorage.setItem(ffmpegAssetsStorageKey, "1"); } catch {}
           enableFFmpegButton.hidden = true;
           engineProgress.style.width = "100%";
+          if (engineBadge) engineBadge.textContent = "Ready";
           renderQueue();
           return formats;
         }).catch((error) => {

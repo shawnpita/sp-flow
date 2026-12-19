@@ -25,6 +25,82 @@
 
   <script type="module" src="../../js/main.js"></script>
   <script type="module" src="../../js/router.js"></script>
+  <script>
+    (function () {
+      function fallbackToggleMenu() {
+        var menu = document.getElementById("hmpg-menu");
+        var trigger = document.querySelector(".hmpg-hd-menu");
+        if (!menu) return;
+        var open = !menu.classList.contains("hmpg-menu-open");
+        if (open) {
+          menu.inert = false;
+          menu.removeAttribute("inert");
+          menu.setAttribute("aria-hidden", "false");
+          menu.classList.add("hmpg-menu-open");
+          if (trigger) trigger.setAttribute("aria-expanded", "true");
+          document.body.style.overflow = "hidden";
+          requestAnimationFrame(function () {
+            var closeBtn = menu.querySelector(".hmpg-menu-close-btn");
+            if (closeBtn) closeBtn.focus();
+          });
+          return;
+        }
+        if (menu.contains(document.activeElement) && trigger) trigger.focus();
+        menu.classList.remove("hmpg-menu-open");
+        menu.setAttribute("aria-hidden", "true");
+        menu.inert = true;
+        menu.setAttribute("inert", "");
+        if (trigger) trigger.setAttribute("aria-expanded", "false");
+        document.body.style.overflow = "";
+      }
+
+      function fallbackSetThemePreference(preference) {
+        var mode = preference === "light" || preference === "dark" || preference === "system" ? preference : "system";
+        try { localStorage.setItem("theme", mode); } catch (_) {}
+        var isDark = mode === "dark" || (mode === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("hmpg-dark-mode", isDark);
+        var themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.setAttribute("content", isDark ? "#0b0e14" : "#eef1f6");
+        document.querySelectorAll("[data-theme-mode]").forEach(function (button) {
+          var selected = button.getAttribute("data-theme-mode") === mode;
+          button.classList.toggle("is-active", selected);
+          button.setAttribute("aria-pressed", selected ? "true" : "false");
+        });
+      }
+
+      if (typeof window.toggleMenu !== "function") window.toggleMenu = fallbackToggleMenu;
+      if (typeof window.setThemePreference !== "function") window.setThemePreference = fallbackSetThemePreference;
+      if (typeof window.toggleTheme !== "function") {
+        window.toggleTheme = function () {
+          window.setThemePreference(document.documentElement.classList.contains("hmpg-dark-mode") ? "light" : "dark");
+        };
+      }
+      if (typeof window.openDashboardModal !== "function") {
+        window.openDashboardModal = function () {
+          var menu = document.getElementById("hmpg-menu");
+          if (menu && menu.classList.contains("hmpg-menu-open")) window.toggleMenu();
+          var modal = document.getElementById("dashboard-modal");
+          if (modal) modal.style.display = "flex";
+        };
+      }
+      if (typeof window.closeDashboardModal !== "function") {
+        window.closeDashboardModal = function () {
+          var modal = document.getElementById("dashboard-modal");
+          if (modal) modal.style.display = "none";
+          var pass = document.getElementById("dashboard-password");
+          if (pass) pass.value = "";
+          var err = document.getElementById("dashboard-error");
+          if (err) err.textContent = "";
+        };
+      }
+      if (typeof window.checkDashboardPassword !== "function") {
+        window.checkDashboardPassword = function () {
+          var err = document.getElementById("dashboard-error");
+          if (err) err.textContent = "Still loading studio authentication. Please try again in a moment.";
+        };
+      }
+    })();
+  </script>
 </head>
   <body class="hmpg-body">
     <svg width="0" height="0" class="hmpg-svg-defs" aria-hidden="true">
@@ -118,7 +194,7 @@
         <p class="hmpg-modal-sub">Sign in with your Supabase email and password to unlock Admin tools, Home editor &amp; File Pouch on any device:</p>
         <input type="email" id="dashboard-email" placeholder="Supabase email" autocomplete="email" />
         <input type="password" id="dashboard-password" placeholder="Supabase password" onkeydown="if(event.key==='Enter')checkDashboardPassword()" />
-        <button onclick="checkDashboardPassword()">Sign In to Admin Studio</button>
+        <button class="sp-iri-btn" onclick="checkDashboardPassword()">Sign In to Admin Studio</button>
         <p id="dashboard-error" class="hmpg-error-message"></p>
       </div>
     </div>

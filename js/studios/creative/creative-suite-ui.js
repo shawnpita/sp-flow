@@ -150,7 +150,7 @@ export function mountCreativeSuite(host, options = {}) {
           '<button type="button" class="cs-action" data-cs-add-sticker><i class="fa-regular fa-note-sticky"></i> Sticker</button>' +
           '<button type="button" class="cs-action cs-long" data-cs-scroll-models><i class="fa-solid fa-boxes-stacked"></i> Resources</button>' +
           '<button type="button" class="cs-action primary" data-cs-fullscreen title="Enter full screen"><i class="fa-solid fa-expand"></i></button>' +
-          '<button type="button" class="cs-action" data-cs-download title="Export and download to device"><i class="fa-solid fa-download"></i> Export</button>' +
+          '<button type="button" class="cs-action sp-iri-btn" data-cs-download title="Export and download to device"><i class="fa-solid fa-download"></i> Export</button>' +
           '<button type="button" class="cs-action primary" data-cs-save><i class="fa-solid fa-floppy-disk"></i> Save project</button>' +
         '</div>' +
         '<input type="file" accept="image/*,.psd,.psb,.heic,.heif,.tif,.tiff,.bmp,.webp,.avif" data-cs-file hidden>' +

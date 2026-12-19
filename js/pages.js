@@ -833,17 +833,35 @@ const profileRoute = {
             </div>
 
             <div class="pg-profile-stats" role="list">
-              <button type="button" class="pg-profile-stat" data-go="room" role="listitem">
-                <strong>${projectsCount}</strong>
-                <span>Projects</span>
-              </button>
-              <button type="button" class="pg-profile-stat" data-go="explore/saved" role="listitem">
-                <strong>${savedCount}</strong>
-                <span>Saved</span>
-              </button>
-              ${adminOn
-                ? `<button type="button" class="pg-profile-stat" data-go="profile/pouch" role="listitem"><strong>${pouches.length}</strong><span>Pouches</span></button>`
-                : `<button type="button" class="pg-profile-stat" data-go="explore" role="listitem"><strong>${appData.tools.length}</strong><span>Tools</span></button>`}
+              ${(() => {
+                const gauge = (val, max, unit, label, segmented = false) => {
+                  const pct = Math.max(0.08, Math.min(1, max > 0 ? val / max : 0));
+                  const gradId = `spRgGrad-pf-${String(unit || label).toLowerCase().replace(/[^a-z0-9]+/g, "")}`;
+                  const r = 34;
+                  const circ = 2 * Math.PI * r;
+                  const arc = circ * 0.76;
+                  const dash = arc * pct;
+                  const angleDeg = 136 + 272 * pct;
+                  const rad = (angleDeg * Math.PI) / 180;
+                  const dx = 44 + r * Math.cos(rad);
+                  const dy = 44 + r * Math.sin(rad);
+                  const segs = segmented
+                    ? `<circle cx="44" cy="44" r="34" fill="none" stroke="rgba(167,139,250,0.18)" stroke-width="8" stroke-dasharray="3.2 4.4" stroke-linecap="round" transform="rotate(136 44 44)" /><circle cx="44" cy="44" r="34" fill="none" stroke="url(#${gradId})" stroke-width="8" stroke-dasharray="3.2 4.4" stroke-linecap="round" transform="rotate(136 44 44)" opacity="0.92" />`
+                    : `<circle class="sp-radial-gauge-track" cx="44" cy="44" r="34" stroke-dasharray="${arc.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(136 44 44)" /><circle class="sp-radial-gauge-arc" cx="44" cy="44" r="34" stroke="url(#${gradId})" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(136 44 44)" /><circle class="sp-radial-gauge-dot" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="4.8" />`;
+                  return `<div class="sp-radial-gauge" aria-hidden="true"><svg viewBox="0 0 88 88"><defs><linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#f5f3ff"/><stop offset="55%" stop-color="#c4b5fd"/><stop offset="100%" stop-color="#7c3aed"/></linearGradient></defs>${segs}</svg><div class="sp-radial-gauge-core"><strong class="sp-radial-gauge-value">${val}</strong>${unit ? `<span class="sp-radial-gauge-unit">${unit}</span>` : ""}</div></div><span>${esc(label)}</span>`;
+                };
+                return `
+                  <button type="button" class="pg-profile-stat has-gauge" data-go="room" role="listitem">
+                    ${gauge(projectsCount, Math.max(5, projectsCount), "PRJ", "Projects", false)}
+                  </button>
+                  <button type="button" class="pg-profile-stat has-gauge" data-go="explore/saved" role="listitem">
+                    ${gauge(savedCount, Math.max(6, savedCount + 2), "SAV", "Saved", false)}
+                  </button>
+                  ${adminOn
+                    ? `<button type="button" class="pg-profile-stat has-gauge" data-go="profile/pouch" role="listitem">${gauge(pouches.length, Math.max(5, pouches.length), "PCH", "Pouches", true)}</button>`
+                    : `<button type="button" class="pg-profile-stat has-gauge" data-go="explore" role="listitem">${gauge(appData.tools.length, Math.max(10, appData.tools.length), "TLS", "Tools", true)}</button>`}
+                `;
+              })()}
             </div>
 
             <div class="pg-profile-tags">
@@ -922,7 +940,7 @@ const profileRoute = {
                   </div>
                 </label>
                 <div class="pg-profile-editor-actions">
-                  <button type="button" id="pg-save-profile" class="pg-primary-btn">Save Profile</button>
+                  <button type="button" id="pg-save-profile" class="pg-primary-btn sp-iri-btn">Save Profile</button>
                 </div>
               </div>
             </section>
@@ -962,7 +980,7 @@ const profileRoute = {
                   <input type="email" id="pg-member-cloud-email" class="pg-input" placeholder="Account email" autocomplete="email" required />
                   <input type="password" id="pg-member-cloud-password" class="pg-input" placeholder="Password (at least 6 characters)" autocomplete="current-password" minlength="6" required />
                   <div class="pg-member-cloud-actions">
-                    <button type="submit" class="pg-primary-btn" id="pg-member-cloud-signin">Sign in</button>
+                    <button type="submit" class="pg-primary-btn sp-iri-btn" id="pg-member-cloud-signin">Sign in</button>
                     <button type="button" class="pg-ghost-btn" id="pg-member-cloud-signup">Create account</button>
                   </div>
                 </form>
@@ -1182,7 +1200,7 @@ const profileRoute = {
   },
 };
 
-const renderAdminGate = (title) => head(title, { backBtn: true }) + `<div class="pg-card pg-empty-state"><div class="pg-empty-ico"><i class="fa-solid fa-lock"></i></div><h3>Admin Profile Required</h3><p>Sign in with your Supabase email and password to manage app pages on this device.</p><button type="button" class="pg-primary-btn" onclick="openDashboardModal()">Sign In to Admin Studio</button></div>`;
+const renderAdminGate = (title) => head(title, { backBtn: true }) + `<div class="pg-card pg-empty-state"><div class="pg-empty-ico"><i class="fa-solid fa-lock"></i></div><h3>Admin Profile Required</h3><p>Sign in with your Supabase email and password to manage app pages on this device.</p><button type="button" class="pg-primary-btn sp-iri-btn" onclick="openDashboardModal()">Sign In to Admin Studio</button></div>`;
 
 // 6. ADMIN DASHBOARD
 const adminDashboardRoute = {
@@ -3154,9 +3172,28 @@ const exploreRoute = {
         <div class="exp-c-dots" id="exp-c-dots" role="tablist" aria-label="Interests pagination"></div>
       </section>` : "";
 
+    const orbTools = (data.tools || []).filter((t) => t?.src).slice(0, 8);
+    const orbSlots = [1, 2, 3, 4, 5, 6, 7, 8];
+    const orbsShowcaseHTML = `
+      <section class="exp-orbs-showcase" aria-label="Connect and discover studio tools">
+        <div class="exp-orbs-actions">
+          <button type="button" class="exp-orbs-btn-connect" data-exp-orbs-connect>Connect</button>
+          <button type="button" class="exp-orbs-btn-learn" data-exp-orbs-learn>Learn more</button>
+        </div>
+        <div class="exp-orbs-stage">
+          ${orbSlots.map((slot, idx) => {
+            const tool = orbTools[idx % Math.max(1, orbTools.length)];
+            const src = tool ? esc(resolveAsset(tool.src)) : esc(resolveAsset(DEFAULT_FALLBACK_IMAGE));
+            const name = tool ? esc(tool.name || "Studio tool") : "SP-Flow Studio";
+            const tid = tool ? esc(tool.id || "") : "";
+            return `<button type="button" class="exp-orb exp-orb-${slot}" ${tid ? `data-exp-orb-tool="${tid}"` : ""} aria-label="Open ${name}" title="${name}"><img src="${src}" alt="${name}" loading="lazy" decoding="async" onerror="this.style.display='none'" /></button>`;
+          }).join("")}
+        </div>
+      </section>`;
+
     const mainSections = expCfg.sectionOrder === "interests-first"
-      ? `${interestsHTML}${categoriesHTML}`
-      : `${categoriesHTML}${interestsHTML}`;
+      ? `${interestsHTML}${orbsShowcaseHTML}${categoriesHTML}`
+      : `${categoriesHTML}${interestsHTML}${orbsShowcaseHTML}`;
 
     const belowSectionsHTML = (expCfg.sectionsBelow || [])
       .map((sec) => renderExploreBelowSectionHTML(sec, data))
@@ -3206,6 +3243,15 @@ const exploreRoute = {
       c.addEventListener("click", open);
       c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
     });
+    page.querySelector("[data-exp-orbs-connect]")?.addEventListener("click", (e) => {
+      navigate("profile", {}, { triggerEl: e.currentTarget });
+    });
+    page.querySelector("[data-exp-orbs-learn]")?.addEventListener("click", (e) => {
+      navigate("dev/flow", {}, { triggerEl: e.currentTarget });
+    });
+    page.querySelectorAll("[data-exp-orb-tool]").forEach((btn) => btn.addEventListener("click", () => {
+      navigate("tool", { id: btn.dataset.expOrbTool }, { triggerEl: btn });
+    }));
     page.querySelectorAll("[data-exp-link]").forEach((btn) => btn.addEventListener("click", () => {
       safeOpenLink(btn.dataset.expLink, navigate, btn);
     }));

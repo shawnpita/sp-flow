@@ -4328,3 +4328,342 @@ body > .pg-stack > section.pg-page > div > div > section {
   .tl-flow-screen-shot { border-radius: 14px; }
   .tl-flow-screen-shot figcaption { align-items: flex-start; flex-direction: column; gap: 4px; }
 }
+
+/* ============================================================================
+   EXPLORE FLOATING SPHERES SHOWCASE (Screenshot reference)
+   Dark stage with Connect / Learn more pills and glossy 3D orb cluster.
+   ============================================================================ */
+.exp-orbs-showcase {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 12px 0 44px;
+  padding: clamp(36px, 5.5vw, 62px) 20px 0;
+  min-height: clamp(270px, 34vw, 390px);
+  border-radius: 30px;
+  background:
+    radial-gradient(60% 55% at 50% 98%, rgba(56, 189, 248, 0.14) 0%, rgba(168, 85, 247, 0.08) 45%, transparent 72%),
+    linear-gradient(180deg, #000000 0%, #050507 72%, #09090d 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.exp-orbs-actions {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.exp-orbs-btn-connect,
+.exp-orbs-btn-learn {
+  min-height: 44px;
+  padding: 0 26px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+.exp-orbs-btn-connect {
+  border: 1px solid #ffffff;
+  background: #ffffff;
+  color: #050507;
+  box-shadow: 0 10px 28px rgba(255, 255, 255, 0.16);
+}
+.exp-orbs-btn-connect:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px rgba(255, 255, 255, 0.26);
+}
+.exp-orbs-btn-learn {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f8fafc;
+  backdrop-filter: blur(12px);
+}
+.exp-orbs-btn-learn:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.exp-orbs-stage {
+  position: relative;
+  width: 100%;
+  max-width: 1180px;
+  height: clamp(195px, 24vw, 270px);
+  margin-top: clamp(22px, 3vw, 34px);
+}
+.exp-orb {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+  appearance: none;
+  background: radial-gradient(circle at 30% 28%, #38bdf8, #4f46e5 55%, #0f172a 100%);
+  box-shadow:
+    inset 0 10px 24px rgba(255, 255, 255, 0.32),
+    inset 0 -18px 28px rgba(0, 0, 0, 0.62),
+    0 18px 40px rgba(0, 0, 0, 0.65);
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease;
+  animation: expOrbDrift 7.5s ease-in-out infinite;
+}
+.exp-orb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scale(1.06);
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.exp-orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(62% 48% at 32% 20%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.06) 48%, transparent 72%),
+    radial-gradient(100% 100% at 50% 50%, transparent 56%, rgba(0, 0, 0, 0.68) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.exp-orb:hover {
+  transform: translateY(-10px) scale(1.06) !important;
+  z-index: 8;
+  box-shadow:
+    inset 0 12px 26px rgba(255, 255, 255, 0.42),
+    inset 0 -16px 26px rgba(0, 0, 0, 0.48),
+    0 0 32px rgba(125, 211, 252, 0.32),
+    0 24px 48px rgba(0, 0, 0, 0.72);
+}
+.exp-orb:hover img { transform: scale(1.14); }
+.exp-orb:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 3px; }
+/* Sculpted orbital positions matching reference cluster */
+.exp-orb-1 { width: clamp(106px, 14vw, 152px); height: clamp(106px, 14vw, 152px); left: 0%; bottom: -28px; z-index: 3; animation-delay: 0s; background: radial-gradient(circle at 30% 28%, #60a5fa, #1e3a8a 60%, #09090b); }
+.exp-orb-2 { width: clamp(148px, 21vw, 240px); height: clamp(148px, 21vw, 240px); left: 11%; bottom: -56px; z-index: 4; animation-delay: -1.6s; background: radial-gradient(circle at 30% 28%, #22d3ee, #7c3aed 55%, #111827); }
+.exp-orb-3 { width: clamp(114px, 15vw, 168px); height: clamp(114px, 15vw, 168px); left: 32%; bottom: 26%; z-index: 2; animation-delay: -2.8s; background: radial-gradient(circle at 30% 28%, #fb7185, #ea580c 58%, #1f2937); }
+.exp-orb-4 { width: clamp(150px, 22vw, 248px); height: clamp(150px, 22vw, 248px); left: 38%; bottom: -102px; z-index: 5; animation-delay: -0.9s; background: radial-gradient(circle at 30% 28%, #f472b6, #9333ea 58%, #0f172a); }
+.exp-orb-5 { width: clamp(104px, 14vw, 154px); height: clamp(104px, 14vw, 154px); left: 53%; bottom: 22%; z-index: 2; animation-delay: -3.7s; background: radial-gradient(circle at 30% 28%, #a3e635, #10b981 55%, #064e3b); }
+.exp-orb-6 { width: clamp(46px, 5.5vw, 66px); height: clamp(46px, 5.5vw, 66px); left: 64%; bottom: 68%; z-index: 1; animation-delay: -4.2s; background: radial-gradient(circle at 30% 28%, #f9a8d4, #6366f1 62%, #0f172a); }
+.exp-orb-7 { width: clamp(148px, 20vw, 228px); height: clamp(148px, 20vw, 228px); right: 10%; bottom: -56px; z-index: 4; animation-delay: -2.1s; background: radial-gradient(circle at 30% 28%, #bae6fd, #334155 60%, #09090b); }
+.exp-orb-8 { width: clamp(92px, 12vw, 134px); height: clamp(92px, 12vw, 134px); right: -1%; bottom: -32px; z-index: 3; animation-delay: -5.1s; background: radial-gradient(circle at 30% 28%, #38bdf8, #0f172a 65%, #020617); }
+@keyframes expOrbDrift {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+@media (max-width: 640px) {
+  .exp-orbs-showcase { padding: 30px 14px 0; min-height: 230px; border-radius: 24px; }
+  .exp-orbs-stage { height: 155px; margin-top: 20px; }
+  .exp-orb-6 { display: none; }
+  .exp-orb-1 { left: -4%; bottom: -26px; }
+  .exp-orb-2 { left: 10%; bottom: -46px; }
+  .exp-orb-3 { left: 32%; bottom: 24%; }
+  .exp-orb-4 { left: 36%; bottom: -78px; }
+  .exp-orb-5 { left: 56%; bottom: 20%; }
+  .exp-orb-7 { right: 4%; bottom: -48px; }
+  .exp-orb-8 { right: -6%; bottom: -26px; }
+}
+
+/* ============================================================================
+   PURPLE GLOWING RADIAL PROGRESS GAUGES (Progress bar concepts reference)
+   Used on Profile workspace stats and Converter queue completion readout.
+   ============================================================================ */
+.sp-radial-gauge {
+  --rg-size: 74px;
+  --rg-accent: #a78bfa;
+  --rg-light: #f3e8ff;
+  position: relative;
+  width: var(--rg-size);
+  height: var(--rg-size);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  background: radial-gradient(circle at 50% 42%, rgba(91, 33, 182, 0.32) 0%, rgba(16, 12, 28, 0.96) 66%, #0b0813 100%);
+  box-shadow:
+    0 0 22px rgba(139, 92, 246, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.14),
+    inset 0 -8px 18px rgba(109, 40, 217, 0.22);
+}
+.sp-radial-gauge.is-sm { --rg-size: 58px; }
+.sp-radial-gauge svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sp-radial-gauge-track {
+  fill: none;
+  stroke: rgba(167, 139, 250, 0.16);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.sp-radial-gauge-arc {
+  fill: none;
+  stroke: #c4b5fd;
+  stroke-width: 7;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 5px rgba(167, 139, 250, 0.85));
+  transition: stroke-dasharray 0.45s cubic-bezier(0.16, 1, 0.3, 1), stroke-dashoffset 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sp-radial-gauge-dot {
+  fill: #ffffff;
+  stroke: #a855f7;
+  stroke-width: 2.2;
+  filter: drop-shadow(0 0 6px rgba(216, 180, 254, 0.95));
+}
+.sp-radial-gauge-core {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.sp-radial-gauge-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 10px rgba(216, 180, 254, 0.55);
+}
+.sp-radial-gauge.is-sm .sp-radial-gauge-value { font-size: 14px; }
+.sp-radial-gauge-unit {
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: rgba(216, 180, 254, 0.72);
+  letter-spacing: 0.04em;
+}
+/* Profile stat integration keeping clean clickable cards */
+.pg-profile-stat.has-gauge {
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+  padding: 8px 4px;
+}
+.pg-profile-stat.has-gauge span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(233, 213, 255, 0.84);
+}
+.pg-profile-stat.has-gauge:hover .sp-radial-gauge {
+  box-shadow:
+    0 0 28px rgba(167, 139, 250, 0.45),
+    inset 0 1px 1px rgba(255, 255, 255, 0.24),
+    inset 0 -8px 20px rgba(124, 58, 237, 0.34);
+}
+
+/* ============================================================================
+   BLACK PILL STATUS CAPSULE WITH ACID-LIME TRACK (download (21) reference)
+   Used for live engine/progress feedback in Converter & Audio Studio.
+   ============================================================================ */
+.sp-lime-capsule {
+  --lc-pct: 0%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 12px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, #050608 0%, #0a0c10 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.sp-lime-capsule[hidden] { display: none !important; }
+.sp-lime-capsule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sp-lime-capsule-icon {
+  color: #facc15;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sp-lime-capsule-title {
+  color: rgba(248, 250, 252, 0.86);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.sp-lime-capsule-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #ffd400;
+  color: #0b0d11;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  box-shadow: 0 0 16px rgba(255, 212, 0, 0.28);
+  font-variant-numeric: tabular-nums;
+}
+.sp-lime-capsule-track {
+  position: relative;
+  height: 11px;
+  border-radius: 999px;
+  background: rgba(163, 230, 53, 0.24);
+  overflow: visible;
+}
+.sp-lime-capsule-fill {
+  position: relative;
+  display: block;
+  height: 100%;
+  width: 0%;
+  max-width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b6ff00 0%, #c8ff1a 100%);
+  box-shadow: 0 0 14px rgba(190, 255, 0, 0.52);
+  transition: width 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sp-lime-capsule-fill::after {
+  content: "";
+  position: absolute;
+  right: -13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 18px;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 50% 50%, #090b0f 0 3px, transparent 3.4px),
+    radial-gradient(ellipse at 22% 50%, #090b0f 0 3.2px, transparent 3.6px),
+    radial-gradient(ellipse at 78% 50%, #090b0f 0 3.2px, transparent 3.6px),
+    linear-gradient(180deg, #e7ff66 0%, #b8f200 100%);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.sp-lime-capsule-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(248, 250, 252, 0.82);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exp-orb { animation: none !important; }
+}

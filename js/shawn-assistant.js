@@ -4068,6 +4068,203 @@ function ensureFlowPageStyles() {
     }
 
 
+    /* ========================================================================
+       FILE-LIKE NOTCHED CHAT CARD SILHOUETTE (download (22) reference)
+       Outer folder-tab shell look only — all chat internals stay untouched.
+       ======================================================================== */
+    .flow-ai-den-page .flow-ai-card {
+      --flow-file-bg: #101216;
+      --flow-file-border: rgba(255, 255, 255, 0.10);
+      position: relative;
+      overflow: visible !important;
+      margin-top: 26px !important;
+      border-radius: 0 28px 34px 34px !important;
+      background:
+        radial-gradient(80% 55% at 50% 100%, rgba(56, 189, 248, 0.08), transparent 68%),
+        var(--flow-file-bg) !important;
+      border: 0 !important;
+      box-shadow:
+        0 28px 66px rgba(0, 0, 0, 0.44),
+        0 0 0 1px var(--flow-file-border),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    }
+    .hmpg-dark-mode .flow-ai-den-page .flow-ai-card {
+      --flow-file-bg: #0c0e11;
+      --flow-file-border: rgba(255, 255, 255, 0.12);
+      box-shadow:
+        0 28px 66px rgba(0, 0, 0, 0.62),
+        0 0 0 1px var(--flow-file-border),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+    }
+    .flow-ai-den-page .flow-ai-card-content {
+      position: relative;
+      z-index: 2;
+      overflow: hidden;
+      border-radius: inherit;
+    }
+    .flow-ai-den-page .flow-ai-file-tab {
+      position: absolute;
+      left: 0;
+      top: -24px;
+      width: clamp(168px, 54%, 340px);
+      height: 26px;
+      pointer-events: none;
+      z-index: 1;
+      color: var(--flow-file-bg);
+      display: flex;
+      align-items: stretch;
+    }
+    .flow-ai-den-page .flow-ai-file-tab-body {
+      flex: 1 1 auto;
+      height: 100%;
+      background: var(--flow-file-bg);
+      border-radius: 22px 0 0 0;
+      box-shadow: -1px 0 0 var(--flow-file-border), 0 -1px 0 var(--flow-file-border);
+    }
+    .flow-ai-den-page .flow-ai-file-tab-slope {
+      flex: 0 0 64px;
+      width: 64px;
+      height: 26px;
+      display: block;
+      margin-left: -1px;
+    }
+    @media (max-width: 720px) {
+      .flow-ai-den-page .flow-ai-card {
+        margin-top: 22px !important;
+        border-radius: 0 22px 26px 26px !important;
+      }
+      .flow-ai-den-page .flow-ai-file-tab {
+        top: -20px;
+        height: 22px;
+        width: clamp(148px, 60%, 230px);
+      }
+      .flow-ai-den-page .flow-ai-file-tab-body {
+        border-radius: 18px 0 0 0;
+      }
+      .flow-ai-den-page .flow-ai-file-tab-slope {
+        flex: 0 0 52px;
+        width: 52px;
+        height: 22px;
+      }
+    }
+
+    /* ========================================================================
+       FLOW PUSH BUTTON STREAM ANIMATION (download (20) reference)
+       Hovering brings 3 glowing curved streams through the button and out the
+       other side as one bright unified beam.
+       ======================================================================== */
+    .flow-ai-den-page .flow-composer,
+    .flow-ai-den-page .flow-input-row,
+    .flow-ai-den-page .flow-prompt-dock,
+    .flow-ai-den-page .flow-prompt-dock .flow-composer {
+      overflow: visible !important;
+    }
+    .flow-push-stream-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      overflow: visible;
+      isolation: isolate;
+      z-index: 6;
+    }
+    .flow-push-streams {
+      position: absolute;
+      left: -94px;
+      right: -96px;
+      top: 50%;
+      width: calc(100% + 190px);
+      height: 98px;
+      transform: translateY(-50%) scaleX(0.9);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: visible;
+      transition: opacity 0.28s ease, transform 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .flow-push-stream-wrap .flow-push-btn {
+      position: relative;
+      z-index: 2;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.42) !important;
+      color: #f8fafc !important;
+      background: linear-gradient(95deg, #646b73 0%, #3a3f46 50%, #7d838b 100%) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.48),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+        0 6px 18px rgba(0, 0, 0, 0.32) !important;
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s ease, background 0.24s ease !important;
+    }
+    .flow-push-stream-wrap .flow-push-btn::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: linear-gradient(100deg, transparent 0%, rgba(103, 232, 249, 0.36) 24%, rgba(196, 181, 253, 0.48) 48%, rgba(251, 146, 60, 0.38) 68%, rgba(255, 255, 255, 0.85) 88%, transparent 100%);
+      background-size: 220% 100%;
+      transition: opacity 0.22s ease;
+    }
+    .flow-push-stream-wrap:hover .flow-push-streams,
+    .flow-push-stream-wrap:focus-within .flow-push-streams,
+    .flow-push-stream-wrap:has(.flow-push-btn:disabled) .flow-push-streams {
+      opacity: 1;
+      transform: translateY(-50%) scaleX(1);
+    }
+    .flow-push-stream-wrap:hover .flow-push-btn,
+    .flow-push-stream-wrap:focus-within .flow-push-btn {
+      transform: translateY(-1px);
+      background: linear-gradient(95deg, #747b85 0%, #3d434b 48%, #9aa1ab 100%) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.72),
+        0 0 22px rgba(255, 255, 255, 0.35),
+        -12px 0 26px rgba(167, 139, 250, 0.34),
+        16px 0 28px rgba(255, 255, 255, 0.46) !important;
+    }
+    .flow-push-stream-wrap:hover .flow-push-btn::after,
+    .flow-push-stream-wrap:focus-within .flow-push-btn::after {
+      opacity: 0.72;
+      animation: flowPushPassThrough 1.1s linear infinite;
+    }
+    .fps-flow {
+      stroke-dasharray: 22 72;
+      stroke-dashoffset: 94;
+      opacity: 0;
+    }
+    .flow-push-stream-wrap:hover .fps-flow,
+    .flow-push-stream-wrap:focus-within .fps-flow,
+    .flow-push-stream-wrap:has(.flow-push-btn:disabled) .fps-flow {
+      opacity: 0.95;
+      animation: flowPushStrandMove 0.95s linear infinite;
+    }
+    .flow-push-stream-wrap:hover .fps-f2 { animation-delay: -0.28s; }
+    .flow-push-stream-wrap:hover .fps-f3 { animation-delay: -0.56s; }
+    .flow-push-stream-wrap:hover .fps-flare,
+    .flow-push-stream-wrap:focus-within .fps-flare {
+      animation: flowPushFlarePulse 1s ease-in-out infinite;
+    }
+    @keyframes flowPushStrandMove {
+      from { stroke-dashoffset: 94; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes flowPushPassThrough {
+      from { background-position: 180% 0; }
+      to { background-position: -120% 0; }
+    }
+    @keyframes flowPushFlarePulse {
+      0%, 100% { opacity: 0.78; r: 6; }
+      50% { opacity: 1; r: 8.5; }
+    }
+    @media (max-width: 620px) {
+      .flow-push-streams { left: -62px; right: -58px; width: calc(100% + 120px); height: 74px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .flow-push-stream-wrap .flow-push-btn::after,
+      .fps-flow,
+      .fps-flare { animation: none !important; }
+    }
+
   `;
   document.head.appendChild(style);
 }
@@ -4330,6 +4527,7 @@ export const devShawnChatRoute = {
               <g id="flow-cable-paths"></g>
             </svg>
             <div class="pg-card flow-ai-card" id="flow-ai-card">
+              <div class="flow-ai-file-tab" aria-hidden="true"><span class="flow-ai-file-tab-body"></span><svg class="flow-ai-file-tab-slope" viewBox="0 0 64 26" preserveAspectRatio="none"><path d="M0 0 C26 0 34 25 64 25 L64 26 L0 26 Z" fill="currentColor"/><path d="M0 0 C26 0 34 25 64 25" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1"/></svg></div>
               <div class="flow-ai-card-content">
                 <div class="flow-chat-tabs" id="flow-chat-tabs" aria-label="Recent chats"></div>
                 <div class="flow-chat-heading">
@@ -4357,7 +4555,29 @@ export const devShawnChatRoute = {
                     <button type="button" id="flow-attach-btn" class="flow-attach-btn" title="Add files, images, audio or link" aria-label="Add attachment"><i class="fa-solid fa-paperclip"></i></button>
                     <input type="file" id="flow-file-input" multiple accept="image/*,audio/*,.pdf,.txt,.md,.json,.js,.ts,.html,.css" hidden />
                     <input type="text" id="dev-shawn-input" class="flow-input" aria-label="Ask flow" placeholder="Ask flow anything — coding, learning, ideas, SP-Flow..." autocomplete="off" />
-                    <button type="button" id="dev-shawn-send" class="flow-push-btn" aria-label="Push message to flow">Push</button>
+                    <span class="flow-push-stream-wrap">
+                      <svg class="flow-push-streams" viewBox="0 0 280 96" preserveAspectRatio="none" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="fps-teal" gradientUnits="userSpaceOnUse" x1="0" y1="28" x2="98" y2="28"><stop offset="0%" stop-color="#2dd4bf" stop-opacity="0"/><stop offset="28%" stop-color="#2dd4bf" stop-opacity="0.96"/><stop offset="74%" stop-color="#fde047" stop-opacity="0.98"/><stop offset="100%" stop-color="#fef08a" stop-opacity="1"/></linearGradient>
+                          <linearGradient id="fps-violet" gradientUnits="userSpaceOnUse" x1="0" y1="36" x2="98" y2="36"><stop offset="0%" stop-color="#60a5fa" stop-opacity="0"/><stop offset="30%" stop-color="#818cf8" stop-opacity="0.98"/><stop offset="78%" stop-color="#c4b5fd" stop-opacity="1"/><stop offset="100%" stop-color="#e0f2fe" stop-opacity="1"/></linearGradient>
+                          <linearGradient id="fps-orange" gradientUnits="userSpaceOnUse" x1="0" y1="68" x2="98" y2="68"><stop offset="0%" stop-color="#ea580c" stop-opacity="0"/><stop offset="30%" stop-color="#f97316" stop-opacity="0.98"/><stop offset="80%" stop-color="#fb923c" stop-opacity="1"/><stop offset="100%" stop-color="#fed7aa" stop-opacity="1"/></linearGradient>
+                          <linearGradient id="fps-beam-aura" gradientUnits="userSpaceOnUse" x1="181" y1="48" x2="280" y2="48"><stop offset="0%" stop-color="#67e8f9" stop-opacity="0.96"/><stop offset="28%" stop-color="#818cf8" stop-opacity="0.78"/><stop offset="68%" stop-color="#c4b5fd" stop-opacity="0.34"/><stop offset="100%" stop-color="#e0f2fe" stop-opacity="0"/></linearGradient>
+                          <linearGradient id="fps-beam" gradientUnits="userSpaceOnUse" x1="181" y1="48" x2="280" y2="48"><stop offset="0%" stop-color="#ffffff" stop-opacity="1"/><stop offset="48%" stop-color="#f0f9ff" stop-opacity="0.94"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+                          <filter id="fps-glow" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="3.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                        </defs>
+                        <path d="M 0 10 C 34 10, 48 44, 98 46" stroke="url(#fps-teal)" stroke-width="6.5" fill="none" stroke-linecap="round" filter="url(#fps-glow)" />
+                        <path d="M 0 42 C 30 14, 58 18, 98 42" stroke="url(#fps-violet)" stroke-width="6.5" fill="none" stroke-linecap="round" filter="url(#fps-glow)" />
+                        <path d="M 0 86 C 36 86, 52 52, 98 50" stroke="url(#fps-orange)" stroke-width="6.5" fill="none" stroke-linecap="round" filter="url(#fps-glow)" />
+                        <path class="fps-flow fps-f1" d="M 0 10 C 34 10, 48 44, 98 46" stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round" />
+                        <path class="fps-flow fps-f2" d="M 0 42 C 30 14, 58 18, 98 42" stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round" />
+                        <path class="fps-flow fps-f3" d="M 0 86 C 36 86, 52 52, 98 50" stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round" />
+                        <path d="M 181 48 L 280 48" stroke="url(#fps-beam-aura)" stroke-width="11" fill="none" stroke-linecap="round" filter="url(#fps-glow)" />
+                        <circle class="fps-flare" cx="182" cy="48" r="6.8" fill="#ffffff" filter="url(#fps-glow)" />
+                        <path d="M 181 48 L 280 48" stroke="url(#fps-beam)" stroke-width="5.2" fill="none" stroke-linecap="round" filter="url(#fps-glow)" />
+                        <path d="M 181 48 L 280 48" stroke="url(#fps-beam)" stroke-width="2.2" fill="none" stroke-linecap="round" />
+                      </svg>
+                      <button type="button" id="dev-shawn-send" class="flow-push-btn" aria-label="Push message to flow">Push</button>
+                    </span>
                   </div>
                   <div id="flow-attachment-box" class="flow-attachment-box" style="display:none;"></div>
                   <p id="flow-mode-hint" class="flow-mode-hint">Work with in-app is on. flow can use your current SP-Flow context.</p>
