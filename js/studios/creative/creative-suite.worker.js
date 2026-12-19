@@ -339,6 +339,34 @@ async function runOpenCV(message, image, mask, width, height) {
   }
 }
 
+function dilateBinaryMask(mask,width,height,radius) {
+  const r=Math.max(0,Math.min(14,Math.round(radius||0)));
+  if(!r)return mask;
+  const horizontal=new Uint8Array(mask.length);
+  const output=new Uint8Array(mask.length);
+  for(let y=0;y<height;y++){
+    const row=y*width;let count=0;
+    for(let x=0;x<=Math.min(r,width-1);x++)if(mask[row+x])count++;
+    for(let x=0;x<width;x++){
+      horizontal[row+x]=count?255:0;
+      const remove=x-r,add=x+r+1;
+      if(remove>=0&&mask[row+remove])count--;
+      if(add<width&&mask[row+add])count++;
+    }
+  }
+  for(let x=0;x<width;x++){
+    let count=0;
+    for(let y=0;y<=Math.min(r,height-1);y++)if(horizontal[y*width+x])count++;
+    for(let y=0;y<height;y++){
+      output[y*width+x]=count?255:0;
+      const remove=y-r,add=y+r+1;
+      if(remove>=0&&horizontal[remove*width+x])count--;
+      if(add<height&&horizontal[add*width+x])count++;
+    }
+  }
+  return output;
+}
+
 async function runInpaint(message) {
   const width = Number(message.width), height = Number(message.height);
   if (!width || !height || width * height > 18000000) throw new Error("Image exceeds the inpainting memory limit.");
@@ -355,35 +383,42 @@ async function runInpaint(message) {
   }
   if (!maskCount) throw new Error("Paint or select the area to remove first.");
 
+  // Expand the inpainting region a few source pixels so the original object's edge fringe
+  // is removed too. A separable binary dilation keeps this close to O(width × height).
+  const edgeRadius = Math.max(1,Math.min(12,Math.round(message.edgeExpand || 4)));
+  const expandedMask = dilateBinaryMask(mask,width,height,edgeRadius);
+  const expandedMaskBytes = new Uint8ClampedArray(image.length);
+  for(let index=0;index<expandedMask.length;index++){
+    if(expandedMask[index]){
+      const offset=index*4;
+      expandedMaskBytes[offset]=255;expandedMaskBytes[offset+1]=255;expandedMaskBytes[offset+2]=255;expandedMaskBytes[offset+3]=255;
+    }
+  }
+  const mayUseBasicFallback = maskCount <= Math.max(400,Math.floor(width*height*0.00015));
+  const lowDetailFallbackError = () => new Error("High-quality AI fill and OpenCV were unavailable. A low-detail fallback was skipped because this removal area is too large to fill cleanly. Download the LaMa AI Fill resource and retry.");
+
   if (message.method === "lama") {
     try {
-      return await runLama(message, image, maskBytes, width, height, message.id);
+      return await runLama(message,image,expandedMaskBytes,width,height,message.id);
     } catch (lamaError) {
       try {
-        const result = await runOpenCV(Object.assign({}, message, { method: "telea" }), image, mask, width, height);
-        result.warning = "LaMa AI fill could not run (" + (lamaError?.message || "model unavailable") + "). OpenCV Telea fill was used instead.";
+        const result=await runOpenCV(Object.assign({},message,{method:"telea"}),image,expandedMask,width,height);
+        result.warning="LaMa could not run ("+(lamaError?.message||"model unavailable")+"); OpenCV Telea was used. The expanded edge mask was applied.";
         return result;
       } catch (cvError) {
-        const fallback = fallbackFill(image, maskBytes, width, height, Number(message.radius) || 4);
-        return {
-          image: fallback.buffer,
-          engine: "basic edge-colour fallback",
-          warning: "LaMa and OpenCV were unavailable. This fallback is only suitable for very small marks on simple backgrounds."
-        };
+        if(!mayUseBasicFallback)throw lowDetailFallbackError();
+        const fallback=fallbackFill(image,expandedMaskBytes,width,height,Number(message.radius)||4);
+        return {image:fallback.buffer,engine:"basic edge-colour fallback",warning:"LaMa and OpenCV were unavailable. The basic fallback is only suitable for very small marks on simple backgrounds."};
       }
     }
   }
 
   try {
-    return await runOpenCV(message, image, mask, width, height);
+    return await runOpenCV(message,image,expandedMask,width,height);
   } catch (error) {
-    if (message.allowFallback === false) throw error;
-    const fallback = fallbackFill(image, maskBytes, width, height, Number(message.radius) || 4);
-    return {
-      image: fallback.buffer,
-      engine: "basic edge-colour fallback",
-      warning: "OpenCV was unavailable; the basic fallback is only suitable for small marks on simple backgrounds."
-    };
+    if(message.allowFallback===false||!mayUseBasicFallback)throw lowDetailFallbackError();
+    const fallback=fallbackFill(image,expandedMaskBytes,width,height,Number(message.radius)||4);
+    return {image:fallback.buffer,engine:"basic edge-colour fallback",warning:"OpenCV was unavailable; the basic fallback is only suitable for very small marks on simple backgrounds."};
   }
 }
 
