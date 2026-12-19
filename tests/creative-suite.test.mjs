@@ -173,7 +173,7 @@ test("Creative Suite route accepts name/registry aliases and forces a fresh room
   const pages = await readFile(pagesUrl, "utf8");
   assert.match(stack, /toolName\s*===\s*["']creative suite["']/);
   assert.match(stack, /registryId\s*===\s*["']sp-creative-suite["']/);
-  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-studio-enhancements'));
+  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-creative-suite-pro'));
 });
 
 
