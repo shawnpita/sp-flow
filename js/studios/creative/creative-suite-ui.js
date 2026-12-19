@@ -58,11 +58,12 @@ export function mountCreativeSuite(host, options = {}) {
     ".cs-editor *{box-sizing:border-box}.cs-editor button,.cs-editor input,.cs-editor select,.cs-editor textarea{font:inherit}.cs-toolbar{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 6px;background:#121722;border-right:1px solid var(--cs-line)}",
     ".cs-tool{width:40px;height:40px;display:grid;place-items:center;border:1px solid transparent;border-radius:11px;background:transparent;color:#acb8ca;cursor:pointer;transition:.16s}.cs-tool:hover{background:rgba(255,255,255,.08);color:white}.cs-tool.is-active{color:#fff;background:rgba(157,140,255,.2);border-color:rgba(157,140,255,.5);box-shadow:0 0 18px rgba(157,140,255,.13)}.cs-tool i{font-size:15px}.cs-tool-sep{width:26px;height:1px;background:var(--cs-line);margin:3px 0}",
     ".cs-main{min-width:0;display:grid;grid-template-rows:52px minmax(0,1fr) 28px;background:#0c1018}.cs-topbar{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:0 13px;border-bottom:1px solid var(--cs-line);background:#151a25;min-width:0}.cs-brand{display:flex;align-items:center;gap:9px;min-width:0}.cs-brand-mark{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(140deg,#a78bfa,#38bdf8);color:#111827;font-weight:900}.cs-doc-name{font-size:12px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}.cs-top-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.cs-action{border:1px solid var(--cs-line);border-radius:9px;background:#222a38;color:#e9edf7;padding:7px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}.cs-action:hover{border-color:rgba(157,140,255,.7);background:#2a3345}.cs-action.primary{background:#8c79f6;border-color:#8c79f6;color:white}.cs-action:disabled{opacity:.38;cursor:not-allowed}.cs-icon-action{width:31px;height:31px;padding:0;display:grid;place-items:center}.cs-stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;overflow:auto;padding:24px;background-color:#111722;background-image:radial-gradient(rgba(255,255,255,.075) .7px,transparent .7px);background-size:18px 18px}.cs-empty{max-width:400px;text-align:center;padding:30px;color:#aeb8c8}.cs-empty-icon{width:70px;height:70px;margin:0 auto 16px;border-radius:22px;display:grid;place-items:center;background:rgba(157,140,255,.14);color:#c1b6ff;font-size:25px}.cs-empty h3{margin:0 0 7px;font-size:17px;color:#f4f6fb}.cs-empty p{margin:0 0 18px;font-size:12px;line-height:1.6;color:#a5afc0}.cs-canvas-host{position:relative;display:none;max-width:100%;max-height:100%;box-shadow:0 14px 45px rgba(0,0,0,.45);background-color:#fff;background-image:linear-gradient(45deg,#d8dce4 25%,transparent 25%),linear-gradient(-45deg,#d8dce4 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#d8dce4 75%),linear-gradient(-45deg,transparent 75%,#d8dce4 75%);background-size:18px 18px;background-position:0 0,0 9px,9px -9px,-9px 0;overflow:hidden}.cs-canvas-host canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.cs-canvas-host canvas[data-cs-overlay]{touch-action:none;cursor:crosshair}.cs-canvas-host.is-move canvas[data-cs-overlay]{cursor:grab}.cs-canvas-host.is-text canvas[data-cs-overlay]{cursor:text}.cs-canvas-host.is-brush canvas[data-cs-overlay],.cs-canvas-host.is-lasso canvas[data-cs-overlay],.cs-canvas-host.is-rect canvas[data-cs-overlay]{cursor:crosshair}.cs-statusbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;color:#8e9aae;font-size:10px;border-top:1px solid var(--cs-line);background:#141a25}.cs-inspector{min-width:0;overflow:auto;background:#171d29;border-left:1px solid var(--cs-line);padding:13px;display:flex;flex-direction:column;gap:13px}.cs-inspector-head{display:flex;align-items:center;justify-content:space-between}.cs-inspector-head strong{font-size:12px}.cs-panel{border:1px solid var(--cs-line);border-radius:12px;background:#1c2432;padding:11px;display:grid;gap:10px}.cs-panel-title{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;color:#e9edf7}.cs-panel-title small{font-size:9px;color:#91a0b5;font-weight:600}.cs-field{display:grid;gap:5px;min-width:0}.cs-field label{font-size:10px;color:#aab6c9;display:flex;justify-content:space-between;gap:7px}.cs-field label b{color:#e5eaf4;font-variant-numeric:tabular-nums}.cs-field input[type=range]{width:100%;accent-color:#a18dff}.cs-field input[type=text],.cs-field textarea,.cs-field select{width:100%;min-width:0;border:1px solid rgba(255,255,255,.12);border-radius:8px;background:#111824;color:#f2f5fb;padding:8px;font-size:11px;outline:none}.cs-field input[type=color]{width:100%;height:32px;border:1px solid rgba(255,255,255,.15);border-radius:8px;background:#111824;padding:3px}.cs-field select option{background:#111824;color:#fff}.cs-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cs-fill-methods{grid-template-columns:1fr 1fr}.cs-fill-methods [data-cs-inpaint-method=lama]{grid-column:1/-1}.cs-fill-methods .is-active{border-color:rgba(167,139,250,.75);box-shadow:0 0 0 1px rgba(167,139,250,.2),0 0 16px rgba(139,92,246,.18)}.cs-note{font-size:10px;line-height:1.5;color:#93a0b3}.cs-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:4px 7px;font-size:9px;color:#b5c0d0}.cs-layer{display:flex;align-items:center;gap:8px;padding:7px;border-radius:8px;background:#141b28;border:1px solid transparent;cursor:pointer}.cs-layer.active{border-color:rgba(157,140,255,.65);background:rgba(157,140,255,.11)}.cs-layer span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}.cs-layer i{color:#ad9eff;width:14px;text-align:center}.cs-progress{height:4px;border-radius:9px;background:#303a4b;overflow:hidden}.cs-progress span{display:block;height:100%;width:0;background:linear-gradient(90deg,#8b7cf6,#38bdf8);transition:width .2s}.cs-editor .hidden{display:none!important}.cs-mobile-inspector{display:none}.cs-help{color:#8592a6;font-size:9px;line-height:1.45}",
-    ".cs-editor{width:100%;min-width:0;grid-template-columns:56px minmax(0,1fr) 268px;height:min(1020px,calc(100vh - 150px))}.cs-main{grid-template-rows:52px minmax(420px,1fr) 28px}.cs-stage{padding:16px}.cs-topbar{padding:0 10px}",
+    ".cs-editor{width:100%;min-width:0;grid-template-columns:56px minmax(0,1fr) 248px;height:min(1020px,calc(100vh - 150px))}.cs-main{grid-template-rows:52px minmax(420px,1fr) 28px}.cs-stage{padding:12px}.cs-topbar{padding:0 10px}",
     ".cs-selection-popover{position:absolute;z-index:12;left:50%;bottom:12px;transform:translateX(-50%);width:min(660px,calc(100% - 20px));max-height:45%;overflow:auto;padding:12px;border:1px solid rgba(196,181,253,.38);border-radius:15px;background:rgba(15,20,31,.96);box-shadow:0 18px 48px rgba(0,0,0,.5);backdrop-filter:blur(18px);display:grid;gap:9px}.cs-selection-popover.hidden{display:none!important}.cs-selection-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.cs-selection-head strong{font-size:12px}.cs-selection-status{font-size:10px;line-height:1.5;color:#aeb9cc}.cs-suggestions{display:flex;gap:7px;overflow-x:auto;padding:2px 0}.cs-suggestion{flex:0 0 auto;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:#202a3a;color:#e9eef7;padding:7px 10px;font-size:10px;cursor:pointer}.cs-suggestion.is-active{border-color:#a78bfa;background:rgba(139,92,246,.24)}.cs-selection-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.cs-selection-actions .cs-action{min-height:36px}",
     ".cs-resource-card{border-color:rgba(56,189,248,.25);background:linear-gradient(145deg,rgba(30,64,90,.24),rgba(28,36,50,.96))}.cs-resource-card .cs-action{width:100%;white-space:normal;text-align:left}.cs-resource-status{font-size:10px;color:#9fb3c9;line-height:1.5}.cs-color-swatch{width:100%;height:34px;border:1px solid rgba(255,255,255,.17);border-radius:8px;background:#111824;padding:3px}.cs-inline-editor{z-index:10}",
-    "@media(max-width:1080px){.cs-editor{grid-template-columns:48px minmax(0,1fr) 238px}.cs-stage{padding:12px}.cs-top-actions .cs-long{display:none}}",
+    "@media(max-width:1080px){.cs-editor{grid-template-columns:48px minmax(0,1fr) 218px}.cs-stage{padding:10px}.cs-top-actions .cs-long{display:none}}",
     "@media(max-width:780px){.cs-editor{height:auto;max-height:none;min-height:0;grid-template-columns:44px minmax(0,1fr);border-radius:14px}.cs-main{min-height:660px;grid-column:2;grid-row:1}.cs-stage{min-height:500px;padding:10px}.cs-topbar{padding:0 8px}.cs-doc-name{max-width:100px}.cs-top-actions{gap:4px}.cs-action{padding:7px 8px;font-size:10px}.cs-inspector{grid-column:1/-1;grid-row:2;border-left:0;border-top:1px solid var(--cs-line);max-height:430px}.cs-toolbar{grid-column:1;grid-row:1}.cs-tool{width:34px;height:36px}.cs-main{grid-template-rows:auto minmax(440px,1fr) 28px}.cs-topbar{min-height:52px;flex-wrap:wrap}.cs-brand-mark{width:24px;height:24px}.cs-stage{overflow:auto}.cs-canvas-host{max-width:100%;max-height:100%}}",
+    "@media(max-width:780px){.cs-selection-popover{max-height:62%;padding:9px;bottom:8px}.cs-selection-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.cs-selection-actions .cs-action{font-size:10px;min-height:40px}.cs-suggestion{min-height:36px}.cs-resource-card .cs-action{min-height:40px}}",
     "@media(prefers-reduced-motion:reduce){.cs-tool,.cs-action,.cs-progress span{transition:none}}"
   ].join("");
 
@@ -508,7 +509,11 @@ export function mountCreativeSuite(host, options = {}) {
           if (!event || destroyed) return;
           const file = event.file || event.name || "AI model";
           const loaded = Number(event.loaded || 0), total = Number(event.total || 0);
-          if (total > 0) status.textContent = "Downloading " + file + " · " + Math.round(loaded / total * 100) + "%";
+          if (total > 0) {
+            const message = "Downloading " + file + " · " + Math.round(loaded / total * 100) + "%";
+            status.textContent = message;
+            q("[data-cs-selection-status]").textContent = message + " — your manual mask is preserved.";
+          }
         };
         const device = navigator.gpu ? "webgpu" : "wasm";
         try {
@@ -646,7 +651,6 @@ export function mountCreativeSuite(host, options = {}) {
       ? "Detecting possible elements inside your mask…"
       : "Mask complete. Enable Smart Object Selection to snap to object edges, or use the manual mask below.";
     q("[data-cs-selection-popover]").classList.remove("hidden");
-    if (smartSegmenter) detectSmartObjects();
   }
 
   async function finishSelectionWorkflow() {
@@ -841,6 +845,7 @@ export function mountCreativeSuite(host, options = {}) {
       sourceName = String(name || "image").replace(/\.[^.]+$/, "");
       sourceFileId = String(fileId || "");
       textLayers = [];
+      detectedSegments = [];
       stickerLayers.forEach((layer) => layer.image?.close?.());
       stickerLayers = [];
       selectedLayerId = "";
@@ -1452,10 +1457,7 @@ export function mountCreativeSuite(host, options = {}) {
   });
   q("[data-cs-selection-close]").addEventListener("click", () => q("[data-cs-selection-popover]").classList.add("hidden"));
   q("[data-cs-action-detect]").addEventListener("click", detectSmartObjects);
-  q("[data-cs-action-remove]").addEventListener("click", () => {
-    q("[data-cs-selection-popover]").classList.add("hidden");
-    removeMarkedArea("auto");
-  });
+  q("[data-cs-action-remove]").addEventListener("click", () => removeMarkedArea("auto"));
   q("[data-cs-action-replace]").addEventListener("click", () => replacementFileInput.click());
   q("[data-cs-action-duplicate]").addEventListener("click", duplicateSelectionAsSticker);
   q("[data-cs-sticker-scale]").addEventListener("input", (event) => {
@@ -1731,6 +1733,7 @@ export function mountCreativeSuite(host, options = {}) {
       if (worker) worker.terminate();
       cvPending.forEach((pending) => pending.reject(new Error("Creative Suite closed.")));
       cvPending.clear();
+      stickerLayers.forEach((layer) => layer.image?.close?.());
       style.remove();
     }
   };
