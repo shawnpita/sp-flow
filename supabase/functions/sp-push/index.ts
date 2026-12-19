@@ -229,7 +229,7 @@ async function broadcast(request: Request, body: Record<string, unknown>) {
   for (let offset = 0; ; offset += pageSize) {
     const page = await rest("sp_push_subscriptions", "GET", {
       select: "id,subscription,categories",
-      order: "created_at.asc",
+      order: "created_at.asc,id.asc",
       limit: String(pageSize),
       offset: String(offset),
     });
