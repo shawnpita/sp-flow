@@ -1,5 +1,6 @@
 import { addFilesToProject, getProjectFileRecord } from "../../store.js";
 import { createWorkspaceFullscreen } from "../core/workspace-fullscreen.js";
+import { bindDeviceOperationAlertButton, notifyDeviceOperation } from "../core/device-operation-notifications.js";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
 const esc = (value = "") => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -32,6 +33,11 @@ export function mountCreativeSuite(host, options = {}) {
   let imageHeight = 0;
   let activeTool = "move";
   let brushSize = Number(slotState.params?.brushSize || 34);
+  let brushType = String(slotState.params?.brushType || "round");
+  let brushOpacity = Number(slotState.params?.brushOpacity || 88);
+  let cropMode = false;
+  let cropRatio = 16 / 9;
+  let cropPresetName = "YouTube 16:9";
   let selection = null;
   let drawing = false;
   let drawStart = null;
@@ -72,6 +78,9 @@ export function mountCreativeSuite(host, options = {}) {
     ".cs-editor.is-fullscreen{grid-template-columns:64px minmax(0,1fr) minmax(320px,360px);grid-template-rows:minmax(0,1fr);background:#0a0e16}.cs-editor.is-fullscreen .cs-main{grid-template-rows:auto minmax(0,1fr) 30px!important;min-height:0}.cs-editor.is-fullscreen .cs-main .cs-topbar{min-height:68px;padding:8px 16px;gap:9px}.cs-editor.is-fullscreen .cs-main .cs-top-actions{flex:1 1 100%;width:100%;max-width:none;justify-content:flex-start;flex-wrap:wrap;overflow:visible}.cs-editor.is-fullscreen .cs-main .cs-top-actions .cs-long{display:inline-flex}.cs-editor.is-fullscreen .cs-stage{padding:clamp(18px,2vw,36px)}.cs-editor.is-fullscreen .cs-inspector{padding:16px;gap:16px}.cs-editor:fullscreen{width:100vw;height:100dvh}",
     "@media(max-width:1080px){.cs-main .cs-topbar{align-items:flex-start}.cs-main .cs-top-actions{flex-wrap:wrap;justify-content:flex-start}.cs-editor.is-fullscreen{grid-template-columns:52px minmax(0,1fr) 290px}}",
     "@media(max-width:780px){.cs-main .cs-topbar{padding:7px 8px;align-items:flex-start}.cs-main .cs-top-actions{flex:1 1 100%;width:100%;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-width:100%;justify-content:flex-start;scrollbar-width:thin}.cs-main .cs-top-actions .cs-long{display:inline-flex}.cs-editor.is-fullscreen{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 62px minmax(210px,34dvh);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}.cs-editor.is-fullscreen .cs-main{grid-column:1;grid-row:1;height:auto;grid-template-rows:auto minmax(0,1fr) 26px!important}.cs-editor.is-fullscreen .cs-main .cs-topbar{min-height:0;padding:7px 8px}.cs-editor.is-fullscreen .cs-main .cs-top-actions{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:3px}.cs-editor.is-fullscreen .cs-toolbar{grid-column:1;grid-row:2}.cs-editor.is-fullscreen .cs-inspector{grid-column:1;grid-row:3;max-height:34dvh;overflow:auto}.cs-editor.is-fullscreen .cs-stage{padding:8px}}",
+    ".cs-pen-size-row{display:grid;grid-template-columns:minmax(0,1fr) 76px;align-items:center;gap:8px}.cs-pen-size-row input[type=number]{min-width:0;width:76px;border:1px solid var(--cs-line);border-radius:8px;background:#111824;color:#f2f5fb;padding:7px;font-variant-numeric:tabular-nums}",
+    ".cs-selection-popover{z-index:14}.cs-selection-actions .is-danger{border-color:rgba(248,113,113,.4);color:#fecaca}.cs-crop-popover{position:absolute;z-index:13;left:50%;bottom:12px;transform:translateX(-50%);width:min(760px,calc(100% - 20px));display:grid;gap:10px;padding:13px;border:1px solid rgba(125,211,252,.34);border-radius:16px;background:rgba(12,18,29,.97);box-shadow:0 18px 50px rgba(0,0,0,.5);backdrop-filter:blur(20px);color:#edf3fb}.cs-crop-popover.hidden{display:none!important}.cs-crop-head,.cs-crop-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}.cs-crop-head strong{display:block;font-size:12px}.cs-crop-head small{display:block;margin-top:3px;color:#9aabc0;font-size:10px}.cs-crop-presets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}.cs-crop-preset{display:grid;gap:4px;text-align:left;padding:9px 8px;border:1px solid rgba(255,255,255,.11);border-radius:10px;background:#1a2433;color:#eaf0f7;cursor:pointer;min-width:0}.cs-crop-preset b{font-size:12px}.cs-crop-preset small{font-size:9px;line-height:1.3;color:#9aabc0}.cs-crop-preset.is-active{border-color:#8b7cf6;background:rgba(139,124,246,.2);box-shadow:0 0 0 1px rgba(139,124,246,.22)}.cs-crop-foot>span{font-size:10px;color:#9aabc0;line-height:1.4}.cs-canvas-host.is-move canvas[data-cs-overlay]{cursor:default}.cs-canvas-host.is-move.is-hover-layer canvas[data-cs-overlay]{cursor:grab}.cs-canvas-host.is-move.is-dragging canvas[data-cs-overlay]{cursor:grabbing}.cs-canvas-host.is-crop canvas[data-cs-overlay]{cursor:crosshair}.cs-canvas-host.is-brush canvas[data-cs-overlay],.cs-canvas-host.is-erase canvas[data-cs-overlay],.cs-canvas-host.is-lasso canvas[data-cs-overlay],.cs-canvas-host.is-rect canvas[data-cs-overlay]{cursor:crosshair}.cs-resource-card [data-cs-download-all]{background:linear-gradient(130deg,#8b7cf6,#6478e7);border-color:transparent}",
+    "@media(max-width:780px){.cs-crop-presets{grid-template-columns:repeat(3,minmax(0,1fr))}.cs-crop-popover{bottom:7px;padding:9px}.cs-crop-preset{padding:8px 7px}.cs-crop-preset small{font-size:8px}.cs-crop-foot{align-items:flex-end}.cs-pen-size-row{grid-template-columns:minmax(0,1fr) 68px}.cs-pen-size-row input[type=number]{width:68px}}",
     "@media(prefers-reduced-motion:reduce){.cs-tool,.cs-action,.cs-progress span{transition:none}}"
   ].join("");
 
@@ -115,7 +124,19 @@ export function mountCreativeSuite(host, options = {}) {
           '<div class="cs-selection-head"><strong data-cs-selection-title>Selection ready</strong><button type="button" class="cs-action cs-icon-action" data-cs-selection-close aria-label="Close selection actions"><i class="fa-solid fa-xmark"></i></button></div>' +
           '<div class="cs-selection-status" data-cs-selection-status>Choose an action or find the object edges inside your mask.</div>' +
           '<div class="cs-suggestions" data-cs-suggestions></div>' +
-          '<div class="cs-selection-actions"><button type="button" class="cs-action" data-cs-action-detect><i class="fa-solid fa-wand-magic-sparkles"></i> Find object</button><button type="button" class="cs-action primary" data-cs-action-remove><i class="fa-solid fa-eraser"></i> Remove</button><button type="button" class="cs-action" data-cs-action-replace><i class="fa-solid fa-repeat"></i> Replace</button><button type="button" class="cs-action" data-cs-action-duplicate><i class="fa-regular fa-copy"></i> Duplicate</button></div>' +
+          '<div class="cs-selection-actions"><button type="button" class="cs-action" data-cs-action-detect><i class="fa-solid fa-wand-magic-sparkles"></i> Find object</button><button type="button" class="cs-action primary" data-cs-action-remove><i class="fa-solid fa-eraser"></i> Remove</button><button type="button" class="cs-action" data-cs-action-replace><i class="fa-solid fa-repeat"></i> Replace</button><button type="button" class="cs-action" data-cs-action-duplicate><i class="fa-regular fa-copy"></i> Duplicate</button><button type="button" class="cs-action is-danger hidden" data-cs-action-delete-element><i class="fa-solid fa-trash"></i> Delete selected element</button></div>' +
+        '</div>' +
+        '<div class="cs-crop-popover hidden" data-cs-crop-popover role="dialog" aria-label="Crop presets">' +
+          '<div class="cs-crop-head"><div><strong>Crop framing</strong><small data-cs-crop-summary>16:9 · YouTube video · 1280 × 720 framing</small></div><button type="button" class="cs-action cs-icon-action" data-cs-crop-cancel aria-label="Cancel crop"><i class="fa-solid fa-xmark"></i></button></div>' +
+          '<div class="cs-crop-presets">' +
+            '<button type="button" class="cs-crop-preset is-active" data-cs-crop-ratio="16:9"><b>16:9</b><small>YouTube · 1280×720</small></button>' +
+            '<button type="button" class="cs-crop-preset" data-cs-crop-ratio="9:16"><b>9:16</b><small>Shorts / Reels · 1080×1920</small></button>' +
+            '<button type="button" class="cs-crop-preset" data-cs-crop-ratio="1:1"><b>1:1</b><small>Square · 1080×1080</small></button>' +
+            '<button type="button" class="cs-crop-preset" data-cs-crop-ratio="4:5"><b>4:5</b><small>Portrait · 1080×1350</small></button>' +
+            '<button type="button" class="cs-crop-preset" data-cs-crop-ratio="3:2"><b>3:2</b><small>Photo · 1800×1200</small></button>' +
+            '<button type="button" class="cs-crop-preset" data-cs-crop-custom><b>Custom</b><small>Draw your own frame</small></button>' +
+          '</div>' +
+          '<div class="cs-crop-foot"><span data-cs-crop-help>Drag inside the image to resize your crop frame.</span><button type="button" class="cs-action primary" data-cs-crop-change><i class="fa-solid fa-check"></i> Change</button></div>' +
         '</div>' +
       '</div>' +
       '<footer class="cs-statusbar"><span data-cs-status>Ready · local editing</span><span data-cs-dimensions>—</span><span data-cs-zoom>Fit</span></footer>' +
@@ -124,6 +145,8 @@ export function mountCreativeSuite(host, options = {}) {
       '<div class="cs-inspector-head"><strong>Properties &amp; layers</strong><span class="cs-chip" data-cs-mode>MOVE</span></div>' +
       '<div class="cs-panel cs-resource-card" data-cs-ai-resources>' +
         '<div class="cs-panel-title"><span><i class="fa-solid fa-bolt"></i> AI resources</span><small>OPTIONAL DOWNLOADS</small></div>' +
+        '<button type="button" class="cs-action primary" data-cs-download-all><i class="fa-solid fa-cloud-arrow-down"></i> Download all resources · one at a time</button>' +
+        '<button type="button" class="cs-action" data-cs-device-alerts><i class="fa-regular fa-bell"></i> Enable device alerts</button>' +
         '<button type="button" class="cs-action" data-cs-download-modnet><i class="fa-solid fa-user"></i> Download portrait fallback · ~26 MB</button>' +
         '<button type="button" class="cs-action" data-cs-download-selection><i class="fa-solid fa-crosshairs"></i> Download smart object selection · ~45 MB</button>' +
         '<button type="button" class="cs-action" data-cs-download-cutout><i class="fa-solid fa-scissors"></i> Download HD BiRefNet cutout · ~94 MB</button>' +
@@ -163,8 +186,10 @@ export function mountCreativeSuite(host, options = {}) {
         '<button type="button" class="cs-action" data-cs-delete-sticker>Delete sticker layer</button>' +
       '</div>' +
       '<div class="cs-panel">' +
-        '<div class="cs-panel-title"><span><i class="fa-solid fa-brush"></i> Selection &amp; masking</span><small data-cs-mask-state>NO MASK</small></div>' +
-        '<div class="cs-field"><label>Brush size <b data-cs-brush-value>' + brushSize + ' px</b></label><input type="range" min="4" max="180" value="' + brushSize + '" data-cs-brush-size></div>' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-brush"></i> Drawing &amp; masking</span><small data-cs-mask-state>NO MASK</small></div>' +
+        '<div class="cs-field"><label>Pen type</label><select data-cs-brush-type><option value="round" ' + (brushType === "round" ? "selected" : "") + '>Round pen · clean edge</option><option value="hard" ' + (brushType === "hard" ? "selected" : "") + '>Hard edge · precise mask</option><option value="soft" ' + (brushType === "soft" ? "selected" : "") + '>Soft airbrush · feathered edge</option><option value="marker" ' + (brushType === "marker" ? "selected" : "") + '>Marker · broad translucent</option><option value="square" ' + (brushType === "square" ? "selected" : "") + '>Square pen · pixel-style</option></select></div>' +
+        '<div class="cs-field"><label>Pen size <b data-cs-brush-value>' + brushSize + ' px</b></label><div class="cs-pen-size-row"><input type="range" min="1" max="260" value="' + brushSize + '" data-cs-brush-size><input type="number" min="1" max="260" value="' + brushSize + '" data-cs-brush-size-number aria-label="Custom pen size in pixels"></div></div>' +
+        '<div class="cs-field"><label>Pen opacity <b data-cs-brush-opacity-value>' + brushOpacity + '%</b></label><input type="range" min="5" max="100" value="' + brushOpacity + '" data-cs-brush-opacity></div>' +
         '<div class="cs-two"><button type="button" class="cs-action" data-cs-remove-selection>Remove selected</button><button type="button" class="cs-action" data-cs-invert>Invert mask</button></div>' +
         '<div class="cs-note">Paint over a person or object, drag a rectangle, or draw a lasso. Then remove the marked region with local inpainting.</div>' +
       '</div>' +
@@ -176,6 +201,7 @@ export function mountCreativeSuite(host, options = {}) {
         '<div class="cs-two"><div class="cs-field"><label>Horizontal position <b data-cs-x-value>0</b></label><input type="range" min="-100" max="100" value="0" data-cs-text-x></div><div class="cs-field"><label>Vertical position <b data-cs-y-value>0</b></label><input type="range" min="-100" max="100" value="0" data-cs-text-y></div></div>' +
         '<div class="cs-two"><div class="cs-field"><label>Alignment</label><select data-cs-text-align><option value="center">Center</option><option value="left">Left</option><option value="right">Right</option></select></div><div class="cs-field"><label>Style</label><select data-cs-text-case><option value="none">As typed</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option></select></div></div>' +
         '<div class="cs-two"><button type="button" class="cs-action" data-cs-add-text>Add text</button><button type="button" class="cs-action primary" data-cs-replace-text>Erase &amp; replace</button></div>' +
+        '<button type="button" class="cs-action" data-cs-delete-text>Delete selected text layer</button>' +
         '<div class="cs-note">The editor samples light/dark contrast and estimates a readable text size. Exact font recognition from flattened pixels is not guaranteed; fine-tune the result here.</div>' +
       '</div>' +
       '<div class="cs-panel">' +
@@ -250,6 +276,8 @@ export function mountCreativeSuite(host, options = {}) {
     slotState.params = Object.assign({}, slotState.params, {
       sourceFileId,
       brushSize,
+      brushType,
+      brushOpacity,
       adjustments: Object.assign({}, currentAdjustments)
     });
     if (typeof options.onStateChange === "function") options.onStateChange(slotState.params);
