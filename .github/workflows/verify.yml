@@ -41,6 +41,7 @@ jobs:
           node --check js/studios/audio/audio-studio-ui.js
           node --check js/studios/core/session-state.js
           node --check js/studios/core/workspace-fullscreen.js
+          node --check js/studios/core/device-operation-notifications.js
           node --check js/data.js
           node --check js/tool-showcase.js
           node --check js/tool-page-ui.js
