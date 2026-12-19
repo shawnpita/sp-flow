@@ -1,6 +1,6 @@
 // js/store.js — Local IndexedDB binary storage, Workspace Sessions, Saved Items, Pending Room Demo, & Physical Folder Exporter.
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
-import { db, session } from "./db.js";
+import { db, session, uploadPouchFileToCloud, downloadPrivateFileBlob } from "./db.js";
 import { formatTreeLinkPouchNote, normalizeTreeLink } from "./tree-link-data.js";
 
 const DB_NAME = "sp_flow_db", DB_VERSION = 4;
@@ -355,6 +355,7 @@ export function setActiveProjectId(projectId) {
       localStorage.removeItem(KEY_ACTIVE_PROJECT);
     }
   } catch { /* ignore */ }
+  window.dispatchEvent(new CustomEvent("sp:active-project-changed", { detail: { projectId: pid } }));
   return pid;
 }
 export const getToolUsage = () => readJSON(KEY_USAGE, {});
@@ -362,9 +363,13 @@ export const getToolUsage = () => readJSON(KEY_USAGE, {});
 const CLOUD_SYNCED_AT_KEY = "sp_cloud_workspace_synced_at";
 let workspaceSyncPromise = null;
 
-function workspaceStateSnapshot() {
+async function workspaceStateSnapshot() {
   const profile = getProfile();
   const safeAvatar = /^https:\/\//i.test(String(profile.avatarDataUrl || "")) ? profile.avatarDataUrl : "";
+  let workspaceSessions = [];
+  try {
+    workspaceSessions = (await idbGetAll(STORE_WORKSPACE_SESSIONS)).slice(-50);
+  } catch { /* Local workspace metadata can still sync without this optional collection. */ }
   return {
     version: 1,
     profile: {
@@ -377,6 +382,7 @@ function workspaceStateSnapshot() {
     pouches: getPouches(),
     saved: getSavedItems(),
     usage: getToolUsage(),
+    workspaceSessions,
     activeProjectId: getActiveProjectId(),
   };
 }
@@ -395,7 +401,7 @@ export async function syncWorkspaceStateToCloud() {
     const now = new Date().toISOString();
     const { error } = await client.from("user_workspace_state").upsert({
       user_id: userId,
-      payload: workspaceStateSnapshot(),
+      payload: await workspaceStateSnapshot(),
       updated_at: now,
     }, { onConflict: "user_id" });
     if (error) throw error;
@@ -440,6 +446,13 @@ export async function hydrateWorkspaceStateFromCloud() {
       isAdminLocal: local.isAdminLocal,
     });
   }
+  if (Array.isArray(payload.workspaceSessions)) {
+    for (const savedSession of payload.workspaceSessions.slice(-50)) {
+      if (savedSession?.projectId) {
+        try { await idbPut(STORE_WORKSPACE_SESSIONS, normalizeWorkspaceSession(savedSession, savedSession.projectId)); } catch { /* skip corrupt or incompatible records */ }
+      }
+    }
+  }
   if (typeof payload.activeProjectId === "string") setActiveProjectId(payload.activeProjectId);
   try { localStorage.setItem(CLOUD_SYNCED_AT_KEY, data.updated_at || new Date().toISOString()); } catch { /* optional */ }
   window.dispatchEvent(new CustomEvent("sp:projects-changed"));
@@ -464,6 +477,7 @@ export async function saveWorkspaceSession(projectId, sessionData = {}) {
   if (!pid) return null;
   const normalized = normalizeWorkspaceSession({ ...sessionData, projectId: pid, updatedAt: Date.now() }, pid);
   await idbPut(STORE_WORKSPACE_SESSIONS, normalized);
+  window.dispatchEvent(new CustomEvent("sp:workspace-session-changed", { detail: { projectId: pid } }));
   return normalized;
 }
 
@@ -498,6 +512,7 @@ export async function createProject({ name, notes = "", toolIds = [], files = []
   setActiveProjectId(project.id);
   recordToolUsage(uniqueTools);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project } }));
+  fileMeta.forEach((meta) => queueProjectFileCloudBackup(project.id, meta.id));
   return project;
 }
 
@@ -517,10 +532,68 @@ export async function addFilesToProject(projectId, files = [], { silent = false 
   project.updatedAt = now; writeJSON(KEY_PROJECTS, list);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project, silent } }));
   window.dispatchEvent(new CustomEvent("sp:project-files-changed", { detail: { project } }));
+  project.files.slice(-files.length).forEach((meta) => queueProjectFileCloudBackup(projectId, meta.id));
   return project;
 }
 
-export const getProjectFileRecord = (fileId) => idbGet(STORE_PROJECT_FILES, fileId);
+export function setProjectFileCloudPath(projectId, fileId, cloudPath) {
+  const list = getProjects();
+  const project = list.find((item) => item.id === String(projectId || ""));
+  const meta = project?.files?.find((item) => item.id === String(fileId || ""));
+  if (!meta) return null;
+  meta.cloudPath = String(cloudPath || "");
+  project.updatedAt = Date.now();
+  writeJSON(KEY_PROJECTS, list);
+  window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project } }));
+  return meta;
+}
+
+export async function getProjectFileRecord(fileId) {
+  const localRecord = await idbGet(STORE_PROJECT_FILES, fileId);
+  if (localRecord?.blob) return localRecord;
+  const project = getProjects().find((item) => (item.files || []).some((meta) => meta.id === fileId));
+  const meta = project?.files?.find((item) => item.id === fileId);
+  if (!meta?.cloudPath) return localRecord || null;
+  const blob = await downloadPrivateFileBlob(meta.cloudPath);
+  const record = {
+    id: fileId,
+    projectId: project.id,
+    name: meta.name || "file",
+    folderPath: meta.folderPath || meta.name || "file",
+    role: meta.role || "",
+    size: meta.size || blob.size,
+    type: meta.type || blob.type || "application/octet-stream",
+    blob,
+    addedAt: meta.addedAt || Date.now(),
+  };
+  await idbPut(STORE_PROJECT_FILES, record);
+  return record;
+}
+
+const projectBackupInFlight = new Set();
+async function backupProjectFileToCloud(projectId, fileId) {
+  const key = String(projectId) + "::" + String(fileId);
+  if (projectBackupInFlight.has(key)) return;
+  projectBackupInFlight.add(key);
+  try {
+    const active = await session();
+    if (!active?.user?.id) return;
+    const project = getProject(projectId);
+    const meta = project?.files?.find((item) => item.id === fileId);
+    if (!meta || meta.cloudPath) return;
+    const record = await idbGet(STORE_PROJECT_FILES, fileId);
+    if (!record?.blob || record.blob.size > 100 * 1024 * 1024) return;
+    const path = await uploadPouchFileToCloud(record.blob, "projects");
+    setProjectFileCloudPath(projectId, fileId, path);
+  } catch (error) {
+    console.warn("[SP-Flow] Project file cloud backup skipped:", error?.message || error);
+  } finally {
+    projectBackupInFlight.delete(key);
+  }
+}
+function queueProjectFileCloudBackup(projectId, fileId) {
+  window.setTimeout(() => { void backupProjectFileToCloud(projectId, fileId); }, 0);
+}
 
 /** Project-local embedding records. Vectors stay in this browser's IndexedDB. */
 export async function getProjectAIEmbeddings(projectId) {
@@ -703,7 +776,27 @@ export function setPouchFileCloudUrl(pouchId, itemId, cloudUrl) {
   return item || null;
 }
 
-export const getPouchFileRecord = (fileId) => idbGet(STORE_POUCH_FILES, fileId);
+export async function getPouchFileRecord(fileId) {
+  const localRecord = await idbGet(STORE_POUCH_FILES, fileId);
+  if (localRecord?.blob) return localRecord;
+  const itemWithPouch = getPouches().flatMap((pouch) =>
+    (pouch.items || []).map((item) => ({ pouch, item }))
+  ).find((entry) => entry.item.id === fileId);
+  const item = itemWithPouch?.item;
+  if (!item?.cloudPath) return localRecord || null;
+  const blob = await downloadPrivateFileBlob(item.cloudPath);
+  const record = {
+    id: fileId,
+    pouchId: itemWithPouch.pouch.id,
+    name: item.fileName || item.title || "file",
+    size: item.fileSize || blob.size,
+    type: item.fileType || blob.type || "application/octet-stream",
+    blob,
+    createdAt: item.createdAt || Date.now(),
+  };
+  await idbPut(STORE_POUCH_FILES, record);
+  return record;
+}
 
 export async function deletePouchItem(pouchId, itemId) {
   const pouches = getPouches(), pouch = pouches.find((p) => p.id === pouchId);
