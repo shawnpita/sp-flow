@@ -3103,6 +3103,7 @@ const adminPouchRoute = {
 
     page.querySelectorAll("[data-dl-pouch-file]").forEach((b) => b.addEventListener("click", async () => {
       const [pouchId, itemId] = b.dataset.dlPouchFile.split("::");
+      window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: true, message: "Opening your Pouch file…" } }));
       try {
         const rec = await getPouchFileRecord(itemId);
         if (rec?.blob) {
@@ -3119,6 +3120,8 @@ const adminPouchRoute = {
         a.click();
       } catch (error) {
         showToast("Download failed: " + (error?.message || "Private file unavailable."), "error");
+      } finally {
+        window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: false } }));
       }
     }));
 
