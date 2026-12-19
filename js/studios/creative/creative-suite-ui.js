@@ -268,7 +268,7 @@ export function mountCreativeSuite(host, options = {}) {
   panelScrim.className = "cs-panel-scrim hidden";
   const floatingPanel = document.createElement("section");
   floatingPanel.className = "cs-floating-panel hidden";
-  floatingPanel.dataset.csFloatingPanel = "";
+  floatingPanel.setAttribute("data-cs-floating-panel","");
   floatingPanel.innerHTML = '<header class="cs-floating-head"><strong data-cs-floating-title>Studio controls</strong><button type="button" class="cs-action cs-icon-action" data-cs-panel-close aria-label="Close tools panel"><i class="fa-solid fa-xmark"></i></button></header><div class="cs-floating-body" data-cs-floating-body></div>';
   editorRoot.append(panelScrim,floatingPanel);
   const panelTitles = {resources:"Studio Resource Files & AI Models",ai:"AI tools & object removal",grade:"Color adjustments",skin:"Skin tone · light-aware colour blend",brush:"Brush studio · paint and mask",sticker:"Sticker transform",text:"Text & typography",layers:"Layers",export:"Export settings"};
@@ -330,6 +330,16 @@ export function mountCreativeSuite(host, options = {}) {
     presets.className="cs-brush-presets";
     presets.innerHTML='<button type="button" class="cs-brush-preset" data-cs-brush-preset="round">Round</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="hard">Hard edge</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="soft">Airbrush</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="marker">Marker</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="square">Square</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="pencil">Pencil</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="calligraphy">Calligraphy</button>';
     brushPanel.querySelector(".cs-panel-title").after(presets);
+    const palette=document.createElement("div");
+    palette.innerHTML='<div class="cs-field"><label>Paint colour</label><input type="color" value="'+brushColor+'" data-cs-brush-color></div><div class="cs-note">Quick colour palette</div><div class="cs-swatch-grid">'+[
+      "#ffffff","#e8e6df","#b9c0cc","#333b49","#111827","#e64b4b",
+      "#f27a38","#f5b544","#f2dd55","#8ebd4a","#42a66c","#2a9d8f",
+      "#3baed4","#3979c6","#5156a8","#8659bb","#cc5caa","#e88cae",
+      "#8b5e3c","#cf9d73","#6e432f","#161616","#00d4b8","#8fff00"
+    ].map(color=>'<button type="button" class="cs-swatch" style="--swatch:'+color+'" data-cs-color-preset="'+color+'" title="Paint '+color+'" aria-label="Paint '+color+'"></button>').join("")+'</div>';
+    palette.style.display="grid";
+    palette.style.gap="8px";
+    presets.after(palette);
     brushPanel.querySelector("[data-cs-brush-type]").insertAdjacentHTML("beforeend",'<option value="pencil">Pencil · fine detail</option><option value="calligraphy">Calligraphy · broad</option>');
     const size=brushPanel.querySelector("[data-cs-brush-size]");
     const number=brushPanel.querySelector("[data-cs-brush-size-number]");
@@ -2428,11 +2438,12 @@ export function mountCreativeSuite(host, options = {}) {
     persistLightState();
   }));
   host.querySelectorAll("[data-cs-color-preset]").forEach(button=>button.addEventListener("click",()=>{
-    brushColor=button.dataset.csColorPreset; q("[data-cs-color-brush]").value=brushColor;
+    brushColor=button.dataset.csColorPreset;
+    host.querySelectorAll("[data-cs-color-brush],[data-cs-brush-color]").forEach(input=>input.value=brushColor);
     host.querySelectorAll("[data-cs-color-preset]").forEach(item=>item.classList.toggle("is-active",item===button));
     persistLightState();
   }));
-  q("[data-cs-color-brush]").addEventListener("input",event=>{brushColor=event.target.value;persistLightState();});
+  host.querySelectorAll("[data-cs-color-brush],[data-cs-brush-color]").forEach(input=>input.addEventListener("input",event=>{brushColor=event.target.value;host.querySelectorAll("[data-cs-color-brush],[data-cs-brush-color]").forEach(item=>item.value=brushColor);persistLightState();}));
   q("[data-cs-start-color-brush]").addEventListener("click",()=>{setTool("color");openStudioPanel("skin");});
   q("[data-cs-brush-studio]").addEventListener("click",()=>{setTool("brush");openStudioPanel("brush");});
   q(".cs-toolbar [data-cs-clear-mask]")?.remove();
