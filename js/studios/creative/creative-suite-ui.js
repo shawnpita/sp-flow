@@ -297,8 +297,8 @@ export function mountCreativeSuite(host, options = {}) {
   brushStudioButton.type = "button";
   brushStudioButton.className = "cs-tool";
   brushStudioButton.title = "Open brush studio";
+  brushStudioButton.dataset.csBrushStudio = "";
   brushStudioButton.innerHTML = '<i class="fa-solid fa-paintbrush"></i>';
-  brushStudioButton.addEventListener("click",()=>openStudioPanel("brush"));
   q(".cs-toolbar").append(brushStudioButton);
   const stage = q(".cs-stage");
   const viewCanvas = q("[data-cs-view]");
@@ -347,7 +347,7 @@ export function mountCreativeSuite(host, options = {}) {
   }
   const topActions=q(".cs-top-actions");
   const topGrid=topActions?.querySelector("[data-cs-grid-toggle]");
-  if(topGrid) topGrid.remove();
+  if(topGrid){const exportGrid=topGrid.cloneNode(true);panelSlots.get("export")?.node?.prepend(exportGrid);topGrid.remove();}
 
   displayCanvas = q("[data-cs-view]");
   overlayCanvas = q("[data-cs-overlay]");
@@ -1439,6 +1439,7 @@ export function mountCreativeSuite(host, options = {}) {
           image: image.data.buffer,
           mask: mask.data.buffer,
           radius: clamp(brushSize / 7, 2, 12),
+          edgeExpand: clamp(Math.round(brushSize * (imageWidth / Math.max(1, overlayCanvas.getBoundingClientRect().width)) * .12), 2, 12),
           method: method || host.dataset.inpaintMethod || "lama"
         }, [image.data.buffer, mask.data.buffer]);
       } catch (error) {
@@ -1976,10 +1977,10 @@ export function mountCreativeSuite(host, options = {}) {
   }
 
   function setTool(tool) {
-    if(tool==="brush")openStudioPanel("brush");
+    if(tool==="brush"||tool==="erase")openStudioPanel("brush");
     else if(tool==="color")openStudioPanel("skin");
-    else if(tool==="move"&&["brush","skin"].includes(activeStudioPanel))closeStudioPanel();
-    else if(tool==="crop")closeStudioPanel();
+    else if(tool==="text")openStudioPanel("text");
+    else closeStudioPanel();
     if (tool !== "crop" && cropMode) {
       cropMode = false;
       q("[data-cs-crop-popover]").classList.add("hidden");
