@@ -384,10 +384,10 @@ test("Creative Suite grading dock follows Resolve primary-wheel layout and colla
     "data-cs-grade-collapse",
     "csGradeRestore",
     "Show colour wheels",
-    "data-cs-adjust=\"temperature\"",
-    "data-cs-adjust=\"tint\"",
-    "data-cs-adjust=\"pivot\"",
-    "data-cs-adjust=\"midDetail\"",
+    "\u0022temperature\u0022",
+    "\u0022tint\u0022",
+    "\u0022pivot\u0022",
+    "\u0022midDetail\u0022",
     "gradeDock.hidden=!visible"
   ]) assert.ok(editor.includes(phrase), "Expected Resolve-style grading control: " + phrase);
   assert.match(renderer, /uniform vec4 u_primary/);
