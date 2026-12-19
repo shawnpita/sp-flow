@@ -16,7 +16,7 @@ import {
   getSavedItems, getSavedTotalCount, isItemSaved, toggleSavedItem, clearSavedItems,
 } from "./store.js";
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
-import { mountWorkspaceToolStack } from "./studios/core/workspace-tool-stack.js?v=20261219-native-fullscreen";
+import { mountWorkspaceToolStack } from "./studios/core/workspace-tool-stack.js?v=20261219-studio-enhancements";
 import { mountProjectAICopilot, renderProjectAICopilotHTML } from "./studios/core/project-ai-copilot.js";
 import { toolPageRoute } from "./tool-page-ui.js";
 import { notificationCenterRoute, adminNotificationsRoute } from "./notifications.js";
@@ -3049,7 +3049,7 @@ const exploreSavedRoute = {
   },
 };
 
-import { audioStudioRoute } from "./studios/audio/audio-studio-ui.js?v=20261219-native-fullscreen";
+import { audioStudioRoute } from "./studios/audio/audio-studio-ui.js?v=20261219-device-notifications";
 import { devShawnChatRoute } from "./shawn-assistant.js";
 import { flowShowcaseRoute } from "./flow-showcase.js";
 
