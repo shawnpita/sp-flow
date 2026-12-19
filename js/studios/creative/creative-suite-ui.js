@@ -859,6 +859,7 @@ export function mountCreativeSuite(host, options = {}) {
     if (!maskHasPixels()) return;
     const bounds = maskBoundsFromCanvas();
     if (bounds) selection = bounds;
+    resetSelectionPopoverActions();
     q("[data-cs-selection-title]").textContent = "Selection ready";
     q("[data-cs-selection-status]").textContent = smartSegmenter
       ? "Detecting possible elements inside your mask…"
@@ -1539,6 +1540,7 @@ export function mountCreativeSuite(host, options = {}) {
         setTimeout(() => URL.revokeObjectURL(url), 1500);
         setStatus("Exported " + name + " · " + imageWidth + " × " + imageHeight + " source pixels.");
         onToast("Export download started.");
+        notifyDeviceOperation({ title: "Creative Suite export complete", body: name + " is ready to use.", tag: "creative-export-" + name, route: "#room", tool: "creative-suite" });
         return;
       }
       const file = new File([blob], name, { type });
@@ -1549,6 +1551,7 @@ export function mountCreativeSuite(host, options = {}) {
       refreshProjectFiles();
       setStatus("Saved " + name + " to this project.");
       onToast("Saved edited image to project files.");
+      notifyDeviceOperation({ title: "Creative Suite project saved", body: name + " was saved to your project files.", tag: "creative-save-" + name, route: "#room", tool: "creative-suite" });
     } catch (error) {
       onToast((downloadOnly ? "Could not export image: " : "Could not save image: ") + (error?.message || "export failed"), "error");
       setStatus("Export failed.");
@@ -1962,6 +1965,8 @@ export function mountCreativeSuite(host, options = {}) {
   q("[data-cs-action-remove]").addEventListener("click", () => removeMarkedArea("auto"));
   q("[data-cs-action-replace]").addEventListener("click", () => replacementFileInput.click());
   q("[data-cs-action-duplicate]").addEventListener("click", duplicateSelectionAsSticker);
+  q("[data-cs-action-delete-element]").addEventListener("click", deleteSelectedElement);
+  q("[data-cs-delete-text]").addEventListener("click", deleteSelectedElement);
   q("[data-cs-sticker-scale]").addEventListener("input", (event) => {
     const layer = selectedStickerLayer();
     if (!layer) return;
@@ -1988,17 +1993,7 @@ export function mountCreativeSuite(host, options = {}) {
     q("[data-cs-sticker-opacity-value]").textContent = Number(event.target.value) + "%";
     render();
   });
-  q("[data-cs-delete-sticker]").addEventListener("click", () => {
-    const layer = selectedStickerLayer();
-    if (!layer) return;
-    pushHistory();
-    layer.image?.close?.();
-    stickerLayers = stickerLayers.filter((item) => item.id !== layer.id);
-    selectedStickerId = "";
-    q("[data-cs-sticker-panel]").classList.add("hidden");
-    updateLayerList();
-    render();
-  });
+  q("[data-cs-delete-sticker]").addEventListener("click", deleteSelectedElement);
   q("[data-cs-import]").addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files?.[0];
@@ -2021,6 +2016,16 @@ export function mountCreativeSuite(host, options = {}) {
   });
   q("[data-cs-crop]").addEventListener("click", cropToSelection);
   q("[data-cs-clear-mask]").addEventListener("click", resetMask);
+  q("[data-cs-crop]").addEventListener("click", openCropTool);
+  q("[data-cs-crop-change]").addEventListener("click", cropToSelection);
+  q("[data-cs-crop-cancel]").addEventListener("click", cancelCrop);
+  q("[data-cs-crop-ratio]").addEventListener("click", (event) => {
+    const button = event.currentTarget;
+    const ratio = button.dataset.csCropRatio;
+    const labels = { "16:9": "YouTube video", "9:16": "Shorts / Reels", "1:1": "Square post", "4:5": "Portrait post", "3:2": "Photo" };
+    applyCropPreset(ratio, labels[ratio] || ratio);
+  });
+  q("[data-cs-crop-custom]").addEventListener("click", () => applyCropPreset(null, "Custom crop"));
   q("[data-cs-reset-adjust]").addEventListener("click", () => {
     currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 };
     host.querySelectorAll("[data-cs-adjust]").forEach((input) => { input.value = currentAdjustments[input.dataset.csAdjust]; updateAdjustmentValue(input.dataset.csAdjust); });
@@ -2057,9 +2062,19 @@ export function mountCreativeSuite(host, options = {}) {
     render();
     persistLightState();
   }));
-  q("[data-cs-brush-size]").addEventListener("input", (event) => {
-    brushSize = Number(event.target.value);
+  const syncPenSize = (value) => {
+    brushSize = clamp(Math.round(Number(value) || 1), 1, 260);
+    q("[data-cs-brush-size]").value = String(brushSize);
+    q("[data-cs-brush-size-number]").value = String(brushSize);
     q("[data-cs-brush-value]").textContent = brushSize + " px";
+    persistLightState();
+  };
+  q("[data-cs-brush-size]").addEventListener("input", (event) => syncPenSize(event.target.value));
+  q("[data-cs-brush-size-number]").addEventListener("change", (event) => syncPenSize(event.target.value));
+  q("[data-cs-brush-type]").addEventListener("change", (event) => { brushType = event.target.value; persistLightState(); });
+  q("[data-cs-brush-opacity]").addEventListener("input", (event) => {
+    brushOpacity = clamp(Number(event.target.value), 5, 100);
+    q("[data-cs-brush-opacity-value]").textContent = brushOpacity + "%";
     persistLightState();
   });
   q("[data-cs-color-opacity]").addEventListener("input", (event) => {
@@ -2072,23 +2087,41 @@ export function mountCreativeSuite(host, options = {}) {
     ["[data-cs-text-input]", "[data-cs-font]", "[data-cs-weight]", "[data-cs-text-color]", "[data-cs-text-size]", "[data-cs-text-x]", "[data-cs-text-y]", "[data-cs-text-align]", "[data-cs-text-case]"].forEach((selector) => q(selector).addEventListener(name, updateTextLayerFromControls));
   });
   q("[data-cs-text-color]").addEventListener("input", (event) => { event.target.dataset.userTouched = "1"; });
+
+  function applyMaskPenStyle(context) {
+    const scale = imageWidth / Math.max(1, overlayCanvas.getBoundingClientRect().width);
+    const type = brushType || "round";
+    context.lineWidth = brushSize * scale * (type === "marker" ? 1.65 : 1);
+    context.lineCap = type === "square" ? "square" : "round";
+    context.lineJoin = type === "square" ? "bevel" : "round";
+    context.globalCompositeOperation = activeTool === "erase" ? "destination-out" : "source-over";
+    context.globalAlpha = (brushOpacity / 100) * (type === "marker" ? .58 : 1);
+    context.strokeStyle = "#fff";
+    context.shadowColor = type === "soft" && activeTool !== "erase" ? "rgba(255,255,255,.95)" : "transparent";
+    context.shadowBlur = type === "soft" ? context.lineWidth * .34 : 0;
+  }
+
+
   overlayCanvas.addEventListener("pointerdown", (event) => {
     if (!imageWidth || isBusy) return;
     const point = pointFromEvent(event);
     if (activeTool === "move") {
-      const textLayer = selectedTextLayer();
-      const stickerLayer = selectedStickerLayer();
-      const layer = textLayer || stickerLayer;
-      if (!layer) return;
+      const hit = selectElementAt(point);
+      if (!hit) {
+        canvasHost.classList.remove("is-dragging", "is-hover-layer");
+        return;
+      }
+      const layer = hit.layer;
       event.preventDefault();
       overlayCanvas.setPointerCapture(event.pointerId);
       drawing = true;
       drawStart = point;
       movingLayer = layer;
-      movingLayerType = textLayer ? "text" : "sticker";
-      moveStartOffsets = textLayer
+      movingLayerType = hit.type;
+      moveStartOffsets = hit.type === "text"
         ? { x: Number(layer.offsetX) || 0, y: Number(layer.offsetY) || 0 }
         : { x: Number(layer.x) || 0, y: Number(layer.y) || 0 };
+      canvasHost.classList.add("is-dragging");
       return;
     }
     event.preventDefault();
@@ -2102,11 +2135,7 @@ export function mountCreativeSuite(host, options = {}) {
     } else if (activeTool === "brush" || activeTool === "erase") {
       const ctx = maskContext;
       ctx.save();
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.lineWidth = brushSize * (imageWidth / Math.max(1, overlayCanvas.getBoundingClientRect().width));
-      ctx.globalCompositeOperation = activeTool === "erase" ? "destination-out" : "source-over";
-      ctx.strokeStyle = "#fff";
+      applyMaskPenStyle(ctx);
       ctx.beginPath();
       ctx.moveTo(point.x, point.y);
       ctx.lineTo(point.x + .01, point.y + .01);
@@ -2121,8 +2150,13 @@ export function mountCreativeSuite(host, options = {}) {
     }
   });
   overlayCanvas.addEventListener("pointermove", (event) => {
-    if (!drawing || !imageWidth || !drawStart) return;
+    if (!imageWidth) return;
     const point = pointFromEvent(event);
+    if (!drawing) {
+      if (activeTool === "move") canvasHost.classList.toggle("is-hover-layer", Boolean(hitTestElement(point)));
+      return;
+    }
+    if (!drawStart) return;
     if (activeTool === "move" && movingLayer && moveStartOffsets) {
       if (movingLayerType === "sticker") {
         movingLayer.x = moveStartOffsets.x + point.x - drawStart.x;
@@ -2144,11 +2178,7 @@ export function mountCreativeSuite(host, options = {}) {
     } else if (activeTool === "brush" || activeTool === "erase") {
       const ctx = maskContext;
       ctx.save();
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.lineWidth = brushSize * (imageWidth / Math.max(1, overlayCanvas.getBoundingClientRect().width));
-      ctx.globalCompositeOperation = activeTool === "erase" ? "destination-out" : "source-over";
-      ctx.strokeStyle = "#fff";
+      applyMaskPenStyle(ctx);
       ctx.beginPath();
       ctx.moveTo(drawStart.x, drawStart.y);
       ctx.lineTo(point.x, point.y);
@@ -2159,6 +2189,10 @@ export function mountCreativeSuite(host, options = {}) {
     } else if (activeTool === "lasso") {
       lassoPoints.push(point);
       selection = { x: Math.min(...lassoPoints.map((p) => p.x)), y: Math.min(...lassoPoints.map((p) => p.y)), width: Math.max(...lassoPoints.map((p) => p.x)) - Math.min(...lassoPoints.map((p) => p.x)), height: Math.max(...lassoPoints.map((p) => p.y)) - Math.min(...lassoPoints.map((p) => p.y)), points: lassoPoints.slice() };
+      render();
+    } else if (activeTool === "crop") {
+      selection = rectFromCropDrag(drawStart, point);
+      updateCropSummary();
       render();
     } else {
       selection = { x: Math.min(drawStart.x, point.x), y: Math.min(drawStart.y, point.y), width: Math.abs(point.x - drawStart.x), height: Math.abs(point.y - drawStart.y) };
@@ -2172,6 +2206,16 @@ export function mountCreativeSuite(host, options = {}) {
     movingLayer = null;
     movingLayerType = "";
     moveStartOffsets = null;
+    canvasHost.classList.remove("is-dragging");
+    if (activeTool === "crop" && cropMode) {
+      if (selection?.width > 1 && selection?.height > 1) {
+        updateCropSummary();
+        setStatus("Crop frame ready · adjust it on the image, then choose Change to apply.");
+      }
+      lassoPoints = [];
+      render();
+      return;
+    }
     if (activeTool === "color") {
       persistLightState();
       setStatus("Colour correction painted into the image. Undo is available.");
@@ -2199,7 +2243,10 @@ export function mountCreativeSuite(host, options = {}) {
   };
   overlayCanvas.addEventListener("pointerup", finishDrawing);
   overlayCanvas.addEventListener("pointercancel", finishDrawing);
-  overlayCanvas.addEventListener("pointerleave", (event) => { if (drawing && event.buttons === 0) finishDrawing(); });
+  overlayCanvas.addEventListener("pointerleave", (event) => {
+    if (drawing && event.buttons === 0) finishDrawing();
+    if (activeTool === "move" && !drawing) canvasHost.classList.remove("is-hover-layer");
+  });
 
   const onKeyDown = (event) => {
     if (!host.isConnected || destroyed) return;
