@@ -41,6 +41,7 @@ export function mountCreativeSuite(host, options = {}) {
   let viewportZoom = 1;
   let gridEnabled = false;
   let activeStudioPanel = "";
+  let scopeMode = "rgb";
   let isPinching = false;
   let suppressTouchUntilClear = false;
   let pinchStartDistance = 0;
@@ -345,8 +346,39 @@ export function mountCreativeSuite(host, options = {}) {
   const gradeDock = document.createElement("section");
   gradeDock.className = "cs-grade-dock";
   gradeDock.setAttribute("aria-label","Primary colour grading wheels");
-  gradeDock.innerHTML = '<div class="cs-grade-head"><strong>Primary colour wheels · Lift / Gamma / Gain / Offset</strong><small data-cs-grade-label>REC.709 · CUSTOMISABLE</small></div><div class="cs-grade-presets">'+FILM_GRADE_PRESETS.map(p=>'<button type="button" class="cs-grade-preset" data-cs-grade-preset="'+p.id+'" title="'+esc(p.description)+'">'+esc(p.name)+'</button>').join("")+'</div><div class="cs-grade-wheels">'+[["lift","Lift · Shadows"],["gamma","Gamma · Midtones"],["gain","Gain · Highlights"],["offset","Offset · Global"]].map(([id,label])=>'<div class="cs-grade-wheel-card"><div class="cs-grade-wheel-label">'+label+'</div><div class="cs-color-wheel" tabindex="0" role="slider" aria-label="'+label+' colour wheel" data-cs-wheel="'+id+'"><span class="cs-wheel-dot"></span></div><label class="cs-wheel-master"><input type="range" min="-50" max="50" value="0" data-cs-wheel-master="'+id+'"><b data-cs-wheel-value="'+id+'">0</b></label></div>').join("")+'</div>';
+  const wheelDefs = [["lift","Lift","Shadows"],["gamma","Gamma","Midtones"],["gain","Gain","Highlights"],["offset","Offset","Global"]];
+  const wheelCards = wheelDefs.map(([id,label,range]) => '<article class="cs-grade-wheel-card"><div class="cs-grade-wheel-top"><span class="cs-grade-wheel-label">'+label+'</span><button type="button" class="cs-wheel-reset" data-cs-wheel-reset="'+id+'" title="Reset '+label+'" aria-label="Reset '+label+'"><i class="fa-solid fa-rotate-left"></i></button></div><div class="cs-wheel-housing"><div class="cs-color-wheel" tabindex="0" role="slider" aria-label="'+label+' colour wheel · '+range+'" aria-valuemin="-100" aria-valuemax="100" data-cs-wheel="'+id+'"><span class="cs-wheel-crosshair cs-wheel-crosshair-x"></span><span class="cs-wheel-crosshair cs-wheel-crosshair-y"></span><span class="cs-wheel-hub"></span><span class="cs-wheel-dot"></span></div></div><div class="cs-wheel-readouts">'+["Y","R","G","B"].map(channel=>'<span class="cs-wheel-readout" data-channel="'+channel+'"><small>'+channel+'</small><b data-cs-wheel-readout="'+id+'-'+channel+'">0.00</b></span>').join("")+'</div><label class="cs-wheel-master"><span>Y</span><input type="range" min="-50" max="50" value="0" data-cs-wheel-master="'+id+'" aria-label="'+label+' master level"><b data-cs-wheel-value="'+id+'">0.00</b></label></article>').join("");
+  const primaryControls = [["temperature","Temp",-100,100,0],["tint","Tint",-100,100,0],["contrast","Contrast",50,160,100],["pivot","Pivot",20,80,43.5],["midDetail","Mid/Detail",-100,100,0]].map(([key,label,min,max,value]) => '<div class="cs-grade-control"><label>'+label+' <b data-cs-value="'+key+'">'+value+'</b></label><input type="range" min="'+min+'" max="'+max+'" step="'+(key==="pivot" ? "0.5" : "1")+'" value="'+(currentAdjustments[key] ?? value)+'" data-cs-adjust="'+key+'" aria-label="'+label+'"></div>').join("");
+
+  gradeDock.innerHTML = '<div class="cs-grade-head"><div><strong>Primaries · Color Wheels</strong><small data-cs-grade-label>REC.709 · LIFT / GAMMA / GAIN / OFFSET</small></div><div class="cs-grade-head-actions"><button type="button" class="cs-action" data-cs-grade-reset-all><i class="fa-solid fa-rotate-left"></i> Reset all</button><button type="button" class="cs-action" data-cs-grade-collapse title="Push colour wheels down"><i class="fa-solid fa-chevron-down"></i> Push down</button></div></div><div class="cs-grade-primary">'+primaryControls+'</div><div class="cs-grade-wheels">'+wheelCards+'</div><div class="cs-grade-presets">'+FILM_GRADE_PRESETS.map(p=>'<button type="button" class="cs-grade-preset" data-cs-grade-preset="'+p.id+'" title="'+esc(p.description)+'">'+esc(p.name)+'</button>').join("")+'</div>';
   q(".cs-statusbar").before(gradeDock);
+  const gradeRestoreButton=document.createElement("button");
+  gradeRestoreButton.type="button";
+  gradeRestoreButton.className="cs-grade-restore";
+  gradeRestoreButton.innerHTML='<i class="fa-solid fa-palette"></i> Show colour wheels <i class="fa-solid fa-chevron-up"></i>';
+  gradeRestoreButton.hidden=true;
+  q(".cs-stage").append(gradeRestoreButton);
+  const setGradeDockVisible=(visible)=>{
+    gradeDock.classList.toggle("is-collapsed",!visible);
+    gradeDock.hidden=!visible;
+    gradeRestoreButton.hidden=visible;
+    requestAnimationFrame(()=>{if(imageWidth&&imageHeight)fitCanvas();});
+  };
+  q("[data-cs-grade-collapse]").addEventListener("click",()=>setGradeDockVisible(false));
+  gradeRestoreButton.addEventListener("click",()=>setGradeDockVisible(true));
+  q("[data-cs-grade-reset-all]").addEventListener("click",()=>{
+    Object.keys(primaryGrade).forEach(key=>Object.assign(primaryGrade[key],{x:0,y:0,master:0}));
+    currentAdjustments=Object.assign({},currentAdjustments,{temperature:0,tint:0,pivot:43.5,midDetail:0,contrast:100});
+    host.querySelectorAll("[data-cs-adjust]").forEach(input=>{input.value=String(currentAdjustments[input.dataset.csAdjust]??0);updateAdjustmentValue(input.dataset.csAdjust);});
+    host.querySelectorAll("[data-cs-grade-preset]").forEach(button=>button.classList.remove("is-active"));
+    q("[data-cs-grade-label]").textContent="REC.709 · LIFT / GAMMA / GAIN / OFFSET";
+    syncGradeControls();render();persistLightState();
+  });
+  host.querySelectorAll("[data-cs-wheel-reset]").forEach(button=>button.addEventListener("click",()=>{
+    Object.assign(primaryGrade[button.dataset.csWheelReset],{x:0,y:0,master:0});
+    syncGradeControls();render();persistLightState();
+  }));
+
   const zoomControls = document.createElement("div");
   zoomControls.className = "cs-zoom-controls";
   zoomControls.innerHTML = '<button type="button" class="cs-action" data-cs-zoom-out aria-label="Zoom out">−</button><span data-cs-zoom>100%</span><button type="button" class="cs-action" data-cs-zoom-in aria-label="Zoom in">+</button><button type="button" class="cs-action" data-cs-zoom-fit>Fit</button>';
