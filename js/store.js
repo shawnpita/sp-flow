@@ -684,6 +684,18 @@ export async function addPouchFiles(pouchId, files = []) {
   return pouch;
 }
 
+export function setPouchFileCloudPath(pouchId, itemId, cloudPath) {
+  const pouches = getPouches(), pouch = pouches.find((p) => p.id === pouchId);
+  const item = pouch?.items.find((i) => i.id === itemId);
+  if (item) {
+    item.cloudPath = String(cloudPath || "");
+    writeJSON(KEY_POUCHES, pouches);
+    window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
+  }
+  return item || null;
+}
+
+// Kept for legacy public-image Pouch links created before private user storage.
 export function setPouchFileCloudUrl(pouchId, itemId, cloudUrl) {
   const pouches = getPouches(), pouch = pouches.find((p) => p.id === pouchId);
   const item = pouch?.items.find((i) => i.id === itemId);
