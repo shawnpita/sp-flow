@@ -88,7 +88,22 @@ function isAdmin(user: Row): boolean {
     ADMIN_EMAILS.includes(String(user.email || "").toLowerCase());
 }
 
-function limit(id: string): boolean {
+async function limit(id: string, token: string): Promise<boolean> {
+  try {
+    const response = await fetch(PROJECT_URL + "/rest/v1/rpc/consume_sp_rate_limit", {
+      method: "POST",
+      headers: {
+        apikey: ANON_KEY,
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_bucket: "sp-flow-agent", p_limit: 30, p_window_seconds: 60 }),
+    });
+    if (response.ok) return (await response.json()) === true;
+    console.warn("[sp-flow-agent] Shared rate-limit RPC unavailable:", response.status);
+  } catch (error) {
+    console.warn("[sp-flow-agent] Shared rate-limit RPC failed:", String(error));
+  }
   const now = Date.now();
   const prior = counts.get(id);
   const item = prior && now - prior.started < 60_000 ? prior : { started: now, count: 0 };
@@ -479,7 +494,7 @@ Deno.serve(async (req: Request) => {
   const user = auth.user;
   const userId = clean(user.id, 100);
   const userAdmin = isAdmin(user);
-  if (!userId || !limit(userId)) return reply({ ok: false, error: "Flow Agent rate limit reached." }, 429, corsState.headers);
+  if (!userId || !(await limit(userId, auth.token))) return reply({ ok: false, error: "Flow Agent rate limit reached." }, 429, corsState.headers);
 
   let body: Row;
   try {
