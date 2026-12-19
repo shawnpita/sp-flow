@@ -11,7 +11,7 @@ const pagesUrl = new URL("../js/pages.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
-  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-fullscreen-bg-export"'));
+  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-native-fullscreen"'));
   assert.ok(stack.includes('toolId === "creative-suite"'));
   assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
@@ -106,7 +106,7 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v42/);
+  assert.match(sw, /sp-flow-v43/);
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
   assert.match(sw, /js\/studios\/creative\/creative-suite\.worker\.js/);
 });
@@ -170,5 +170,48 @@ test("Creative Suite route accepts name/registry aliases and forces a fresh room
   const pages = await readFile(pagesUrl, "utf8");
   assert.match(stack, /toolName\s*===\s*["']creative suite["']/);
   assert.match(stack, /registryId\s*===\s*["']sp-creative-suite["']/);
-  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-fullscreen-bg-export'));
+  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-native-fullscreen'));
+});
+
+
+test("Studio full-screen controller hides browser navigation where supported and restores the embedded workspace", async () => {
+  const helper = await readFile(new URL("../js/studios/core/workspace-fullscreen.js", import.meta.url), "utf8");
+  assert.match(helper, /requestFullscreen\(\{ navigationUI: "hide" \}\)/);
+  assert.match(helper, /document\.body\.appendChild\(root\)/);
+  assert.match(helper, /document\.addEventListener\("fullscreenchange"/);
+  assert.match(helper, /event\.key === "Escape"/);
+  assert.match(helper, /restorePortal\(\)/);
+});
+
+test("Creative Suite full-screen keeps all top controls visible and remembers completed model downloads", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  assert.match(editor, /createWorkspaceFullscreen\(editorRoot/);
+  assert.match(editor, /grid-template-rows:auto minmax\(0,1fr\) 28px!important/);
+  assert.match(editor, /\.cs-main \.cs-top-actions\{flex:1 1 100%;width:100%/);
+  assert.match(editor, /sp-flow-creative-ai-resources-v1/);
+  assert.match(editor, /markResourceReady\("modnet"\)/);
+  assert.match(editor, /markResourceReady\("selection"\)/);
+  assert.match(editor, /markResourceReady\("cutout"\)/);
+  assert.match(editor, /markResourceReady\("lama"\)/);
+  assert.match(editor, /button\.hidden = readyResources\.has\(id\)/);
+});
+
+test("Audio Remix uses whole-studio full-screen with a dedicated responsive timeline workspace", async () => {
+  const audio = await readFile(new URL("../js/studios/audio/audio-studio-ui.js", import.meta.url), "utf8");
+  assert.match(audio, /createWorkspaceFullscreen\(root/);
+  assert.match(audio, /data-as-fullscreen/);
+  assert.match(audio, /\.as-studio-shell\.is-fullscreen\{position:fixed!important;inset:0!important/);
+  assert.match(audio, /@media\(max-width:760px\)\{\.as-studio-shell\.is-fullscreen/);
+  assert.match(audio, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+});
+
+test("Converter offers responsive full-screen workbench and hides downloaded FFmpeg option", async () => {
+  const stack = await readFile(stackUrl, "utf8");
+  assert.match(stack, /data-cv-fullscreen/);
+  assert.match(stack, /createWorkspaceFullscreen\(cvWorkbench/);
+  assert.match(stack, /\.cv-workbench\.is-fullscreen\{position:fixed!important;inset:0!important/);
+  assert.match(stack, /grid-template-areas:"intro intro" "overview overview" "import queue" "engine queue" "settings queue" "note note"/);
+  assert.match(stack, /sp-flow-converter-ffmpeg-assets-v1/);
+  assert.match(stack, /enableFFmpegButton\.hidden = true/);
+  assert.match(stack, /@media\(max-width:700px\)\{\.cv-workbench\.is-fullscreen/);
 });
