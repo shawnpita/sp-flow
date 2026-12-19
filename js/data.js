@@ -1,6 +1,7 @@
 
 // js/data.js — Schema, taxonomy, normalization, and built-in offline defaults.
 import { normalizeToolPageConfig } from "./tool-showcase.js";
+import { DEFAULT_TREE_LINKS, normalizeTreeLinks } from "./tree-link-data.js";
 
 export const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 export const DEFAULT_FALLBACK_IMAGE = "/images/DESIGN _.jpg";
@@ -669,7 +670,8 @@ export const defaultData = {
       toolIds: ["blender-3d-studio", "creative-suite", "synth-keys-deck"],
       keywords: ["film", "video", "cinema", "3d", "blender", "render", "vfx", "motion", "cut"]
     }
-  ]
+  ],
+  treeLinks: DEFAULT_TREE_LINKS.map((item) => ({ ...item }))
 };
 
 /* =========================================================
@@ -1024,6 +1026,8 @@ export function normalizeAppData(raw) {
     })
   };
 
+  const treeLinks = normalizeTreeLinks(base.treeLinks);
+
   return {
     ...base,
     pinnedImage,
@@ -1033,7 +1037,8 @@ export function normalizeAppData(raw) {
     categories,
     tools,
     products: tools,
-    interests
+    interests,
+    treeLinks
   };
 }
 

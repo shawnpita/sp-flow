@@ -25,6 +25,10 @@ import {
   PREVIEW_PRESETS, LAYOUT_VARIANTS, FEATURE_ICON_KEYS,
   suggestToolPageConfig, normalizeToolPageConfig
 } from "./tool-showcase.js";
+import {
+  TREE_LINK_CATEGORIES, TREE_LINK_ICON_PRESETS, DEFAULT_TREE_LINKS,
+  normalizeTreeLinks, upsertTreeLink, removeTreeLink, resolveCategoryMeta
+} from "./tree-link-data.js";
 
 export const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const getAppData = () => readCache() || normalizeAppData(defaultData);
@@ -696,6 +700,7 @@ const resources = [
 ];
 const getDevTools = () => [
   ...(isMemberProfile() ? [{ icon: "fa-solid fa-wand-magic-sparkles", name: "Flow", note: "Research, think, create & build", route: "dev/flow" }] : []),
+  { icon: "fa-solid fa-diagram-project", name: "Tree Link", note: "3D blueprint of free web tools & media", route: "dev/tree-link" },
   { icon: "fa-solid fa-terminal", name: "Console", note: "Run snippets" },
   { icon: "fa-solid fa-palette", name: "Colors", note: "Pick and convert" },
   { icon: "fa-solid fa-bezier-curve", name: "Easing", note: "Curve playground" },
@@ -1219,6 +1224,7 @@ const adminDashboardRoute = {
       <h2 class="pg-h2">App &amp; Content Modules</h2>
       <div class="pg-admin-cards">
         <button type="button" class="pg-card pg-admin-tile" data-go="profile/admin-home"><div class="pg-ico pg-ico-blue"><i class="fa-solid fa-wand-magic-sparkles"></i></div><strong>Edit Home &amp; Explore</strong><small>Tools, categories, interest cards, Explore sections &amp; slideshow</small></button>
+        <button type="button" class="pg-card pg-admin-tile" data-admin-tab-jump="treeLinks"><div class="pg-ico pg-ico-blue"><i class="fa-solid fa-diagram-project"></i></div><strong>Manage Tree Links</strong><small>Add, edit &amp; remove free web resources (${(data.treeLinks || []).length} live)</small></button>
         <button type="button" class="pg-card pg-admin-tile" data-go="profile/admin-notifications"><div class="pg-ico pg-ico-purple"><i class="fa-solid fa-bell"></i></div><strong>Push Notifications</strong><small>Compose, categorize and broadcast updates to subscribed devices</small></button>
         <button type="button" class="pg-card pg-admin-tile" data-go="profile/pouch"><div class="pg-ico pg-ico-accent"><i class="fa-solid fa-vault"></i></div><strong>Admin File Pouch</strong><small>Create private info &amp; file pouches (${pouches.length} active)</small></button>
         <button type="button" class="pg-card pg-admin-tile" data-go="room"><div class="pg-ico pg-ico-purple"><i class="fa-solid fa-cubes"></i></div><strong>Room &amp; Projects</strong><small>Inspect suggested tool logic &amp; local workspace projects</small></button>
@@ -1228,11 +1234,14 @@ const adminDashboardRoute = {
       <h2 class="pg-h2" style="margin-top:18px">Registered App Routes</h2>
       <div class="pg-card pg-list" id="pg-routes-inspector"></div>`;
   },
-  mount: async (page, { back, rerender }) => {
+  mount: async (page, { back, navigate, rerender }) => {
     bindBack(page, back);
     if (!isAdminProfile()) return;
+    page.querySelector("[data-admin-tab-jump='treeLinks']")?.addEventListener("click", () => {
+      navigate("profile/admin-home", { tab: "treeLinks" });
+    });
     const statusBadge = page.querySelector("#pg-sb-status"), authBody = page.querySelector("#pg-sb-auth-body"), routesBox = page.querySelector("#pg-routes-inspector");
-    const descs = { home: "Main Studio Home & Tools Carousel", explore: "Explore Hub, Categories, Interests & Custom Sections", room: "Suggested Tools & Local Projects", "room/create": "Project Builder & File Binding", "room/workspace": "Project Assets & Processing Dock", dev: "Developer Resources & Tools", profile: "User Identity, Avatar & Admin Gate", "profile/admin": "Admin Control Center", "profile/admin-home": "Live Home, Explore & Interests Editor", "profile/pouch": "Admin Private File & Info Pouch" };
+    const descs = { home: "Main Studio Home & Tools Carousel", explore: "Explore Hub, Categories, Interests & Custom Sections", room: "Suggested Tools & Local Projects", "room/create": "Project Builder & File Binding", "room/workspace": "Project Assets & Processing Dock", dev: "Developer Resources & Tools", "dev/flow": "Flow AI Showcase Page", "dev/tree-link": "3D Neural Blueprint of Free Web Resources", profile: "User Identity, Avatar & Admin Gate", "profile/admin": "Admin Control Center", "profile/admin-home": "Live Home, Explore & Tree Links Editor", "profile/pouch": "Admin Private File & Info Pouch" };
     const routes = [{ path: "home", desc: descs.home }, ...(window.spRouter?.getRegisteredRoutes?.() || []).map((r) => ({ path: r.name, desc: descs[r.name] || `Tab module (${r.parentTab})` }))];
     routesBox.innerHTML = routes.map((r) => `<button type="button" class="pg-row" data-go="${esc(r.path)}"><span class="pg-ico"><i class="fa-solid fa-route"></i></span><span class="pg-grow"><b>#${esc(r.path)}</b><small>${esc(r.desc)}</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>`).join("");
 
@@ -1286,7 +1295,7 @@ const adminHomeRoute = {
   parentTab: "profile",
   render: ({ params }) => {
     if (!isAdminProfile()) return renderAdminGate("Edit Home & Explore");
-    const initTab = ["tools", "categories", "interests", "slideshow", "explore"].includes(params?.tab) ? params.tab : "tools";
+    const initTab = ["tools", "categories", "interests", "slideshow", "explore", "treeLinks"].includes(params?.tab) ? params.tab : "tools";
     const tabBtn = (id, label, icon) => `<button type="button" class="pg-tab${initTab === id ? " is-active" : ""}" data-ah-tab="${id}"><i class="${icon}"></i> ${label}</button>`;
     return head("Edit Home & Explore", { backBtn: true, rightHtml: `<button type="button" id="pg-ah-undo" class="pg-ghost-btn">Undo</button><button type="button" id="pg-ah-save" class="pg-pill-btn pg-accent-pill"><i class="fa-solid fa-floppy-disk"></i> Save</button>` }) + `
       <div class="pg-tabs">
@@ -1294,6 +1303,7 @@ const adminHomeRoute = {
         ${tabBtn("categories", "Categories", "fa-solid fa-layer-group")}
         ${tabBtn("interests", "Interests", "fa-solid fa-compass")}
         ${tabBtn("explore", "Explore", "fa-solid fa-sliders")}
+        ${tabBtn("treeLinks", "Tree Links", "fa-solid fa-diagram-project")}
         ${tabBtn("slideshow", "Slideshow", "fa-solid fa-images")}
       </div>
       <div id="pg-ah-body"></div>`;
@@ -1303,11 +1313,13 @@ const adminHomeRoute = {
     if (!isAdminProfile()) return;
     let draft = normalizeAppData(structuredClone(getAppData()));
     let backup = structuredClone(draft);
-    let activeTab = ["tools", "categories", "interests", "slideshow", "explore"].includes(params?.tab) ? params.tab : "tools";
+    let activeTab = ["tools", "categories", "interests", "slideshow", "explore", "treeLinks"].includes(params?.tab) ? params.tab : "tools";
     let editIdx = -1;
     let toolMetaDraft = null;
     let toolPageDraft = null;
     let toolPagePanelOpen = false;
+    let tlEditId = "";
+    let tlFilterCat = "all";
     if (params?.editTool) {
       const preIdx = draft.tools.findIndex((t) => t.id === params.editTool);
       if (preIdx >= 0) {
@@ -1364,6 +1376,7 @@ const adminHomeRoute = {
       : activeTab === "categories" ? renderCats()
       : activeTab === "interests" ? renderInterests()
       : activeTab === "explore" ? renderExploreEditor()
+      : activeTab === "treeLinks" ? renderTreeLinksAdmin()
       : renderSlides()
     );
 
@@ -2455,10 +2468,172 @@ const adminHomeRoute = {
       }));
     }
 
+    function renderTreeLinksAdmin() {
+      draft.treeLinks = normalizeTreeLinks(draft.treeLinks);
+      const links = draft.treeLinks;
+      const editing = tlEditId ? links.find((l) => l.id === tlEditId) : null;
+      const formCat = editing?.category || "ai";
+      const knownSubcats = [...new Set([
+        ...(TREE_LINK_CATEGORIES.flatMap((c) => c.defaultSubcategories || [])),
+        ...links.map((l) => l.subcategory).filter(Boolean),
+      ])];
+      const filtered = tlFilterCat === "all"
+        ? links
+        : links.filter((l) => l.category === tlFilterCat);
+
+      body.innerHTML = `
+        <div class="pg-card pg-form-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+            <h3 class="pg-h3" style="margin:0">${editing ? `Edit Tree Link: ${esc(editing.title)}` : "Add New Free Resource to Tree Link"}</h3>
+            <button type="button" id="ah-tl-preview" class="pg-pill-btn"><i class="fa-solid fa-diagram-project"></i> Open Tree Link</button>
+          </div>
+          <p class="pg-hint">Add, edit, or remove curated free web tools, AI platforms, games, editors, and media archives shown in #dev/tree-link. Click Save at the top when done.</p>
+          <div class="pg-two-col">
+            <div><label class="pg-mini-label">Resource Title</label><input id="ah-tl-title" class="pg-input" value="${esc(editing?.title || "")}" placeholder="e.g. Photopea, Tubi, Lichess" /></div>
+            <div><label class="pg-mini-label">Destination URL (Free Site)</label><input id="ah-tl-url" class="pg-input" value="${esc(editing?.url || "")}" placeholder="https://..." /></div>
+          </div>
+          <div class="pg-two-col" style="margin-top:8px">
+            <div>
+              <label class="pg-mini-label">Category</label>
+              <select id="ah-tl-cat" class="pg-input">
+                ${TREE_LINK_CATEGORIES.map((c) => `<option value="${esc(c.id)}" ${formCat === c.id ? "selected" : ""}>${esc(c.label)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="pg-mini-label">Subcategory (e.g. Movies, Music, Playgrounds)</label>
+              <input id="ah-tl-sub" list="ah-tl-sub-list" class="pg-input" value="${esc(editing?.subcategory || "Chat & Reasoning")}" placeholder="Subcategory name" />
+              <datalist id="ah-tl-sub-list">
+                ${knownSubcats.map((sub) => `<option value="${esc(sub)}"></option>`).join("")}
+              </datalist>
+            </div>
+          </div>
+          <div class="pg-two-col" style="margin-top:8px">
+            <div>
+              <label class="pg-mini-label">Source Icon Class</label>
+              <input id="ah-tl-icon" class="pg-input" value="${esc(editing?.icon || "fa-solid fa-link")}" placeholder="fa-solid fa-link" />
+              <div class="pg-cat-picker" style="margin-top:6px">
+                ${TREE_LINK_ICON_PRESETS.slice(0, 8).map((p) => `<button type="button" class="pg-cat-pick-btn" data-tl-pick-ico="${esc(p.icon)}" title="${esc(p.label)}"><i class="${esc(p.icon)}"></i></button>`).join("")}
+              </div>
+            </div>
+            <div>
+              <label class="pg-mini-label">Free Tier Label</label>
+              <input id="ah-tl-free" class="pg-input" value="${esc(editing?.freeNote || "100% Free")}" placeholder="e.g. 100% Free, Open Source, Free Tier" />
+            </div>
+          </div>
+          <label class="pg-mini-label" style="margin-top:8px">Short Summary (Mobile Card)</label>
+          <input id="ah-tl-short" class="pg-input" value="${esc(editing?.shortDesc || "")}" placeholder="Concise 1-sentence summary for mobile cards..." />
+          <label class="pg-mini-label" style="margin-top:8px">Full Description (Desktop Card &amp; Expanded Guide)</label>
+          <textarea id="ah-tl-desc" class="pg-input pg-textarea" rows="2" placeholder="Explain why this free tool or platform is useful...">${esc(editing?.description || "")}</textarea>
+          <div class="pg-form-row-end" style="margin-top:12px">
+            ${editing ? `<button type="button" id="ah-tl-cancel" class="pg-ghost-btn">Cancel Edit</button>` : `<button type="button" id="ah-tl-reset" class="pg-ghost-btn">Restore Defaults</button>`}
+            <button type="button" id="ah-tl-save-item" class="pg-primary-btn"><i class="fa-solid ${editing ? "fa-check" : "fa-plus"}"></i> ${editing ? "Update Link" : "Add Tree Link"}</button>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:18px 0 10px">
+          <h3 class="pg-h2" style="margin:0">Curated Tree Links (${links.length})</h3>
+          <div class="pg-cat-picker" style="margin:0">
+            <button type="button" class="pg-cat-pick-btn ${tlFilterCat === "all" ? "is-selected" : ""}" data-tl-fcat="all">All (${links.length})</button>
+            ${TREE_LINK_CATEGORIES.map((c) => {
+              const cnt = links.filter((l) => l.category === c.id).length;
+              return `<button type="button" class="pg-cat-pick-btn ${tlFilterCat === c.id ? "is-selected" : ""}" data-tl-fcat="${esc(c.id)}">${esc(c.label)} (${cnt})</button>`;
+            }).join("")}
+          </div>
+        </div>
+
+        <div class="pg-admin-list">
+          ${filtered.map((item) => {
+            const catMeta = resolveCategoryMeta(item.category);
+            return `
+              <div class="pg-card pg-admin-item">
+                <span class="pg-ico" style="background:${esc(catMeta.color)}22;color:${esc(catMeta.color)};flex-shrink:0"><i class="${esc(item.icon)}"></i></span>
+                <div class="pg-admin-item-info">
+                  <div class="pg-admin-item-head">
+                    <strong>${esc(item.title)}</strong>
+                    <span class="pg-muted-pill">${esc(item.categoryLabel)} · ${esc(item.subcategory)}</span>
+                    <span class="pg-muted-pill">${esc(item.freeNote)}</span>
+                  </div>
+                  <small class="pg-mono">${esc(item.url)}</small>
+                  <small style="display:block;color:var(--ink-secondary);margin-top:3px">${esc(item.shortDesc)}</small>
+                </div>
+                <div class="pg-admin-item-actions">
+                  <button type="button" class="pg-pill-btn" data-tl-edit="${esc(item.id)}"><i class="fa-solid fa-pen"></i></button>
+                  <button type="button" class="pg-ghost-danger" data-tl-del="${esc(item.id)}"><i class="fa-regular fa-trash-can"></i></button>
+                </div>
+              </div>
+            `;
+          }).join("") || `<div class="pg-card pg-empty-state"><p>No Tree Links in this category yet. Add one above or restore defaults.</p></div>`}
+        </div>
+      `;
+
+      body.querySelector("#ah-tl-preview")?.addEventListener("click", () => navigate("dev/tree-link"));
+      body.querySelectorAll("[data-tl-pick-ico]").forEach((btn) => btn.addEventListener("click", () => {
+        const inp = body.querySelector("#ah-tl-icon");
+        if (inp) inp.value = btn.dataset.tlPickIco;
+      }));
+      body.querySelector("#ah-tl-cat")?.addEventListener("change", (e) => {
+        const cat = TREE_LINK_CATEGORIES.find((c) => c.id === e.target.value);
+        const subInp = body.querySelector("#ah-tl-sub");
+        if (cat && subInp && !editing) subInp.value = cat.defaultSubcategories[0] || "General";
+      });
+      body.querySelector("#ah-tl-cancel")?.addEventListener("click", () => {
+        tlEditId = "";
+        renderTreeLinksAdmin();
+      });
+      body.querySelector("#ah-tl-reset")?.addEventListener("click", () => {
+        draft.treeLinks = normalizeTreeLinks(DEFAULT_TREE_LINKS);
+        tlEditId = "";
+        syncAdminSaveState();
+        showToast("Restored default Tree Links — click Save to persist");
+        renderTreeLinksAdmin();
+      });
+      body.querySelector("#ah-tl-save-item")?.addEventListener("click", () => {
+        try {
+          const payload = {
+            id: tlEditId || undefined,
+            title: body.querySelector("#ah-tl-title")?.value.trim(),
+            url: body.querySelector("#ah-tl-url")?.value.trim(),
+            category: body.querySelector("#ah-tl-cat")?.value,
+            subcategory: body.querySelector("#ah-tl-sub")?.value.trim(),
+            icon: body.querySelector("#ah-tl-icon")?.value.trim(),
+            freeNote: body.querySelector("#ah-tl-free")?.value.trim(),
+            shortDesc: body.querySelector("#ah-tl-short")?.value.trim(),
+            description: body.querySelector("#ah-tl-desc")?.value.trim(),
+          };
+          const res = upsertTreeLink(draft.treeLinks, payload);
+          draft.treeLinks = res.links;
+          tlEditId = "";
+          syncAdminSaveState();
+          showToast(res.mode === "updated" ? `Updated "${res.item.title}" — click Save` : `Added "${res.item.title}" — click Save`);
+          renderTreeLinksAdmin();
+        } catch (err) {
+          showToast(err.message || "Enter valid link details", "error");
+        }
+      });
+      body.querySelectorAll("[data-tl-fcat]").forEach((btn) => btn.addEventListener("click", () => {
+        tlFilterCat = btn.dataset.tlFcat || "all";
+        renderTreeLinksAdmin();
+      }));
+      body.querySelectorAll("[data-tl-edit]").forEach((btn) => btn.addEventListener("click", () => {
+        tlEditId = btn.dataset.tlEdit || "";
+        renderTreeLinksAdmin();
+        page.scrollTo({ top: 0, behavior: "smooth" });
+      }));
+      body.querySelectorAll("[data-tl-del]").forEach((btn) => btn.addEventListener("click", () => {
+        const id = btn.dataset.tlDel || "";
+        draft.treeLinks = removeTreeLink(draft.treeLinks, id);
+        if (tlEditId === id) tlEditId = "";
+        syncAdminSaveState();
+        showToast("Removed link — click Save to persist");
+        renderTreeLinksAdmin();
+      }));
+    }
+
     page.querySelector("#pg-ah-undo")?.addEventListener("click", () => {
       draft = normalizeAppData(structuredClone(backup));
       editIdx = -1;
       intEditIdx = -1;
+      tlEditId = "";
       intDraft = createBlankInterest();
       renderTab();
       syncAdminSaveState();
@@ -2482,77 +2657,389 @@ const adminHomeRoute = {
   },
 };
 
-// 8. ADMIN FILE & INFO POUCH (profile/pouch)
+// 8. ADMIN FILE & INFO POUCH (profile/pouch) — ClauseOS-inspired 3D Fanned Folder Vault
+let pouchUiState = {
+  selectedId: "",
+  filterKind: "all",
+  sortBy: "recent",
+  createOpen: false,
+  noteComposerOpenId: "",
+};
+
+function extractFirstNoteUrl(text = "") {
+  const m = String(text || "").match(/https?:\/\/[^\s<>"']+/i);
+  return m ? m[0] : "";
+}
+
 const adminPouchRoute = {
   parentTab: "profile",
-  render: () => {
+  render: ({ params } = {}) => {
     if (!isAdminProfile()) return renderAdminGate("Admin File Pouch");
-    const pouches = getPouches();
+    const rawPouches = getPouches();
+    const pouches = [...rawPouches].sort((a, b) => {
+      if (pouchUiState.sortBy === "items") return (b.items?.length || 0) - (a.items?.length || 0);
+      if (pouchUiState.sortBy === "name") return String(a.name || "").localeCompare(String(b.name || ""));
+      return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+    });
+
+    const active = pouches.find((p) => p.id === pouchUiState.selectedId) || pouches[0] || null;
+    if (active) pouchUiState.selectedId = active.id;
+    const activeIdx = active ? pouches.findIndex((p) => p.id === active.id) : -1;
+
+    const totalItems = pouches.reduce((acc, p) => acc + (p.items?.length || 0), 0);
+    const drawerOpen = Boolean(pouchUiState.createOpen || params?.create === "1" || pouches.length === 0);
+
+    const activeItems = (active?.items || []).filter((it) =>
+      pouchUiState.filterKind === "all" ? true : it.kind === pouchUiState.filterKind
+    );
+    const activeNotesCount = (active?.items || []).filter((i) => i.kind === "note").length;
+    const activeFilesCount = (active?.items || []).filter((i) => i.kind === "file").length;
+    const peekItems = (active?.items || []).slice(0, 3);
+
     return head("Admin Pouch", { backBtn: true }) + `
-      <section class="pg-card pg-form-card">
-        <h3 class="pg-h3"><i class="fa-solid fa-plus-circle"></i> Create New Pouch</h3>
-        <p class="pg-hint">Store private notes, snippets, credentials or raw files inside your Admin vault.</p>
-        <div class="pg-two-col"><input id="pouch-new-name" class="pg-input" placeholder="Pouch Name (e.g. Keys, Stems, Configs)" /><input id="pouch-new-desc" class="pg-input" placeholder="Short description (optional)" /></div>
-        <div class="pg-form-row-end"><input id="pouch-new-color" type="color" value="#fc7a00" class="pg-color-dot-input" /><button type="button" id="pouch-create-btn" class="pg-primary-btn"><i class="fa-solid fa-vault"></i> Create Pouch</button></div>
+      <section class="po-os-shell" id="po-os-shell">
+        <div class="po-topbar">
+          <div class="po-chip-group">
+            <button type="button" class="po-top-pill ${pouchUiState.filterKind === "all" ? "is-active" : ""}" data-po-filter="all">
+              <i class="fa-regular fa-folder-open"></i> Folders (${pouches.length})
+            </button>
+            <button type="button" class="po-top-pill ${pouchUiState.filterKind === "note" ? "is-active" : ""}" data-po-filter="note">
+              <i class="fa-regular fa-note-sticky"></i> Notes (${totalItems ? pouches.reduce((a, p) => a + (p.items || []).filter((i) => i.kind === "note").length, 0) : 0})
+            </button>
+            <button type="button" class="po-top-pill ${pouchUiState.filterKind === "file" ? "is-active" : ""}" data-po-filter="file">
+              <i class="fa-regular fa-file"></i> Files (${totalItems ? pouches.reduce((a, p) => a + (p.items || []).filter((i) => i.kind === "file").length, 0) : 0})
+            </button>
+            <select id="po-sort-select" class="po-sort-select" aria-label="Sort pouches">
+              <option value="recent" ${pouchUiState.sortBy === "recent" ? "selected" : ""}>Recent</option>
+              <option value="items" ${pouchUiState.sortBy === "items" ? "selected" : ""}>Most Items</option>
+              <option value="name" ${pouchUiState.sortBy === "name" ? "selected" : ""}>A – Z</option>
+            </select>
+          </div>
+
+          <div class="po-status-ribbon">
+            <span class="po-ribbon-date">${active ? esc(formatRelativeTime(active.updatedAt)) : "Vault ready"}</span>
+            ${active ? `
+              <span class="po-ribbon-active-capsule" title="${esc(active.name)}">
+                <i class="fa-solid fa-vault"></i>
+                <span>${esc(active.name)} · ${active.items.length}</span>
+              </span>
+            ` : ""}
+            <button type="button" id="po-toggle-create" class="po-new-trigger" aria-expanded="${drawerOpen ? "true" : "false"}">
+              <i class="fa-solid ${drawerOpen ? "fa-minus" : "fa-plus"}"></i> New Pouch
+            </button>
+          </div>
+        </div>
+
+        <section class="po-create-drawer" id="pouch-create-drawer" ${drawerOpen ? "" : "hidden"}>
+          <h3><i class="fa-solid fa-plus-circle"></i> Create New Pouch</h3>
+          <p class="pg-hint">Store private notes, saved Tree Links, credentials or raw files inside your Admin vault.</p>
+          <div class="pg-two-col">
+            <input id="pouch-new-name" class="pg-input" placeholder="Pouch Name (e.g. Keys, Stems, Configs)" />
+            <input id="pouch-new-desc" class="pg-input" placeholder="Short description (optional)" />
+          </div>
+          <div class="pg-form-row-end">
+            <input id="pouch-new-color" type="color" value="#22c55e" class="pg-color-dot-input" aria-label="Pouch Accent Color" />
+            <button type="button" id="pouch-create-btn" class="pg-primary-btn"><i class="fa-solid fa-vault"></i> Create Pouch</button>
+          </div>
+        </section>
+
+        ${pouches.length ? `
+          <section class="po-deck-stage" aria-label="3D Pouch folder stack">
+            <div class="po-orbit-ring" aria-hidden="true"></div>
+            <div class="po-arc-nav">
+              <button type="button" class="po-arc-btn" id="po-prev-folder" aria-label="Previous pouch"><i class="fa-solid fa-arrow-left"></i></button>
+              <span class="po-arc-count">${activeIdx + 1} / ${pouches.length}</span>
+              <button type="button" class="po-arc-btn" id="po-next-folder" aria-label="Next pouch"><i class="fa-solid fa-arrow-right"></i></button>
+            </div>
+
+            <div class="po-deck-track">
+              ${pouches.map((pouch, i) => {
+                const offset = i - activeIdx;
+                const abs = Math.abs(offset);
+                const hiddenClass = abs > 4 ? "is-hidden" : "";
+                const isAct = pouch.id === active.id;
+                const zIdx = 20 - abs;
+                return `
+                  <button
+                    type="button"
+                    class="po-folder-card ${isAct ? "is-active" : ""} ${hiddenClass}"
+                    data-po-select="${esc(pouch.id)}"
+                    style="--offset:${offset};--abs:${abs};--pouch-color:${esc(pouch.color || "#22c55e")};z-index:${zIdx}"
+                    aria-pressed="${isAct ? "true" : "false"}"
+                  >
+                    <span class="po-folder-top">
+                      <span class="po-folder-dot"></span>
+                      <i class="fa-regular fa-folder${isAct ? "-open" : ""}"></i>
+                    </span>
+                    <span class="po-folder-foot">
+                      <span class="po-folder-name">${esc(pouch.name)}</span>
+                      <span class="po-folder-count">${pouch.items.length} items</span>
+                    </span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+
+            ${active ? `
+              <div class="po-kpi-float" aria-hidden="true">
+                <div class="po-kpi-head">
+                  <div>
+                    <strong>${esc(active.name)}</strong>
+                    <span class="po-kpi-sub">${esc(formatRelativeTime(active.updatedAt))}</span>
+                  </div>
+                  <i class="fa-solid fa-arrow-right" style="font-size:11px;opacity:.8"></i>
+                </div>
+                <div class="po-kpi-val">${active.items.length}<small>items</small></div>
+              </div>
+            ` : ""}
+          </section>
+
+          <div class="po-workspace-grid">
+            <section class="po-list-panel" aria-label="Pouch directory">
+              <div class="po-panel-head">
+                <div>
+                  <h3>Pouches</h3>
+                  <p class="po-panel-sub">Select a folder to inspect or modify contents</p>
+                </div>
+                <span class="po-row-time">${pouches.length} total</span>
+              </div>
+              <div class="po-pouch-rows">
+                ${pouches.map((p) => {
+                  const isSel = active && p.id === active.id;
+                  return `
+                    <div class="po-pouch-row ${isSel ? "is-active" : ""}">
+                      <button type="button" class="po-row-select" data-po-select="${esc(p.id)}">
+                        <span class="po-row-time">${esc(formatRelativeTime(p.updatedAt))}</span>
+                        <span class="po-folder-dot" style="--pouch-color:${esc(p.color || "#22c55e")}"></span>
+                        <span class="po-row-meta">
+                          <strong>${esc(p.name)}</strong>
+                          <small>${esc(p.description || `${p.items.length} item(s)`)}</small>
+                        </span>
+                      </button>
+                      <button type="button" class="pg-ghost-danger" data-delete-pouch="${esc(p.id)}" title="Delete pouch" aria-label="Delete ${esc(p.name)}">
+                        <i class="fa-regular fa-trash-can"></i>
+                      </button>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </section>
+
+            ${active ? `
+              <div class="po-active-wrap">
+                ${peekItems.length ? `
+                  <div class="po-peek-stack" aria-hidden="true">
+                    ${peekItems.map((it) => `
+                      <div class="po-peek-card">
+                        <span>${esc(it.kind === "file" ? it.fileName : it.title)}</span>
+                      </div>
+                    `).join("")}
+                  </div>
+                ` : ""}
+
+                <section class="po-active-panel pg-pouch-card" style="--pouch-color:${esc(active.color || "#22c55e")};margin-top:0;border-left:none">
+                  <div class="po-active-head">
+                    <div>
+                      <h3 class="po-active-title">${esc(active.name)}</h3>
+                      <p class="po-active-sub">
+                        ${active.description ? `${esc(active.description)} · ` : ""}${activeNotesCount} note(s) · ${activeFilesCount} file(s) · ${esc(formatRelativeTime(active.updatedAt))}
+                      </p>
+                    </div>
+                    <div class="po-active-actions">
+                      <label class="po-action-pill">
+                        <i class="fa-solid fa-file-arrow-up"></i> Add File(s)
+                        <input type="file" multiple data-pouch-upload="${esc(active.id)}" hidden />
+                      </label>
+                      <button type="button" class="po-action-pill" data-toggle-note="${esc(active.id)}">
+                        <i class="fa-solid fa-note-sticky"></i> Add Info / Note
+                      </button>
+                      <button type="button" class="po-action-pill is-danger" data-delete-pouch="${esc(active.id)}" title="Delete Pouch" aria-label="Delete Pouch">
+                        <i class="fa-regular fa-trash-can"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="pg-pouch-note-composer" id="note-box-${esc(active.id)}" style="display:${pouchUiState.noteComposerOpenId === active.id ? "grid" : "none"}">
+                    <input class="pg-input" data-note-title="${esc(active.id)}" placeholder="Info title" />
+                    <textarea class="pg-input pg-textarea" rows="3" data-note-body="${esc(active.id)}" placeholder="Write text, keys, URLs or notes..."></textarea>
+                    <button type="button" class="pg-primary-btn" data-save-note="${esc(active.id)}">Save to Pouch</button>
+                  </div>
+
+                  <div class="pg-pouch-items">
+                    ${activeItems.length ? activeItems.map((item) => {
+                      if (item.kind === "note") {
+                        const firstUrl = extractFirstNoteUrl(item.content);
+                        return `
+                          <div class="pg-pouch-item">
+                            <div class="pg-pouch-item-head">
+                              <span><i class="fa-regular fa-note-sticky"></i> <b>${esc(item.title)}</b></span>
+                              <div class="pg-row-actions">
+                                ${firstUrl ? `<a class="pg-icon-mini" href="${esc(firstUrl)}" target="_blank" rel="noopener noreferrer" title="Open URL"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ""}
+                                <button type="button" class="pg-icon-mini" data-copy-note="${esc(item.content)}" title="Copy note"><i class="fa-regular fa-copy"></i></button>
+                                <button type="button" class="pg-icon-mini is-danger" data-del-pouch-item="${esc(active.id)}::${esc(item.id)}" title="Delete"><i class="fa-solid fa-xmark"></i></button>
+                              </div>
+                            </div>
+                            <pre class="pg-pouch-note-text">${esc(item.content)}</pre>
+                          </div>
+                        `;
+                      }
+                      return `
+                        <div class="pg-pouch-item">
+                          <div class="pg-pouch-item-head">
+                            <span><i class="fa-regular fa-file"></i> <b>${esc(item.fileName)}</b> <small>(${formatBytes(item.fileSize)})</small></span>
+                            <div class="pg-row-actions">
+                              ${item.cloudUrl ? `<a class="pg-icon-mini" href="${esc(item.cloudUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-cloud"></i></a>` : `<button type="button" class="pg-icon-mini" data-cloud-pouch-file="${esc(active.id)}::${esc(item.id)}" title="Sync to Cloud"><i class="fa-solid fa-cloud-arrow-up"></i></button>`}
+                              <button type="button" class="pg-icon-mini" data-dl-pouch-file="${esc(item.id)}" title="Download file"><i class="fa-solid fa-download"></i></button>
+                              <button type="button" class="pg-icon-mini is-danger" data-del-pouch-item="${esc(active.id)}::${esc(item.id)}" title="Delete"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    }).join("") : `<p class="pg-empty-mini">${pouchUiState.filterKind === "all" ? "Pouch empty. Add files or notes above." : `No ${pouchUiState.filterKind}s inside this pouch.`}</p>`}
+                  </div>
+                </section>
+              </div>
+            ` : ""}
+          </div>
+        ` : `
+          <div class="po-empty-vault">
+            <div class="pg-empty-ico"><i class="fa-solid fa-box-open"></i></div>
+            <h3>No Admin Pouches Yet</h3>
+            <p>Create a pouch above to store files, notes, and saved Tree Links inside your ClauseOS-styled Admin Vault.</p>
+          </div>
+        `}
       </section>
-      <div>${pouches.length ? pouches.map((pouch) => `
-        <section class="pg-card pg-pouch-card" style="--pouch-color:${esc(pouch.color || "#fc7a00")}">
-          <div class="pg-pouch-head"><div class="pg-pouch-title"><span class="pg-pouch-dot"></span><div><strong>${esc(pouch.name)}</strong><small>${esc(pouch.description || `${pouch.items.length} item(s)`)} • ${formatRelativeTime(pouch.updatedAt)}</small></div></div>
-            <button type="button" class="pg-ghost-danger" data-delete-pouch="${esc(pouch.id)}"><i class="fa-regular fa-trash-can"></i></button></div>
-          <div class="pg-pouch-actions-bar">
-            <label class="pg-pill-btn"><i class="fa-solid fa-file-arrow-up"></i> Add File(s)<input type="file" multiple data-pouch-upload="${esc(pouch.id)}" hidden /></label>
-            <button type="button" class="pg-pill-btn" data-toggle-note="${esc(pouch.id)}"><i class="fa-solid fa-note-sticky"></i> Add Info / Note</button>
-          </div>
-          <div class="pg-pouch-note-composer" id="note-box-${esc(pouch.id)}" style="display:none">
-            <input class="pg-input" data-note-title="${esc(pouch.id)}" placeholder="Info title" /><textarea class="pg-input pg-textarea" rows="3" data-note-body="${esc(pouch.id)}" placeholder="Write text, keys, URLs or notes..."></textarea>
-            <button type="button" class="pg-primary-btn" data-save-note="${esc(pouch.id)}">Save to Pouch</button>
-          </div>
-          <div class="pg-pouch-items">${pouch.items.length ? pouch.items.map((item) => item.kind === "note"
-            ? `<div class="pg-pouch-item"><div class="pg-pouch-item-head"><span><i class="fa-regular fa-note-sticky"></i> <b>${esc(item.title)}</b></span><div class="pg-row-actions"><button type="button" class="pg-icon-mini" data-copy-note="${esc(item.content)}"><i class="fa-regular fa-copy"></i></button><button type="button" class="pg-icon-mini is-danger" data-del-pouch-item="${esc(pouch.id)}::${esc(item.id)}"><i class="fa-solid fa-xmark"></i></button></div></div><pre class="pg-pouch-note-text">${esc(item.content)}</pre></div>`
-            : `<div class="pg-pouch-item"><div class="pg-pouch-item-head"><span><i class="fa-regular fa-file"></i> <b>${esc(item.fileName)}</b> <small>(${formatBytes(item.fileSize)})</small></span><div class="pg-row-actions">${item.cloudUrl ? `<a class="pg-icon-mini" href="${esc(item.cloudUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-cloud"></i></a>` : `<button type="button" class="pg-icon-mini" data-cloud-pouch-file="${esc(pouch.id)}::${esc(item.id)}" title="Sync to Cloud"><i class="fa-solid fa-cloud-arrow-up"></i></button>`}<button type="button" class="pg-icon-mini" data-dl-pouch-file="${esc(item.id)}"><i class="fa-solid fa-download"></i></button><button type="button" class="pg-icon-mini is-danger" data-del-pouch-item="${esc(pouch.id)}::${esc(item.id)}"><i class="fa-solid fa-xmark"></i></button></div></div></div>`
-          ).join("") : `<p class="pg-empty-mini">Pouch empty. Add files or notes above.</p>`}</div>
-        </section>`).join("") : `<div class="pg-card pg-empty-state" style="margin-top:14px"><div class="pg-empty-ico"><i class="fa-solid fa-box-open"></i></div><h3>No Admin Pouches Yet</h3><p>Create a pouch above to store files and info securely on your Admin Profile.</p></div>`}</div>`;
+    `;
   },
   mount: (page, { params, back, rerender }) => {
     bindBack(page, back);
     if (!isAdminProfile()) return;
     if (params?.create === "1") setTimeout(() => page.querySelector("#pouch-new-name")?.focus(), 200);
+
+    page.querySelector("#po-toggle-create")?.addEventListener("click", () => {
+      pouchUiState.createOpen = !pouchUiState.createOpen;
+      rerender();
+      if (pouchUiState.createOpen) setTimeout(() => page.querySelector("#pouch-new-name")?.focus(), 120);
+    });
+
+    page.querySelectorAll("[data-po-filter]").forEach((btn) => btn.addEventListener("click", () => {
+      pouchUiState.filterKind = btn.dataset.poFilter || "all";
+      rerender();
+    }));
+
+    page.querySelector("#po-sort-select")?.addEventListener("change", (e) => {
+      pouchUiState.sortBy = e.target.value || "recent";
+      rerender();
+    });
+
+    page.querySelectorAll("[data-po-select]").forEach((btn) => btn.addEventListener("click", () => {
+      const nextId = btn.dataset.poSelect;
+      if (nextId && nextId !== pouchUiState.selectedId) {
+        pouchUiState.selectedId = nextId;
+        rerender();
+      }
+    }));
+
+    const stepFolder = (delta) => {
+      const sorted = [...getPouches()].sort((a, b) => {
+        if (pouchUiState.sortBy === "items") return (b.items?.length || 0) - (a.items?.length || 0);
+        if (pouchUiState.sortBy === "name") return String(a.name || "").localeCompare(String(b.name || ""));
+        return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+      });
+      if (!sorted.length) return;
+      const idx = Math.max(0, sorted.findIndex((p) => p.id === pouchUiState.selectedId));
+      const next = sorted[(idx + delta + sorted.length) % sorted.length];
+      if (next) {
+        pouchUiState.selectedId = next.id;
+        rerender();
+      }
+    };
+    page.querySelector("#po-prev-folder")?.addEventListener("click", () => stepFolder(-1));
+    page.querySelector("#po-next-folder")?.addEventListener("click", () => stepFolder(1));
+
     page.querySelector("#pouch-create-btn")?.addEventListener("click", () => {
       const name = page.querySelector("#pouch-new-name").value.trim();
       if (!name) return showToast("Enter a pouch name", "error");
-      createPouch({ name, description: page.querySelector("#pouch-new-desc").value.trim(), color: page.querySelector("#pouch-new-color").value });
-      showToast(`Created pouch "${name}"`); rerender();
+      const created = createPouch({
+        name,
+        description: page.querySelector("#pouch-new-desc").value.trim(),
+        color: page.querySelector("#pouch-new-color").value,
+      });
+      pouchUiState.selectedId = created.id;
+      pouchUiState.createOpen = false;
+      showToast(`Created pouch "${name}"`);
+      rerender();
     });
-    page.querySelectorAll("[data-delete-pouch]").forEach((b) => b.addEventListener("click", async () => { await deletePouch(b.dataset.deletePouch); showToast("Pouch deleted"); rerender(); }));
-    page.querySelectorAll("[data-toggle-note]").forEach((b) => b.addEventListener("click", () => { const box = page.querySelector(`#note-box-${b.dataset.toggleNote}`); if (box) box.style.display = box.style.display === "none" ? "grid" : "none"; }));
+
+    page.querySelectorAll("[data-delete-pouch]").forEach((b) => b.addEventListener("click", async () => {
+      const targetId = b.dataset.deletePouch;
+      await deletePouch(targetId);
+      if (pouchUiState.selectedId === targetId) pouchUiState.selectedId = "";
+      showToast("Pouch deleted");
+      rerender();
+    }));
+
+    page.querySelectorAll("[data-toggle-note]").forEach((b) => b.addEventListener("click", () => {
+      const pid = b.dataset.toggleNote;
+      const box = page.querySelector(`#note-box-${pid}`);
+      if (!box) return;
+      const show = box.style.display === "none";
+      box.style.display = show ? "grid" : "none";
+      pouchUiState.noteComposerOpenId = show ? pid : "";
+      if (show) box.querySelector("[data-note-title]")?.focus();
+    }));
+
     page.querySelectorAll("[data-save-note]").forEach((b) => b.addEventListener("click", () => {
       const pid = b.dataset.saveNote, content = page.querySelector(`[data-note-body="${pid}"]`)?.value;
       if (!content?.trim()) return showToast("Enter note text", "error");
       addPouchNote(pid, { title: page.querySelector(`[data-note-title="${pid}"]`)?.value.trim() || "Note", content });
-      showToast("Saved to pouch"); rerender();
+      pouchUiState.noteComposerOpenId = "";
+      showToast("Saved to pouch");
+      rerender();
     }));
+
     page.querySelectorAll("[data-pouch-upload]").forEach((inp) => inp.addEventListener("change", async (e) => {
       const files = Array.from(e.target.files || []);
-      if (files.length) { await addPouchFiles(inp.dataset.pouchUpload, files); showToast(`Stored ${files.length} file(s)`); rerender(); }
+      if (files.length) {
+        await addPouchFiles(inp.dataset.pouchUpload, files);
+        showToast(`Stored ${files.length} file(s)`);
+        rerender();
+      }
     }));
-    page.querySelectorAll("[data-copy-note]").forEach((b) => b.addEventListener("click", async () => { await navigator.clipboard?.writeText(b.dataset.copyNote); showToast("Copied"); }));
+
+    page.querySelectorAll("[data-copy-note]").forEach((b) => b.addEventListener("click", async () => {
+      await navigator.clipboard?.writeText(b.dataset.copyNote);
+      showToast("Copied");
+    }));
+
     page.querySelectorAll("[data-dl-pouch-file]").forEach((b) => b.addEventListener("click", async () => {
       const rec = await getPouchFileRecord(b.dataset.dlPouchFile);
       if (!rec?.blob) return showToast("Unavailable", "error");
       const url = URL.createObjectURL(rec.blob), a = Object.assign(document.createElement("a"), { href: url, download: rec.name || "pouch-file" });
-      a.click(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     }));
+
     page.querySelectorAll("[data-cloud-pouch-file]").forEach((b) => b.addEventListener("click", async () => {
       const [pouchId, itemId] = b.dataset.cloudPouchFile.split("::"), sb = await session();
       if (!sb) return showToast("Sign in to Supabase in Admin Dashboard first", "info");
       const rec = await getPouchFileRecord(itemId);
       if (!rec?.blob) return;
-      try { b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; setPouchFileCloudUrl(pouchId, itemId, await uploadPouchFileToCloud(rec.blob)); showToast("Synced to Cloud"); rerender(); }
-      catch (err) { showToast("Upload failed: " + err.message, "error"); }
+      try {
+        b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        setPouchFileCloudUrl(pouchId, itemId, await uploadPouchFileToCloud(rec.blob));
+        showToast("Synced to Cloud");
+        rerender();
+      } catch (err) {
+        showToast("Upload failed: " + err.message, "error");
+      }
     }));
+
     page.querySelectorAll("[data-del-pouch-item]").forEach((b) => b.addEventListener("click", async () => {
       const [pid, iid] = b.dataset.delPouchItem.split("::");
-      await deletePouchItem(pid, iid); showToast("Removed"); rerender();
+      await deletePouchItem(pid, iid);
+      showToast("Removed");
+      rerender();
     }));
   },
 };
@@ -3457,6 +3944,7 @@ const exploreSavedRoute = {
 import { audioStudioRoute } from "./studios/audio/audio-studio-ui.js?v=20261219-device-notifications";
 import { devShawnChatRoute } from "./shawn-assistant.js";
 import { flowShowcaseRoute } from "./flow-showcase.js";
+import { treeLinkRoute } from "./tree-link.js";
 
 export function registerBuiltInRoutes(registerRoute) {
   registerRoute("explore", exploreRoute);
@@ -3469,6 +3957,7 @@ export function registerBuiltInRoutes(registerRoute) {
   registerRoute("audio-studio", audioStudioRoute);
   registerRoute("dev", devRoute);
   registerRoute("dev/flow", flowShowcaseRoute);
+  registerRoute("dev/tree-link", treeLinkRoute);
   registerRoute("dev/shawn-chat", devShawnChatRoute);
   registerRoute("profile", profileRoute);
   registerRoute("profile/admin", adminDashboardRoute);

@@ -1,5 +1,6 @@
 // js/store.js — Local IndexedDB binary storage, Workspace Sessions, Saved Items, Pending Room Demo, & Physical Folder Exporter.
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
+import { formatTreeLinkPouchNote, normalizeTreeLink } from "./tree-link-data.js";
 
 const DB_NAME = "sp_flow_db", DB_VERSION = 4;
 const STORE_PROJECT_FILES = "project_files", STORE_POUCH_FILES = "pouch_files", STORE_WORKSPACE_SESSIONS = "workspace_sessions", STORE_PROJECT_AI_VECTORS = "project_ai_vectors", STORE_RESEARCH_ARCHIVES = "research_archives";
@@ -611,4 +612,31 @@ export async function deletePouchItem(pouchId, itemId) {
   writeJSON(KEY_POUCHES, pouches);
   window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
   return pouch;
+}
+
+export function saveLinkToPouch(link, targetPouchId = "") {
+  const normalized = normalizeTreeLink(link || {}, 0);
+  const pouches = getPouches();
+  let pouch = targetPouchId
+    ? pouches.find((p) => p.id === targetPouchId)
+    : pouches.find((p) => p.name.toLowerCase() === "tree links") || pouches[0] || null;
+
+  if (!pouch) {
+    pouch = createPouch({
+      name: "Tree Links",
+      color: "#22c55e",
+      description: "Saved free resources from Dev Tree Link",
+    });
+  }
+
+  const alreadyExists = (pouch.items || []).some(
+    (item) => item.kind === "note" && String(item.content || "").includes(normalized.url)
+  );
+  if (alreadyExists) {
+    return { status: "exists", pouch, link: normalized };
+  }
+
+  const note = formatTreeLinkPouchNote(normalized);
+  const updated = addPouchNote(pouch.id, note);
+  return { status: "added", pouch: updated || pouch, link: normalized };
 }

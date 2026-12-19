@@ -69,7 +69,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   const syncAuthSession = async (activeSession) => {
     if (!activeSession?.access_token) {
       setSupabaseAdminActive(false);
-      setAdminLocal(false);
       return;
     }
     const userMeta = activeSession?.user?.user_metadata || {};

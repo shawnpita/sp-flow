@@ -573,6 +573,7 @@ if (initialGate.route !== "home") {
     if (evt === "sp:saved-changed" && currentRoute !== "explore/saved") return;
     const tag = document.activeElement?.tagName;
     if (evt === "sp:data-changed" && currentRoute === "profile/admin-home") return;
+    if ((evt === "sp:data-changed" || evt === "sp:pouches-changed") && currentRoute === "dev/tree-link") return;
     if ((tag === "INPUT" || tag === "TEXTAREA") && currentRoute === "profile/pouch") return;
     rerenderCurrentPage();
   });
