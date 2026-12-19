@@ -1,5 +1,6 @@
 // js/store.js — Local IndexedDB binary storage, Workspace Sessions, Saved Items, Pending Room Demo, & Physical Folder Exporter.
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
+import { db, session } from "./db.js";
 import { formatTreeLinkPouchNote, normalizeTreeLink } from "./tree-link-data.js";
 
 const DB_NAME = "sp_flow_db", DB_VERSION = 4;
@@ -357,6 +358,95 @@ export function setActiveProjectId(projectId) {
   return pid;
 }
 export const getToolUsage = () => readJSON(KEY_USAGE, {});
+
+const CLOUD_SYNCED_AT_KEY = "sp_cloud_workspace_synced_at";
+let workspaceSyncPromise = null;
+
+function workspaceStateSnapshot() {
+  const profile = getProfile();
+  const safeAvatar = /^https:\/\//i.test(String(profile.avatarDataUrl || "")) ? profile.avatarDataUrl : "";
+  return {
+    version: 1,
+    profile: {
+      name: String(profile.name || "").slice(0, 60),
+      username: normalizeUsername(profile.username || ""),
+      bio: String(profile.bio || "").slice(0, 200),
+      avatarDataUrl: safeAvatar,
+    },
+    projects: getProjects(),
+    pouches: getPouches(),
+    saved: getSavedItems(),
+    usage: getToolUsage(),
+    activeProjectId: getActiveProjectId(),
+  };
+}
+
+/**
+ * Account-scoped, offline-first metadata sync. Binary objects remain in IndexedDB
+ * until explicitly backed up to the private Storage bucket.
+ */
+export async function syncWorkspaceStateToCloud() {
+  if (workspaceSyncPromise) return workspaceSyncPromise;
+  workspaceSyncPromise = (async () => {
+    const active = await session();
+    const userId = String(active?.user?.id || "");
+    if (!userId) return { synced: false, reason: "signed-out" };
+    const client = await db();
+    const now = new Date().toISOString();
+    const { error } = await client.from("user_workspace_state").upsert({
+      user_id: userId,
+      payload: workspaceStateSnapshot(),
+      updated_at: now,
+    }, { onConflict: "user_id" });
+    if (error) throw error;
+    try { localStorage.setItem(CLOUD_SYNCED_AT_KEY, now); } catch { /* optional cache marker */ }
+    window.dispatchEvent(new CustomEvent("sp:workspace-state-synced", { detail: { updatedAt: now } }));
+    return { synced: true, updatedAt: now };
+  })().finally(() => { workspaceSyncPromise = null; });
+  return workspaceSyncPromise;
+}
+
+export async function hydrateWorkspaceStateFromCloud() {
+  const active = await session();
+  const userId = String(active?.user?.id || "");
+  if (!userId) return { hydrated: false, reason: "signed-out" };
+  const client = await db();
+  const { data, error } = await client.from("user_workspace_state")
+    .select("payload,updated_at").eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  if (!data?.payload || typeof data.payload !== "object") return { hydrated: false, reason: "no-cloud-state" };
+
+  const payload = data.payload;
+  if (payload.version !== 1) return { hydrated: false, reason: "unsupported-version" };
+  if (Array.isArray(payload.projects)) writeJSON(KEY_PROJECTS, payload.projects);
+  if (Array.isArray(payload.pouches)) writeJSON(KEY_POUCHES, payload.pouches);
+  if (payload.saved && typeof payload.saved === "object") {
+    writeJSON(KEY_SAVED, {
+      tools: Array.isArray(payload.saved.tools) ? payload.saved.tools : [],
+      demos: Array.isArray(payload.saved.demos) ? payload.saved.demos : [],
+      categories: Array.isArray(payload.saved.categories) ? payload.saved.categories : [],
+      interests: Array.isArray(payload.saved.interests) ? payload.saved.interests : [],
+    });
+  }
+  if (payload.usage && typeof payload.usage === "object") writeJSON(KEY_USAGE, payload.usage);
+  if (payload.profile && typeof payload.profile === "object") {
+    const local = getProfile();
+    updateProfile({
+      name: typeof payload.profile.name === "string" ? payload.profile.name : local.name,
+      username: typeof payload.profile.username === "string" ? payload.profile.username : local.username,
+      bio: typeof payload.profile.bio === "string" ? payload.profile.bio : local.bio,
+      avatarDataUrl: /^https:\/\//i.test(String(payload.profile.avatarDataUrl || ""))
+        ? payload.profile.avatarDataUrl : local.avatarDataUrl,
+      isAdminLocal: local.isAdminLocal,
+    });
+  }
+  if (typeof payload.activeProjectId === "string") setActiveProjectId(payload.activeProjectId);
+  try { localStorage.setItem(CLOUD_SYNCED_AT_KEY, data.updated_at || new Date().toISOString()); } catch { /* optional */ }
+  window.dispatchEvent(new CustomEvent("sp:projects-changed"));
+  window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
+  window.dispatchEvent(new CustomEvent("sp:saved-changed"));
+  return { hydrated: true, updatedAt: data.updated_at || null };
+}
 
 export async function loadWorkspaceSession(projectId) {
   const pid = String(projectId || "").trim();
