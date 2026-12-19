@@ -600,6 +600,7 @@ function setupOmniSearch() {
     interests.forEach((item) => getToolsForInterest(item, appData.tools).forEach((t) => { if (!toolMap.has(t.id)) toolMap.set(t.id, t); }));
     const tools = Array.from(toolMap.values());
     const cats = appData.categories.filter((c) => c.label.toLowerCase().includes(q) || (c.code || "").toLowerCase().includes(q) || (c.aliases || []).some((a) => a.toLowerCase().includes(q)));
+    const treeLinks = filterTreeLinks(normalizeTreeLinks(appData.treeLinks || []), { query: q }).slice(0, 5);
     const projs = [];
     getProjects().forEach((p) => {
       const userFiles = getUserProjectFiles(p.files);
@@ -611,7 +612,7 @@ function setupOmniSearch() {
     if (interests.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Interests</div>${interests.slice(0, 4).map((item) => `<button type="button" class="hmpg-sr-item" data-sr="interest::${esc(item.id)}"><span class="hmpg-sr-ico" style="color:${esc(item.accent || "#2563eb")};background:${esc(item.glow || "rgba(59,130,246,0.16)")}">${renderFontAwesomeIconHTML(item.icon)}</span><span class="hmpg-sr-main"><b>${esc(item.label)}</b><small>${esc(item.tagline || item.badge || "Explore interest")}</small></span><span class="hmpg-sr-tag">Explore</span></button>`).join("")}</div>`);
     if (tools.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Tools</div>${tools.slice(0, 6).map((t) => `<button type="button" class="hmpg-sr-item" data-sr="tool::${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" loading="lazy" decoding="async" /><span class="hmpg-sr-main"><b>${esc(t.name)}</b><small>${esc((t.categories || []).join(" • "))}</small></span><span class="hmpg-sr-tag">Launch</span></button>`).join("")}</div>`);
     if (projs.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Projects &amp; Files</div>${projs.slice(0, 5).map(({ p, files, count }) => `<button type="button" class="hmpg-sr-item" data-sr="project::${esc(p.id)}"><span class="hmpg-sr-ico"><i class="fa-solid fa-folder-open"></i></span><span class="hmpg-sr-main"><b>${esc(p.name)}</b><small>${esc(files.length ? `File: ${files.map((f) => f.name).slice(0, 2).join(", ")}` : `${count} file(s)`)}</small></span><span class="hmpg-sr-tag">Room</span></button>`).join("")}</div>`);
-    if (cats.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Categories</div>${cats.slice(0, 4).map((c) => `<button type="button" class="hmpg-sr-item" data-sr="cat::${esc(c.id)}"><img src="${esc(c.src)}" alt="" class="is-round" onerror="this.style.display='none'" loading="lazy" decoding="async" /><span class="hmpg-sr-main"><b>${esc(c.label)}</b><small>Filter tools (${esc(c.code)})</small></span><span class="hmpg-sr-tag">Filter</span></button>`).join("")}</div>`);
+    if (cats.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Categories</div>${cats.slice(0, 4).map((c) => `<button type="button" class="hmpg-sr-item" data-sr="cat::${esc(c.id)}"><img src="${esc(c.src)}" alt="" class="is-round" onerror="this.style.display='none'" loading="lazy" decoding="async" /><span class="hmpg-sr-main"><b>${esc(c.label)}</b><small>Filter tools (${esc(c.code)})</small></span><span class="hmpg-sr-tag">Filter</span></button>`).join("")}</div>`);\n    if (treeLinks.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Tree Link Resources</div>${treeLinks.map((link) => `<button type="button" class="hmpg-sr-item" data-sr="tree::${esc(link.id)}"><span class="hmpg-sr-ico"><i class="${esc(link.icon)}"></i></span><span class="hmpg-sr-main"><b>${esc(link.title)}</b><small>${esc(link.categoryLabel)} · ${esc(link.subcategory)} · ${esc(link.domain)}</small></span><span class="hmpg-sr-tag">Open</span></button>`).join("")}</div>`);
     panel.innerHTML = parts.length ? parts.join("") : `<div class="hmpg-sr-empty"><i class="fa-solid fa-magnifying-glass"></i> No matches for “${esc(raw)}”</div>`;
     panel.classList.add("is-open"); activeIdx = -1;
     panel.querySelectorAll("[data-sr]").forEach((btn) => btn.addEventListener("click", () => {
@@ -621,6 +622,10 @@ function setupOmniSearch() {
         window.spRouter?.navigate("tool", { id }, { triggerEl: btn });
       }
       else if (type === "project") window.spRouter?.navigate("room/workspace", { project: id }, { triggerEl: btn });
+      else if (type === "tree") {
+        const item = normalizeTreeLinks(appData.treeLinks || []).find((entry) => entry.id === id);
+        if (item) window.spRouter?.navigate("dev/tree-link", { q: item.title, link: item.id }, { triggerEl: btn });
+      }
       else { if (window.spRouter?.getRoute?.()?.name !== "home") window.spRouter?.navigate("home"); activeCategoryId = id; loadCategories(appData.categories); loadToolsDeck(appData.tools); setTimeout(() => document.getElementById("tools-section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }
     }));
   };
