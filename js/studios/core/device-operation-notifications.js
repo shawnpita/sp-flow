@@ -86,7 +86,6 @@ export async function notifyDeviceOperation({
 } = {}) {
   if (!areDeviceOperationAlertsEnabled()) return false;
 
-  const base = new URL("./", import.meta.url);
   const icon = new URL("../../../images/icon.jpeg", import.meta.url).href;
   const options = {
     body: String(body).slice(0, 240),
