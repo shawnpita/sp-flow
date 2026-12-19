@@ -2,7 +2,7 @@
 // Continue/First-Project CTA, Omni-Search, & Profile Avatar Sync.
 import { defaultData, normalizeAppData, toolMatchesCategory, getToolsForInterest, interestMatchesQuery, renderFontAwesomeIconHTML, resolveAsset, DEFAULT_FALLBACK_IMAGE } from "./data.js";
 import { db, loadData, readCache, session, signIn, onAuthStateChange } from "./db.js";
-import { getProfile, updateProfile, normalizeUsername, getProjects, getLastProject, getUserProjectFiles, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
+import { getProfile, updateProfile, normalizeUsername, getProjects, getLastProject, getUserProjectFiles, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount, hydrateWorkspaceStateFromCloud, syncWorkspaceStateToCloud } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
 import { initShawnAssistant } from "./shawn-assistant.js";
 import { normalizeThemePreference, resolveThemeIsDark } from "./theme.js";
@@ -71,6 +71,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       setSupabaseAdminActive(false);
       return;
     }
+    try {
+      const cloudState = await hydrateWorkspaceStateFromCloud();
+      if (!cloudState.hydrated) await syncWorkspaceStateToCloud();
+    } catch (cloudError) {
+      console.warn("[SP-Flow] Account workspace sync is temporarily unavailable:", cloudError?.message || cloudError);
+    }
+
     const userMeta = activeSession?.user?.user_metadata || {};
     const current = getProfile();
     const profilePatch = {};
@@ -129,7 +136,23 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 window.addEventListener("sp:data-changed", (e) => applyAppData(e.detail || readCache() || defaultData));
 window.addEventListener("sp:projects-changed", () => renderProjectCtaSection());
-window.addEventListener("sp:profile-changed", () => syncProfileEverywhere());
+window.addEventListener("sp:profile-changed", () => {
+  syncProfileEverywhere();
+  scheduleWorkspaceCloudSync();
+});
+window.addEventListener("sp:projects-changed", scheduleWorkspaceCloudSync);
+window.addEventListener("sp:pouches-changed", scheduleWorkspaceCloudSync);
+window.addEventListener("sp:saved-changed", scheduleWorkspaceCloudSync);
+
+let workspaceSyncTimer = 0;
+function scheduleWorkspaceCloudSync() {
+  window.clearTimeout(workspaceSyncTimer);
+  workspaceSyncTimer = window.setTimeout(() => {
+    syncWorkspaceStateToCloud().catch((error) => {
+      console.warn("[SP-Flow] Workspace cloud sync failed:", error?.message || error);
+    });
+  }, 900);
+}
 
 function applyAppData(data) {
   appData = normalizeAppData(data || readCache() || defaultData);
