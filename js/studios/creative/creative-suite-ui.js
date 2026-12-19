@@ -268,6 +268,7 @@ export function mountCreativeSuite(host, options = {}) {
   panelScrim.className = "cs-panel-scrim hidden";
   const floatingPanel = document.createElement("section");
   floatingPanel.className = "cs-floating-panel hidden";
+  floatingPanel.dataset.csFloatingPanel = "";
   floatingPanel.innerHTML = '<header class="cs-floating-head"><strong data-cs-floating-title>Studio controls</strong><button type="button" class="cs-action cs-icon-action" data-cs-panel-close aria-label="Close tools panel"><i class="fa-solid fa-xmark"></i></button></header><div class="cs-floating-body" data-cs-floating-body></div>';
   editorRoot.append(panelScrim,floatingPanel);
   const panelTitles = {resources:"Studio Resource Files & AI Models",ai:"AI tools & object removal",grade:"Color adjustments",skin:"Skin tone · light-aware colour blend",brush:"Brush studio · paint and mask",sticker:"Sticker transform",text:"Text & typography",layers:"Layers",export:"Export settings"};
@@ -633,6 +634,18 @@ export function mountCreativeSuite(host, options = {}) {
       overlayContext.lineWidth = Math.max(1, imageWidth / 1400);
       overlayContext.strokeStyle = cropMode ? "#7dd3fc" : "#c4b5fd";
       overlayContext.strokeRect(selection.x + .5, selection.y + .5, selection.width, selection.height);
+      overlayContext.restore();
+    }
+    if (cropMode && selection.width > 12 && selection.height > 12) {
+      overlayContext.save();
+      overlayContext.setLineDash([]);
+      overlayContext.strokeStyle = "rgba(255,255,255,.62)";
+      overlayContext.lineWidth = Math.max(1,imageWidth/2200);
+      for(let i=1;i<=2;i++){
+        const gx=selection.x+selection.width*i/3, gy=selection.y+selection.height*i/3;
+        overlayContext.beginPath();overlayContext.moveTo(gx,selection.y);overlayContext.lineTo(gx,selection.y+selection.height);overlayContext.stroke();
+        overlayContext.beginPath();overlayContext.moveTo(selection.x,gy);overlayContext.lineTo(selection.x+selection.width,gy);overlayContext.stroke();
+      }
       overlayContext.restore();
     }
     if (gridEnabled) {
