@@ -6,6 +6,7 @@ import { getProfile, updateProfile, normalizeUsername, getProjects, getLastProje
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
 import { initShawnAssistant } from "./shawn-assistant.js";
 import { normalizeThemePreference, resolveThemeIsDark } from "./theme.js";
+import { normalizeTreeLinks, filterTreeLinks } from "./tree-link-data.js";
 
 const cachedAppData = readCache();
 let appData = cachedAppData || normalizeAppData(defaultData);
