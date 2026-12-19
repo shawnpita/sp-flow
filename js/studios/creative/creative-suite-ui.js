@@ -1289,17 +1289,24 @@ export function mountCreativeSuite(host, options = {}) {
     return new Promise((resolve, reject) => {
       if (!imageWidth) return reject(new Error("Open an image first."));
       render();
+      const setting = String(q("[data-cs-export-size]").value || "100");
+      let scale = setting === "2048" ? Math.min(1, 2048 / Math.max(imageWidth, imageHeight)) : clamp(Number(setting) / 100, .1, 1);
+      const outputWidth = Math.max(1, Math.round(imageWidth * scale));
+      const outputHeight = Math.max(1, Math.round(imageHeight * scale));
+      const out = document.createElement("canvas");
+      out.width = outputWidth;
+      out.height = outputHeight;
+      const context = out.getContext("2d", { alpha: type !== "image/jpeg" });
+      if (!context) return reject(new Error("Could not allocate the export canvas."));
       if (type === "image/jpeg") {
-        const out = document.createElement("canvas");
-        out.width = imageWidth; out.height = imageHeight;
-        const context = out.getContext("2d");
         context.fillStyle = "#ffffff";
-        context.fillRect(0, 0, imageWidth, imageHeight);
-        context.drawImage(displayCanvas, 0, 0);
-        out.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not encode JPEG.")), type, .94);
-      } else {
-        displayCanvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not encode this image format.")), type, .94);
+        context.fillRect(0, 0, outputWidth, outputHeight);
       }
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(displayCanvas, 0, 0, outputWidth, outputHeight);
+      const quality = clamp(Number(q("[data-cs-quality]").value) / 100, .5, 1);
+      out.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not encode " + type + ".")), type, quality);
     });
   }
 
@@ -1453,6 +1460,38 @@ export function mountCreativeSuite(host, options = {}) {
   }
 
   q("[data-cs-open-empty]").addEventListener("click", () => fileInput.click());
+  const syncFullscreenControl = () => {
+    const button = q("[data-cs-fullscreen]");
+    const active = editorRoot.classList.contains("is-fullscreen");
+    button.innerHTML = active ? '<i class="fa-solid fa-compress"></i>' : '<i class="fa-solid fa-expand"></i>';
+    button.title = active ? "Exit full screen" : "Enter full screen";
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  };
+  q("[data-cs-fullscreen]").addEventListener("click", () => {
+    editorRoot.classList.toggle("is-fullscreen");
+    syncFullscreenControl();
+    requestAnimationFrame(() => fitCanvas());
+  });
+  const updateExportControls = () => {
+    const format = q("[data-cs-format]").value;
+    const quality = q("[data-cs-quality]");
+    const isPng = format === "image/png";
+    quality.disabled = isPng;
+    q("[data-cs-quality-value]").textContent = isPng ? "Lossless" : quality.value + "%";
+    q("[data-cs-export-note]").textContent = isPng
+      ? "PNG is lossless and preserves transparency; the quality control is not used."
+      : format === "image/jpeg"
+        ? "JPEG uses the selected quality and flattens transparency onto white."
+        : "WebP uses the selected quality and preserves transparent pixels.";
+  };
+  q("[data-cs-format]").addEventListener("change", updateExportControls);
+  q("[data-cs-quality]").addEventListener("input", (event) => {
+    q("[data-cs-quality-value]").textContent = event.target.value + "%";
+  });
+  q("[data-cs-download]").addEventListener("click", () => saveOutput(true));
+  q("[data-cs-download-panel]").addEventListener("click", () => saveOutput(true));
+  q("[data-cs-save-panel]").addEventListener("click", () => saveOutput(false));
+  updateExportControls();
   const stickerFileInput = q("[data-cs-sticker-file]");
   const replacementFileInput = q("[data-cs-replacement-file]");
   q("[data-cs-add-sticker]").addEventListener("click", () => stickerFileInput.click());
@@ -1739,6 +1778,12 @@ export function mountCreativeSuite(host, options = {}) {
 
   const onKeyDown = (event) => {
     if (!host.isConnected || destroyed) return;
+    if (event.key === "Escape" && editorRoot.classList.contains("is-fullscreen")) {
+      editorRoot.classList.remove("is-fullscreen");
+      syncFullscreenControl();
+      requestAnimationFrame(() => fitCanvas());
+      return;
+    }
     const target = event.target;
     const typing = target && /INPUT|TEXTAREA|SELECT/.test(target.tagName);
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
@@ -1767,6 +1812,7 @@ export function mountCreativeSuite(host, options = {}) {
     flush: async () => persistLightState(),
     destroy() {
       destroyed = true;
+      editorRoot.classList.remove("is-fullscreen");
       window.removeEventListener("keydown", onKeyDown);
       if (worker) worker.terminate();
       cvPending.forEach((pending) => pending.reject(new Error("Creative Suite closed.")));
