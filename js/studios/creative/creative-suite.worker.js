@@ -393,6 +393,15 @@ self.onmessage = async (event) => {
     self.postMessage({ type: "pong", id: message.id });
     return;
   }
+  if (message.type === "preload-lama") {
+    try {
+      const session = await loadLamaSession();
+      self.postMessage({ id: message.id, preloaded: true, provider: session.provider });
+    } catch (error) {
+      self.postMessage({ id: message.id, error: error?.message || "Could not preload the AI fill model." });
+    }
+    return;
+  }
   try {
     const result = await runInpaint(message);
     self.postMessage({ id: message.id, image: result.image, engine: result.engine, warning: result.warning || "" }, [result.image]);
