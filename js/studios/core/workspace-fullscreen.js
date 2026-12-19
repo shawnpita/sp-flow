@@ -11,10 +11,19 @@ export function createWorkspaceFullscreen(root, { className = "is-fullscreen", o
   let portalActive = false;
   let placeholder = null;
   let disposed = false;
+  const focusStyleId = "sp-flow-workspace-focus-style";
+  if (!document.getElementById(focusStyleId)) {
+    const focusStyle = document.createElement("style");
+    focusStyle.id = focusStyleId;
+    focusStyle.textContent = "html.sp-flow-workspace-focused body > *:not(.is-fullscreen),html.sp-flow-workspace-focused body > *:not(.is-fullscreen) *{animation-play-state:paused!important;scroll-behavior:auto!important}html.sp-flow-workspace-focused body > *:not(.is-fullscreen){contain:paint}";
+    document.head.appendChild(focusStyle);
+  }
 
   const notify = (next) => {
     active = Boolean(next);
     root.classList.toggle(className, active);
+    root.dataset.spFlowFocused = active ? "true" : "false";
+    document.documentElement.classList.toggle("sp-flow-workspace-focused", active);
     if (typeof onChange === "function") onChange(active);
   };
 
