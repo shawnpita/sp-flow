@@ -68,8 +68,10 @@ function renderHistory(container, rows, admin = false) {
       '<div class="sp-push-notice-content"><div class="sp-push-notice-top"><span class="sp-push-kind">' + esc(type.label) +
       '</span>' + (unread ? '<span class="sp-push-unread-dot" aria-label="Unread"></span>' : "") + '</div>' +
       '<h3>' + esc(row.title || "SP-Flow update") + '</h3><p>' + esc(row.body || "") + '</p><small class="sp-push-history-meta">' + esc(meta) + '</small>' +
-      (admin ? "" : '<button type="button" class="sp-push-open-link" data-open-notification="' + esc(row.id) +
-        '" data-notification-url="' + esc(normalizeNotificationUrl(row.url)) + '">Open update <i class="fa-solid fa-arrow-right"></i></button>') +
+      (admin
+        ? '<button type="button" class="pg-ghost-danger sp-push-delete" data-delete-notification="' + esc(row.id) + '" aria-label="Delete published notification"><i class="fa-regular fa-trash-can"></i> Delete broadcast</button>'
+        : '<button type="button" class="sp-push-open-link" data-open-notification="' + esc(row.id) +
+          '" data-notification-url="' + esc(normalizeNotificationUrl(row.url)) + '">Open update <i class="fa-solid fa-arrow-right"></i></button>') +
       '</div></article>';
   }).join("");
 }
@@ -278,6 +280,21 @@ export const adminNotificationsRoute = {
       try { const result = await api("history"); renderHistory(history, result.notifications || [], true); }
       catch (error) { history.innerHTML = '<div class="sp-push-empty"><b>History is unavailable</b><span>' + esc(error.message) + "</span></div>"; }
     };
+    history?.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-delete-notification]");
+      if (!button) return;
+      const id = String(button.dataset.deleteNotification || "");
+      if (!id || !window.confirm("Delete this published notification from the SP-Flow broadcast history? This cannot retract a notification already delivered to a device.")) return;
+      button.disabled = true;
+      try {
+        await api("delete", { id });
+        status(message, "Notification removed from broadcast history.", "success");
+        await refreshHistory();
+      } catch (error) {
+        button.disabled = false;
+        status(message, "Could not delete notification: " + (error?.message || "Please try again."), "error");
+      }
+    });
     session().then((current) => {
       authenticated = Boolean(current?.user?.email);
       authLabel.textContent = authenticated
