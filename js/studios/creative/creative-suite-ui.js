@@ -1,7 +1,7 @@
 import { addFilesToProject, getProjectFileRecord } from "../../store.js";
 import { createWorkspaceFullscreen } from "../core/workspace-fullscreen.js";
 import { bindDeviceOperationAlertButton, notifyDeviceOperation } from "../core/device-operation-notifications.js";
-import { createCreativeGradeRenderer, FILM_GRADE_PRESETS, SKIN_TONE_SWATCHES, downloadCreativeStudioResources } from "./creative-studio-resources.js?v=20261219-pro-grading";
+import { createCreativeGradeRenderer, FILM_GRADE_PRESETS, SKIN_TONE_SWATCHES, downloadCreativeStudioResources } from "./creative-studio-resources.js?v=20261219-resolve-wheels-v2";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
 const esc = (value = "") => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
