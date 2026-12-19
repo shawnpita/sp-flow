@@ -2455,6 +2455,46 @@ export function mountCreativeSuite(host, options = {}) {
   }
 
 
+  const pointerDistance = () => {
+    const points=[...activeTouchPointers.values()];
+    return points.length<2?0:Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y);
+  };
+  const pointerCenter = () => {
+    const points=[...activeTouchPointers.values()];
+    return points.length<2?null:{x:(points[0].x+points[1].x)/2,y:(points[0].y+points[1].y)/2};
+  };
+  overlayCanvas.addEventListener("pointerdown",(event)=>{
+    if(event.pointerType!=="touch")return;
+    activeTouchPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    if(activeTouchPointers.size>=2){
+      event.preventDefault();event.stopImmediatePropagation();
+      try{overlayCanvas.setPointerCapture(event.pointerId);}catch{}
+      isPinching=true;suppressTouchUntilClear=true;
+      drawing=false;drawStart=null;movingLayer=null;moveStartOffsets=null;
+      canvasHost.classList.remove("is-dragging","is-hover-layer");
+      pinchStartDistance=Math.max(1,pointerDistance());pinchStartZoom=viewportZoom;
+    }
+  },true);
+  overlayCanvas.addEventListener("pointermove",(event)=>{
+    if(event.pointerType!=="touch"||!activeTouchPointers.has(event.pointerId))return;
+    activeTouchPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    if(activeTouchPointers.size>=2&&isPinching){
+      event.preventDefault();event.stopImmediatePropagation();
+      const distance=Math.max(1,pointerDistance());
+      setViewportZoom(pinchStartZoom*distance/pinchStartDistance,pointerCenter());
+    }else if(suppressTouchUntilClear){event.preventDefault();event.stopImmediatePropagation();}
+  },true);
+  const finishTouchPointer=(event)=>{
+    if(!activeTouchPointers.has(event.pointerId))return;
+    const wasPinching=suppressTouchUntilClear;
+    activeTouchPointers.delete(event.pointerId);
+    if(activeTouchPointers.size<2)isPinching=false;
+    if(activeTouchPointers.size===0)suppressTouchUntilClear=false;
+    if(wasPinching){event.preventDefault();event.stopImmediatePropagation();}
+  };
+  overlayCanvas.addEventListener("pointerup",finishTouchPointer,true);
+  overlayCanvas.addEventListener("pointercancel",finishTouchPointer,true);
+
   overlayCanvas.addEventListener("pointerdown", (event) => {
     if (!imageWidth || isBusy) return;
     const point = pointFromEvent(event);
@@ -2503,6 +2543,7 @@ export function mountCreativeSuite(host, options = {}) {
     }
   });
   overlayCanvas.addEventListener("pointermove", (event) => {
+    if(isPinching||suppressTouchUntilClear)return;
     if (!imageWidth) return;
     const point = pointFromEvent(event);
     if (!drawing) {
