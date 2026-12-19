@@ -382,7 +382,7 @@ test("Creative Suite grading dock follows Resolve primary-wheel layout and colla
     "cs-wheel-hub",
     "data-cs-grade-reset-all",
     "data-cs-grade-collapse",
-    "data-cs-grade-restore",
+    "csGradeRestore",
     "Show colour wheels",
     "data-cs-adjust=\"temperature\"",
     "data-cs-adjust=\"tint\"",
@@ -402,7 +402,7 @@ test("Creative Suite right inspector contains a working AI panel, Quick Tools, a
   for (const phrase of [
     "cs-inspector-workspace",
     "openStudioPanel(\"ai\")",
-    "openStudioPanel(\"scopes\")",
+    "if(key===\"scopes\") renderScopes()",
     "data-cs-open-panel=\"quick\"",
     "data-cs-open-panel=\"scopes\"",
     "data-cs-quick-tool=\"brush\"",
