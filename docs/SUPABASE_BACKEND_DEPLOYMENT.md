@@ -41,8 +41,9 @@ These migrations are already applied to the linked production project:
 - `20261217214428_server_security_performance_hardening.sql`: preserves public read access to `site_data`, splits its admin write rule into INSERT/UPDATE/DELETE policies, changes the announcement RPC to SECURITY INVOKER, and adds an admin-only INSERT policy.
 - `20261217214831_rls_jwt_initplan_fixes.sql`: wraps the complete `auth.jwt()` value in scalar subqueries so Postgres can evaluate JWT claims once per statement rather than per row.
 - `20261219222659_account_cloud_sync_private_storage_and_shared_rate_limits.sql`: records the existing `site_data` table and public artwork bucket policies, creates the private `sp-user-files` bucket with per-user folder policies, adds the RLS-protected `user_workspace_state` table, and creates the shared per-user `consume_sp_rate_limit` RPC.
+- `20261220000100_lockdown_shared_rate_limits.sql`: moves rate counters into the non-exposed `private` schema, removes direct client table access, and restricts the SECURITY DEFINER RPC to authenticated callers with an explicit user check and an empty search path.
 
-The 19 December migration is already applied to the linked production project. The GitHub workflow intentionally does not apply SQL migrations automatically; do not re-run it just to deploy Edge Functions. Review the migration history before applying future schema changes.
+Both account-sync/storage and rate-limit migrations are applied to the linked production project. The GitHub workflow intentionally does not apply SQL migrations automatically; do not re-run them just to deploy Edge Functions. Review the migration history before applying future schema changes.
 
 ### Account-owned storage and sync
 
@@ -55,7 +56,7 @@ The 19 December migration is already applied to the linked production project. T
 
 ### Shared AI rate limits
 
-Both `sp-assistant` and `sp-flow-agent` call `public.consume_sp_rate_limit` using the authenticated user's JWT. Their default policy is 30 requests per user per 60-second window per function. The Edge Functions keep a short-lived in-memory fallback only when the database RPC is unavailable. The database counter is shared across Edge Function instances during normal operation.
+Both `sp-assistant` and `sp-flow-agent` call `public.consume_sp_rate_limit` using the authenticated user's JWT. Their default policy is 30 requests per user per 60-second window per function. The counter table lives in the non-exposed `private` schema, has no client grants, and is updated only through the authenticated RPC. The Edge Functions keep a short-lived in-memory fallback only when the database RPC is unavailable. The database counter is shared across Edge Function instances during normal operation.
 
 ### Google OAuth configuration
 
