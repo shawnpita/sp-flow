@@ -270,22 +270,65 @@ function fallbackFill(image, mask, width, height, radius) {
 }
 
 async function runOpenCV(message, image, mask, width, height) {
-  const cv = await loadOpenCV();
-  const rgbaImage = new ImageData(image, width, height);
-  const srcRgba = cv.matFromImageData(rgbaImage);
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      if (mask[row + x] <= 8) continue;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  if (maxX < minX || maxY < minY) throw new Error("The selection mask is empty.");
+  // OpenCV only needs local context around the hole. Restricting it to the padded mask
+  // avoids converting and processing an entire 8–16 MP photo for a small object.
+  const pad = Math.max(24, Math.ceil((Number(message.radius) || 4) * 6));
+  const x0 = Math.max(0, minX - pad);
+  const y0 = Math.max(0, minY - pad);
+  const x1 = Math.min(width, maxX + pad + 1);
+  const y1 = Math.min(height, maxY + pad + 1);
+  const roiWidth = Math.max(1, x1 - x0);
+  const roiHeight = Math.max(1, y1 - y0);
+  const roiImage = new Uint8ClampedArray(roiWidth * roiHeight * 4);
+  const roiMask = new Uint8Array(roiWidth * roiHeight);
+  for (let y = 0; y < roiHeight; y++) {
+    const sourceStart = ((y0 + y) * width + x0) * 4;
+    const targetStart = y * roiWidth * 4;
+    roiImage.set(image.subarray(sourceStart, sourceStart + roiWidth * 4), targetStart);
+    roiMask.set(mask.subarray((y0 + y) * width + x0, (y0 + y) * width + x1), y * roiWidth);
+  }
+
+  const srcRgba = cv.matFromImageData(new ImageData(roiImage, roiWidth, roiHeight));
   const srcRgb = new cv.Mat();
-  const maskMat = new cv.Mat(height, width, cv.CV_8UC1);
+  const maskMat = new cv.Mat(roiHeight, roiWidth, cv.CV_8UC1);
   const dstRgb = new cv.Mat();
   const dstRgba = new cv.Mat();
   try {
-    maskMat.data.set(mask);
+    maskMat.data.set(roiMask);
     cv.cvtColor(srcRgba, srcRgb, cv.COLOR_RGBA2RGB);
     const method = message.method === "ns" ? cv.INPAINT_NS : cv.INPAINT_TELEA;
     cv.inpaint(srcRgb, maskMat, dstRgb, Math.max(2, Math.min(12, Number(message.radius) || 4)), method);
     cv.cvtColor(dstRgb, dstRgba, cv.COLOR_RGB2RGBA);
-    const result = new Uint8ClampedArray(dstRgba.data);
-    for (let i = 0; i < width * height; i++) result[i * 4 + 3] = image[i * 4 + 3];
-    return { image: result.buffer, engine: "OpenCV.js · " + (message.method === "ns" ? "Navier–Stokes" : "Telea"), warning: "" };
+    const output = new Uint8ClampedArray(image);
+    for (let y = 0; y < roiHeight; y++) {
+      for (let x = 0; x < roiWidth; x++) {
+        const local = y * roiWidth + x;
+        if (roiMask[local] <= 8) continue;
+        const sourcePixel = ((y0 + y) * width + x0 + x) * 4;
+        const localPixel = local * 4;
+        output[sourcePixel] = dstRgba.data[localPixel];
+        output[sourcePixel + 1] = dstRgba.data[localPixel + 1];
+        output[sourcePixel + 2] = dstRgba.data[localPixel + 2];
+        output[sourcePixel + 3] = image[sourcePixel + 3];
+      }
+    }
+    return {
+      image: output.buffer,
+      engine: "OpenCV.js ROI · " + (message.method === "ns" ? "Navier–Stokes" : "Telea"),
+      warning: ""
+    };
   } finally {
     srcRgba.delete();
     srcRgb.delete();
