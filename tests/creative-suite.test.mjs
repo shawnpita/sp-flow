@@ -11,7 +11,7 @@ const pagesUrl = new URL("../js/pages.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
-  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-resolve-wheels-v2"'));
+  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-resource-install-v1"'));
   assert.ok(stack.includes('toolId === "creative-suite"'));
   assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
@@ -84,16 +84,16 @@ test("Creative Suite HD cutout uses a published BiRefNet Lite processor/model wi
   assert.doesNotMatch(editor, /shozebDev\/birefnet-lite-512-onnx/);
 });
 
-test("Creative Suite exposes explicit downloads for every optional AI resource", async () => {
+test("Creative Suite has exactly two resource install controls: AI Models and Tool Resources", async () => {
   const editor = await readFile(editorUrl, "utf8");
-  for (const feature of [
-    "data-cs-download-modnet",
-    "data-cs-download-selection",
-    "data-cs-download-cutout",
-    "data-cs-download-lama",
-    "preloadLamaModel",
-    "preload-lama"
-  ]) assert.ok(editor.includes(feature) || (feature === "preload-lama" && (await readFile(workerUrl, "utf8")).includes(feature)), "Expected optional model downloader: " + feature);
+  const worker = await readFile(workerUrl, "utf8");
+  assert.match(editor, /data-cs-download-models/);
+  assert.match(editor, /data-cs-install-tool-resources/);
+  assert.match(editor, /createCreativeStudioResourceFiles/);
+  assert.match(editor, /addFilesToProject\(projectId, pendingFiles/);
+  assert.match(editor, /preloadLamaModel/);
+  assert.match(worker, /preload-lama/);
+  assert.doesNotMatch(editor, /data-cs-download-(?:all|modnet|selection|cutout|lama|studio-files)/);
 });
 
 test("Creative Suite delegates object removal to OpenCV inpainting with two supported methods", async () => {
@@ -106,12 +106,12 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v48/);
+  assert.match(sw, /sp-flow-v49/);
   assert.ok(sw.includes("js/studios/creative/creative-studio-resources.js"));
-  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resolve-wheels-v2"));
-  assert.ok(sw.includes("creative-studio-resources.js?v=20261219-resolve-wheels-v2"));
-  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resolve-wheels-v2"));
-  assert.ok(sw.includes("workspace-tool-stack.js?v=20261219-resolve-wheels-v2"));
+  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resource-install-v1"));
+  assert.ok(sw.includes("creative-studio-resources.js?v=20261219-resource-install-v1"));
+  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resource-install-v1"));
+  assert.ok(sw.includes("workspace-tool-stack.js?v=20261219-resource-install-v1"));
   assert.ok(sw.includes("js/studios/core/device-operation-notifications.js"));
   assert.ok(sw.includes("js/studios/core/workspace-fullscreen.js"));
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
@@ -177,7 +177,7 @@ test("Creative Suite route accepts name/registry aliases and forces a fresh room
   const pages = await readFile(pagesUrl, "utf8");
   assert.match(stack, /toolName\s*===\s*["']creative suite["']/);
   assert.match(stack, /registryId\s*===\s*["']sp-creative-suite["']/);
-  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-resolve-wheels-v2'));
+  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-resource-install-v1'));
 });
 
 
@@ -200,7 +200,10 @@ test("Creative Suite full-screen keeps all top controls visible and remembers co
   assert.match(editor, /markResourceReady\("selection"\)/);
   assert.match(editor, /markResourceReady\("cutout"\)/);
   assert.match(editor, /markResourceReady\("lama"\)/);
-  assert.match(editor, /button\.hidden = readyResources\.has\(id\)/);
+  assert.match(editor, /data-cs-download-models/);
+  assert.match(editor, /AI Models · Ready/);
+  assert.match(editor, /resourceStateKey/);
+  assert.doesNotMatch(editor, /button\.hidden = readyResources\.has\(id\)/);
 });
 
 test("Audio Remix uses whole-studio full-screen with a dedicated responsive timeline workspace", async () => {
@@ -275,12 +278,15 @@ test("Creative Suite selects canvas elements with a grab cursor and deletes only
   assert.match(editor, /stickerLayers = stickerLayers\.filter\(\(item\) => item\.id !== stickerLayer\.id\)/);
 });
 
-test("Creative Suite has one sequential resource download action and local completion alerts", async () => {
+test("Creative Suite prepares AI models sequentially and installs tool resources directly into project storage", async () => {
   const editor = await readFile(editorUrl, "utf8");
   const helper = await readFile(new URL("../js/studios/core/device-operation-notifications.js", import.meta.url), "utf8");
-  assert.match(editor, /data-cs-download-all/);
+  assert.match(editor, /data-cs-download-models/);
   assert.match(editor, /for \(const task of tasks\)/);
   assert.match(editor, /markResourceReady\(task\.id, \{ notify: false \}\)/);
+  assert.match(editor, /data-cs-install-tool-resources/);
+  assert.match(editor, /addFilesToProject\(projectId, pendingFiles/);
+  assert.match(editor, /folderPath: "Creative Suite Resources\/" \+ name/);
   assert.match(editor, /bindDeviceOperationAlertButton\(q\("\[data-cs-device-alerts\]"\)/);
   assert.match(helper, /Notification\.requestPermission\(\)/);
   assert.match(helper, /registration\.showNotification/);
@@ -347,6 +353,8 @@ test("Creative Studio Resource Files generates original LUT, brush and text-layo
   const resources = await readFile(new URL("../js/studios/creative/creative-studio-resources.js", import.meta.url), "utf8");
   for (const phrase of [
     "downloadCreativeStudioResources",
+    "createCreativeStudioResourceFiles",
+    "folderPath: \"Creative Suite Resources/\" + name",
     "color-grading/luts/",
     ".cube",
     "brushes/svg/",
