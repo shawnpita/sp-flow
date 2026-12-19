@@ -408,7 +408,6 @@ export function mountCreativeSuite(host, options = {}) {
       brushType,
       brushOpacity,
       brushColor,
-      brushColor,
       primaryGrade: JSON.parse(JSON.stringify(primaryGrade)),
       adjustments: Object.assign({}, currentAdjustments)
     });
@@ -608,7 +607,7 @@ export function mountCreativeSuite(host, options = {}) {
   }
 
   function render() {
-    if (!imageWidth || !imageHeight || destroyed) return;
+    if (!imageWidth || !imageHeight || destroyed || document.hidden) return;
     displayContext.clearRect(0, 0, imageWidth, imageHeight);
     displayContext.save();
     displayContext.filter = filterString();
