@@ -17,6 +17,14 @@ test("Creative Suite is mounted as its own project workspace, not the generic de
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
 });
 
+test("Creative Suite injects its stylesheet after replacing the editor markup", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  const markupIndex = editor.indexOf("host.innerHTML =");
+  const styleIndex = editor.indexOf("host.prepend(style);");
+  assert.ok(markupIndex >= 0 && styleIndex > markupIndex, "The stylesheet must be added after host.innerHTML creates the editor markup.");
+  assert.doesNotMatch(editor, /host\\.appendChild\\(style\\)/, "Do not append the stylesheet before host.innerHTML clears the host.");
+});
+
 test("Creative Suite exposes editing, selection, grading, layers and local background matting", async () => {
   const editor = await readFile(editorUrl, "utf8");
   for (const phrase of [
@@ -48,7 +56,7 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v40/);
+  assert.match(sw, /sp-flow-v41/);
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
   assert.match(sw, /js\/studios\/creative\/creative-suite\.worker\.js/);
 });
