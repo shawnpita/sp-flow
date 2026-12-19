@@ -361,7 +361,25 @@ export function setActiveProjectId(projectId) {
 export const getToolUsage = () => readJSON(KEY_USAGE, {});
 
 const CLOUD_SYNCED_AT_KEY = "sp_cloud_workspace_synced_at";
+const CLOUD_WORKSPACE_OWNER_KEY = "sp_cloud_workspace_owner_uid";
 let workspaceSyncPromise = null;
+
+function claimLocalWorkspaceForUser(userId) {
+  const nextOwner = String(userId || "");
+  if (!nextOwner) return;
+  let previousOwner = "";
+  try { previousOwner = localStorage.getItem(CLOUD_WORKSPACE_OWNER_KEY) || ""; } catch { /* ignore */ }
+  if (previousOwner && previousOwner !== nextOwner) {
+    // Never copy the previous signed-in account's local metadata into a new account.
+    writeJSON(KEY_PROJECTS, []);
+    writeJSON(KEY_POUCHES, []);
+    writeJSON(KEY_SAVED, DEFAULT_SAVED);
+    writeJSON(KEY_USAGE, {});
+    writeJSON(KEY_PROFILE, DEFAULT_PROFILE);
+    setActiveProjectId("");
+  }
+  try { localStorage.setItem(CLOUD_WORKSPACE_OWNER_KEY, nextOwner); } catch { /* optional */ }
+}
 
 async function workspaceStateSnapshot() {
   const profile = getProfile();
@@ -397,6 +415,7 @@ export async function syncWorkspaceStateToCloud() {
     const active = await session();
     const userId = String(active?.user?.id || "");
     if (!userId) return { synced: false, reason: "signed-out" };
+    claimLocalWorkspaceForUser(userId);
     const client = await db();
     const now = new Date().toISOString();
     const { error } = await client.from("user_workspace_state").upsert({
@@ -416,6 +435,7 @@ export async function hydrateWorkspaceStateFromCloud() {
   const active = await session();
   const userId = String(active?.user?.id || "");
   if (!userId) return { hydrated: false, reason: "signed-out" };
+  claimLocalWorkspaceForUser(userId);
   const client = await db();
   const { data, error } = await client.from("user_workspace_state")
     .select("payload,updated_at").eq("user_id", userId).maybeSingle();
