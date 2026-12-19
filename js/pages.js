@@ -1103,6 +1103,19 @@ const profileRoute = {
           if (extra) extra.textContent = "Storage estimates are unavailable in this browser.";
         }
       }
+      if (button.dataset.profileSetting === "account") {
+        const extra = settingsDetail.querySelector("#pg-settings-detail-extra");
+        try {
+          const active = await session();
+          const email = String(active?.user?.email || "");
+          const provider = String(active?.user?.app_metadata?.provider || active?.user?.identities?.[0]?.provider || "email");
+          if (extra) extra.textContent = email
+            ? `Signed in as ${email} · Provider: ${provider}.`
+            : "No cloud account is currently connected. Sign in with Google or email from the Profile panel.";
+        } catch {
+          if (extra) extra.textContent = "Cloud account details are currently unavailable.";
+        }
+      }
     });
 
     const editor = page.querySelector("#pg-profile-editor");
