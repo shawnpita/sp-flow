@@ -19,9 +19,19 @@ import { detectMediaFile, convertMediaFile, getSupportedImageOutputFormats, getS
 const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function inferWorkbenchKind(tool) {
-  if (tool?.registryId === "sp-converter") return "media-converter";
-  if (tool?.registryId === "sp-audio-remix") return "audio-studio";
-  if (tool?.id === "creative-suite") return "creative-suite";
+  const toolId = String(tool?.id || "").trim().toLowerCase().replace(/[_\s]+/g, "-");
+  const registryId = String(tool?.registryId || "").trim().toLowerCase();
+  const toolName = String(tool?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (toolId === "sp-converter" || registryId === "sp-converter") return "media-converter";
+  if (toolId === "sp-audio-remix" || registryId === "sp-audio-remix") return "audio-studio";
+  // Match built-in ID, registry alias, or display name to avoid the generic IMG/VFX canvas.
+  if (
+    toolId === "creative-suite" ||
+    registryId === "creative-suite" ||
+    registryId === "sp-creative-suite" ||
+    toolName === "creative suite" ||
+    /^creative-suite(?:-|$)/.test(toolId)
+  ) return "creative-suite";
   const cats = (tool?.categories || []).map((c) => String(c).toUpperCase());
   if (cats.includes("AUD")) return "audio-fx";
   if (cats.includes("3D")) return "spatial-3d";
