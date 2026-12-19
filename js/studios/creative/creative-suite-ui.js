@@ -249,6 +249,8 @@ export function mountCreativeSuite(host, options = {}) {
       if (button) button.hidden = readyResources.has(id);
     });
     const remaining = resourceIds.filter((id) => !readyResources.has(id)).length;
+    const downloadAllButton = q("[data-cs-download-all]");
+    if (downloadAllButton) downloadAllButton.hidden = remaining === 0;
     const resourceStatus = q("[data-cs-resource-status]");
     if (resourceStatus) {
       resourceStatus.textContent = remaining
@@ -256,13 +258,18 @@ export function mountCreativeSuite(host, options = {}) {
         : "All optional AI resources have been downloaded in this browser. Their download buttons are hidden; your photos stay on this device.";
     }
   };
-  const markResourceReady = (id) => {
+  const markResourceReady = (id, { notify = true } = {}) => {
     if (!resourceIds.includes(id)) return;
     readyResources.add(id);
     try { localStorage.setItem(resourceStateKey, JSON.stringify([...readyResources])); } catch {}
     refreshResourceDownloads();
+    if (notify) {
+      const names = { modnet: "MODNet portrait fallback", selection: "Smart object selection", cutout: "BiRefNet HD cutout", lama: "LaMa AI Fill" };
+      notifyDeviceOperation({ title: "Creative Suite resource ready", body: names[id] + " is downloaded and ready on this device.", tag: "creative-resource-" + id, route: "#room", tool: "creative-suite" });
+    }
   };
   refreshResourceDownloads();
+  bindDeviceOperationAlertButton(q("[data-cs-device-alerts]"), { onStatus: (message) => { q("[data-cs-resource-status]").textContent = message; } });
   const maskContext = maskCanvas.getContext("2d", { willReadFrequently: true });
   const baseContext = baseCanvas.getContext("2d", { willReadFrequently: true });
   const overlayContext = overlayCanvas.getContext("2d");
@@ -1598,6 +1605,49 @@ export function mountCreativeSuite(host, options = {}) {
     addTextLayer(bounds, false);
   });
   q("[data-cs-scroll-models]").addEventListener("click", () => q("[data-cs-ai-resources]").scrollIntoView({ behavior: "smooth", block: "start" }));
+  q("[data-cs-download-all]").addEventListener("click", async () => {
+    const button = q("[data-cs-download-all]");
+    if (button.disabled) return;
+    const tasks = [
+      { id: "modnet", label: "portrait fallback", load: loadBackgroundModel },
+      { id: "selection", label: "smart object selection", load: loadSmartSelectionModel },
+      { id: "cutout", label: "HD background cutout", load: loadHighQualityCutoutModel },
+      { id: "lama", label: "AI object fill", load: preloadLamaModel },
+    ];
+    const failures = [];
+    let completed = 0;
+    button.disabled = true;
+    try {
+      for (const task of tasks) {
+        if (readyResources.has(task.id)) { completed++; continue; }
+        q("[data-cs-resource-status]").textContent = "Downloading " + task.label + " (" + (completed + 1) + " of " + tasks.length + ")…";
+        try {
+          await task.load();
+          markResourceReady(task.id, { notify: false });
+          completed++;
+          // Release inference objects between downloads. Transformers.js browser cache
+          // keeps the files locally, while this avoids retaining every model in memory.
+          if (task.id === "modnet") { backgroundPipeline = null; modelPromise = null; }
+          if (task.id === "selection") { smartSegmenter = null; smartSegmenterPromise = null; }
+          if (task.id === "cutout") { highQualityCutoutPipeline = null; highQualityCutoutPromise = null; }
+        } catch (error) {
+          failures.push(task.label + ": " + (error?.message || "download failed"));
+        }
+      }
+      if (failures.length) {
+        q("[data-cs-resource-status]").textContent = completed + " resource(s) ready. " + failures.join(" · ");
+        onToast("Some resources could not be prepared on this device. You can retry the remaining downloads.", "error");
+      } else {
+        q("[data-cs-resource-status]").textContent = "All optional Creative Suite resources are ready and cached on this device.";
+        onToast("All Creative Suite resources are ready.");
+        notifyDeviceOperation({ title: "Creative Suite downloads complete", body: "All optional AI resources are ready on this device.", tag: "creative-resources-all", route: "#room", tool: "creative-suite" });
+      }
+    } finally {
+      button.disabled = false;
+      refreshResourceDownloads();
+    }
+  });
+
   q("[data-cs-download-modnet]").addEventListener("click", async () => {
     const status = q("[data-cs-resource-status]");
     try {
