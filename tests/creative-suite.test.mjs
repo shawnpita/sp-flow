@@ -106,7 +106,8 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v43/);
+  assert.match(sw, /sp-flow-v44/);
+  assert.ok(sw.includes("js/studios/core/device-operation-notifications.js"));
   assert.ok(sw.includes("js/studios/core/workspace-fullscreen.js"));
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
   assert.match(sw, /js\/studios\/creative\/creative-suite\.worker\.js/);
@@ -171,7 +172,7 @@ test("Creative Suite route accepts name/registry aliases and forces a fresh room
   const pages = await readFile(pagesUrl, "utf8");
   assert.match(stack, /toolName\s*===\s*["']creative suite["']/);
   assert.match(stack, /registryId\s*===\s*["']sp-creative-suite["']/);
-  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-native-fullscreen'));
+  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-studio-enhancements'));
 });
 
 
@@ -215,4 +216,78 @@ test("Converter offers responsive full-screen workbench and hides downloaded FFm
   assert.match(stack, /sp-flow-converter-ffmpeg-assets-v1/);
   assert.match(stack, /enableFFmpegButton\.hidden = true/);
   assert.match(stack, /@media\(max-width:700px\)\{\.cv-workbench\.is-fullscreen/);
+});
+
+
+test("Creative Suite drawing section supports multiple pens, custom size and opacity", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  for (const phrase of [
+    'data-cs-brush-type',
+    'value="round"',
+    'value="hard"',
+    'value="soft"',
+    'value="marker"',
+    'value="square"',
+    'data-cs-brush-size-number',
+    'data-cs-brush-opacity',
+    'function applyMaskPenStyle',
+    'context.shadowBlur = type === "soft"',
+    'type === "marker" ? 1.65'
+  ]) assert.ok(editor.includes(phrase), "Expected pen customization: " + phrase);
+});
+
+test("Creative Suite crop assistant provides social presets, custom grid crop and apply/cancel", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  for (const phrase of [
+    'data-cs-crop-ratio="16:9"',
+    'data-cs-crop-ratio="9:16"',
+    'data-cs-crop-ratio="1:1"',
+    'data-cs-crop-ratio="4:5"',
+    'data-cs-crop-ratio="3:2"',
+    'data-cs-crop-custom',
+    'data-cs-crop-change',
+    'data-cs-crop-cancel',
+    'function fitCropRect',
+    'function rectFromCropDrag',
+    'cropMode && selection.width > 12',
+    'cropToSelection()'
+  ]) assert.ok(editor.includes(phrase), "Expected crop feature: " + phrase);
+});
+
+test("Creative Suite selects canvas elements with a grab cursor and deletes only the selected layer", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  assert.match(editor, /function hitTestElement\(point\)/);
+  assert.match(editor, /function selectElementAt\(point\)/);
+  assert.match(editor, /\.cs-canvas-host\.is-move\.is-hover-layer canvas\[data-cs-overlay\]\{cursor:grab\}/);
+  assert.match(editor, /\.cs-canvas-host\.is-move\.is-dragging canvas\[data-cs-overlay\]\{cursor:grabbing\}/);
+  assert.match(editor, /data-cs-action-delete-element/);
+  assert.match(editor, /function deleteSelectedElement\(\)/);
+  assert.match(editor, /textLayers = textLayers\.filter\(\(item\) => item\.id !== textLayer\.id\)/);
+  assert.match(editor, /stickerLayers = stickerLayers\.filter\(\(item\) => item\.id !== stickerLayer\.id\)/);
+});
+
+test("Creative Suite has one sequential resource download action and local completion alerts", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  const helper = await readFile(new URL("../js/studios/core/device-operation-notifications.js", import.meta.url), "utf8");
+  assert.match(editor, /data-cs-download-all/);
+  assert.match(editor, /for \(const task of tasks\)/);
+  assert.match(editor, /markResourceReady\(task\.id, \{ notify: false \}\)/);
+  assert.match(editor, /bindDeviceOperationAlertButton\(q\("\[data-cs-device-alerts\]"\)/);
+  assert.match(helper, /Notification\.requestPermission\(\)/);
+  assert.match(helper, /registration\.showNotification/);
+  assert.match(helper, /silent: false/);
+  assert.match(helper, /vibrate: \[120, 60, 120\]/);
+  assert.match(helper, /Date\.now\(\)\.toString\(36\)/);
+});
+
+test("Audio Remix and Converter send local completion events for completed operations", async () => {
+  const audio = await readFile(new URL("../js/studios/audio/audio-studio-ui.js", import.meta.url), "utf8");
+  const stack = await readFile(stackUrl, "utf8");
+  assert.match(audio, /data-as-device-alerts/);
+  assert.match(audio, /notifyDeviceOperation\(\{ title: "Audio export complete"/);
+  assert.match(audio, /notifyDeviceOperation\(\{ title: "Audio stems ready"/);
+  assert.match(audio, /notifyDeviceOperation\(\{ title: "Audio mix saved"/);
+  assert.match(stack, /data-cv-device-alerts/);
+  assert.match(stack, /notifyDeviceOperation\(\{ title: "Converter resources ready"/);
+  assert.match(stack, /notifyDeviceOperation\(\{ title: "Conversion complete"/);
 });
