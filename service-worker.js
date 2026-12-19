@@ -64,6 +64,11 @@ const PRECACHE_URLS = [
   new URL("js/studios/audio/audio-waveform.js", BASE).href,
   new URL("js/studios/audio/audio-history.js", BASE).href,
   new URL("manifest.json", BASE).href,
+  new URL("apple-touch-icon.png", BASE).href,
+  new URL("images/apple-touch-icon-180.png", BASE).href,
+  new URL("images/icon-192.png", BASE).href,
+  new URL("images/icon-512.png", BASE).href,
+  new URL("images/icon-maskable-512.png", BASE).href,
   new URL("images/icon.jpeg", BASE).href,
   new URL("images/icon.png", BASE).href,
   new URL("images/icon2.png", BASE).href,
@@ -105,8 +110,8 @@ self.addEventListener("push", (event) => {
   const title = String(payload.title || "SP-Flow").slice(0, 80);
   const options = {
     body: String(payload.body || "You have a new SP-Flow update.").slice(0, 240),
-    icon: payload.icon || new URL("images/icon.jpeg", BASE).href,
-    badge: payload.badge || new URL("images/icon.jpeg", BASE).href,
+    icon: payload.icon || new URL("images/icon-192.png", BASE).href,
+    badge: payload.badge || new URL("images/icon-192.png", BASE).href,
     tag: String(payload.id || "sp-flow-update"),
     renotify: false,
     timestamp: Date.now(),

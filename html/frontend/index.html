@@ -4,8 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#eef1f6">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="SP-Flow">
+  <title>SP-Flow</title>
 
-  <link rel="icon" href="../../images/icon.jpeg">
+  <link rel="icon" type="image/png" sizes="192x192" href="../../images/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="../../images/icon-512.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="../../images/apple-touch-icon-180.png">
+  <link rel="apple-touch-icon-precomposed" sizes="180x180" href="../../images/apple-touch-icon-180.png">
   <link rel="stylesheet" href="./css/style.css">
   <link rel="stylesheet" href="./css/pages.css">
   <link rel="stylesheet" href="./css/flow-showcase.css">
@@ -107,10 +115,10 @@
       <div class="hmpg-modal-content">
         <span class="hmpg-modal-close" onclick="closeDashboardModal()">&times;</span>
         <h2>Admin Profile Access</h2>
-        <p class="hmpg-modal-sub">Unlock Admin tools, Home editor &amp; File Pouch inside Profile:</p>
-        <input type="email" id="dashboard-email" placeholder="Supabase email (optional for local)" autocomplete="email" />
-        <input type="password" id="dashboard-password" placeholder="Passcode or Supabase password" onkeydown="if(event.key==='Enter')checkDashboardPassword()" />
-        <button onclick="checkDashboardPassword()">Unlock Admin Profile</button>
+        <p class="hmpg-modal-sub">Sign in with your Supabase email and password to unlock Admin tools, Home editor &amp; File Pouch on any device:</p>
+        <input type="email" id="dashboard-email" placeholder="Supabase email" autocomplete="email" />
+        <input type="password" id="dashboard-password" placeholder="Supabase password" onkeydown="if(event.key==='Enter')checkDashboardPassword()" />
+        <button onclick="checkDashboardPassword()">Sign In to Admin Studio</button>
         <p id="dashboard-error" class="hmpg-error-message"></p>
       </div>
     </div>

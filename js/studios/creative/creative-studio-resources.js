@@ -70,7 +70,7 @@ export const SKIN_TONE_SWATCHES = [
   { name: "Espresso", color: "#402820" }
 ];
 
-const BRUSH_PRESETS = [
+export const BRUSH_PRESETS = [
   { id: "round", label: "Round", description: "Smooth, even strokes", size: 34, opacity: 88, hardness: 100 },
   { id: "hard", label: "Hard edge", description: "Crisp mask boundaries", size: 24, opacity: 100, hardness: 100 },
   { id: "soft", label: "Soft airbrush", description: "Feathered transitions", size: 72, opacity: 38, hardness: 22 },
@@ -80,7 +80,7 @@ const BRUSH_PRESETS = [
   { id: "calligraphy", label: "Calligraphy", description: "Broad tapered-style strokes", size: 42, opacity: 85, hardness: 100 }
 ];
 
-const TEXT_TEMPLATES = [
+export const TEXT_TEMPLATES = [
   { id: "cinema-title", name: "Cinematic title", font: "Georgia, serif", weight: "700", sizeScale: 0.14, align: "center", case: "upper", color: "#f5f0e6", tracking: 2 },
   { id: "clean-caption", name: "Clean social caption", font: "Arial, sans-serif", weight: "700", sizeScale: 0.075, align: "center", case: "none", color: "#ffffff", tracking: 0 },
   { id: "editorial-serif", name: "Editorial serif", font: "Georgia, serif", weight: "400", sizeScale: 0.105, align: "left", case: "none", color: "#f4eee4", tracking: 0 },

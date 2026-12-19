@@ -1,7 +1,7 @@
 import { addFilesToProject, getProjectFileRecord } from "../../store.js";
 import { createWorkspaceFullscreen } from "../core/workspace-fullscreen.js";
 import { bindDeviceOperationAlertButton, notifyDeviceOperation } from "../core/device-operation-notifications.js";
-import { createCreativeGradeRenderer, FILM_GRADE_PRESETS, SKIN_TONE_SWATCHES, createCreativeStudioResourceFiles } from "./creative-studio-resources.js?v=20261219-resource-install-v2";
+import { createCreativeGradeRenderer, FILM_GRADE_PRESETS, SKIN_TONE_SWATCHES, BRUSH_PRESETS, TEXT_TEMPLATES, createCreativeStudioResourceFiles } from "./creative-studio-resources.js?v=20261219-resource-install-v2";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
 const esc = (value = "") => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -119,21 +119,23 @@ export function mountCreativeSuite(host, options = {}) {
     ".cs-grade-dock.is-collapsed{display:none!important}.cs-grade-restore{position:absolute;right:14px;bottom:12px;z-index:8;display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid rgba(167,139,250,.58);border-radius:10px;background:rgba(16,21,32,.95);color:#eeeaff;box-shadow:0 6px 22px rgba(0,0,0,.4);backdrop-filter:blur(12px);font-size:10px;font-weight:800;cursor:pointer}.cs-grade-restore:hover{background:#29233d}",
     ".cs-editor .cs-grade-dock[hidden],.cs-editor .cs-grade-restore[hidden]{display:none!important}",
     "@media(max-width:1080px){.cs-editor:not(.is-fullscreen){grid-template-columns:48px minmax(0,1fr) 270px}.cs-grade-wheels{grid-template-columns:repeat(4,minmax(100px,1fr))}.cs-wheel-housing{width:96px;height:96px}}",
-    "@media(max-width:780px){.cs-editor:not(.is-fullscreen){grid-template-rows:minmax(0,1fr) 62px minmax(230px,34dvh)}.cs-inspector{max-height:34dvh;min-height:0}.cs-grade-primary{grid-template-columns:repeat(5,minmax(90px,1fr));overflow-x:auto}.cs-grade-wheels{grid-template-columns:repeat(4,minmax(82px,1fr));gap:5px;overflow-x:auto;padding-bottom:3px}.cs-grade-wheel-card{padding:6px 4px;gap:6px}.cs-wheel-housing{width:clamp(62px,17vw,84px);height:clamp(62px,17vw,84px);padding:5px}.cs-wheel-readouts{gap:2px}.cs-wheel-readout{padding:3px 1px}.cs-grade-head-actions .cs-action{font-size:8px;padding:5px 6px}.cs-inspector-launchers{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.cs-inspector-launchers .cs-action{display:grid;justify-items:center;gap:3px;padding:5px 2px;min-height:39px;font-size:8px;text-align:center}.cs-inspector-launchers .cs-action i{width:auto;font-size:12px}.cs-inspector-workspace .cs-floating-body{padding:6px}}"
+    "@media(max-width:780px){.cs-editor:not(.is-fullscreen){grid-template-rows:minmax(0,1fr) 62px minmax(230px,34dvh)}.cs-inspector{max-height:34dvh;min-height:0}.cs-grade-primary{grid-template-columns:repeat(5,minmax(90px,1fr));overflow-x:auto}.cs-grade-wheels{grid-template-columns:repeat(4,minmax(82px,1fr));gap:5px;overflow-x:auto;padding-bottom:3px}.cs-grade-wheel-card{padding:6px 4px;gap:6px}.cs-wheel-housing{width:clamp(62px,17vw,84px);height:clamp(62px,17vw,84px);padding:5px}.cs-wheel-readouts{gap:2px}.cs-wheel-readout{padding:3px 1px}.cs-grade-head-actions .cs-action{font-size:8px;padding:5px 6px}.cs-inspector-launchers{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.cs-inspector-launchers .cs-action{display:grid;justify-items:center;gap:3px;padding:5px 2px;min-height:39px;font-size:8px;text-align:center}.cs-inspector-launchers .cs-action i{width:auto;font-size:12px}.cs-inspector-workspace .cs-floating-body{padding:6px}}",
+    ".cs-tool-label{display:none;font-size:9px;font-weight:700;line-height:1;letter-spacing:.01em;white-space:nowrap}.cs-resource-actions{display:grid;grid-template-columns:1fr;gap:8px}.cs-resource-card .cs-action.is-ready{border-color:rgba(52,211,153,.55);background:linear-gradient(135deg,rgba(16,185,129,.22),rgba(15,23,42,.9))}.cs-resource-alerts{padding-top:8px;border-top:1px solid var(--cs-line);display:grid;gap:6px}.cs-text-templates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.cs-text-template-btn{display:grid;gap:2px;text-align:left;padding:8px 9px;border:1px solid rgba(255,255,255,.11);border-radius:9px;background:#121926;color:#edf2fa;cursor:pointer;min-height:42px}.cs-text-template-btn:hover,.cs-text-template-btn.is-active{border-color:#a78bfa;background:rgba(139,92,246,.18)}.cs-text-template-btn strong{font-size:11px;line-height:1.15}.cs-text-template-btn small{font-size:9px;color:#93a0b3}.cs-sheet-scrim{display:none;position:absolute;inset:0;z-index:35;background:rgba(3,7,14,.52);backdrop-filter:blur(2px)}html body .cs-editor select,html body .cs-editor .cs-field select,html body .cs-editor select.cs-project-files,html body .cs-editor .cs-field input[type=text],html body .cs-editor .cs-field input[type=number],html body .cs-editor .cs-field textarea{background-color:#111824!important;color:#f2f5fb!important;-webkit-text-fill-color:#f2f5fb!important;color-scheme:dark!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:9px!important;box-shadow:none!important}html body .cs-editor select.cs-project-files{padding:6px 26px 6px 10px!important;font:600 12px/1.2 Inter,system-ui,sans-serif!important}html body .cs-editor .cs-field select{padding:8px 28px 8px 10px!important;font:600 13px/1.25 Inter,system-ui,sans-serif!important}",
+    "@media(max-width:780px){.cs-editor,.cs-editor:not(.is-fullscreen),.cs-editor.is-fullscreen{width:100%!important;max-width:100vw!important;overflow:hidden!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr) auto auto!important;min-height:calc(100dvh - 104px)!important;height:calc(100dvh - 104px)!important;max-height:none!important;border-radius:16px}.cs-editor.is-fullscreen{width:100vw!important;height:100dvh!important;min-height:0!important;border-radius:0!important;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}.cs-main,.cs-editor.is-fullscreen .cs-main{grid-column:1!important;grid-row:1!important;width:100%!important;max-width:100%!important;min-width:0!important;min-height:0!important;height:auto!important;overflow:hidden!important;grid-template-rows:auto minmax(0,1fr) auto 32px!important}.cs-main .cs-topbar,.cs-editor.is-fullscreen .cs-main .cs-topbar{width:100%!important;max-width:100%!important;min-width:0!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;padding:7px 10px!important;min-height:56px!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none;-webkit-overflow-scrolling:touch}.cs-main .cs-topbar::-webkit-scrollbar{display:none}.cs-brand{flex:0 0 auto!important;gap:7px!important;align-items:center!important}.cs-brand-mark{width:28px;height:28px;font-size:12px;flex:0 0 28px}.cs-doc-name{display:none!important}.cs-project-files{flex:0 0 auto!important;width:auto!important;max-width:132px!important;min-width:104px!important;height:38px!important}.cs-main .cs-top-actions,.cs-editor.is-fullscreen .cs-main .cs-top-actions{flex:0 0 auto!important;width:auto!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;overflow:visible!important;gap:6px!important;padding:0 2px 0 0!important}.cs-main .cs-top-actions .cs-action,.cs-editor.is-fullscreen .cs-main .cs-top-actions .cs-action{flex:0 0 auto!important;position:relative!important;margin:0!important}.cs-main .cs-top-actions .cs-long,.cs-editor.is-fullscreen .cs-main .cs-top-actions .cs-long{display:none!important}.cs-action,.cs-icon-action{min-height:40px;min-width:40px;padding:0 12px;font-size:11px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}.cs-icon-action{width:40px!important;padding:0!important}.cs-stage,.cs-editor.is-fullscreen .cs-stage{width:100%!important;max-width:100%!important;min-width:0!important;min-height:220px!important;padding:12px 14px 60px!important;box-sizing:border-box!important;overflow:auto!important;align-items:center;justify-content:center}.cs-empty{width:100%!important;max-width:340px!important;padding:20px 14px!important;margin:auto!important}.cs-statusbar{width:100%!important;max-width:100%!important;min-width:0!important;overflow:hidden!important;padding:0 10px!important;font-size:10px!important;gap:8px!important;min-height:32px!important;align-items:center!important}.cs-statusbar [data-cs-status]{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cs-statusbar [data-cs-dimensions]{display:none}.cs-zoom-controls{flex:0 0 auto;gap:4px!important}.cs-zoom-controls .cs-action{min-height:24px!important;min-width:26px!important;padding:0 6px!important;font-size:11px!important}.cs-toolbar,.cs-editor.is-fullscreen .cs-toolbar{grid-column:1!important;grid-row:2!important;width:100%!important;max-width:100%!important;min-width:0!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;padding:6px 8px!important;overflow-x:auto!important;overflow-y:hidden!important;border-right:0!important;border-top:1px solid var(--cs-line)!important;background:#101622;scrollbar-width:none;-webkit-overflow-scrolling:touch}.cs-toolbar::-webkit-scrollbar{display:none}.cs-tool{flex:0 0 auto!important;width:auto!important;min-width:54px!important;height:48px!important;padding:4px 9px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:4px!important;border-radius:12px!important}.cs-tool i{font-size:15px!important}.cs-tool-label{display:block}.cs-tool-sep{width:1px!important;height:28px!important;margin:0 2px!important;flex:0 0 1px!important}.cs-inspector,.cs-editor.is-fullscreen .cs-inspector{grid-column:1!important;grid-row:3!important;width:100%!important;max-width:100%!important;min-width:0!important;display:block!important;max-height:none!important;min-height:0!important;padding:6px 8px max(8px,env(safe-area-inset-bottom))!important;border-left:0!important;border-top:1px solid var(--cs-line)!important;background:#141b28!important;overflow:visible!important}.cs-inspector-head{display:none!important}.cs-inspector-launchers{width:100%!important;max-width:100%!important;min-width:0!important;display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;gap:6px!important;padding:0!important;scrollbar-width:none;-webkit-overflow-scrolling:touch}.cs-inspector-launchers::-webkit-scrollbar{display:none}.cs-inspector-launchers .cs-action{flex:0 0 auto!important;display:inline-flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:6px!important;min-height:44px!important;padding:0 13px!important;border-radius:12px!important;font-size:12px!important;white-space:nowrap!important;text-align:center!important}.cs-inspector-launchers .cs-action i{width:auto!important;font-size:13px!important;margin:0!important}.cs-inspector-workspace{display:none!important}.cs-inspector-workspace:not(.is-empty){display:flex!important;position:absolute!important;left:0!important;right:0!important;bottom:0!important;z-index:40!important;max-height:62dvh!important;border-radius:18px 18px 0 0!important;border:1px solid rgba(196,181,253,.28)!important;border-bottom:0!important;background:#141b28!important;box-shadow:0 -18px 50px rgba(0,0,0,.68)!important;padding-bottom:env(safe-area-inset-bottom)!important}.cs-inspector-workspace:not(.is-empty)::before{content:\"\";width:38px;height:4px;border-radius:99px;background:rgba(255,255,255,.22);margin:8px auto 0;flex:0 0 4px}.cs-inspector-workspace .cs-inspector-headline{padding:8px 12px 10px!important}.cs-inspector-workspace .cs-inspector-headline strong{font-size:14px!important}.cs-inspector-workspace .cs-inspector-headline small{font-size:10px!important}.cs-inspector-workspace .cs-floating-body{padding:10px 12px 16px!important}.cs-inspector-workspace .cs-panel{min-height:0!important;padding:0!important;gap:12px!important}.cs-inspector-workspace .cs-panel-title{position:static!important;background:transparent!important;padding:0!important;font-size:12px!important}.cs-sheet-scrim.is-open{display:block}.cs-field input[type=text],.cs-field textarea,.cs-field select{min-height:44px;font-size:14px;padding:10px}.cs-field input[type=range]{height:28px}.cs-grade-restore{right:10px!important;bottom:10px!important;min-height:42px;padding:0 13px;font-size:12px;border-radius:999px;max-width:calc(100% - 20px)}.cs-grade-dock{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;max-height:48dvh;overflow-y:auto!important;overflow-x:hidden!important;padding:10px 10px 12px!important}.cs-grade-head{flex-wrap:wrap!important;gap:8px!important}.cs-grade-head-actions{flex-wrap:wrap;gap:6px}.cs-grade-head-actions .cs-action{min-height:36px;padding:0 10px;font-size:11px!important}.cs-grade-primary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;overflow:visible!important}.cs-grade-wheels{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;overflow:visible!important}.cs-wheel-housing{width:min(118px,32vw)!important;height:min(118px,32vw)!important}.cs-grade-preset{min-height:36px;padding:6px 12px;font-size:11px}.cs-resource-card .cs-action{min-height:46px;font-size:13px}.cs-selection-popover,.cs-crop-popover{z-index:42;bottom:8px;width:calc(100% - 14px);max-height:58dvh}}"
   ].join("");
 
   host.innerHTML = '<section class="cs-editor" aria-label="Creative Suite image editor">' +
     '<nav class="cs-toolbar" aria-label="Image editing tools">' +
-      '<button type="button" class="cs-tool is-active" data-cs-tool="move" title="Move / view (V)"><i class="fa-solid fa-arrow-pointer"></i></button>' +
-      '<button type="button" class="cs-tool" data-cs-tool="brush" title="Brush mask (B)"><i class="fa-solid fa-paintbrush"></i></button>' +
-      '<button type="button" class="cs-tool" data-cs-tool="color" title="Color grade brush (C)"><i class="fa-solid fa-palette"></i></button>' +
-      '<button type="button" class="cs-tool" data-cs-tool="rect" title="Rectangular selection (M)"><i class="fa-regular fa-square"></i></button>' +
-      '<button type="button" class="cs-tool" data-cs-tool="lasso" title="Freehand lasso (L)"><i class="fa-solid fa-draw-polygon"></i></button>' +
-      '<button type="button" class="cs-tool" data-cs-tool="text" title="Text selection / replacement (T)"><i class="fa-solid fa-font"></i></button>' +
-      '<button type="button" class="cs-tool" data-cs-tool="erase" title="Erase mask (E)"><i class="fa-solid fa-eraser"></i></button>' +
+      '<button type="button" class="cs-tool is-active" data-cs-tool="move" title="Move / view (V)"><i class="fa-solid fa-arrow-pointer"></i><span class="cs-tool-label">Move</span></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="brush" title="Brush mask (B)"><i class="fa-solid fa-paintbrush"></i><span class="cs-tool-label">Brush</span></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="color" title="Color grade brush (C)"><i class="fa-solid fa-palette"></i><span class="cs-tool-label">Color</span></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="rect" title="Rectangular selection (M)"><i class="fa-regular fa-square"></i><span class="cs-tool-label">Rect</span></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="lasso" title="Freehand lasso (L)"><i class="fa-solid fa-draw-polygon"></i><span class="cs-tool-label">Lasso</span></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="text" title="Text selection / replacement (T)"><i class="fa-solid fa-font"></i><span class="cs-tool-label">Text</span></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="erase" title="Erase mask (E)"><i class="fa-solid fa-eraser"></i><span class="cs-tool-label">Erase</span></button>' +
       '<span class="cs-tool-sep"></span>' +
-      '<button type="button" class="cs-tool" data-cs-crop title="Crop to selection"><i class="fa-solid fa-crop-simple"></i></button>' +
-      '<button type="button" class="cs-tool" data-cs-brush-studio title="Open Brush Studio"><i class="fa-solid fa-paintbrush"></i></button>' +
+      '<button type="button" class="cs-tool" data-cs-crop title="Crop to selection"><i class="fa-solid fa-crop-simple"></i><span class="cs-tool-label">Crop</span></button>' +
+      '<button type="button" class="cs-tool" data-cs-brush-studio title="Open Brush Studio"><i class="fa-solid fa-wand-sparkles"></i><span class="cs-tool-label">Pens</span></button>' +
     '</nav>' +
     '<main class="cs-main">' +
       '<header class="cs-topbar">' +
@@ -182,13 +184,17 @@ export function mountCreativeSuite(host, options = {}) {
     '<aside class="cs-inspector">' +
       '<div class="cs-inspector-head"><strong>Properties &amp; layers</strong><span class="cs-chip" data-cs-mode>MOVE</span></div>' +
       '<div class="cs-panel cs-resource-card" data-cs-ai-resources>' +
-        '<div class="cs-panel-title"><span><i class="fa-solid fa-boxes-stacked"></i> Creative Suite resources</span><small>ON-DEVICE LIBRARY</small></div>' +
-        '<button type="button" class="cs-action primary" data-cs-download-models><i class="fa-solid fa-microchip"></i> <span data-cs-model-label>AI Models</span></button>' +
-        '<div class="cs-note">Prepares the four optional AI models and their runtimes in this browser for local background removal, object selection and AI Fill.</div>' +
-        '<button type="button" class="cs-action" data-cs-install-tool-resources><i class="fa-solid fa-box-archive"></i> Install Tool Resources</button>' +
-        '<div class="cs-note">Adds LUTs, brush presets, SVG brush tips and typography templates directly to this project’s Files. No ZIP download or manual extraction.</div>' +
-        '<button type="button" class="cs-action" data-cs-device-alerts><i class="fa-regular fa-bell"></i> Enable device alerts</button>' +
-        '<div class="cs-resource-status" data-cs-resource-status>AI models are cached locally by this browser. Tool Resources can be installed into this project at any time.</div>' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-boxes-stacked"></i> Creative Suite resources</span><small>TWO ONE-TAP PACKS</small></div>' +
+        '<div class="cs-resource-actions" role="group" aria-label="Resource installs">' +
+          '<button type="button" class="cs-action primary" data-cs-download-models><i class="fa-solid fa-microchip"></i> <span data-cs-model-label>AI Models</span></button>' +
+          '<div class="cs-note">Prepares the four optional AI models and runtimes in this browser for local background removal, object selection and AI Fill.</div>' +
+          '<button type="button" class="cs-action" data-cs-install-tool-resources><i class="fa-solid fa-box-archive"></i> <span data-cs-tool-resources-label>Tool Resources</span></button>' +
+          '<div class="cs-note">Integrates LUTs, brush presets, SVG tips and typography templates directly into this project and editor. No ZIP download or manual extraction.</div>' +
+        '</div>' +
+        '<div class="cs-resource-status" data-cs-resource-status>AI models cache in your browser. Tool Resources install directly into this project’s Files.</div>' +
+        '<div class="cs-resource-alerts">' +
+          '<button type="button" class="cs-action" data-cs-device-alerts><i class="fa-regular fa-bell"></i> Enable device alerts</button>' +
+        '</div>' +
       '</div>' +
       '<div class="cs-panel">' +
         '<div class="cs-panel-title"><span><i class="fa-solid fa-wand-magic-sparkles"></i> AI tools</span><small>ON DEVICE</small></div>' +
@@ -233,7 +239,10 @@ export function mountCreativeSuite(host, options = {}) {
       '<div class="cs-panel hidden" data-cs-text-panel>' +
         '<div class="cs-panel-title"><span><i class="fa-solid fa-font"></i> Text replacement</span><small>EDITABLE</small></div>' +
         '<div class="cs-field"><label>Replacement text</label><textarea rows="2" data-cs-text-input placeholder="Type the new text"></textarea></div>' +
-        '<div class="cs-two"><div class="cs-field"><label>Font</label><select data-cs-font><option value="Arial, sans-serif">Modern Sans</option><option value="Georgia, serif">Classic Serif</option><option value="Verdana, sans-serif">Verdana</option><option value="Trebuchet MS, sans-serif">Rounded</option><option value="Courier New, monospace">Mono</option></select></div><div class="cs-field"><label>Weight</label><select data-cs-weight><option value="400">Regular</option><option value="600">Semibold</option><option value="700" selected>Bold</option></select></div></div>' +
+        '<div class="cs-field"><label>Typography templates</label><div class="cs-text-templates">' +
+          TEXT_TEMPLATES.map((tpl) => '<button type="button" class="cs-text-template-btn" data-cs-text-template="' + esc(tpl.id) + '"><strong>' + esc(tpl.name) + '</strong><small>' + esc(tpl.align) + ' · ' + (tpl.case === "upper" ? "UPPER" : tpl.weight) + '</small></button>').join("") +
+        '</div></div>' +
+        '<div class="cs-two"><div class="cs-field"><label>Font</label><select data-cs-font><option value="Arial, sans-serif">Modern Sans</option><option value="Georgia, serif">Classic Serif</option><option value="Verdana, sans-serif">Verdana</option><option value="Trebuchet MS, sans-serif">Rounded</option><option value="Courier New, monospace">Mono</option></select></div><div class="cs-field"><label>Weight</label><select data-cs-weight><option value="400">Regular</option><option value="600">Semibold</option><option value="700" selected>Bold</option><option value="900">Black</option></select></div></div>' +
         '<div class="cs-two"><div class="cs-field"><label>Text colour</label><input type="color" value="#202020" data-cs-text-color></div><div class="cs-field"><label>Size</label><input type="range" min="8" max="180" value="36" data-cs-text-size></div></div>' +
         '<div class="cs-two"><div class="cs-field"><label>Horizontal position <b data-cs-x-value>0</b></label><input type="range" min="-100" max="100" value="0" data-cs-text-x></div><div class="cs-field"><label>Vertical position <b data-cs-y-value>0</b></label><input type="range" min="-100" max="100" value="0" data-cs-text-y></div></div>' +
         '<div class="cs-two"><div class="cs-field"><label>Alignment</label><select data-cs-text-align><option value="center">Center</option><option value="left">Left</option><option value="right">Right</option></select></div><div class="cs-field"><label>Style</label><select data-cs-text-case><option value="none">As typed</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option></select></div></div>' +
@@ -279,13 +288,18 @@ export function mountCreativeSuite(host, options = {}) {
   });
   const launchers = document.createElement("div");
   launchers.className = "cs-inspector-launchers";
-  launchers.innerHTML = '<button type="button" class="cs-action" data-cs-open-panel="ai"><i class="fa-solid fa-wand-magic-sparkles"></i> AI tools</button><button type="button" class="cs-action" data-cs-open-panel="grade"><i class="fa-solid fa-sliders"></i> Adjust</button><button type="button" class="cs-action" data-cs-open-panel="skin"><i class="fa-solid fa-palette"></i> Skin tone</button><button type="button" class="cs-action" data-cs-open-panel="brush"><i class="fa-solid fa-paintbrush"></i> Brush</button><button type="button" class="cs-action" data-cs-open-panel="layers"><i class="fa-solid fa-layer-group"></i> Layers</button><button type="button" class="cs-action" data-cs-open-panel="scopes"><i class="fa-solid fa-chart-column"></i> Scopes</button><button type="button" class="cs-action" data-cs-open-panel="quick"><i class="fa-solid fa-bolt"></i> Quick tools</button><button type="button" class="cs-action" data-cs-open-panel="resources"><i class="fa-solid fa-box-open"></i> Studio files</button><button type="button" class="cs-action" data-cs-open-panel="export"><i class="fa-solid fa-file-export"></i> Export</button><button type="button" class="cs-action" data-cs-grid-toggle aria-pressed="false"><i class="fa-solid fa-border-all"></i> Grid</button>';
+  launchers.innerHTML = '<button type="button" class="cs-action" data-cs-open-panel="ai"><i class="fa-solid fa-wand-magic-sparkles"></i> AI tools</button><button type="button" class="cs-action" data-cs-open-panel="grade"><i class="fa-solid fa-sliders"></i> Adjust</button><button type="button" class="cs-action" data-cs-open-panel="skin"><i class="fa-solid fa-palette"></i> Skin tone</button><button type="button" class="cs-action" data-cs-open-panel="brush"><i class="fa-solid fa-paintbrush"></i> Brush</button><button type="button" class="cs-action" data-cs-open-panel="text"><i class="fa-solid fa-font"></i> Text</button><button type="button" class="cs-action" data-cs-open-panel="layers"><i class="fa-solid fa-layer-group"></i> Layers</button><button type="button" class="cs-action" data-cs-open-panel="scopes"><i class="fa-solid fa-chart-column"></i> Scopes</button><button type="button" class="cs-action" data-cs-open-panel="quick"><i class="fa-solid fa-bolt"></i> Quick tools</button><button type="button" class="cs-action" data-cs-open-panel="resources"><i class="fa-solid fa-box-open"></i> Studio files</button><button type="button" class="cs-action" data-cs-open-panel="export"><i class="fa-solid fa-file-export"></i> Export</button><button type="button" class="cs-action" data-cs-grid-toggle aria-pressed="false"><i class="fa-solid fa-border-all"></i> Grid</button>';
   q(".cs-inspector-head").after(launchers);
   const floatingPanel = document.createElement("section");
   floatingPanel.className = "cs-inspector-workspace is-empty";
   floatingPanel.setAttribute("data-cs-floating-panel","");
   floatingPanel.innerHTML = '<header class="cs-inspector-headline"><div><strong data-cs-floating-title>AI tools</strong><small>ACTIVE TOOL PANEL</small></div><button type="button" class="cs-action cs-icon-action" data-cs-panel-close aria-label="Close active tools"><i class="fa-solid fa-xmark"></i></button></header><div class="cs-floating-body" data-cs-floating-body><div class="cs-panel-intro"><i class="fa-solid fa-sliders"></i><strong>Choose a studio tool</strong><span>AI tools, grading, layers, scopes and quick actions stay in this inspector.</span></div></div>';
+  const sheetScrim = document.createElement("div");
+  sheetScrim.className = "cs-sheet-scrim";
+  sheetScrim.setAttribute("aria-hidden", "true");
+  editorRoot.append(sheetScrim);
   inspector.append(floatingPanel);
+  const isMobileViewport = () => typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 780px)").matches;
   const panelTitles = {resources:"Studio Resource Files & AI Models",ai:"AI tools & object removal",grade:"Color adjustments",skin:"Skin tone · light-aware colour blend",brush:"Brush studio · paint and mask",sticker:"Sticker transform",text:"Text & typography",layers:"Layers",export:"Export settings",scopes:"Image scopes",quick:"Quick tools"};
   const registerExtraPanel = (key,node) => {
     node.classList.add("cs-panel");
@@ -303,6 +317,7 @@ export function mountCreativeSuite(host, options = {}) {
   quickPanel.innerHTML='<div class="cs-panel-title"><span><i class="fa-solid fa-bolt"></i> Quick tools</span><small>EDITOR SHORTCUTS</small></div><div class="cs-quick-section"><strong>Tool selection</strong><div class="cs-quick-grid"><button type="button" class="cs-action" data-cs-quick-tool="move"><i class="fa-solid fa-arrow-pointer"></i> Move</button><button type="button" class="cs-action" data-cs-quick-tool="brush"><i class="fa-solid fa-paintbrush"></i> Mask brush</button><button type="button" class="cs-action" data-cs-quick-tool="rect"><i class="fa-regular fa-square"></i> Rectangle</button><button type="button" class="cs-action" data-cs-quick-tool="lasso"><i class="fa-solid fa-draw-polygon"></i> Lasso</button><button type="button" class="cs-action" data-cs-quick-tool="color"><i class="fa-solid fa-palette"></i> Skin colour</button><button type="button" class="cs-action" data-cs-open-panel="scopes"><i class="fa-solid fa-chart-column"></i> Scopes</button></div></div><div class="cs-quick-section"><strong>Common actions</strong><div class="cs-quick-grid"><button type="button" class="cs-action" data-cs-quick-action="undo"><i class="fa-solid fa-rotate-left"></i> Undo</button><button type="button" class="cs-action" data-cs-quick-action="redo"><i class="fa-solid fa-rotate-right"></i> Redo</button><button type="button" class="cs-action" data-cs-quick-action="fit"><i class="fa-solid fa-expand"></i> Fit view</button><button type="button" class="cs-action" data-cs-quick-action="grid"><i class="fa-solid fa-border-all"></i> Toggle grid</button><button type="button" class="cs-action" data-cs-quick-action="clear-mask"><i class="fa-solid fa-broom"></i> Clear mask</button><button type="button" class="cs-action" data-cs-quick-action="export"><i class="fa-solid fa-download"></i> Export</button><button type="button" class="cs-action" data-cs-quick-action="save"><i class="fa-solid fa-floppy-disk"></i> Save project</button><button type="button" class="cs-action" data-cs-quick-action="resource"><i class="fa-solid fa-box-open"></i> Studio files</button></div></div><div class="cs-note">Each shortcut calls the same command used by the main editor toolbar.</div>';
   registerExtraPanel("quick",quickPanel);
   const closeStudioPanel = () => {
+    sheetScrim.classList.remove("is-open");
     if (!activeStudioPanel) return;
     const entry = panelSlots.get(activeStudioPanel);
     if (entry) entry.slot.after(entry.node);
@@ -319,6 +334,7 @@ export function mountCreativeSuite(host, options = {}) {
     q("[data-cs-floating-title]").textContent = panelTitles[key] || "Studio controls";
     floatingPanel.classList.remove("is-empty");
     activeStudioPanel = key;
+    if (isMobileViewport()) sheetScrim.classList.add("is-open");
     launchers.querySelectorAll("[data-cs-open-panel]").forEach(button=>{
       const active=button.dataset.csOpenPanel===key;
       button.classList.toggle("is-active",active);
@@ -326,8 +342,13 @@ export function mountCreativeSuite(host, options = {}) {
     });
     if(key==="scopes") renderScopes();
   };
+  sheetScrim.addEventListener("click", closeStudioPanel);
   q("[data-cs-panel-close]")?.addEventListener("click",closeStudioPanel);
-  launchers.querySelectorAll("[data-cs-open-panel]").forEach(button => button.addEventListener("click",()=>openStudioPanel(button.dataset.csOpenPanel)));
+  launchers.querySelectorAll("[data-cs-open-panel]").forEach(button => button.addEventListener("click",()=>{
+    const target = button.dataset.csOpenPanel;
+    if (isMobileViewport() && activeStudioPanel === target) closeStudioPanel();
+    else openStudioPanel(target);
+  }));
   quickPanel.querySelectorAll("[data-cs-open-panel]").forEach(button=>button.addEventListener("click",()=>openStudioPanel(button.dataset.csOpenPanel)));
   quickPanel.querySelectorAll("[data-cs-quick-tool]").forEach(button=>button.addEventListener("click",()=>{
     const tool=button.dataset.csQuickTool;
@@ -352,7 +373,7 @@ export function mountCreativeSuite(host, options = {}) {
     renderScopes();
   }));
   q("[data-cs-scope-refresh]")?.addEventListener("click",renderScopes);
-  openStudioPanel("ai");
+  if (!isMobileViewport()) openStudioPanel("ai");
   const stage = q(".cs-stage");
   const viewCanvas = q("[data-cs-view]");
   const overlayTarget = q("[data-cs-overlay]");
@@ -382,6 +403,7 @@ export function mountCreativeSuite(host, options = {}) {
     gradeRestoreButton.hidden=visible;
     requestAnimationFrame(()=>{if(imageWidth&&imageHeight)fitCanvas();});
   };
+  if (isMobileViewport()) setGradeDockVisible(false);
   q("[data-cs-grade-collapse]").addEventListener("click",()=>setGradeDockVisible(false));
   gradeRestoreButton.addEventListener("click",()=>setGradeDockVisible(true));
   q("[data-cs-grade-reset-all]").addEventListener("click",()=>{
@@ -461,15 +483,31 @@ export function mountCreativeSuite(host, options = {}) {
     const savedResources = JSON.parse(localStorage.getItem(resourceStateKey) || "[]");
     if (Array.isArray(savedResources)) savedResources.forEach((id) => { if (resourceIds.includes(id)) readyResources.add(id); });
   } catch {}
+  const refreshToolResourceStatus = () => {
+    const installedCount = (getFiles() || []).filter((file) => String(file.folderPath || file.path || "").replace(/\\/g, "/").startsWith("Creative Suite Resources/")).length;
+    const button = q("[data-cs-install-tool-resources]");
+    const label = q("[data-cs-tool-resources-label]");
+    const isReady = installedCount > 0;
+    if (button) button.classList.toggle("is-ready", isReady);
+    if (label) label.textContent = isReady ? "Tool Resources · Ready" : "Tool Resources";
+    return installedCount;
+  };
   const refreshResourceDownloads = () => {
     const remaining = resourceIds.filter((id) => !readyResources.has(id)).length;
     const label = q("[data-cs-model-label]");
     if (label) label.textContent = remaining ? "AI Models" : "AI Models · Ready";
+    const modelsButton = q("[data-cs-download-models]");
+    if (modelsButton) modelsButton.classList.toggle("is-ready", remaining === 0);
+    const toolCount = refreshToolResourceStatus();
     const resourceStatus = q("[data-cs-resource-status]");
     if (resourceStatus && !resourceStatus.dataset.busy) {
-      resourceStatus.textContent = remaining
-        ? (resourceIds.length - remaining) + " of " + resourceIds.length + " AI model resources previously prepared in this browser. Select AI Models to verify or restore them."
-        : "All four AI model resources have been prepared in this browser. Tool Resources are installed separately into the project Files.";
+      const modelNote = remaining
+        ? (resourceIds.length - remaining) + "/" + resourceIds.length + " AI models prepared locally."
+        : "All 4 AI models are ready locally.";
+      const toolNote = toolCount
+        ? toolCount + " Tool Resource files integrated in this project."
+        : "Tool Resources install directly into this project (no ZIP).";
+      resourceStatus.textContent = modelNote + " " + toolNote;
     }
   };
   const markResourceReady = (id, { notify = true } = {}) => {
@@ -1549,7 +1587,12 @@ export function mountCreativeSuite(host, options = {}) {
   }
 
   function refreshProjectFiles() {
-    const items = getFiles().filter((file) => /^image\//i.test(file.type || "") || /\.(png|jpe?g|webp|avif|heic|heif|tif|tiff|bmp|gif|psd|psb)$/i.test(file.name || ""));
+    const items = getFiles().filter((file) => {
+      const role = String(file.role || "").toLowerCase();
+      const path = String(file.folderPath || file.path || "").replace(/\\/g, "/");
+      if (role === "creative-suite-resource" || role === "system-resource" || path.startsWith("Creative Suite Resources/")) return false;
+      return /^image\//i.test(file.type || "") || /\.(png|jpe?g|webp|avif|heic|heif|tif|tiff|bmp|gif|psd|psb)$/i.test(file.name || "");
+    });
     let select = q("[data-cs-project-files]");
     if (!select) {
       select = document.createElement("select");
@@ -1562,6 +1605,7 @@ export function mountCreativeSuite(host, options = {}) {
     }
     const current = sourceFileId;
     select.innerHTML = '<option value="">Project images…</option>' + items.map((file) => '<option value="' + esc(file.id) + '"' + (file.id === current ? " selected" : "") + ">" + esc(file.name) + "</option>").join("");
+    refreshToolResourceStatus();
   }
 
   async function importLocalFile(file) {
@@ -2159,10 +2203,14 @@ export function mountCreativeSuite(host, options = {}) {
   }
 
   function setTool(tool) {
-    if(tool==="brush"||tool==="erase")openStudioPanel("brush");
-    else if(tool==="color")openStudioPanel("skin");
-    else if(tool==="text")openStudioPanel("text");
-    else closeStudioPanel();
+    if (!isMobileViewport()) {
+      if(tool==="brush"||tool==="erase")openStudioPanel("brush");
+      else if(tool==="color")openStudioPanel("skin");
+      else if(tool==="text")openStudioPanel("text");
+      else closeStudioPanel();
+    } else {
+      closeStudioPanel();
+    }
     if (tool !== "crop" && cropMode) {
       cropMode = false;
       q("[data-cs-crop-popover]").classList.add("hidden");
@@ -2440,7 +2488,8 @@ export function mountCreativeSuite(host, options = {}) {
       const updatedProject = await addFilesToProject(projectId, pendingFiles, { silent: false });
       if (!updatedProject) throw new Error("The current project could not be updated.");
       refreshProjectFiles();
-      status.textContent = pendingFiles.length + " Tool Resource files installed in Project Files. LUTs, brushes and typography assets are now part of this project.";
+      refreshToolResourceStatus();
+      status.textContent = pendingFiles.length + " Tool Resource files installed and ready inside this project. LUTs, brush tips and typography templates are integrated.";
       notifyDeviceOperation({ title: "Creative Suite Tool Resources installed", body: pendingFiles.length + " LUT, brush and typography assets were added to this project's Files.", tag: "creative-tool-resources-installed", route: "#room", tool: "creative-suite" });
       onToast("Tool Resources installed into this project.");
       setStatus("Tool Resources are integrated with this project.");
@@ -2450,6 +2499,7 @@ export function mountCreativeSuite(host, options = {}) {
     } finally {
       button.disabled = false;
       delete status.dataset.busy;
+      refreshToolResourceStatus();
     }
   });
 
@@ -2572,8 +2622,32 @@ export function mountCreativeSuite(host, options = {}) {
   });
   host.querySelectorAll("[data-cs-brush-preset]").forEach(button=>button.addEventListener("click",()=>{
     brushType=button.dataset.csBrushPreset; q("[data-cs-brush-type]").value=brushType;
+    const preset = BRUSH_PRESETS.find((item) => item.id === brushType);
+    if (preset) {
+      brushOpacity = clamp(preset.opacity, 5, 100);
+      q("[data-cs-brush-opacity]").value = String(brushOpacity);
+      q("[data-cs-brush-opacity-value]").textContent = brushOpacity + "%";
+      syncPenSize(preset.size);
+    }
     host.querySelectorAll("[data-cs-brush-preset]").forEach(item=>item.classList.toggle("is-active",item===button));
     persistLightState();
+  }));
+  host.querySelectorAll("[data-cs-text-template]").forEach((button) => button.addEventListener("click", () => {
+    const tpl = TEXT_TEMPLATES.find((item) => item.id === button.dataset.csTextTemplate);
+    if (!tpl) return;
+    host.querySelectorAll("[data-cs-text-template]").forEach((item) => item.classList.toggle("is-active", item === button));
+    q("[data-cs-font]").value = tpl.font;
+    q("[data-cs-weight]").value = tpl.weight;
+    q("[data-cs-text-align]").value = tpl.align;
+    q("[data-cs-text-case]").value = tpl.case;
+    q("[data-cs-text-color]").value = tpl.color;
+    q("[data-cs-text-color]").dataset.userTouched = "1";
+    const scaledSize = imageHeight ? clamp(Math.round(imageHeight * tpl.sizeScale), 12, 180) : clamp(Math.round(tpl.sizeScale * 420), 18, 120);
+    q("[data-cs-text-size]").value = String(scaledSize);
+    if (!q("[data-cs-text-input]").value.trim()) q("[data-cs-text-input]").value = tpl.name;
+    if (selectedLayerId) updateTextLayerFromControls();
+    else if (imageWidth) addTextLayer({ x: imageWidth * .12, y: imageHeight * .38, width: imageWidth * .76, height: imageHeight * .24 }, false);
+    onToast("Applied " + tpl.name + " template");
   }));
   host.querySelectorAll("[data-cs-color-preset]").forEach(button=>button.addEventListener("click",()=>{
     brushColor=button.dataset.csColorPreset;

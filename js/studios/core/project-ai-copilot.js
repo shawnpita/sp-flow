@@ -1,7 +1,7 @@
 // Project-scoped AI Flow. This panel sits above the normal tool stack and never consumes a tool slot.
 import { db, session } from "../../db.js";
 import {
-  addFilesToProject, getProject, getProjectFileRecord,
+  addFilesToProject, getProject, getProjectFileRecord, getUserProjectFiles,
   getProjectAIEmbeddings, saveProjectAIEmbeddings
 } from "../../store.js";
 import {
@@ -188,7 +188,7 @@ function flowFocusCardKey(details, project = {}) {
   if (codes.some((code) => ["IMG", "DSN", "VFX", "3D"].includes(code))) return "direction";
   if (codes.some((code) => ["AUD", "VID"].includes(code))) return "ideas";
   if (codes.some((code) => ["DEV", "CLD"].includes(code))) return "connect";
-  if ((project.files || []).length) return "assets";
+  if (getUserProjectFiles(project.files).length) return "assets";
   if ((details?.interests || []).length) return "ideas";
   return "brief";
 }
@@ -214,7 +214,7 @@ export function renderProjectAICopilotHTML(project, tools = []) {
       </section>`;
   }
   const categories = [...new Set(tools.flatMap((tool) => tool.categories || []).map((item) => String(item).toUpperCase()))];
-  const files = project.files || [];
+  const files = getUserProjectFiles(project.files);
   const firstFile = files[0] || null;
   const options = actionOptions(categories, firstFile, false);
   return `
@@ -436,7 +436,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
     progressTimer = null;
     if (progressEl) progressEl.hidden = true;
   };
-  const selectedMeta = () => getProject(projectId)?.files?.find((item) => item.id === fileSelect?.value) || null;
+  const selectedMeta = () => getUserProjectFiles(getProject(projectId)?.files).find((item) => item.id === fileSelect?.value) || null;
   const selectedRecord = async () => {
     const meta = selectedMeta();
     if (!meta) return null;
@@ -471,7 +471,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
       tools: projectTools.map((tool) => ({ id: tool.id, name: tool.name, categories: tool.categories || [] })),
       categories: details.categories,
       interests: details.interests,
-      files: (latest.files || []).slice(0, 40).map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size })),
+      files: getUserProjectFiles(latest.files).slice(0, 40).map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size })),
       toolDrafts
     };
   };
@@ -483,7 +483,7 @@ export function mountProjectAICopilot({ host, toolStackHost = null, projectId, p
     if (applyBtn) applyBtn.hidden = !applyCode;
   };
   refreshFlowContext();
-  const filesForOptions = () => (getProject(projectId)?.files || []);
+  const filesForOptions = () => getUserProjectFiles(getProject(projectId)?.files);
   const refreshActions = async () => {
     const currentFile = selectedMeta();
     const vectors = await getProjectAIEmbeddings(projectId);

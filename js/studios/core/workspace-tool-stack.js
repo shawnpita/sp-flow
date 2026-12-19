@@ -10,6 +10,7 @@ import {
   addFilesToProject,
   getProject,
   getProjectFileRecord,
+  getUserProjectFiles,
   loadWorkspaceSession,
   saveWorkspaceSession,
   formatBytes,
@@ -119,7 +120,7 @@ export function mountWorkspaceToolStack({
   };
 
   const refreshUpstreamDropdowns = (preferredSlotIdx = null) => {
-    const files = getProjFiles();
+    const files = getUserProjectFiles(getProjFiles());
     host.querySelectorAll("[data-ws-input-select]").forEach((sel) => {
       const idx = Number(sel.dataset.wsInputSelect);
       const tool = toolsList[idx];
@@ -159,7 +160,7 @@ export function mountWorkspaceToolStack({
     const kind = inferWorkbenchKind(tool);
     const hasNext = idx < toolsList.length - 1;
     const isFirst = idx === 0;
-    const files = getProjFiles();
+    const files = getUserProjectFiles(getProjFiles());
     const key = slotKeyOf(tool, idx);
     const savedSlot = sessionInit.slots?.[key] || sessionInit.slots?.[tool.id] || null;
     const preferredInput = savedSlot?.inputFileId || "";
@@ -318,7 +319,7 @@ export function mountWorkspaceToolStack({
           <div class="pg-card" data-cv-import-card style="padding:14px;display:grid;gap:10px">
             <div><strong>Add files</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Choose project files or add files from your device. Originals are stored in local IndexedDB project storage.</p></div>
             <div class="pg-two-col">
-              <div style="display:grid;gap:6px"><label class="pg-mini-label" for="cv-existing-${idx}">Existing project file</label><select id="cv-existing-${idx}" class="pg-input" data-cv-existing><option value="">Choose a file…</option>${getProjFiles().map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${formatBytes(f.size)})</option>`).join("")}</select></div>
+              <div style="display:grid;gap:6px"><label class="pg-mini-label" for="cv-existing-${idx}">Existing project file</label><select id="cv-existing-${idx}" class="pg-input" data-cv-existing><option value="">Choose a file…</option>${getUserProjectFiles(getProjFiles()).map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${formatBytes(f.size)})</option>`).join("")}</select></div>
               <div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap"><button type="button" class="pg-pill-btn cv-import-glow" data-cv-add-existing><i class="fa-solid fa-plus"></i> Add selected</button><label class="pg-primary-btn cv-import-glow" style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><i class="fa-solid fa-folder-open"></i> Import files<input type="file" multiple accept="image/*,audio/*,video/*,.avif,.heic,.heif,.psd,.psb,.jxl,.qoi,.ico,.tga,.dds,.exr,.hdr,.jp2,.j2k,.dng,.cr2,.cr3,.nef,.nrw,.arw,.orf,.raf,.rw2,.pef,.srw,.3fr,.iiq,.flac,.mkv,.mov" data-cv-upload hidden></label></div>
             </div>
             <div class="pg-muted" style="font-size:11px;line-height:1.5">Limit: 120 MB per image/audio file, 180 MB per video file and 80 megapixels per image. Video and advanced audio use browser memory; convert sequentially.</div>
@@ -459,7 +460,7 @@ export function mountWorkspaceToolStack({
         return formats;
       }).catch(() => []);
       const refreshExistingSelect = (preferred = "") => {
-        const files = getProjFiles();
+        const files = getUserProjectFiles(getProjFiles());
         existingSelect.innerHTML = `<option value="">Choose a file…</option>` + files.map((file) => `<option value="${esc(file.id)}" ${file.id === preferred ? "selected" : ""}>${esc(file.name)} (${formatBytes(file.size)})</option>`).join("");
       };
       const addQueueItem = async (file, meta = null) => {

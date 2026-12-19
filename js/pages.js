@@ -5,12 +5,13 @@ import {
   THEME_COLOR_PRESETS, STUDIO_IMAGE_PRESETS, DEFAULT_EXPLORE_CONFIG, hexToGlow,
   renderFontAwesomeIconHTML, slugify
 } from "./data.js";
-import { readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, session, signIn, signUp, signOut } from "./db.js";
+import { db, readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, session, signIn, signUp, signOut } from "./db.js";
 import {
-  getProfile, updateProfile, processAvatarFile, isAdminProfile, isMemberProfile, setAdminLocal, setSupabaseAdminActive,
+  getProfile, updateProfile, processAvatarFile, isAdminProfile, isCloudAdminProfile, isMemberProfile, setAdminLocal, setSupabaseAdminActive,
   getProjects, getProject, createProject, addFilesToProject, getProjectFileRecord, deleteProjectFile,
   attachToolToProject, removeToolFromProject, MAX_TOOLS_PER_PROJECT, updateProjectInfo, deleteProject, getSuggestedRoomTools,
   getActiveProjectId, setActiveProjectId, loadWorkspaceSession, saveWorkspaceSession,
+  getUserProjectFiles, getSystemResourceFiles,
   getPouches, createPouch, deletePouch, addPouchNote, addPouchFiles, getPouchFileRecord,
   setPouchFileCloudUrl, deletePouchItem, formatBytes, formatRelativeTime,
   getSavedItems, getSavedTotalCount, isItemSaved, toggleSavedItem, clearSavedItems,
@@ -191,14 +192,15 @@ const roomRoute = {
         </div>
         ${projects.length ? `<div class="pg-projects-list">${projects.map((p) => {
           const used = (p.toolIds || []).map((id) => data.tools.find((t) => t.id === id)).filter(Boolean);
-          const fc = p.files?.length || 0;
+          const userFiles = getUserProjectFiles(p.files);
+          const fc = userFiles.length;
           return `<div class="pg-card pg-project-card" data-project-id="${esc(p.id)}" tabindex="0" role="button">
             <div class="pg-project-top"><div><h3 class="pg-project-name">${esc(p.name)}</h3><span class="pg-project-time">${formatRelativeTime(p.updatedAt)}</span></div>
               <button type="button" class="pg-ghost-danger" data-delete-project="${esc(p.id)}" aria-label="Delete project"><i class="fa-regular fa-trash-can"></i></button></div>
             ${p.notes ? `<p class="pg-project-notes">${esc(p.notes)}</p>` : ""}
             <div class="pg-project-tools-row">${used.length ? used.map((t) => `<span class="pg-mini-tool-chip"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" loading="lazy" decoding="async" /> ${esc(t.name)}</span>`).join("") : '<span class="pg-mini-tool-chip">General Workspace</span>'}</div>
             <div class="pg-project-footer">
-              <div class="pg-project-files-wrap"><span class="pg-file-count"><i class="fa-solid fa-folder-open"></i> ${fc} file${fc === 1 ? "" : "s"}</span>${(p.files || []).slice(0, 3).map((f) => `<span class="pg-file-mini"><i class="fa-regular fa-file"></i> ${esc(f.name)}</span>`).join("")}</div>
+              <div class="pg-project-files-wrap"><span class="pg-file-count"><i class="fa-solid fa-folder-open"></i> ${fc} file${fc === 1 ? "" : "s"}</span>${userFiles.slice(0, 3).map((f) => `<span class="pg-file-mini"><i class="fa-regular fa-file"></i> ${esc(f.name)}</span>`).join("")}</div>
               <span class="pg-open-arrow">Open <i class="fa-solid fa-arrow-right"></i></span>
             </div></div>`;
         }).join("")}</div>` : `<div class="pg-card pg-empty-state"><div class="pg-empty-ico"><i class="fa-solid fa-cubes"></i></div><h3>No projects yet</h3><p>Pick any tool above or tap New Project to create your workspace and store files locally.</p><button type="button" class="pg-primary-btn" data-go="room/create"><i class="fa-solid fa-plus"></i> Create First Project</button></div>`}
@@ -252,7 +254,7 @@ const roomCreateRoute = {
           <label class="pg-label" for="pg-existing-proj-select">Or Open in an Existing Project</label>
           <div class="pg-ws-attach-row">
             <select id="pg-existing-proj-select" class="pg-input pg-select-sm">
-              ${projects.map((p) => `<option value="${esc(p.id)}"${p.id === activePid ? " selected" : ""}>${esc(p.name)} (${p.files?.length || 0} files)</option>`).join("")}
+              ${projects.map((p) => `<option value="${esc(p.id)}"${p.id === activePid ? " selected" : ""}>${esc(p.name)} (${getUserProjectFiles(p.files).length} files)</option>`).join("")}
             </select>
             <button type="button" id="pg-open-existing-proj" class="pg-pill-btn"><i class="fa-solid fa-arrow-right"></i> Open Existing</button>
           </div>
@@ -366,15 +368,23 @@ const roomCreateRoute = {
   },
 };
 
-const renderWorkspaceFilesList = (files = []) => files.length
-  ? files.map((f) => `
+const renderWorkspaceFilesList = (files = []) => {
+  const userFiles = getUserProjectFiles(files);
+  const systemFiles = getSystemResourceFiles(files);
+  const rows = userFiles.length
+    ? userFiles.map((f) => `
       <div class="pg-row"><span class="pg-ico"><i class="fa-regular fa-file"></i></span><span class="pg-grow"><b>${esc(f.name)}</b><small>${formatBytes(f.size)} • ${esc(f.type || "file")}</small></span>
         <div class="pg-row-actions">
           <button type="button" class="pg-icon-mini" data-preview-file="${esc(f.id)}"><i class="fa-regular fa-eye"></i></button>
           <button type="button" class="pg-icon-mini" data-download-file="${esc(f.id)}"><i class="fa-solid fa-download"></i></button>
           <button type="button" class="pg-icon-mini is-danger" data-del-file="${esc(f.id)}"><i class="fa-regular fa-trash-can"></i></button>
         </div></div>`).join("")
-  : `<div class="pg-empty-mini">No files yet. Tap <b>Add Files</b> above to upload assets.</div>`;
+    : `<div class="pg-empty-mini">No files yet. Tap <b>Add Files</b> above to upload assets.</div>`;
+  const systemNote = systemFiles.length
+    ? `<div class="pg-row pg-system-assets-note"><span class="pg-ico"><i class="fa-solid fa-circle-check"></i></span><span class="pg-grow"><b>Creative Suite Resources Integrated</b><small>${systemFiles.length} built-in LUT, brush &amp; typography assets are active inside the app (hidden from downloads).</small></span></div>`
+    : "";
+  return rows + systemNote;
+};
 
 const roomWorkspaceRoute = {
   parentTab: "room",
@@ -701,90 +711,331 @@ const devRoute = {
 const profileRoute = {
   parentTab: "profile",
   render: () => {
-    const profile = getProfile(), dark = document.documentElement.classList.contains("hmpg-dark-mode"), adminOn = isAdminProfile(), pouches = getPouches();
-    const displayName = (profile.name || "").trim(), displayHandle = (profile.email || "").trim(), hasIdentity = Boolean(displayName || displayHandle);
-    const projectsCount = getProjects().length, savedCount = getSavedTotalCount();
-    return `<div class="pg-profile-bg" aria-hidden="true"></div>` + head("Profile") + `
-      <section class="pg-profile">
-        <div class="pg-profile-top-row">
-          <label class="pg-avatar-picker" title="Choose profile icon">
-            <input type="file" id="pg-avatar-input" accept="image/*" hidden />
-            ${profile.avatarDataUrl ? `<img class="pg-avatar" src="${esc(profile.avatarDataUrl)}" alt="Profile Icon"  loading="lazy" decoding="async" />` : `<div class="pg-avatar pg-avatar-placeholder">${avatarPlaceholderSvg}</div>`}
-            <span class="pg-avatar-cam"><i class="fa-solid fa-camera"></i></span>
-          </label>
-          <div class="pg-profile-btns">
-            <label class="hmpg-profile-btn" for="pg-avatar-input"><i class="fa-solid fa-image"></i> Choose Icon</label>
-            ${profile.avatarDataUrl ? `<button type="button" id="pg-reset-avatar" class="pg-ghost-btn">Use Placeholder</button>` : ""}
+    const profile = getProfile();
+    const dark = document.documentElement.classList.contains("hmpg-dark-mode");
+    const adminOn = isAdminProfile();
+    const pouches = getPouches();
+    const projects = getProjects();
+    const latestProject = projects[0] || null;
+    const saved = getSavedItems();
+    const appData = getAppData();
+    const displayName = (profile.name || "").trim();
+    const displayHandle = (profile.email || "").trim();
+    const displayBio = (profile.bio || "").trim();
+    const hasIdentity = Boolean(displayName || displayHandle);
+    const projectsCount = projects.length;
+    const savedCount = getSavedTotalCount();
+    const shortHandle = (() => {
+      if (displayHandle) {
+        if (displayHandle.startsWith("@")) return displayHandle;
+        const local = displayHandle.includes("@") ? displayHandle.split("@")[0] : displayHandle;
+        return "@" + local.replace(/\s+/g, "_").toLowerCase();
+      }
+      if (displayName) return "@" + displayName.replace(/\s+/g, "_").toLowerCase();
+      return "@sp-flow";
+    })();
+    const nameLines = (() => {
+      if (!displayName) return ["Waiting", "for user"];
+      const parts = displayName.split(/\s+/).filter(Boolean);
+      if (parts.length <= 1) return [parts[0]];
+      if (parts.length === 2) return parts;
+      return [parts[0], parts.slice(1).join(" ")];
+    })();
+    const savedInterestTags = (appData.interests || [])
+      .filter((item) => saved.interests.includes(item.id))
+      .map((item) => ({
+        label: "@" + String(item.label || item.id).toLowerCase().replace(/\s+/g, ""),
+        go: "explore/interest",
+        id: item.id,
+        kind: "interest"
+      }));
+    const savedCategoryTags = (appData.categories || [])
+      .filter((item) => saved.categories.includes(item.code) || saved.categories.includes(item.id))
+      .map((item) => ({
+        label: "@" + String(item.label || item.code).toLowerCase().replace(/\s+/g, ""),
+        go: "explore",
+        kind: "category"
+      }));
+    const fallbackTags = [
+      { label: "@room", go: "room" },
+      { label: "@explore", go: "explore" },
+      { label: "@saved", go: "explore/saved" },
+      { label: "@dev", go: "dev" },
+    ];
+    const tagChips = [
+      ...savedInterestTags,
+      ...savedCategoryTags,
+      ...fallbackTags,
+    ].filter((tag, idx, arr) => arr.findIndex((x) => x.label === tag.label) === idx).slice(0, 5);
+    const savedToolSet = new Set(saved.tools || []);
+    const carouselTools = [...(appData.tools || [])]
+      .sort((a, b) => Number(savedToolSet.has(b.id)) - Number(savedToolSet.has(a.id)))
+      .slice(0, 10);
+    const highlightText = latestProject
+      ? (latestProject.notes ? latestProject.notes.slice(0, 132) + (latestProject.notes.length > 132 ? "…" : "") : "Workspace ready in Room. Tap to jump back in and continue creating.")
+      : (adminOn
+        ? "Admin studio is unlocked on this device. Manage Home, Explore, Push Notifications, and private file pouches."
+        : "Personalize your profile with Edit Profile, save favorite tools, or open Room to start your first project.");
+    const highlightAuthor = latestProject ? latestProject.name : (adminOn ? "Admin Studio" : "SP-Flow Workspace");
+    const latestUserFileCount = latestProject ? getUserProjectFiles(latestProject.files).length : 0;
+    const highlightSub = latestProject
+      ? `Updated ${formatRelativeTime(latestProject.updatedAt)} · ${latestUserFileCount} file${latestUserFileCount === 1 ? "" : "s"}`
+      : (adminOn ? `${pouches.length} private pouch${pouches.length === 1 ? "" : "es"}` : `${appData.tools.length} studio tools ready`);
+    const backdropStyle = profile.avatarDataUrl
+      ? ` style="--pg-profile-photo: url('${esc(profile.avatarDataUrl).replace(/'/g, "%27")}')"`
+      : "";
+    return `
+      <div class="pg-profile-bg${profile.avatarDataUrl ? " has-photo" : ""}" aria-hidden="true"${backdropStyle}></div>
+      <div class="pg-profile-shell">
+        <header class="pg-head pg-profile-topbar">
+          <div class="pg-head-left">
+            <button class="pg-profile-circle-nav" type="button" data-action="back" aria-label="Go back"><i class="fa-solid fa-chevron-left"></i></button>
           </div>
-        </div>
-        <div class="pg-profile-meta">
-          <h2 class="pg-profile-display-name ${displayName ? "" : "is-pending"}">${esc(displayName || "Waiting for user")}</h2>
-          <p class="pg-profile-handle">${esc(displayHandle || "Enter your name and handle below to set up this space")}</p>
-        </div>
-        <div class="pg-profile-pills">
-          <button type="button" class="pg-profile-stat-pill" data-go="room">
-            <i class="fa-solid fa-cubes"></i>
-            <span><b>${projectsCount}</b> Projects</span>
-          </button>
-          <button type="button" class="pg-profile-stat-pill" data-go="explore/saved">
-            <i class="fa-solid fa-bookmark"></i>
-            <span><b>${savedCount}</b> Saved</span>
-          </button>
-          ${adminOn
-            ? `<button type="button" class="pg-profile-stat-pill is-admin" data-go="profile/admin"><i class="fa-solid fa-shield-halved"></i><span>Admin</span></button>`
-            : `<button type="button" class="pg-profile-stat-pill" onclick="openDashboardModal()"><i class="fa-solid fa-user-shield"></i><span>${hasIdentity ? "Member" : "Guest"}</span></button>`}
-        </div>
-      </section>
-      <section class="pg-card pg-list" style="margin-top:14px">
-        <div class="pg-row"><span class="pg-ico"><i class="fa-solid fa-user-pen"></i></span><span class="pg-grow"><input id="pg-edit-name" class="pg-inline-input" value="${esc(displayName)}" placeholder="Enter your name" /><input id="pg-edit-email" class="pg-inline-input pg-inline-sub" value="${esc(displayHandle)}" placeholder="Enter email or handle" /></span><button type="button" id="pg-save-profile" class="pg-pill-btn">Save</button></div>
-        <div class="pg-row"><span class="pg-ico"><i class="fa-solid fa-moon"></i></span><span class="pg-grow"><b>Dark mode</b><small>Use Menu → Appearance → System to follow your phone, or set Light/Dark.</small></span><label class="hmpg-switch"><input type="checkbox" id="pg-theme" ${dark ? "checked" : ""} onclick="toggleTheme()" /><span class="hmpg-slider"></span></label></div>
-      </section>
-      ${!adminOn ? `
-        <section class="pg-card pg-list pg-member-cloud-access" style="margin-top:14px" id="pg-member-cloud-access">
-          <div class="pg-row">
-            <span class="pg-ico"><i class="fa-solid fa-cloud-bolt"></i></span>
-            <span class="pg-grow"><b>Full Flow AI access</b><small id="pg-member-cloud-status" aria-live="polite">Connect a member account for full cloud AI, live research and file-aware answers.</small></span>
+          <span class="pg-profile-topbar-handle">${esc(shortHandle)}</span>
+          <div class="pg-head-right">
+            <button type="button" class="pg-profile-edit-pill" id="pg-toggle-edit" aria-expanded="false" aria-controls="pg-profile-editor">Edit Profile</button>
           </div>
-          <form id="pg-member-cloud-form" class="pg-member-cloud-form">
-            <input type="email" id="pg-member-cloud-email" class="pg-input" placeholder="Member account email" autocomplete="email" required />
-            <input type="password" id="pg-member-cloud-password" class="pg-input" placeholder="Password (at least 6 characters)" autocomplete="current-password" minlength="6" required />
-            <div class="pg-member-cloud-actions">
-              <button type="submit" class="pg-primary-btn" id="pg-member-cloud-signin">Sign in</button>
-              <button type="button" class="pg-ghost-btn" id="pg-member-cloud-signup">Create member account</button>
+        </header>
+
+        <div class="pg-profile-layout">
+          <section class="pg-profile${profile.avatarDataUrl ? " has-photo" : ""}" aria-label="Profile overview"${backdropStyle}>
+            <div class="pg-profile-sheet-top">
+              <span class="pg-profile-grabber" aria-hidden="true"></span>
+              ${profile.avatarDataUrl
+                ? `<button type="button" class="pg-profile-hero-reset" data-profile-reset-trigger title="Use placeholder avatar" aria-label="Reset avatar to placeholder"><i class="fa-solid fa-rotate-left"></i></button>`
+                : `<label class="pg-profile-hero-reset" for="pg-avatar-input" title="Choose profile photo" aria-label="Choose profile photo"><i class="fa-solid fa-camera"></i></label>`}
             </div>
-          </form>
-          <button type="button" id="pg-member-cloud-signout" class="pg-ghost-btn" hidden>Sign out of cloud account</button>
-          <p class="pg-member-cloud-note">Your local profile remains available without signing in. A Supabase member account unlocks the same primary Flow model used by admins; it does not grant admin permissions.</p>
-        </section>` : ""}
-      ${adminOn ? `
-        <section class="pg-section" style="margin-top:20px">
-          <div class="pg-sec-head">
-            <div><h2 class="pg-h2">Admin Studio</h2><p class="pg-sub">Backend controls &amp; private vault on your Admin Profile</p></div>
-            <button type="button" id="pg-quick-create-pouch" class="pg-pill-btn pg-accent-pill"><i class="fa-solid fa-vault"></i> New Pouch</button>
+
+            <div class="pg-profile-hero-identity">
+              <div class="pg-profile-hero-avatar-wrap">
+                <label class="pg-avatar-picker" for="pg-avatar-input" title="Choose profile icon">
+                  ${profile.avatarDataUrl
+                    ? `<img class="pg-avatar" src="${esc(profile.avatarDataUrl)}" alt="Profile Icon" loading="lazy" decoding="async" />`
+                    : `<div class="pg-avatar pg-avatar-placeholder">${avatarPlaceholderSvg}</div>`}
+                  <span class="pg-avatar-cam"><i class="fa-solid fa-camera"></i></span>
+                </label>
+              </div>
+              <h1 class="pg-profile-display-name ${displayName ? "" : "is-pending"}">
+                ${nameLines.map((line) => `<span>${esc(line)}</span>`).join("")}
+              </h1>
+            </div>
+
+            <div class="pg-profile-bio-row">
+              <div class="pg-profile-bio-col">
+                <p class="pg-profile-handle">${esc(displayHandle || shortHandle)}</p>
+                <p class="pg-profile-bio">${esc(displayBio || "Creative workspace for building, editing, and organizing projects across SP-Flow studios.")}</p>
+              </div>
+              <div class="pg-profile-quick-circles">
+                <button type="button" class="pg-profile-action-circle is-glow-star" data-go="explore/saved" aria-label="Open saved items" title="Saved items">
+                  <i class="fa-solid fa-star"></i>
+                </button>
+                <button type="button" class="pg-profile-action-circle is-mail" data-go="notifications" aria-label="Open notifications" title="Notifications">
+                  <i class="fa-solid fa-envelope"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="pg-profile-stats" role="list">
+              <button type="button" class="pg-profile-stat" data-go="room" role="listitem">
+                <strong>${projectsCount}</strong>
+                <span>Projects</span>
+              </button>
+              <button type="button" class="pg-profile-stat" data-go="explore/saved" role="listitem">
+                <strong>${savedCount}</strong>
+                <span>Saved</span>
+              </button>
+              ${adminOn
+                ? `<button type="button" class="pg-profile-stat" data-go="profile/pouch" role="listitem"><strong>${pouches.length}</strong><span>Pouches</span></button>`
+                : `<button type="button" class="pg-profile-stat" data-go="explore" role="listitem"><strong>${appData.tools.length}</strong><span>Tools</span></button>`}
+            </div>
+
+            <div class="pg-profile-tags">
+              ${adminOn
+                ? `<button type="button" class="pg-profile-tag is-admin" data-go="profile/admin"><i class="fa-solid fa-shield-halved"></i> @admin</button>`
+                : `<button type="button" class="pg-profile-tag" onclick="openDashboardModal()"><i class="fa-solid fa-user-shield"></i> ${hasIdentity ? "@member" : "@guest"}</button>`}
+              ${tagChips.map((chip) => `<button type="button" class="pg-profile-tag" ${chip.id ? `data-profile-interest="${esc(chip.id)}"` : `data-go="${esc(chip.go)}"`}>${esc(chip.label)}</button>`).join("")}
+            </div>
+
+            ${carouselTools.length ? `
+              <div class="pg-profile-gallery-wrap">
+                <div class="pg-profile-gallery" id="pg-profile-gallery" tabindex="0" aria-label="Featured studio tools">
+                  ${carouselTools.map((t) => `
+                    <button type="button" class="pg-profile-thumb" data-profile-tool="${esc(t.id)}" title="${esc(t.name)}" aria-label="Open ${esc(t.name)}">
+                      <img src="${esc(t.src)}" alt="${esc(t.name)}" onerror="this.src='${esc(DEFAULT_FALLBACK_IMAGE)}'" loading="lazy" decoding="async" />
+                    </button>`).join("")}
+                </div>
+                <div class="pg-profile-gallery-nav">
+                  <button type="button" class="pg-profile-arrow-btn" data-profile-carousel="-1" aria-label="Scroll left"><i class="fa-solid fa-arrow-left"></i></button>
+                  <button type="button" class="pg-profile-arrow-btn" data-profile-carousel="1" aria-label="Scroll right"><i class="fa-solid fa-arrow-right"></i></button>
+                </div>
+              </div>` : ""}
+
+            <div class="pg-profile-highlight" ${latestProject ? `data-profile-project="${esc(latestProject.id)}" role="button" tabindex="0"` : ""}>
+              <div class="pg-profile-highlight-av">
+                ${profile.avatarDataUrl
+                  ? `<img src="${esc(profile.avatarDataUrl)}" alt="" loading="lazy" decoding="async" />`
+                  : `<img src="${esc(resolveAsset("images/icon-192.png"))}" alt="SP-Flow" loading="lazy" decoding="async" />`}
+              </div>
+              <div class="pg-profile-highlight-body">
+                <p>${esc(highlightText)}</p>
+                <strong>${esc(highlightAuthor)}</strong>
+                <small>${esc(highlightSub)}</small>
+              </div>
+            </div>
+          </section>
+
+          <div class="pg-profile-side">
+            <section class="pg-card pg-profile-panel pg-profile-editor" id="pg-profile-editor">
+              <div class="pg-profile-panel-head">
+                <div>
+                  <h2>Profile Details</h2>
+                  <p>Update your photo, name, handle, and bio shown across SP-Flow.</p>
+                </div>
+                <button type="button" class="pg-icon-mini pg-profile-editor-close" id="pg-close-edit" aria-label="Close profile editor"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+              <div class="pg-profile-editor-avatar">
+                <input type="file" id="pg-avatar-input" accept="image/*" hidden />
+                ${profile.avatarDataUrl
+                  ? `<img class="pg-profile-editor-thumb" src="${esc(profile.avatarDataUrl)}" alt="Profile preview" loading="lazy" decoding="async" />`
+                  : `<div class="pg-profile-editor-thumb pg-avatar-placeholder">${avatarPlaceholderSvg}</div>`}
+                <div class="pg-profile-btns">
+                  <label class="hmpg-profile-btn" for="pg-avatar-input"><i class="fa-solid fa-image"></i> Choose Icon</label>
+                  ${profile.avatarDataUrl ? `<button type="button" id="pg-reset-avatar" class="pg-ghost-btn">Use Placeholder</button>` : ""}
+                </div>
+              </div>
+              <div class="pg-profile-fields">
+                <label class="pg-label" for="pg-edit-name">Display name
+                  <input id="pg-edit-name" class="pg-input" value="${esc(displayName)}" placeholder="Enter your name" />
+                </label>
+                <label class="pg-label" for="pg-edit-email">Email or handle
+                  <input id="pg-edit-email" class="pg-input" value="${esc(displayHandle)}" placeholder="Enter email or @handle" />
+                </label>
+                <label class="pg-label" for="pg-edit-bio">Short bio
+                  <textarea id="pg-edit-bio" class="pg-input pg-textarea" rows="2" maxlength="200" placeholder="Tell people what you build or create...">${esc(displayBio)}</textarea>
+                </label>
+                <div class="pg-profile-editor-actions">
+                  <button type="button" id="pg-save-profile" class="pg-primary-btn">Save Profile</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="pg-card pg-list pg-profile-panel">
+              <div class="pg-row">
+                <span class="pg-ico"><i class="fa-solid fa-moon"></i></span>
+                <span class="pg-grow"><b>Dark mode</b><small>Use Menu → Appearance → System to follow your phone, or set Light/Dark.</small></span>
+                <label class="hmpg-switch"><input type="checkbox" id="pg-theme" ${dark ? "checked" : ""} onclick="toggleTheme()" /><span class="hmpg-slider"></span></label>
+              </div>
+              <button type="button" class="pg-row" onclick="toggleMenu()">
+                <span class="pg-ico"><i class="fa-solid fa-bars"></i></span>
+                <span class="pg-grow"><b>App Menu &amp; Appearance</b><small>Theme options, install help, and quick links</small></span>
+                <i class="fa-solid fa-chevron-right pg-chev"></i>
+              </button>
+            </section>
+
+            ${!adminOn ? `
+              <section class="pg-card pg-list pg-member-cloud-access pg-profile-panel" id="pg-member-cloud-access">
+                <div class="pg-row">
+                  <span class="pg-ico"><i class="fa-solid fa-cloud-bolt"></i></span>
+                  <span class="pg-grow"><b>Full Flow AI access</b><small id="pg-member-cloud-status" aria-live="polite">Connect a member account for full cloud AI, live research and file-aware answers.</small></span>
+                </div>
+                <form id="pg-member-cloud-form" class="pg-member-cloud-form">
+                  <input type="email" id="pg-member-cloud-email" class="pg-input" placeholder="Member account email" autocomplete="email" required />
+                  <input type="password" id="pg-member-cloud-password" class="pg-input" placeholder="Password (at least 6 characters)" autocomplete="current-password" minlength="6" required />
+                  <div class="pg-member-cloud-actions">
+                    <button type="submit" class="pg-primary-btn" id="pg-member-cloud-signin">Sign in</button>
+                    <button type="button" class="pg-ghost-btn" id="pg-member-cloud-signup">Create member account</button>
+                  </div>
+                </form>
+                <button type="button" id="pg-member-cloud-signout" class="pg-ghost-btn" hidden>Sign out of cloud account</button>
+                <p class="pg-member-cloud-note">Your local profile remains available without signing in. A Supabase member account unlocks the same primary Flow model used by admins; it does not grant admin permissions.</p>
+              </section>` : ""}
+
+            ${adminOn ? `
+              <section class="pg-section pg-profile-admin-sec">
+                <div class="pg-sec-head">
+                  <div><h2 class="pg-h2">Admin Studio</h2><p class="pg-sub">Backend controls &amp; private vault on your Admin Profile</p></div>
+                  <button type="button" id="pg-quick-create-pouch" class="pg-pill-btn pg-accent-pill"><i class="fa-solid fa-vault"></i> New Pouch</button>
+                </div>
+                <div class="pg-card pg-list pg-profile-panel">
+                  <button type="button" class="pg-row" data-go="profile/admin"><span class="pg-ico pg-ico-accent"><i class="fa-solid fa-gauge-high"></i></span><span class="pg-grow"><b>Admin Dashboard</b><small>Customize Home, inspect routes &amp; cloud sync</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
+                  <button type="button" class="pg-row" data-go="profile/admin-home"><span class="pg-ico pg-ico-blue"><i class="fa-solid fa-sliders"></i></span><span class="pg-grow"><b>Edit Home Page</b><small>Tools, categories, slideshow &amp; NEW labels</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
+                  <button type="button" class="pg-row" data-go="profile/admin-notifications"><span class="pg-ico pg-ico-purple"><i class="fa-solid fa-bell"></i></span><span class="pg-grow"><b>Push Notifications</b><small>Compose announcements and send updates to subscribed devices</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
+                  <button type="button" class="pg-row" data-go="profile/pouch"><span class="pg-ico pg-ico-purple"><i class="fa-solid fa-box-archive"></i></span><span class="pg-grow"><b>Admin File Pouch</b><small>${pouches.length} pouch${pouches.length === 1 ? "" : "es"} — store info &amp; files</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
+                  <button type="button" class="pg-row" id="pg-lock-admin"><span class="pg-ico"><i class="fa-solid fa-lock"></i></span><span class="pg-grow"><b>Lock Admin Profile</b><small>Switch back to standard user view</small></span></button>
+                </div>
+              </section>` : `
+              <section class="pg-card pg-list pg-profile-panel">
+                <button type="button" class="pg-row" onclick="openDashboardModal()"><span class="pg-ico"><i class="fa-solid fa-shield-halved"></i></span><span class="pg-grow"><b>Admin Profile Access</b><small>Unlock Dashboard, Edit Home &amp; File Pouch</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
+              </section>`}
           </div>
-          <div class="pg-card pg-list">
-            <button type="button" class="pg-row" data-go="profile/admin"><span class="pg-ico pg-ico-accent"><i class="fa-solid fa-gauge-high"></i></span><span class="pg-grow"><b>Admin Dashboard</b><small>Customize Home, inspect routes &amp; cloud sync</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
-            <button type="button" class="pg-row" data-go="profile/admin-home"><span class="pg-ico pg-ico-blue"><i class="fa-solid fa-sliders"></i></span><span class="pg-grow"><b>Edit Home Page</b><small>Tools, categories, slideshow &amp; NEW labels</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
-            <button type="button" class="pg-row" data-go="profile/admin-notifications"><span class="pg-ico pg-ico-purple"><i class="fa-solid fa-bell"></i></span><span class="pg-grow"><b>Push Notifications</b><small>Compose announcements and send updates to subscribed devices</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
-            <button type="button" class="pg-row" data-go="profile/pouch"><span class="pg-ico pg-ico-purple"><i class="fa-solid fa-box-archive"></i></span><span class="pg-grow"><b>Admin File Pouch</b><small>${pouches.length} pouch${pouches.length === 1 ? "" : "es"} — store info &amp; files</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
-            <button type="button" class="pg-row" id="pg-lock-admin"><span class="pg-ico"><i class="fa-solid fa-lock"></i></span><span class="pg-grow"><b>Lock Admin Profile</b><small>Switch back to standard user view</small></span></button>
-          </div>
-        </section>` : `
-        <section class="pg-card pg-list" style="margin-top:14px">
-          <button type="button" class="pg-row" onclick="openDashboardModal()"><span class="pg-ico"><i class="fa-solid fa-shield-halved"></i></span><span class="pg-grow"><b>Admin Profile Access</b><small>Unlock Dashboard, Edit Home &amp; File Pouch</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
-        </section>`}`;
+        </div>
+      </div>`;
   },
-  mount: (page, { navigate, rerender }) => {
+  mount: (page, { navigate, rerender, back }) => {
+    bindBack(page, back);
+    const editor = page.querySelector("#pg-profile-editor");
+    const toggleBtn = page.querySelector("#pg-toggle-edit");
+    const closeBtn = page.querySelector("#pg-close-edit");
+    const setEditorOpen = (open) => {
+      if (!editor) return;
+      editor.classList.toggle("is-open", open);
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open && window.innerWidth < 960) {
+        editor.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      if (open) {
+        page.querySelector("#pg-edit-name")?.focus({ preventScroll: true });
+      }
+    };
+    toggleBtn?.addEventListener("click", () => {
+      const next = !editor?.classList.contains("is-open");
+      if (window.innerWidth >= 960) {
+        editor?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        page.querySelector("#pg-edit-name")?.focus({ preventScroll: true });
+        return;
+      }
+      setEditorOpen(next);
+    });
+    closeBtn?.addEventListener("click", () => setEditorOpen(false));
+
     page.querySelector("#pg-avatar-input")?.addEventListener("change", async (e) => {
       const f = e.target.files?.[0]; if (!f) return;
       try { await processAvatarFile(f); showToast("Profile icon updated across navigation"); rerender(); }
       catch (err) { showToast("Icon error: " + err.message, "error"); }
     });
-    page.querySelector("#pg-reset-avatar")?.addEventListener("click", () => { updateProfile({ avatarDataUrl: "" }); showToast("Reverted to placeholder"); rerender(); });
+    const resetAvatar = () => { updateProfile({ avatarDataUrl: "" }); showToast("Reverted to placeholder"); rerender(); };
+    page.querySelector("#pg-reset-avatar")?.addEventListener("click", resetAvatar);
+    page.querySelector("[data-profile-reset-trigger]")?.addEventListener("click", resetAvatar);
+
     page.querySelector("#pg-save-profile")?.addEventListener("click", () => {
-      updateProfile({ name: page.querySelector("#pg-edit-name").value.trim(), email: page.querySelector("#pg-edit-email").value.trim() });
+      updateProfile({
+        name: page.querySelector("#pg-edit-name")?.value.trim() || "",
+        email: page.querySelector("#pg-edit-email")?.value.trim() || "",
+        bio: page.querySelector("#pg-edit-bio")?.value.trim() || "",
+      });
       showToast("Profile saved");
+      rerender();
     });
+
+    const gallery = page.querySelector("#pg-profile-gallery");
+    page.querySelectorAll("[data-profile-carousel]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!gallery) return;
+        const dir = Number(btn.dataset.profileCarousel) || 1;
+        gallery.scrollBy({ left: dir * 220, behavior: "smooth" });
+      });
+    });
+    page.querySelectorAll("[data-profile-tool]").forEach((btn) => {
+      btn.addEventListener("click", () => navigate("tool", { id: btn.dataset.profileTool }, { triggerEl: btn }));
+    });
+    page.querySelectorAll("[data-profile-interest]").forEach((btn) => {
+      btn.addEventListener("click", () => navigate("explore/interest", { id: btn.dataset.profileInterest }, { triggerEl: btn }));
+    });
+    page.querySelector("[data-profile-project]")?.addEventListener("click", (e) => {
+      const id = e.currentTarget?.dataset.profileProject;
+      if (id) navigate("room/workspace", { project: id }, { triggerEl: e.currentTarget });
+    });
+
     page.querySelector("#pg-quick-create-pouch")?.addEventListener("click", () => navigate("profile/pouch", { create: "1" }));
     page.querySelector("#pg-lock-admin")?.addEventListener("click", async () => { setAdminLocal(false); setSupabaseAdminActive(false); await signOut(); showToast("Admin mode locked"); rerender(); });
     const memberCloudForm = page.querySelector("#pg-member-cloud-form");
@@ -810,8 +1061,20 @@ const profileRoute = {
       try {
         await signIn(memberCloudEmail.value.trim(), memberCloudPassword.value);
         memberCloudPassword.value = "";
-        showToast("Member account connected. Full Flow AI is ready.");
+        const activeSession = await session();
+        let cloudAdmin = String(activeSession?.user?.app_metadata?.role || "").toLowerCase() === "admin";
+        if (!cloudAdmin) {
+          try {
+            const client = await db();
+            const { data, error } = await client.functions.invoke("sp-flow-agent", { body: { action: "identity" } });
+            if (!error && data?.isAdmin === true) cloudAdmin = true;
+          } catch { /* Non-fatal when edge function is unreachable. */ }
+        }
+        setSupabaseAdminActive(cloudAdmin);
+        if (cloudAdmin) setAdminLocal(true);
+        showToast(cloudAdmin ? "Signed in as Cloud Admin. Full Flow AI & publishing ready." : "Member account connected. Full Flow AI is ready.");
         await syncMemberCloudState();
+        if (cloudAdmin) rerender();
       } catch (error) {
         showToast("Member sign-in failed: " + (error?.message || "Check your credentials."), "error");
       } finally {
@@ -844,6 +1107,8 @@ const profileRoute = {
     });
     memberCloudSignOut?.addEventListener("click", async () => {
       try {
+        setAdminLocal(false);
+        setSupabaseAdminActive(false);
         await signOut();
         showToast("Cloud account signed out");
         await syncMemberCloudState();
@@ -855,7 +1120,7 @@ const profileRoute = {
   },
 };
 
-const renderAdminGate = (title) => head(title, { backBtn: true }) + `<div class="pg-card pg-empty-state"><div class="pg-empty-ico"><i class="fa-solid fa-lock"></i></div><h3>Admin Profile Required</h3><p>Unlock with your Admin passcode or sign in with Supabase Admin to manage app pages.</p><button type="button" class="pg-primary-btn" onclick="openDashboardModal()">Unlock Admin Access</button></div>`;
+const renderAdminGate = (title) => head(title, { backBtn: true }) + `<div class="pg-card pg-empty-state"><div class="pg-empty-ico"><i class="fa-solid fa-lock"></i></div><h3>Admin Profile Required</h3><p>Sign in with your Supabase email and password to manage app pages on this device.</p><button type="button" class="pg-primary-btn" onclick="openDashboardModal()">Sign In to Admin Studio</button></div>`;
 
 // 6. ADMIN DASHBOARD
 const adminDashboardRoute = {
@@ -893,15 +1158,43 @@ const adminDashboardRoute = {
 
     const sbSess = await session();
     if (sbSess) {
-      statusBadge.className = "pg-sync-badge is-online"; statusBadge.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Cloud Synced';
-      authBody.innerHTML = `<div class="pg-sb-signed"><div><b>Signed in as ${esc(sbSess.user?.email || "Admin")}</b><small>Edits publish globally to Supabase and Storage.</small></div><button type="button" id="pg-sb-signout" class="pg-ghost-danger">Sign Out</button></div>`;
-      authBody.querySelector("#pg-sb-signout")?.addEventListener("click", async () => { await signOut(); setSupabaseAdminActive(false); showToast("Signed out"); rerender(); });
+      let cloudAdmin = isCloudAdminProfile(sbSess);
+      if (!cloudAdmin) {
+        try {
+          const client = await db();
+          const { data, error } = await client.functions.invoke("sp-flow-agent", { body: { action: "identity" } });
+          if (!error && data?.isAdmin === true) { cloudAdmin = true; setSupabaseAdminActive(true); }
+        } catch { /* Keep device-admin status if identity check cannot be reached. */ }
+      }
+      if (cloudAdmin) {
+        statusBadge.className = "pg-sync-badge is-online"; statusBadge.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Cloud Admin';
+        authBody.innerHTML = `<div class="pg-sb-signed"><div><b>Signed in as ${esc(sbSess.user?.email || "Admin")}</b><small>Verified cloud admin. Edits publish globally to Supabase and Storage.</small></div><button type="button" id="pg-sb-signout" class="pg-ghost-danger">Sign Out</button></div>`;
+      } else {
+        statusBadge.className = "pg-sync-badge is-local"; statusBadge.innerHTML = '<i class="fa-solid fa-laptop-file"></i> Device Admin';
+        authBody.innerHTML = `<div class="pg-sb-signed"><div><b>Signed in as ${esc(sbSess.user?.email || "Account")}</b><small>Admin Studio is unlocked on this device for local editing. To publish globally from this account, add it to <code>SP_FLOW_ADMIN_EMAILS</code> or set <code>app_metadata.role</code> to <code>admin</code> in Supabase.</small></div><button type="button" id="pg-sb-signout" class="pg-ghost-danger">Sign Out</button></div>`;
+      }
+      authBody.querySelector("#pg-sb-signout")?.addEventListener("click", async () => { setAdminLocal(false); setSupabaseAdminActive(false); await signOut(); showToast("Signed out"); rerender(); });
     } else {
       statusBadge.className = "pg-sync-badge is-local"; statusBadge.innerHTML = '<i class="fa-solid fa-laptop-file"></i> Local Mode';
-      authBody.innerHTML = `<form id="pg-sb-signin-form"><p class="pg-hint">Sign in with your Supabase Admin email &amp; password to publish Home edits globally.</p><div class="pg-two-col"><input type="email" id="pg-sb-email" class="pg-input" placeholder="Admin email" required /><input type="password" id="pg-sb-pass" class="pg-input" placeholder="Supabase password" required /></div><div class="pg-form-row-end"><button type="submit" class="pg-primary-btn">Connect Supabase Cloud</button></div></form>`;
+      authBody.innerHTML = `<form id="pg-sb-signin-form"><p class="pg-hint">Sign in with your Supabase email &amp; password to connect your account across devices. Allowlisted admin accounts publish globally.</p><div class="pg-two-col"><input type="email" id="pg-sb-email" class="pg-input" placeholder="Supabase email" required /><input type="password" id="pg-sb-pass" class="pg-input" placeholder="Supabase password" required /></div><div class="pg-form-row-end"><button type="submit" class="pg-primary-btn">Connect Supabase Cloud</button></div></form>`;
       authBody.querySelector("#pg-sb-signin-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
-        try { await signIn(authBody.querySelector("#pg-sb-email").value.trim(), authBody.querySelector("#pg-sb-pass").value); setSupabaseAdminActive(true); showToast("Connected to Supabase Cloud"); rerender(); }
+        try {
+          await signIn(authBody.querySelector("#pg-sb-email").value.trim(), authBody.querySelector("#pg-sb-pass").value);
+          const nextSess = await session();
+          let cloudAdmin = String(nextSess?.user?.app_metadata?.role || "").toLowerCase() === "admin";
+          if (!cloudAdmin) {
+            try {
+              const client = await db();
+              const { data, error } = await client.functions.invoke("sp-flow-agent", { body: { action: "identity" } });
+              if (!error && data?.isAdmin === true) cloudAdmin = true;
+            } catch { /* ignore */ }
+          }
+          setSupabaseAdminActive(cloudAdmin);
+          setAdminLocal(true);
+          showToast(cloudAdmin ? "Connected as Cloud Admin" : "Connected in Device Admin mode");
+          rerender();
+        }
         catch (err) { showToast("Sign-in failed: " + err.message, "error"); }
       });
     }
@@ -2097,7 +2390,11 @@ const adminHomeRoute = {
         const res = await saveData(draft, { allowLocalOnly: true });
         backup = structuredClone(draft);
         syncAdminSaveState();
-        showToast(res.synced ? "Published to Supabase & updated Home/Explore!" : "Saved locally! Connect Supabase in Dashboard to sync globally.");
+        showToast(res.synced
+          ? "Published to Supabase & updated Home/Explore!"
+          : res.error
+            ? "Saved locally on this device. To publish globally from this account, grant it admin access in Supabase."
+            : "Saved locally! Connect Supabase in Dashboard to sync globally.");
       } catch (err) { showToast("Save error: " + err.message, "error"); } finally { btn.disabled = false; syncAdminSaveState(); }
     });
     renderTab();

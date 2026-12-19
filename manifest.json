@@ -1,32 +1,38 @@
 {
   "id": "./html/frontend/index.html",
-  "name": "sp-flow",
-  "short_name": "SP",
+  "name": "SP-Flow",
+  "short_name": "SP-Flow",
   "description": "A creative studio for tools, projects, sound, design and development.",
   "start_url": "./html/frontend/index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
+  "background_color": "#000000",
   "theme_color": "#000000",
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "./images/icon-from-jpeg-192.svg",
+      "src": "./images/apple-touch-icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./images/icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./images/icon-from-jpeg-512.svg",
+      "src": "./images/icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./images/icon.jpeg",
-      "sizes": "736x736",
-      "type": "image/jpeg",
-      "purpose": "any"
+      "src": "./images/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

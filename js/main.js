@@ -2,7 +2,7 @@
 // Continue/First-Project CTA, Omni-Search, & Profile Avatar Sync.
 import { defaultData, normalizeAppData, toolMatchesCategory, getToolsForInterest, interestMatchesQuery, renderFontAwesomeIconHTML, resolveAsset, DEFAULT_FALLBACK_IMAGE } from "./data.js";
 import { db, loadData, readCache, session, signIn } from "./db.js";
-import { getProfile, getProjects, getLastProject, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
+import { getProfile, getProjects, getLastProject, getUserProjectFiles, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
 import { initShawnAssistant } from "./shawn-assistant.js";
 import { normalizeThemePreference, resolveThemeIsDark } from "./theme.js";
@@ -69,14 +69,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   session().then(async (activeSession) => {
     if (!activeSession?.access_token) {
       setSupabaseAdminActive(false);
+      setAdminLocal(false);
       return;
     }
     try {
       const client = await db();
       const { data, error } = await client.functions.invoke("sp-flow-agent", { body: { action: "identity" } });
-      setSupabaseAdminActive(!error && data?.isAdmin === true);
+      const isCloudAdmin = !error && (data?.isAdmin === true || String(activeSession?.user?.app_metadata?.role || "").toLowerCase() === "admin");
+      setSupabaseAdminActive(isCloudAdmin);
+      if (isCloudAdmin) setAdminLocal(true);
     } catch {
-      setSupabaseAdminActive(false);
+      const roleAdmin = String(activeSession?.user?.app_metadata?.role || "").toLowerCase() === "admin";
+      setSupabaseAdminActive(roleAdmin);
     }
   }).catch(() => setSupabaseAdminActive(false));
   try {
@@ -485,7 +489,7 @@ function renderProjectCtaSection() {
   if (!container) return;
   const last = getLastProject();
   if (last) {
-    const used = (last.toolIds || []).map((id) => appData.tools.find((t) => t.id === id)).filter(Boolean), fc = last.files?.length || 0;
+    const used = (last.toolIds || []).map((id) => appData.tools.find((t) => t.id === id)).filter(Boolean), fc = getUserProjectFiles(last.files).length;
     container.innerHTML = `
       <div class="hmpg-continue-card" id="hmpg-continue-btn" tabindex="0" role="button">
         <div><div class="hmpg-continue-eyebrow"><span class="hmpg-live-dot"></span><span>Continue where you left off</span></div>
@@ -562,14 +566,15 @@ function setupOmniSearch() {
     const cats = appData.categories.filter((c) => c.label.toLowerCase().includes(q) || (c.code || "").toLowerCase().includes(q) || (c.aliases || []).some((a) => a.toLowerCase().includes(q)));
     const projs = [];
     getProjects().forEach((p) => {
-      const files = (p.files || []).filter((f) => f.name.toLowerCase().includes(q));
-      if (p.name.toLowerCase().includes(q) || (p.notes || "").toLowerCase().includes(q) || files.length) projs.push({ p, files });
+      const userFiles = getUserProjectFiles(p.files);
+      const files = userFiles.filter((f) => f.name.toLowerCase().includes(q));
+      if (p.name.toLowerCase().includes(q) || (p.notes || "").toLowerCase().includes(q) || files.length) projs.push({ p, files, count: userFiles.length });
     });
 
     const parts = [];
     if (interests.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Interests</div>${interests.slice(0, 4).map((item) => `<button type="button" class="hmpg-sr-item" data-sr="interest::${esc(item.id)}"><span class="hmpg-sr-ico" style="color:${esc(item.accent || "#2563eb")};background:${esc(item.glow || "rgba(59,130,246,0.16)")}">${renderFontAwesomeIconHTML(item.icon)}</span><span class="hmpg-sr-main"><b>${esc(item.label)}</b><small>${esc(item.tagline || item.badge || "Explore interest")}</small></span><span class="hmpg-sr-tag">Explore</span></button>`).join("")}</div>`);
     if (tools.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Tools</div>${tools.slice(0, 6).map((t) => `<button type="button" class="hmpg-sr-item" data-sr="tool::${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" loading="lazy" decoding="async" /><span class="hmpg-sr-main"><b>${esc(t.name)}</b><small>${esc((t.categories || []).join(" • "))}</small></span><span class="hmpg-sr-tag">Launch</span></button>`).join("")}</div>`);
-    if (projs.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Projects &amp; Files</div>${projs.slice(0, 5).map(({ p, files }) => `<button type="button" class="hmpg-sr-item" data-sr="project::${esc(p.id)}"><span class="hmpg-sr-ico"><i class="fa-solid fa-folder-open"></i></span><span class="hmpg-sr-main"><b>${esc(p.name)}</b><small>${esc(files.length ? `File: ${files.map((f) => f.name).slice(0, 2).join(", ")}` : `${p.files?.length || 0} file(s)`)}</small></span><span class="hmpg-sr-tag">Room</span></button>`).join("")}</div>`);
+    if (projs.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Projects &amp; Files</div>${projs.slice(0, 5).map(({ p, files, count }) => `<button type="button" class="hmpg-sr-item" data-sr="project::${esc(p.id)}"><span class="hmpg-sr-ico"><i class="fa-solid fa-folder-open"></i></span><span class="hmpg-sr-main"><b>${esc(p.name)}</b><small>${esc(files.length ? `File: ${files.map((f) => f.name).slice(0, 2).join(", ")}` : `${count} file(s)`)}</small></span><span class="hmpg-sr-tag">Room</span></button>`).join("")}</div>`);
     if (cats.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Categories</div>${cats.slice(0, 4).map((c) => `<button type="button" class="hmpg-sr-item" data-sr="cat::${esc(c.id)}"><img src="${esc(c.src)}" alt="" class="is-round" onerror="this.style.display='none'" loading="lazy" decoding="async" /><span class="hmpg-sr-main"><b>${esc(c.label)}</b><small>Filter tools (${esc(c.code)})</small></span><span class="hmpg-sr-tag">Filter</span></button>`).join("")}</div>`);
     panel.innerHTML = parts.length ? parts.join("") : `<div class="hmpg-sr-empty"><i class="fa-solid fa-magnifying-glass"></i> No matches for “${esc(raw)}”</div>`;
     panel.classList.add("is-open"); activeIdx = -1;
@@ -749,21 +754,31 @@ function setupDashboardAuthModal() {
   };
   window.checkDashboardPassword = async () => {
     const email = document.getElementById("dashboard-email")?.value?.trim() || "", pass = document.getElementById("dashboard-password")?.value || "", err = document.getElementById("dashboard-error");
-    if (!email || !pass) { if (err) err.textContent = "Sign in with an approved administrator Supabase account."; return; }
+    if (!email || !pass) { if (err) err.textContent = "Enter your Supabase email and password to sign in as admin."; return; }
     try {
       await signIn(email, pass);
-      const client = await db();
-      const { data, error } = await client.functions.invoke("sp-flow-agent", { body: { action: "identity" } });
-      if (error || data?.isAdmin !== true) throw new Error("This account is not an approved SP-Flow administrator.");
-      setSupabaseAdminActive(true);
+      const activeSession = await session();
+      let isCloudAdmin = String(activeSession?.user?.app_metadata?.role || "").toLowerCase() === "admin";
+      if (!isCloudAdmin) {
+        try {
+          const client = await db();
+          const { data, error } = await client.functions.invoke("sp-flow-agent", { body: { action: "identity" } });
+          if (!error && data?.isAdmin === true) isCloudAdmin = true;
+        } catch {
+          // Keep device-admin mode unlocked when the identity function is unreachable.
+        }
+      }
+      setSupabaseAdminActive(isCloudAdmin);
       setAdminLocal(true);
       window.closeDashboardModal();
-      showToast("Signed in as an approved administrator");
+      showToast(isCloudAdmin
+        ? "Signed in as Cloud Admin"
+        : "Admin Studio unlocked on this device. Global cloud publish requires an allowlisted admin account.");
       window.spRouter?.navigate("profile/admin");
     } catch (e) {
       setSupabaseAdminActive(false);
       setAdminLocal(false);
-      if (err) err.textContent = e.message || "Administrator authentication failed.";
+      if (err) err.textContent = e.message || "Admin sign-in failed. Check your email and password.";
     }
   };
 }

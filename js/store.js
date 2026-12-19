@@ -71,7 +71,14 @@ export function formatRelativeTime(ts) {
   return days < 30 ? `${days}d ago` : new Date(ts).toLocaleDateString();
 }
 
-const DEFAULT_PROFILE = { name: "", email: "", avatarDataUrl: "", isAdminLocal: false };
+const DEFAULT_PROFILE = { name: "", email: "", bio: "", avatarDataUrl: "", isAdminLocal: false };
+export const isSystemResourceFile = (meta = {}) => {
+  const role = String(meta?.role || "").toLowerCase();
+  const path = String(meta?.folderPath || meta?.path || "").replace(/\\/g, "/");
+  return role === "creative-suite-resource" || role === "system-resource" || path.startsWith("Creative Suite Resources/");
+};
+export const getUserProjectFiles = (files = []) => (Array.isArray(files) ? files : []).filter((file) => !isSystemResourceFile(file));
+export const getSystemResourceFiles = (files = []) => (Array.isArray(files) ? files : []).filter((file) => isSystemResourceFile(file));
 export const getProfile = () => {
   const stored = readJSON(KEY_PROFILE, {});
   const clean = { ...DEFAULT_PROFILE, ...stored };
@@ -90,7 +97,15 @@ export function setSupabaseAdminActive(flag) {
   const next = Boolean(flag);
   if (supabaseAdminActive !== next) { supabaseAdminActive = next; window.dispatchEvent(new CustomEvent("sp:profile-changed", { detail: getProfile() })); }
 }
-export const isAdminProfile = (sbSess = null) => Boolean(supabaseAdminActive || String(sbSess?.user?.app_metadata?.role || "").toLowerCase() === "admin");
+export const isAdminProfile = (sbSess = null) => Boolean(
+  supabaseAdminActive
+  || String(sbSess?.user?.app_metadata?.role || "").toLowerCase() === "admin"
+  || (sbSess ? Boolean(sbSess?.access_token && getProfile().isAdminLocal) : Boolean(getProfile().isAdminLocal))
+);
+export const isCloudAdminProfile = (sbSess = null) => Boolean(
+  supabaseAdminActive
+  || String(sbSess?.user?.app_metadata?.role || "").toLowerCase() === "admin"
+);
 export const isMemberProfile = (sbSess = null, profileOverride = null) => {
   if (sbSess || supabaseAdminActive) return true;
   const profile = profileOverride && typeof profileOverride === "object" ? profileOverride : getProfile();
@@ -251,7 +266,7 @@ export async function buildZipBlob(entries = []) {
 export async function downloadProjectBundle(project, fileRecords = []) {
   const safeSlug = String(project?.name || "sp-project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "sp-project";
   const entries = [];
-  for (const meta of project?.files || []) {
+  for (const meta of getUserProjectFiles(project?.files)) {
     const rec = fileRecords.find((r) => r?.id === meta.id) || (await getProjectFileRecord(meta.id));
     if (!rec?.blob) continue;
     const relPath = meta.folderPath ? `${safeSlug}/${meta.folderPath}` : `${safeSlug}/${meta.name}`;
@@ -278,7 +293,7 @@ export async function saveProjectFolderToDisk(project) {
   const rootDir = await window.showDirectoryPicker({ mode: "readwrite" });
   const safeSlug = String(project?.name || "sp-project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "sp-project";
   const projDir = await rootDir.getDirectoryHandle(safeSlug, { create: true });
-  for (const meta of project?.files || []) {
+  for (const meta of getUserProjectFiles(project?.files)) {
     const rec = await getProjectFileRecord(meta.id);
     if (!rec?.blob) continue;
     const segments = String(meta.folderPath || meta.name).split("/").filter(Boolean);

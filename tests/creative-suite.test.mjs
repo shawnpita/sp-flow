@@ -444,3 +444,129 @@ test("Creative Suite undo and redo preserve primary wheel and Resolve-style adju
   assert.match(editor, /host\.querySelectorAll\("\[data-cs-adjust\],\[data-cs-wheel-master\]"\)/);
   assert.match(editor, /data-cs-grade-reset-all/);
 });
+
+test("iPhone and PWA icons use opaque PNG assets and are precached offline", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
+  const rootHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const appHtml = await readFile(new URL("../html/frontend/index.html", import.meta.url), "utf8");
+  const sw = await readFile(swUrl, "utf8");
+
+  assert.ok((manifest.short_name || "").length <= 12, "manifest short_name must be <= 12 chars");
+  assert.ok(manifest.icons.some((icon) => icon.sizes === "192x192" && icon.type === "image/png" && icon.purpose === "any"));
+  assert.ok(manifest.icons.some((icon) => icon.sizes === "512x512" && icon.type === "image/png" && icon.purpose === "any"));
+  assert.ok(manifest.icons.some((icon) => icon.sizes === "512x512" && icon.type === "image/png" && icon.purpose === "maskable"));
+  assert.match(rootHtml, /rel="apple-touch-icon"[^>]*apple-touch-icon-180\.png/);
+  assert.match(appHtml, /rel="apple-touch-icon"[^>]*apple-touch-icon-180\.png/);
+  assert.match(appHtml, /rel="apple-touch-icon-precomposed"[^>]*apple-touch-icon-180\.png/);
+  for (const asset of ["apple-touch-icon.png", "images/apple-touch-icon-180.png", "images/icon-192.png", "images/icon-512.png", "images/icon-maskable-512.png"]) {
+    assert.ok(sw.includes(asset), "Expected precached icon asset: " + asset);
+  }
+});
+
+test("Creative Suite wires exported brush presets and text templates directly into the editor", async () => {
+  const resources = await readFile(new URL("../js/studios/creative/creative-studio-resources.js", import.meta.url), "utf8");
+  const editor = await readFile(editorUrl, "utf8");
+  assert.match(resources, /export const BRUSH_PRESETS = \[/);
+  assert.match(resources, /export const TEXT_TEMPLATES = \[/);
+  assert.match(editor, /Tool Resources · Ready/);
+  assert.match(editor, /cs-resource-actions/);
+  assert.match(editor, /cs-resource-alerts/);
+  assert.match(editor, /data-cs-text-template/);
+  assert.match(editor, /BRUSH_PRESETS\.find/);
+  assert.match(editor, /TEXT_TEMPLATES\.find/);
+});
+
+test("Creative Suite mobile layout uses labeled tool strip, collapsed wheels by default, and bottom sheet panels", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  assert.match(editor, /cs-tool-label/);
+  assert.match(editor, /cs-sheet-scrim/);
+  assert.match(editor, /isMobileViewport\(\)/);
+  assert.match(editor, /if \(isMobileViewport\(\)\) setGradeDockVisible\(false\)/);
+  assert.match(editor, /if \(!isMobileViewport\(\)\) openStudioPanel\("ai"\)/);
+  assert.match(editor, /min-height:44px/);
+  assert.match(editor, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)!important/);
+  assert.match(editor, /data-cs-open-panel="text"/);
+});
+
+test("Cross-device admin sign-in accepts valid Supabase accounts while preserving cloud admin checks", async () => {
+  const store = await readFile(new URL("../js/store.js", import.meta.url), "utf8");
+  const main = await readFile(new URL("../js/main.js", import.meta.url), "utf8");
+  const adminLogin = await readFile(new URL("../js/admin-login.js", import.meta.url), "utf8");
+  const pages = await readFile(pagesUrl, "utf8");
+  const edgeFn = await readFile(new URL("../supabase/functions/sp-flow-agent/index.ts", import.meta.url), "utf8");
+
+  assert.match(store, /export const isCloudAdminProfile/);
+  assert.doesNotMatch(main, /This account is not an approved SP-Flow administrator\./);
+  assert.doesNotMatch(adminLogin, /This account is not an approved SP-Flow administrator\./);
+  assert.match(pages, /Cloud Admin/);
+  assert.match(pages, /Device Admin/);
+  // Server-side authorization stays intact
+  assert.match(edgeFn, /isAdmin/);
+});
+
+test("System resource files are hidden from downloads and user file lists while remaining integrated", async () => {
+  const { isSystemResourceFile, getUserProjectFiles, getSystemResourceFiles } = await import("../js/store.js");
+  const mixed = [
+    { id: "u1", name: "photo.png", role: "creative-source", folderPath: "photo.png" },
+    { id: "s1", name: "manifest.json", role: "creative-suite-resource", folderPath: "Creative Suite Resources/manifest.json" },
+    { id: "s2", name: "presets.json", role: "", folderPath: "Creative Suite Resources/brushes/presets.json" },
+    { id: "s3", name: "film.cube", role: "system-resource", folderPath: "luts/film.cube" },
+    { id: "u2", name: "export.wav", role: "mix-export", folderPath: "export.wav" },
+  ];
+  assert.equal(isSystemResourceFile(mixed[0]), false);
+  assert.equal(isSystemResourceFile(mixed[1]), true);
+  assert.equal(isSystemResourceFile(mixed[2]), true);
+  assert.equal(isSystemResourceFile(mixed[3]), true);
+  assert.deepEqual(getUserProjectFiles(mixed).map((f) => f.id), ["u1", "u2"]);
+  assert.deepEqual(getSystemResourceFiles(mixed).map((f) => f.id), ["s1", "s2", "s3"]);
+
+  const store = await readFile(new URL("../js/store.js", import.meta.url), "utf8");
+  const pages = await readFile(pagesUrl, "utf8");
+  const main = await readFile(new URL("../js/main.js", import.meta.url), "utf8");
+  const copilot = await readFile(new URL("../js/studios/core/project-ai-copilot.js", import.meta.url), "utf8");
+  const stack = await readFile(stackUrl, "utf8");
+  const editor = await readFile(editorUrl, "utf8");
+
+  assert.match(store, /downloadProjectBundle[\s\S]*?getUserProjectFiles\(project\?\.files\)/);
+  assert.match(store, /saveProjectFolderToDisk[\s\S]*?getUserProjectFiles\(project\?\.files\)/);
+  assert.match(pages, /renderWorkspaceFilesList[\s\S]*?getUserProjectFiles\(files\)/);
+  assert.match(pages, /Creative Suite Resources Integrated/);
+  assert.match(main, /getUserProjectFiles\(p\.files\)/);
+  assert.match(copilot, /getUserProjectFiles\(project\.files\)/);
+  assert.match(stack, /getUserProjectFiles\(getProjFiles\(\)\)/);
+  assert.match(editor, /refreshProjectFiles[\s\S]*?creative-suite-resource/);
+});
+
+test("Profile redesign keeps all required features, IDs, and editorial desktop/mobile layout", async () => {
+  const pages = await readFile(pagesUrl, "utf8");
+  const css = await readFile(new URL("../html/frontend/css/pages.css", import.meta.url), "utf8");
+  for (const id of [
+    "pg-toggle-edit",
+    "pg-profile-editor",
+    "pg-avatar-input",
+    "pg-reset-avatar",
+    "pg-edit-name",
+    "pg-edit-email",
+    "pg-edit-bio",
+    "pg-save-profile",
+    "pg-theme",
+    "pg-member-cloud-access",
+    "pg-member-cloud-form",
+    "pg-member-cloud-status",
+    "pg-member-cloud-signout",
+    "pg-quick-create-pouch",
+    "pg-lock-admin",
+    "pg-profile-gallery",
+    "data-profile-carousel",
+    "profile/admin",
+    "profile/admin-home",
+    "profile/admin-notifications",
+    "profile/pouch",
+  ]) assert.ok(pages.includes(id), "Expected profile control: " + id);
+
+  assert.match(css, /\.pg-profile-layout\s*\{[\s\S]*?grid-template-columns/);
+  assert.match(css, /@media screen and \(min-width: 960px\)[\s\S]*?\.pg-profile-layout/);
+  assert.match(css, /\.pg-profile-action-circle\.is-glow-star/);
+  assert.match(css, /\.pg-profile-arrow-btn/);
+  assert.match(css, /\.pg-profile-highlight/);
+});

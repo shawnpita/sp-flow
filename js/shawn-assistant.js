@@ -1,7 +1,7 @@
 // js/shawn-assistant.js — Shawn app-aware assistant, project planner, and navigation guide.
 import { db, readCache, session, getFunctionEndpoint } from "./db.js";
 import { defaultData } from "./data.js";
-import { getActiveProjectId, getProjects, getToolUsage, getProfile, getSavedItems, createProject, attachToolToProject, isAdminProfile, isMemberProfile, setSupabaseAdminActive } from "./store.js";
+import { getActiveProjectId, getProjects, getToolUsage, getProfile, getSavedItems, getUserProjectFiles, createProject, attachToolToProject, isAdminProfile, isMemberProfile, setSupabaseAdminActive } from "./store.js";
 import { getFlowAgentIdentity, searchFlowMemory, planFlowActions, executeFlowAction } from "./studios/core/flow-agent-client.js";
 import {
   shouldLookupFlowMemory,
@@ -270,7 +270,7 @@ export function buildShawnDecision(query, context = {}) {
       title: "Your current SP-Flow context",
       summary: "You're on " + routeLabel + "." + (project ? " Current project: " + project.name + "." : " No active project is selected."),
       steps: ["Available tools: " + tools.length + ".", "Saved projects: " + projects.length + ".",
-        project ? "Current project has " + (project.files || []).length + " attached files." : "Create a project to keep your tools and files together."],
+        project ? "Current project has " + getUserProjectFiles(project.files).length + " attached files." : "Create a project to keep your tools and files together."],
       reason: "This comes from the active app route and local project data."
     };
   }
@@ -448,8 +448,8 @@ export function getAssistantAppContext() {
     name: String(project?.name || "Untitled").slice(0, 100),
     notes: String(project?.notes || "").slice(0, 1200),
     toolIds: Array.isArray(project?.toolIds) ? project.toolIds.slice(0, 12).map(String) : [],
-    fileCount: Array.isArray(project?.files) ? project.files.length : 0,
-    files: Array.isArray(project?.files) ? project.files.slice(0, 16).map(summarizeProjectFile) : []
+    fileCount: getUserProjectFiles(project?.files).length,
+    files: getUserProjectFiles(project?.files).slice(0, 16).map(summarizeProjectFile)
   });
   return {
     profileName: getAssistantName(),
