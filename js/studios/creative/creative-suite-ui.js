@@ -794,12 +794,14 @@ export function mountCreativeSuite(host, options = {}) {
       selectedStickerId = "";
       bindTextLayer(hit.layer);
       q("[data-cs-text-panel]").classList.remove("hidden");
+      openStudioPanel("text");
       q("[data-cs-sticker-panel]").classList.add("hidden");
     } else {
       selectedStickerId = hit.layer.id;
       selectedLayerId = "";
       bindStickerLayer(hit.layer);
       q("[data-cs-sticker-panel]").classList.remove("hidden");
+      openStudioPanel("sticker");
       q("[data-cs-text-panel]").classList.add("hidden");
     }
     showElementPopover(hit.type, hit.layer);
@@ -1185,6 +1187,7 @@ export function mountCreativeSuite(host, options = {}) {
     selectedLayerId = "";
     bindStickerLayer(layer);
     q("[data-cs-sticker-panel]").classList.remove("hidden");
+    openStudioPanel("sticker");
     q("[data-cs-text-panel]").classList.add("hidden");
     updateLayerList();
     showElementPopover("sticker", layer);
@@ -1333,6 +1336,9 @@ export function mountCreativeSuite(host, options = {}) {
       history = [];
       redoHistory = [];
       currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 };
+      Object.keys(primaryGrade).forEach(key=>Object.assign(primaryGrade[key],{x:0,y:0,master:0}));
+      syncGradeControls();
+      viewportZoom=1;
       host.querySelectorAll("[data-cs-adjust]").forEach((input) => { input.value = currentAdjustments[input.dataset.csAdjust]; updateAdjustmentValue(input.dataset.csAdjust); });
       resetMask();
       q("[data-cs-name]").textContent = name || "Untitled image";
@@ -1534,6 +1540,7 @@ export function mountCreativeSuite(host, options = {}) {
     selectedLayerId = layer.id;
     bindTextLayer(layer);
     q("[data-cs-text-panel]").classList.remove("hidden");
+    openStudioPanel("text");
     showElementPopover("text", layer);
     render();
     setStatus(eraseFirst ? "Text replaced as an editable overlay." : "Editable text layer added.");
@@ -1969,6 +1976,10 @@ export function mountCreativeSuite(host, options = {}) {
   }
 
   function setTool(tool) {
+    if(tool==="brush")openStudioPanel("brush");
+    else if(tool==="color")openStudioPanel("skin");
+    else if(tool==="move"&&["brush","skin"].includes(activeStudioPanel))closeStudioPanel();
+    else if(tool==="crop")closeStudioPanel();
     if (tool !== "crop" && cropMode) {
       cropMode = false;
       q("[data-cs-crop-popover]").classList.add("hidden");
@@ -1981,9 +1992,9 @@ export function mountCreativeSuite(host, options = {}) {
     q("[data-cs-mode]").textContent = tool.toUpperCase();
     if (tool === "text") q("[data-cs-text-panel]").classList.remove("hidden");
     setStatus(tool === "brush" || tool === "erase"
-      ? "Paint or erase a mask. Choose a pen style, size and opacity in Drawing & masking."
+      ? "Paint or erase a mask. Choose your brush tip, size and opacity in Brush Studio."
       : tool === "color"
-        ? "Paint local colour corrections. Adjust blend mode, opacity and softness in the inspector."
+        ? "Paint skin tone and local colour corrections. The skin-light blend preserves the source lighting."
         : tool === "lasso"
           ? "Trace around a subject to create a freehand selection."
           : tool === "crop"
@@ -2032,7 +2043,52 @@ export function mountCreativeSuite(host, options = {}) {
     input.focus();
   }
 
+  function rgbToHsl(r,g,b) {
+    r/=255; g/=255; b/=255;
+    const max=Math.max(r,g,b), min=Math.min(r,g,b), delta=max-min;
+    let h=0, sat=0; const light=(max+min)/2;
+    if(delta) {
+      sat=delta/(1-Math.abs(2*light-1));
+      if(max===r) h=((g-b)/delta)%6; else if(max===g) h=(b-r)/delta+2; else h=(r-g)/delta+4;
+      h/=6; if(h<0)h+=1;
+    }
+    return [h,sat,light];
+  }
+  function hslToRgb(h,sat,light) {
+    const hue=(p,q,t)=>{if(t<0)t+=1;if(t>1)t-=1;if(t<1/6)return p+(q-p)*6*t;if(t<1/2)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p;};
+    if(sat===0)return [light*255,light*255,light*255];
+    const q=light<.5?light*(1+sat):light+sat-light*sat, p=2*light-q;
+    return [hue(p,q,h+1/3)*255,hue(p,q,h)*255,hue(p,q,h-1/3)*255];
+  }
+  function paintSkinToneStroke(from,to) {
+    const rect=overlayCanvas.getBoundingClientRect(), scale=imageWidth/Math.max(1,rect.width);
+    const width=Math.max(1,brushSize*scale), softness=Number(q("[data-cs-color-softness]").value)/100;
+    const pad=Math.ceil(width*(.6+softness*.8)+2);
+    const x=clamp(Math.floor(Math.min(from.x,to.x)-pad),0,imageWidth-1);
+    const y=clamp(Math.floor(Math.min(from.y,to.y)-pad),0,imageHeight-1);
+    const right=clamp(Math.ceil(Math.max(from.x,to.x)+pad),1,imageWidth), bottom=clamp(Math.ceil(Math.max(from.y,to.y)+pad),1,imageHeight);
+    const w=Math.max(1,right-x), h=Math.max(1,bottom-y);
+    colorStrokeMaskContext.clearRect(x,y,w,h);
+    colorStrokeMaskContext.save(); colorStrokeMaskContext.lineCap="round"; colorStrokeMaskContext.lineJoin="round";
+    colorStrokeMaskContext.lineWidth=width; colorStrokeMaskContext.strokeStyle="#fff"; colorStrokeMaskContext.shadowColor="#fff"; colorStrokeMaskContext.shadowBlur=softness*width*.72;
+    colorStrokeMaskContext.beginPath(); colorStrokeMaskContext.moveTo(from.x,from.y); colorStrokeMaskContext.lineTo(to.x,to.y); colorStrokeMaskContext.stroke(); colorStrokeMaskContext.restore();
+    const mask=colorStrokeMaskContext.getImageData(x,y,w,h).data, source=baseContext.getImageData(x,y,w,h);
+    const hex=(q("[data-cs-color-brush]").value||brushColor||"#cf8f82").replace("#","");
+    const target=rgbToHsl(parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16));
+    const opacity=Number(q("[data-cs-color-opacity]").value)/100;
+    for(let i=0;i<source.data.length;i+=4) {
+      const coverage=mask[i+3]/255; if(coverage<.005)continue;
+      const [hue,sat,light]=rgbToHsl(source.data[i],source.data[i+1],source.data[i+2]);
+      let delta=target[0]-hue; if(delta>.5)delta-=1; if(delta<-.5)delta+=1;
+      const lightProtection=clamp(.7+Math.abs(light-.5)*.55,.7,.96), strength=clamp(coverage*opacity*lightProtection,0,.9);
+      const rgb=hslToRgb((hue+delta*strength+1)%1,clamp(sat*(1-strength*.68)+target[1]*strength*.68,0,1),light);
+      source.data[i]=Math.round(rgb[0]); source.data[i+1]=Math.round(rgb[1]); source.data[i+2]=Math.round(rgb[2]);
+    }
+    baseContext.putImageData(source,x,y); render();
+  }
+
   function paintColorStroke(from, to) {
+    if(q("[data-cs-color-blend]").value==="skin-light"){paintSkinToneStroke(from,to);return;}
     const ctx = baseContext;
     const rect = overlayCanvas.getBoundingClientRect();
     const ratio = imageWidth / Math.max(1, rect.width);
@@ -2137,6 +2193,17 @@ export function mountCreativeSuite(host, options = {}) {
     addTextLayer(bounds, false);
   });
   q("[data-cs-scroll-models]").addEventListener("click", () => q("[data-cs-ai-resources]").scrollIntoView({ behavior: "smooth", block: "start" }));
+  q("[data-cs-download-studio-files]").addEventListener("click",async()=>{
+    const button=q("[data-cs-download-studio-files]");
+    button.disabled=true;
+    try{
+      const result=await downloadCreativeStudioResources();
+      q("[data-cs-resource-status]").textContent="Studio Resource Files downloaded · "+result.count+" original assets · "+(result.size/1048576).toFixed(1)+" MB.";
+      notifyDeviceOperation({title:"Studio resources downloaded",body:"Your original LUTs, brush presets and text layouts are ready.",tag:"creative-studio-resources",route:"#room",tool:"creative-suite"});
+      setStatus("Studio Resource Files are ready on this device.");
+    }catch(error){onToast("Could not prepare Studio Resource Files: "+(error?.message||"download failed"),"error");}
+    finally{button.disabled=false;}
+  });
   q("[data-cs-download-all]").addEventListener("click", async () => {
     const button = q("[data-cs-download-all]");
     if (button.disabled) return;
@@ -2292,6 +2359,8 @@ export function mountCreativeSuite(host, options = {}) {
   q("[data-cs-crop-custom]").addEventListener("click", () => applyCropPreset(null, "Custom crop"));
   q("[data-cs-reset-adjust]").addEventListener("click", () => {
     currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 };
+    Object.keys(primaryGrade).forEach(key=>Object.assign(primaryGrade[key],{x:0,y:0,master:0}));
+    syncGradeControls();
     host.querySelectorAll("[data-cs-adjust]").forEach((input) => { input.value = currentAdjustments[input.dataset.csAdjust]; updateAdjustmentValue(input.dataset.csAdjust); });
     render(); persistLightState();
   });
@@ -2327,7 +2396,7 @@ export function mountCreativeSuite(host, options = {}) {
     persistLightState();
   }));
   const syncPenSize = (value) => {
-    brushSize = clamp(Math.round(Number(value) || 1), 1, 260);
+    brushSize = clamp(Math.round(Number(value) || 1), 1, 600);
     q("[data-cs-brush-size]").value = String(brushSize);
     q("[data-cs-brush-size-number]").value = String(brushSize);
     q("[data-cs-brush-value]").textContent = brushSize + " px";
@@ -2335,7 +2404,27 @@ export function mountCreativeSuite(host, options = {}) {
   };
   q("[data-cs-brush-size]").addEventListener("input", (event) => syncPenSize(event.target.value));
   q("[data-cs-brush-size-number]").addEventListener("change", (event) => syncPenSize(event.target.value));
-  q("[data-cs-brush-type]").addEventListener("change", (event) => { brushType = event.target.value; persistLightState(); });
+  q("[data-cs-brush-type]").addEventListener("change", (event) => {
+    brushType=event.target.value;
+    host.querySelectorAll("[data-cs-brush-preset]").forEach(button=>button.classList.toggle("is-active",button.dataset.csBrushPreset===brushType));
+    persistLightState();
+  });
+  host.querySelectorAll("[data-cs-brush-preset]").forEach(button=>button.addEventListener("click",()=>{
+    brushType=button.dataset.csBrushPreset; q("[data-cs-brush-type]").value=brushType;
+    host.querySelectorAll("[data-cs-brush-preset]").forEach(item=>item.classList.toggle("is-active",item===button));
+    persistLightState();
+  }));
+  host.querySelectorAll("[data-cs-color-preset]").forEach(button=>button.addEventListener("click",()=>{
+    brushColor=button.dataset.csColorPreset; q("[data-cs-color-brush]").value=brushColor;
+    host.querySelectorAll("[data-cs-color-preset]").forEach(item=>item.classList.toggle("is-active",item===button));
+    persistLightState();
+  }));
+  q("[data-cs-color-brush]").addEventListener("input",event=>{brushColor=event.target.value;persistLightState();});
+  q("[data-cs-start-color-brush]").addEventListener("click",()=>{setTool("color");openStudioPanel("skin");});
+  q("[data-cs-brush-studio]").addEventListener("click",()=>{setTool("brush");openStudioPanel("brush");});
+  q(".cs-toolbar [data-cs-clear-mask]")?.remove();
+  q("[data-cs-clear-mask]").addEventListener("click",resetMask);
+  host.querySelectorAll("[data-cs-brush-preset]").forEach(button=>button.classList.toggle("is-active",button.dataset.csBrushPreset===brushType));
   q("[data-cs-brush-opacity]").addEventListener("input", (event) => {
     brushOpacity = clamp(Number(event.target.value), 5, 100);
     q("[data-cs-brush-opacity-value]").textContent = brushOpacity + "%";
@@ -2355,11 +2444,11 @@ export function mountCreativeSuite(host, options = {}) {
   function applyMaskPenStyle(context) {
     const scale = imageWidth / Math.max(1, overlayCanvas.getBoundingClientRect().width);
     const type = brushType || "round";
-    context.lineWidth = brushSize * scale * (type === "marker" ? 1.65 : 1);
-    context.lineCap = type === "square" ? "square" : type === "hard" ? "butt" : "round";
-    context.lineJoin = type === "square" ? "bevel" : type === "hard" ? "miter" : "round";
+    context.lineWidth = brushSize * scale * (type === "marker" ? 1.65 : type === "calligraphy" ? 1.35 : 1);
+    context.lineCap = ["square","pencil","calligraphy"].includes(type) ? "square" : type === "hard" ? "butt" : "round";
+    context.lineJoin = ["square","calligraphy"].includes(type) ? "bevel" : type === "hard" ? "miter" : "round";
     context.globalCompositeOperation = activeTool === "erase" ? "destination-out" : "source-over";
-    context.globalAlpha = (brushOpacity / 100) * (type === "marker" ? .58 : 1);
+    context.globalAlpha = (brushOpacity / 100) * (type === "marker" ? .58 : type === "pencil" ? .76 : 1);
     context.strokeStyle = "#fff";
     context.shadowColor = type === "soft" && activeTool !== "erase" ? "rgba(255,255,255,.95)" : "transparent";
     context.shadowBlur = type === "soft" ? context.lineWidth * .34 : 0;
@@ -2514,6 +2603,7 @@ export function mountCreativeSuite(host, options = {}) {
 
   const onKeyDown = (event) => {
     if (!host.isConnected || destroyed) return;
+    if (event.key === "Escape" && activeStudioPanel) { closeStudioPanel(); return; }
     if (event.key === "Escape" && editorRoot.classList.contains("is-fullscreen")) {
       fullscreenController.exit();
       return;
@@ -2547,6 +2637,8 @@ export function mountCreativeSuite(host, options = {}) {
     destroy() {
       destroyed = true;
       fullscreenController.destroy();
+      gradeRenderer?.destroy?.();
+      closeStudioPanel();
       editorRoot.classList.remove("is-fullscreen");
       window.removeEventListener("keydown", onKeyDown);
       if (worker) worker.terminate();
