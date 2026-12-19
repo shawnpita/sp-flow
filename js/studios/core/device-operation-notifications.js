@@ -91,7 +91,7 @@ export async function notifyDeviceOperation({
     body: String(body).slice(0, 240),
     icon,
     badge: icon,
-    tag: "sp-flow-" + String(tag).replace(/[^a-z0-9-]/gi, "-").slice(0, 80),
+    tag: "sp-flow-" + String(tag).replace(/[^a-z0-9-]/gi, "-").slice(0, 64) + "-" + Date.now().toString(36),
     renotify: false,
     silent: false,
     vibrate: [120, 60, 120],
