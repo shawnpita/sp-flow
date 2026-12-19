@@ -16,7 +16,7 @@ import {
   getSavedItems, getSavedTotalCount, isItemSaved, toggleSavedItem, clearSavedItems,
 } from "./store.js";
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
-import { mountWorkspaceToolStack } from "./studios/core/workspace-tool-stack.js?v=20261219-studio-enhancements";
+import { mountWorkspaceToolStack } from "./studios/core/workspace-tool-stack.js?v=20261219-creative-suite-pro";
 import { mountProjectAICopilot, renderProjectAICopilotHTML } from "./studios/core/project-ai-copilot.js";
 import { toolPageRoute } from "./tool-page-ui.js";
 import { notificationCenterRoute, adminNotificationsRoute } from "./notifications.js";
