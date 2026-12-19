@@ -1,5 +1,6 @@
 // Vertical Multi-Tool Studio Stack (max 3 tools per project) with direct output-to-next-tool handoff & IndexedDB session persistence.
 import { mountAudioStudio } from "../audio/audio-studio-ui.js";
+import { createWorkspaceFullscreen } from "./workspace-fullscreen.js";
 import { mountCreativeSuite } from "../creative/creative-suite-ui.js?v=20261219-fullscreen-bg-export";
 import { encodeWav } from "../audio/audio-export.js";
 import { transformAudio } from "../audio/audio-pitch.js";
@@ -275,23 +276,45 @@ export function mountWorkspaceToolStack({
       let ffmpegFormatsLoaded = false;
       let ffmpegEnablePromise = null;
       body.innerHTML = `
-        <section class="cv-workbench" style="display:grid;gap:14px">
+        <section class="cv-workbench" data-cv-workbench style="display:grid;gap:14px">
           <style>
             .cv-workbench .cv-import-glow { position:relative; isolation:isolate; border-color:rgba(56,189,248,.55) !important; box-shadow:0 0 0 1px rgba(56,189,248,.12),0 0 14px rgba(56,189,248,.20),inset 0 0 12px rgba(56,189,248,.06); transition:box-shadow .2s ease,transform .2s ease,border-color .2s ease; animation:cv-import-glow 2.8s ease-in-out infinite; }
             .cv-workbench .cv-import-glow:hover,.cv-workbench .cv-import-glow:focus-visible { border-color:rgba(125,211,252,.95) !important; box-shadow:0 0 0 2px rgba(56,189,248,.16),0 0 22px rgba(56,189,248,.34),inset 0 0 14px rgba(56,189,248,.10); transform:translateY(-1px); outline:none; }
             @keyframes cv-import-glow { 0%,100% { box-shadow:0 0 0 1px rgba(56,189,248,.10),0 0 10px rgba(56,189,248,.16),inset 0 0 10px rgba(56,189,248,.04); } 50% { box-shadow:0 0 0 1px rgba(56,189,248,.22),0 0 17px rgba(56,189,248,.28),inset 0 0 12px rgba(56,189,248,.08); } }
             @media (prefers-reduced-motion:reduce) { .cv-workbench .cv-import-glow { animation:none; transition:none; } }
+            .cv-workbench [hidden]{display:none!important}
+            .cv-workbench [data-cv-intro]{padding:4px 0;min-width:0}
+            .cv-workbench [data-cv-overview]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+            .cv-workbench [data-cv-overview]>.pg-card{min-width:0;border-radius:14px;background:var(--glass-card,rgba(255,255,255,.7));}
+            .cv-workbench [data-cv-import-card],.cv-workbench [data-cv-engine-card],.cv-workbench [data-cv-settings-card],.cv-workbench [data-cv-queue-card]{min-width:0;border-radius:16px;background:var(--glass-card,rgba(255,255,255,.72));}
+            .cv-workbench .cv-fullscreen-btn{min-height:38px;white-space:nowrap}
+            .cv-workbench.is-fullscreen{position:fixed!important;inset:0!important;z-index:100002!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:100dvh!important;margin:0!important;padding:18px clamp(14px,2.4vw,38px) 22px!important;overflow:auto!important;display:grid!important;grid-template-columns:minmax(0,1.08fr) minmax(360px,.92fr)!important;grid-template-rows:auto auto auto auto minmax(0,1fr) auto!important;grid-template-areas:"intro intro" "overview overview" "import queue" "engine queue" "settings queue" "note note"!important;gap:13px!important;align-content:stretch;background:var(--page-bg,#f8fafc)!important;color:var(--ink-primary,inherit);box-sizing:border-box}
+            .cv-workbench.is-fullscreen:fullscreen{width:100vw;height:100dvh}
+            .cv-workbench.is-fullscreen [data-cv-intro]{grid-area:intro;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:4px 0 9px;border-bottom:1px solid var(--line-soft,rgba(148,163,184,.2))}
+            .cv-workbench.is-fullscreen [data-cv-overview]{grid-area:overview}
+            .cv-workbench.is-fullscreen [data-cv-import-card]{grid-area:import}
+            .cv-workbench.is-fullscreen [data-cv-engine-card]{grid-area:engine}
+            .cv-workbench.is-fullscreen [data-cv-settings-card]{grid-area:settings}
+            .cv-workbench.is-fullscreen [data-cv-queue-card]{grid-area:queue;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+            .cv-workbench.is-fullscreen [data-cv-note]{grid-area:note}
+            .cv-workbench.is-fullscreen [data-cv-queue]{flex:1 1 auto;min-height:0;overflow:auto;padding-right:3px;overscroll-behavior:contain}
+            .cv-workbench.is-fullscreen [data-cv-import-card],.cv-workbench.is-fullscreen [data-cv-engine-card],.cv-workbench.is-fullscreen [data-cv-settings-card],.cv-workbench.is-fullscreen [data-cv-queue-card]{padding:clamp(12px,1.25vw,20px)!important;box-shadow:0 12px 36px rgba(15,23,42,.06)}
+            .cv-workbench.is-fullscreen [data-cv-overview]>.pg-card{padding:14px!important}
+            .cv-workbench.is-fullscreen [data-cv-queue-card]>div:first-child{align-items:center}
+            .cv-workbench.is-fullscreen [data-cv-note]{font-size:10px;opacity:.86}
+            @media(max-width:900px){.cv-workbench.is-fullscreen{grid-template-columns:minmax(0,1fr) minmax(300px,.9fr)!important;gap:10px!important;padding:12px!important}}
+            @media(max-width:700px){.cv-workbench.is-fullscreen{display:flex!important;flex-direction:column;align-items:stretch;gap:10px!important;padding:env(safe-area-inset-top,8px) max(8px,env(safe-area-inset-right)) env(safe-area-inset-bottom,8px) max(8px,env(safe-area-inset-left))!important;overflow:auto!important}.cv-workbench.is-fullscreen [data-cv-intro]{align-items:center}.cv-workbench.is-fullscreen [data-cv-intro]>div:first-child{min-width:0}.cv-workbench.is-fullscreen [data-cv-overview]{grid-template-columns:repeat(3,minmax(165px,1fr));overflow-x:auto;padding-bottom:2px}.cv-workbench.is-fullscreen [data-cv-import-card],.cv-workbench.is-fullscreen [data-cv-engine-card],.cv-workbench.is-fullscreen [data-cv-settings-card],.cv-workbench.is-fullscreen [data-cv-queue-card]{flex:0 0 auto}.cv-workbench.is-fullscreen [data-cv-queue]{max-height:42dvh;min-height:190px;overflow:auto}.cv-workbench.is-fullscreen [data-cv-note]{line-height:1.45}.cv-workbench.is-fullscreen [data-cv-import-card] .pg-two-col{grid-template-columns:minmax(0,1fr)}}
           </style>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div data-cv-intro style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:10px"><span class="pg-ico pg-ico-blue"><i class="fa-solid fa-arrows-rotate"></i></span><div><strong>Local Converter</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Image · Audio · Video · Stages 1 + 2 active</p></div></div>
-            <span style="font-size:10px;font-weight:800;color:#059669;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.24);padding:6px 9px;border-radius:999px">DEVICE-ONLY PROCESSING</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:10px;font-weight:800;color:#059669;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.24);padding:6px 9px;border-radius:999px">DEVICE-ONLY PROCESSING</span><button type="button" class="pg-pill-btn cv-fullscreen-btn" data-cv-fullscreen aria-label="Enter full screen" aria-pressed="false"><i class="fa-solid fa-expand"></i> Full screen</button></div>
           </div>
-          <div class="pg-ws-mini-grid">
+          <div class="pg-ws-mini-grid" data-cv-overview>
             <div class="pg-card" style="padding:12px"><b><i class="fa-regular fa-image"></i> Images</b><p class="pg-muted" style="margin:5px 0 0">JPG · PNG · WebP · AVIF · JPEG XL · TIFF · BMP · GIF · QOI · ICO. Broad HEIC, PSD and RAW input decoding on demand.</p></div>
             <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-wave-square"></i> Audio</b><p class="pg-muted" style="margin:5px 0 0">WAV plus MP3 · M4A/AAC · OGG · OPUS · FLAC when the local FFmpeg engine is loaded.</p></div>
             <div class="pg-card" style="padding:12px"><b><i class="fa-solid fa-film"></i> Video</b><p class="pg-muted" style="margin:5px 0 0">MP4 · WebM · OGV · animated GIF, limited to encoders detected in the local engine.</p></div>
           </div>
-          <div class="pg-card" style="padding:14px;display:grid;gap:10px">
+          <div class="pg-card" data-cv-import-card style="padding:14px;display:grid;gap:10px">
             <div><strong>Add files</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Choose project files or add files from your device. Originals are stored in local IndexedDB project storage.</p></div>
             <div class="pg-two-col">
               <div style="display:grid;gap:6px"><label class="pg-mini-label" for="cv-existing-${idx}">Existing project file</label><select id="cv-existing-${idx}" class="pg-input" data-cv-existing><option value="">Choose a file…</option>${getProjFiles().map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${formatBytes(f.size)})</option>`).join("")}</select></div>
@@ -299,14 +322,14 @@ export function mountWorkspaceToolStack({
             </div>
             <div class="pg-muted" style="font-size:11px;line-height:1.5">Limit: 120 MB per image/audio file, 180 MB per video file and 80 megapixels per image. Video and advanced audio use browser memory; convert sequentially.</div>
           </div>
-          <div class="pg-card" style="padding:14px;display:grid;gap:10px">
+          <div class="pg-card" data-cv-engine-card style="padding:14px;display:grid;gap:10px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
               <div><strong>Video & advanced audio engine</strong><p class="pg-muted" data-cv-engine-status style="margin:3px 0 0;font-size:11px">Optional first-use download: FFmpeg.wasm core is about 31 MB. It is loaded only when requested and runs locally in a browser Worker.</p></div>
               <button type="button" class="pg-pill-btn cv-import-glow" data-cv-enable-ffmpeg><i class="fa-solid fa-download"></i> Load advanced formats</button>
             </div>
             <div data-cv-engine-progress-wrap hidden style="height:5px;border-radius:99px;background:var(--line-soft);overflow:hidden"><span data-cv-engine-progress style="display:block;width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#8b5cf6)"></span></div>
           </div>
-          <div class="pg-card" style="padding:14px;display:grid;gap:10px">
+          <div class="pg-card" data-cv-settings-card style="padding:14px;display:grid;gap:10px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>Conversion settings</strong><span class="pg-muted" style="font-size:10px">Quality is shared by image, video and audio exports</span></div>
             <div class="pg-two-col">
               <label class="pg-ws-mini-ctrl"><span>Output quality <b data-cv-quality-value>90%</b></span><input type="range" min="10" max="100" step="5" value="90" data-cv-quality></label>
@@ -315,28 +338,49 @@ export function mountWorkspaceToolStack({
             <label class="pg-ws-mini-ctrl"><span>Maximum video height</span><select class="pg-input" data-cv-video-dimension><option value="0">Original size</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option></select></label>
             <label class="pg-ws-mini-ctrl"><span>JPEG background</span><input type="color" value="#ffffff" data-cv-background></label>
           </div>
-          <div class="pg-card" style="padding:14px;display:grid;gap:10px">
+          <div class="pg-card" data-cv-queue-card style="padding:14px;display:grid;gap:10px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><strong>Conversion queue</strong><p class="pg-muted" data-cv-summary style="margin:3px 0 0;font-size:11px">Choose an output format on each file card, then convert.</p></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="pg-pill-btn" data-cv-clear>Clear completed</button><button type="button" class="pg-pill-btn" data-cv-cancel disabled>Cancel queue</button><button type="button" class="pg-primary-btn cv-import-glow" data-cv-run disabled><i class="fa-solid fa-play"></i> Convert all</button></div></div>
             <div data-cv-queue><div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div></div>
             <div class="pg-muted" data-cv-status role="status" aria-live="polite" style="font-size:11px">Conversions run locally. Nothing is sent to the server.</div>
           </div>
-          <div class="pg-muted" style="font-size:11px;line-height:1.55">Image outputs use local WebAssembly codecs and dedicated encoders. Unsupported source images can use the larger ImageMagick decoder on demand. FFmpeg output formats are detected from the loaded codec list. FFmpeg progress is approximate; very large files can still exceed device memory. Image exports do not retain EXIF metadata, and animated image formats are exported as still frames. User media remains in the local browser project store.</div>
+          <div class="pg-muted" data-cv-note style="font-size:11px;line-height:1.55">Image outputs use local WebAssembly codecs and dedicated encoders. Unsupported source images can use the larger ImageMagick decoder on demand. FFmpeg output formats are detected from the loaded codec list. FFmpeg progress is approximate; very large files can still exceed device memory. Image exports do not retain EXIF metadata, and animated image formats are exported as still frames. User media remains in the local browser project store.</div>
         </section>`;
 
-      const queueHost = body.querySelector("[data-cv-queue]");
-      const statusEl = body.querySelector("[data-cv-status]");
-      const runBtn = body.querySelector("[data-cv-run]");
-      const cancelBtn = body.querySelector("[data-cv-cancel]");
-      const existingSelect = body.querySelector("[data-cv-existing]");
-      const qualityInput = body.querySelector("[data-cv-quality]");
-      const qualityValue = body.querySelector("[data-cv-quality-value]");
-      const dimensionInput = body.querySelector("[data-cv-dimension]");
-      const backgroundInput = body.querySelector("[data-cv-background]");
-      const videoDimensionInput = body.querySelector("[data-cv-video-dimension]");
-      const enableFFmpegButton = body.querySelector("[data-cv-enable-ffmpeg]");
-      const engineStatus = body.querySelector("[data-cv-engine-status]");
-      const engineProgressWrap = body.querySelector("[data-cv-engine-progress-wrap]");
-      const engineProgress = body.querySelector("[data-cv-engine-progress]");
+      const cvWorkbench = cvQ(".cv-workbench");
+      const cvQ = (selector) => cvWorkbench.querySelector(selector);
+      const ffmpegAssetsStorageKey = "sp-flow-converter-ffmpeg-assets-v1";
+      let ffmpegAssetsCached = false;
+      try { ffmpegAssetsCached = localStorage.getItem(ffmpegAssetsStorageKey) === "1"; } catch {}
+      const fullscreenController = createWorkspaceFullscreen(cvWorkbench, {
+        onChange: (active) => {
+          const button = cvQ("[data-cv-fullscreen]");
+          if (!button) return;
+          button.innerHTML = active ? '<i class="fa-solid fa-compress"></i> Exit full screen' : '<i class="fa-solid fa-expand"></i> Full screen';
+          button.setAttribute("aria-label", active ? "Exit full screen" : "Enter full screen");
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+          button.title = active ? "Exit full screen" : "Enter full screen";
+        },
+      });
+      cvQ("[data-cv-fullscreen]").addEventListener("click", () => fullscreenController.toggle());
+      const queueHost = cvQ("[data-cv-queue]");
+      const statusEl = cvQ("[data-cv-status]");
+      const runBtn = cvQ("[data-cv-run]");
+      const cancelBtn = cvQ("[data-cv-cancel]");
+      const existingSelect = cvQ("[data-cv-existing]");
+      const qualityInput = cvQ("[data-cv-quality]");
+      const qualityValue = cvQ("[data-cv-quality-value]");
+      const dimensionInput = cvQ("[data-cv-dimension]");
+      const backgroundInput = cvQ("[data-cv-background]");
+      const videoDimensionInput = cvQ("[data-cv-video-dimension]");
+      const enableFFmpegButton = cvQ("[data-cv-enable-ffmpeg]");
+      const engineStatus = cvQ("[data-cv-engine-status]");
+      const engineProgressWrap = cvQ("[data-cv-engine-progress-wrap]");
+      const engineProgress = cvQ("[data-cv-engine-progress]");
+      if (ffmpegAssetsCached) {
+        enableFFmpegButton.hidden = true;
+        engineStatus.textContent = "FFmpeg engine files were downloaded previously. Cached files will be reused when an audio or video conversion needs them.";
+      }
+      
       const getQueueFormats = (item) => {
         if (item.kind === "image") {
           return getAlternativeOutputFormats("image", item.sourceFormat, supportedImageFormats);
@@ -362,7 +406,7 @@ export function mountWorkspaceToolStack({
         const failed = queue.filter((item) => item.status === "failed").length;
         const blocked = queue.filter((item) => item.status === "unsupported").length;
         const active = queue.filter((item) => item.status === "running").length;
-        body.querySelector("[data-cv-summary]").textContent = `${queue.length} file${queue.length === 1 ? "" : "s"} · ${complete} complete · ${pending} queued${waitingForFormats ? ` · ${waitingForFormats} need formats` : ""}${failed ? ` · ${failed} failed` : ""}${blocked ? ` · ${blocked} unavailable` : ""}${active ? " · processing" : ""}`;
+        cvQ("[data-cv-summary]").textContent = `${queue.length} file${queue.length === 1 ? "" : "s"} · ${complete} complete · ${pending} queued${waitingForFormats ? ` · ${waitingForFormats} need formats` : ""}${failed ? ` · ${failed} failed` : ""}${blocked ? ` · ${blocked} unavailable` : ""}${active ? " · processing" : ""}`;
         runBtn.disabled = running || convertible === 0;
         cancelBtn.disabled = !running;
         if (!queue.length) {
@@ -386,7 +430,7 @@ export function mountWorkspaceToolStack({
           const needsEngine = item.status === "queued" && !item.format && !ffmpegFormatsLoaded && (item.kind === "audio" || item.kind === "video");
           const convertAction = ["queued", "failed", "cancelled"].includes(item.status)
             ? needsEngine
-              ? `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-load-item><i class="fa-solid fa-download"></i> Load formats</button>`
+              ? `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-load-item><i class="fa-solid fa-bolt"></i> ${ffmpegAssetsCached ? "Activate cached engine" : "Load formats"}</button>`
               : `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-convert="${item.id}" ${!item.format || running ? "disabled" : ""}><i class="fa-solid fa-play"></i> Convert</button>`
             : "";
           const formatRow = ["image", "audio", "video"].includes(item.kind) && ["queued", "failed", "cancelled"].includes(item.status)
@@ -451,7 +495,7 @@ export function mountWorkspaceToolStack({
         queue.push(item);
         renderQueue();
       };
-      body.querySelector("[data-cv-add-existing]").addEventListener("click", async () => {
+      cvQ("[data-cv-add-existing]").addEventListener("click", async () => {
         const fileId = existingSelect.value;
         if (!fileId) { onToast("Choose a project file first.", "info"); return; }
         const record = await getProjectFileRecord(fileId);
@@ -459,7 +503,7 @@ export function mountWorkspaceToolStack({
         try { const source = record.blob instanceof File ? record.blob : new File([record.blob], record.name || "project-file", { type: record.type || record.blob.type || "application/octet-stream" }); await addQueueItem(source, { id: fileId, name: record.name }); onToast("Added to the Converter queue."); }
         catch (error) { onToast(error.message || "Could not identify this file.", "error"); }
       });
-      body.querySelector("[data-cv-upload]").addEventListener("change", async (event) => {
+      cvQ("[data-cv-upload]").addEventListener("change", async (event) => {
         const files = Array.from(event.currentTarget.files || []);
         event.currentTarget.value = "";
         for (const file of files) {
@@ -547,6 +591,9 @@ export function mountWorkspaceToolStack({
             if (item.status === "unsupported") { item.status = "queued"; item.error = ""; }
           });
           engineStatus.textContent = "Engine ready · " + formats.video.length + " video format(s) · " + formats.audio.length + " audio format(s). Media stays on this device.";
+          ffmpegAssetsCached = true;
+          try { localStorage.setItem(ffmpegAssetsStorageKey, "1"); } catch {}
+          enableFFmpegButton.hidden = true;
           engineProgress.style.width = "100%";
           renderQueue();
           return formats;
@@ -555,13 +602,18 @@ export function mountWorkspaceToolStack({
           throw error;
         }).finally(() => {
           ffmpegEnablePromise = null;
-          enableFFmpegButton.disabled = false;
-          enableFFmpegButton.innerHTML = '<i class="fa-solid fa-rotate"></i> Reload formats';
+          if (ffmpegFormatsLoaded) {
+            enableFFmpegButton.hidden = true;
+          } else {
+            enableFFmpegButton.hidden = false;
+            enableFFmpegButton.disabled = false;
+            enableFFmpegButton.innerHTML = '<i class="fa-solid fa-rotate"></i> Retry advanced formats';
+          }
         });
         return ffmpegEnablePromise;
       };
       enableFFmpegButton.addEventListener("click", () => { loadFFmpegFormats().catch(() => {}); });
-      body.querySelector("[data-cv-clear]").addEventListener("click", () => {
+      cvQ("[data-cv-clear]").addEventListener("click", () => {
         queue.filter((item) => ["done", "failed", "cancelled", "unsupported"].includes(item.status)).forEach((item) => {
           if (item.outputUrl) { URL.revokeObjectURL(item.outputUrl); downloadUrls.delete(item.outputUrl); }
         });
@@ -658,6 +710,7 @@ export function mountWorkspaceToolStack({
 
       renderQueue();
       cleanups.push(() => {
+        fullscreenController.destroy();
         cancelRequested = true;
         currentController?.abort();
         terminateFFmpegRuntime();
