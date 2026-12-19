@@ -478,6 +478,319 @@ export function mountCreativeSuite(host, options = {}) {
     };
   }
 
+
+  function maskBoundsFromCanvas() {
+    if (!imageWidth || !imageHeight) return null;
+    const pixels = maskContext.getImageData(0, 0, imageWidth, imageHeight).data;
+    let minX = imageWidth, minY = imageHeight, maxX = -1, maxY = -1, count = 0;
+    for (let y = 0; y < imageHeight; y++) {
+      const row = y * imageWidth * 4;
+      for (let x = 0; x < imageWidth; x++) {
+        if (pixels[row + x * 4 + 3] <= 12) continue;
+        minX = Math.min(minX, x); minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); count++;
+      }
+    }
+    if (maxX < minX || maxY < minY || !count) return null;
+    return { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1, pixelCount: count };
+  }
+
+  async function loadSmartSelectionModel() {
+    if (smartSegmenter) return smartSegmenter;
+    if (!smartSegmenterPromise) {
+      const status = q("[data-cs-resource-status]");
+      status.textContent = "Downloading the optional object-selection model (about 45 MB)…";
+      smartSegmenterPromise = import("https://esm.sh/@huggingface/transformers@3.8.1?bundle").then(async (module) => {
+        const pipeline = module.pipeline || module.default?.pipeline;
+        if (!pipeline) throw new Error("Transformers.js could not be initialized.");
+        const progress_callback = (event) => {
+          if (!event || destroyed) return;
+          const file = event.file || event.name || "AI model";
+          const loaded = Number(event.loaded || 0), total = Number(event.total || 0);
+          if (total > 0) status.textContent = "Downloading " + file + " · " + Math.round(loaded / total * 100) + "%";
+        };
+        const device = navigator.gpu ? "webgpu" : "wasm";
+        try {
+          return await pipeline("image-segmentation", "Xenova/detr-resnet-50-panoptic", { dtype: "q8", device, progress_callback });
+        } catch (error) {
+          if (device !== "webgpu") throw error;
+          status.textContent = "GPU model setup failed; switching to the compatible WASM engine…";
+          return pipeline("image-segmentation", "Xenova/detr-resnet-50-panoptic", { dtype: "q8", device: "wasm", progress_callback });
+        }
+      }).then((pipeline) => {
+        smartSegmenter = pipeline;
+        slotState.params.smartSelection = true;
+        persistLightState();
+        q("[data-cs-resource-status]").textContent = "Smart object selection is ready and cached in this browser.";
+        return pipeline;
+      }).catch((error) => {
+        smartSegmenterPromise = null;
+        q("[data-cs-resource-status]").textContent = "Smart selection could not be loaded: " + (error?.message || "download failed") + ". Manual masks still work.";
+        throw error;
+      });
+    }
+    return smartSegmenterPromise;
+  }
+
+  function selectionRegion(bounds) {
+    const pad = Math.max(24, Math.round(Math.max(bounds.width, bounds.height) * .2));
+    const x = Math.max(0, bounds.x - pad);
+    const y = Math.max(0, bounds.y - pad);
+    const right = Math.min(imageWidth, bounds.x + bounds.width + pad);
+    const bottom = Math.min(imageHeight, bounds.y + bounds.height + pad);
+    return { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y) };
+  }
+
+  async function detectSmartObjects() {
+    if (!maskHasPixels() && selection) drawSelectionMask();
+    const bounds = maskBoundsFromCanvas();
+    if (!bounds) {
+      q("[data-cs-selection-status]").textContent = "Paint, lasso or select an area first.";
+      return;
+    }
+    const status = q("[data-cs-selection-status]");
+    const suggestionHost = q("[data-cs-suggestions]");
+    status.textContent = "Preparing object detection…";
+    suggestionHost.innerHTML = "";
+    try {
+      const segmenter = await loadSmartSelectionModel();
+      const module = await import("https://esm.sh/@huggingface/transformers@3.8.1?bundle");
+      const RawImage = module.RawImage || module.default?.RawImage;
+      if (!RawImage?.fromCanvas) throw new Error("The image tensor utility is unavailable.");
+      const region = selectionRegion(bounds);
+      const maxSide = 1280;
+      const scale = Math.min(1, maxSide / Math.max(region.width, region.height));
+      const crop = document.createElement("canvas");
+      crop.width = Math.max(1, Math.round(region.width * scale));
+      crop.height = Math.max(1, Math.round(region.height * scale));
+      crop.getContext("2d").drawImage(baseCanvas, region.x, region.y, region.width, region.height, 0, 0, crop.width, crop.height);
+      status.textContent = "Finding objects inside your selection…";
+      const rawImage = RawImage.fromCanvas(crop);
+      const outputs = await segmenter(rawImage, { threshold: .2, mask_threshold: .42, subtask: "panoptic" });
+      const manual = maskContext.getImageData(region.x, region.y, region.width, region.height).data;
+      const candidates = [];
+      for (const output of (Array.isArray(outputs) ? outputs : [outputs])) {
+        if (!output?.mask?.toCanvas) continue;
+        const maskCanvas = output.mask.toCanvas();
+        const scaledMask = document.createElement("canvas");
+        scaledMask.width = region.width;
+        scaledMask.height = region.height;
+        const scaledContext = scaledMask.getContext("2d", { willReadFrequently: true });
+        scaledContext.drawImage(maskCanvas, 0, 0, region.width, region.height);
+        const pixels = scaledContext.getImageData(0, 0, region.width, region.height).data;
+        let overlap = 0, manualCount = 0, segmentCount = 0;
+        for (let i = 0; i < region.width * region.height; i++) {
+          const manualAlpha = manual[i * 4 + 3];
+          const segmentAlpha = Math.max(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]);
+          const inManual = manualAlpha > 16;
+          const inSegment = segmentAlpha > 96;
+          if (inManual) manualCount++;
+          if (inSegment) segmentCount++;
+          if (inManual && inSegment) overlap++;
+        }
+        if (!segmentCount || !overlap) continue;
+        const overlapRatio = overlap / Math.max(1, Math.min(manualCount, segmentCount));
+        if (overlapRatio < .12) continue;
+        const fullMask = document.createElement("canvas");
+        fullMask.width = imageWidth;
+        fullMask.height = imageHeight;
+        fullMask.getContext("2d").drawImage(scaledMask, region.x, region.y);
+        candidates.push({
+          label: String(output.label || "Detected subject"),
+          score: Number(output.score) || 0,
+          overlap: overlapRatio,
+          maskCanvas: fullMask,
+          pixelCount: segmentCount
+        });
+      }
+      candidates.sort((a, b) => (b.overlap * (.5 + b.score)) - (a.overlap * (.5 + a.score)));
+      detectedSegments = candidates.slice(0, 6);
+      if (!detectedSegments.length) {
+        status.textContent = "No clear object boundary matched this mask. Your hand-painted selection is preserved, so you can still remove, replace or duplicate it.";
+        return;
+      }
+      suggestionHost.innerHTML = detectedSegments.map((item, index) =>
+        '<button type="button" class="cs-suggestion" data-cs-segment="' + index + '">' +
+        esc(item.label) + ' · ' + Math.round(item.overlap * 100) + '% match</button>'
+      ).join("");
+      suggestionHost.querySelectorAll("[data-cs-segment]").forEach((button) => button.addEventListener("click", () => applyDetectedSegment(Number(button.dataset.csSegment))));
+      status.textContent = "Found " + detectedSegments.length + " possible element" + (detectedSegments.length === 1 ? "" : "s") + ". Pick one to snap your mask to its detected edges.";
+      applyDetectedSegment(0);
+    } catch (error) {
+      status.textContent = "Smart detection could not complete: " + (error?.message || "model unavailable") + ". Your original mask is still ready for the actions below.";
+    }
+  }
+
+  function applyDetectedSegment(index) {
+    const candidate = detectedSegments[index];
+    if (!candidate?.maskCanvas) return;
+    maskContext.clearRect(0, 0, imageWidth, imageHeight);
+    maskContext.drawImage(candidate.maskCanvas, 0, 0);
+    selection = maskBoundsFromCanvas();
+    q("[data-cs-suggestions]").querySelectorAll("[data-cs-segment]").forEach((button) => {
+      button.classList.toggle("is-active", Number(button.dataset.csSegment) === index);
+    });
+    q("[data-cs-selection-title]").textContent = candidate.label + " selected";
+    q("[data-cs-selection-status]").textContent = "Smart mask applied · " + Math.round(candidate.overlap * 100) + "% overlap with your brush/shape. You can now remove, replace or duplicate the detected object.";
+    q("[data-cs-mask-state]").textContent = "SMART MASK";
+    render();
+  }
+
+  function showSelectionActions() {
+    if (!maskHasPixels()) return;
+    const bounds = maskBoundsFromCanvas();
+    if (bounds) selection = bounds;
+    q("[data-cs-selection-title]").textContent = "Selection ready";
+    q("[data-cs-selection-status]").textContent = smartSegmenter
+      ? "Detecting possible elements inside your mask…"
+      : "Mask complete. Enable Smart Object Selection to snap to object edges, or use the manual mask below.";
+    q("[data-cs-selection-popover]").classList.remove("hidden");
+    if (smartSegmenter) detectSmartObjects();
+  }
+
+  async function finishSelectionWorkflow() {
+    if (selection && !maskHasPixels()) drawSelectionMask();
+    if (!maskHasPixels()) return;
+    showSelectionActions();
+    if (!smartSegmenter && slotState.params?.smartSelection) {
+      detectSmartObjects();
+    }
+  }
+
+  async function decodeStickerImage(blob) {
+    if (typeof createImageBitmap === "function") {
+      try { return await createImageBitmap(blob); } catch (error) { /* use image element below */ }
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      return await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("The selected image could not be decoded."));
+        image.src = url;
+      });
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  function addStickerLayer(image, name, bounds = null, offset = null) {
+    if (!image || !imageWidth) return;
+    pushHistory();
+    const naturalWidth = Number(image.width || image.naturalWidth) || 1;
+    const naturalHeight = Number(image.height || image.naturalHeight) || 1;
+    const box = bounds || { x: imageWidth * .36, y: imageHeight * .34, width: imageWidth * .28, height: imageHeight * .28 };
+    const scale = Math.min(box.width / naturalWidth, box.height / naturalHeight);
+    const width = Math.max(12, naturalWidth * scale);
+    const height = Math.max(12, naturalHeight * scale);
+    const layer = {
+      id: "sticker-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+      name: name || "Sticker",
+      image,
+      x: (Number(box.x) || 0) + (Number(offset?.x) || 0),
+      y: (Number(box.y) || 0) + (Number(offset?.y) || 0),
+      width,
+      height,
+      baseWidth: width,
+      baseHeight: height,
+      rotation: 0,
+      opacity: 1
+    };
+    stickerLayers.push(layer);
+    selectedStickerId = layer.id;
+    selectedLayerId = "";
+    bindStickerLayer(layer);
+    q("[data-cs-sticker-panel]").classList.remove("hidden");
+    q("[data-cs-text-panel]").classList.add("hidden");
+    updateLayerList();
+    render();
+    setStatus("Sticker added as an editable image layer. Select Move and drag it into place.");
+  }
+
+  async function importSticker(file) {
+    if (!file || !imageWidth) return;
+    try {
+      const bitmap = await decodeStickerImage(file);
+      try {
+        await addFilesToProject(projectId, [{ file, role: "creative-sticker" }], { silent: true });
+      } catch (error) {
+        // Keep the imported sticker available in the current editor even if project storage is full.
+      }
+      addStickerLayer(bitmap, file.name);
+      refreshProjectFiles();
+    } catch (error) {
+      onToast("Could not add sticker: " + (error?.message || "unsupported image"), "error");
+    }
+  }
+
+  function duplicateSelectionAsSticker() {
+    if (!maskHasPixels()) return onToast("Select an object first.", "error");
+    const bounds = maskBoundsFromCanvas();
+    if (!bounds) return;
+    const crop = document.createElement("canvas");
+    crop.width = bounds.width;
+    crop.height = bounds.height;
+    const context = crop.getContext("2d");
+    context.drawImage(baseCanvas, bounds.x, bounds.y, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
+    context.globalCompositeOperation = "destination-in";
+    context.drawImage(maskCanvas, bounds.x, bounds.y, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
+    context.globalCompositeOperation = "source-over";
+    const dx = imageWidth * .045;
+    const dy = -imageHeight * .035;
+    addStickerLayer(crop, "Duplicated selection", bounds, { x: dx, y: dy });
+    q("[data-cs-selection-popover]").classList.add("hidden");
+    resetMask();
+    setStatus("Selected pixels duplicated as a movable sticker layer.");
+  }
+
+  async function replaceSelectionWithImage(file) {
+    if (!file || !maskHasPixels()) return onToast("Select an object before replacing it.", "error");
+    const bounds = maskBoundsFromCanvas();
+    if (!bounds) return;
+    setBusy(true, "Replacing selected pixels…");
+    try {
+      const bitmap = await decodeStickerImage(file);
+      const crop = document.createElement("canvas");
+      crop.width = bounds.width;
+      crop.height = bounds.height;
+      const cropContext = crop.getContext("2d", { willReadFrequently: true });
+      cropContext.drawImage(bitmap, 0, 0, bounds.width, bounds.height);
+      const replacement = cropContext.getImageData(0, 0, bounds.width, bounds.height).data;
+      const base = baseContext.getImageData(0, 0, imageWidth, imageHeight);
+      const mask = maskContext.getImageData(0, 0, imageWidth, imageHeight).data;
+      for (let y = 0; y < bounds.height; y++) {
+        for (let x = 0; x < bounds.width; x++) {
+          const local = (y * bounds.width + x) * 4;
+          const target = ((bounds.y + y) * imageWidth + bounds.x + x) * 4;
+          const amount = (mask[target + 3] / 255) * (replacement[local + 3] / 255);
+          if (amount <= 0) continue;
+          const targetAlpha = base.data[target + 3] / 255;
+          const outAlpha = amount + targetAlpha * (1 - amount);
+          if (outAlpha <= 0) continue;
+          for (let channel = 0; channel < 3; channel++) {
+            base.data[target + channel] = Math.round((replacement[local + channel] * amount + base.data[target + channel] * targetAlpha * (1 - amount)) / outAlpha);
+          }
+          base.data[target + 3] = Math.round(outAlpha * 255);
+        }
+      }
+      pushHistory();
+      baseContext.putImageData(base, 0, 0);
+      try { await addFilesToProject(projectId, [{ file, role: "creative-replacement" }], { silent: true }); } catch (error) {}
+      q("[data-cs-selection-popover]").classList.add("hidden");
+      resetMask();
+      render();
+      refreshProjectFiles();
+      setStatus("Selected pixels replaced with the imported image. Use a softer mask or repaint edges for a cleaner join.");
+      onToast("Selected object replaced.");
+      bitmap.close?.();
+    } catch (error) {
+      onToast("Could not replace the selection: " + (error?.message || "image operation failed"), "error");
+      setStatus("Replace failed. The original selection is still available.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function loadBlob(blob, name, fileId) {
     if (!blob || destroyed) return;
     if (!/^image\//i.test(blob.type || "") && !/\.(png|jpe?g|webp|avif|heic|heif|tiff?|bmp|gif|psd|psb)$/i.test(name || "")) {
