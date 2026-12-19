@@ -765,6 +765,77 @@ export function mountCreativeSuite(host, options = {}) {
       }
     }
     updateLayerList();
+    if(activeStudioPanel==="scopes")renderScopes();
+  }
+
+  const scopeSampleCanvas=document.createElement("canvas");
+  scopeSampleCanvas.width=96;
+  scopeSampleCanvas.height=96;
+  const scopeSampleContext=scopeSampleCanvas.getContext("2d",{willReadFrequently:true});
+  function renderScopes(){
+    const canvas=q("[data-cs-scope-canvas]");
+    const stats=q("[data-cs-scope-stats]");
+    const context=canvas?.getContext("2d");
+    if(!canvas||!context)return;
+    const width=canvas.width,height=canvas.height;
+    context.clearRect(0,0,width,height);
+    context.fillStyle="#0b1018";context.fillRect(0,0,width,height);
+    context.strokeStyle="rgba(180,196,218,.12)";context.lineWidth=1;
+    for(let i=1;i<4;i++){
+      const x=Math.round(width*i/4),y=Math.round(height*i/4);
+      context.beginPath();context.moveTo(x,0);context.lineTo(x,height);context.stroke();
+      context.beginPath();context.moveTo(0,y);context.lineTo(width,y);context.stroke();
+    }
+    if(!imageWidth||!imageHeight){
+      if(stats)stats.textContent="Open an image to inspect its tonal distribution.";
+      return;
+    }
+    try{
+      const source=gradeRenderer&&!gradeCanvas.classList.contains("hidden")?gradeCanvas:displayCanvas;
+      scopeSampleContext.clearRect(0,0,96,96);
+      scopeSampleContext.drawImage(source,0,0,96,96);
+      const pixels=scopeSampleContext.getImageData(0,0,96,96).data;
+      const bins={r:new Uint32Array(64),g:new Uint32Array(64),b:new Uint32Array(64),y:new Uint32Array(64)};
+      let shadows=0,highlights=0,visible=0;
+      for(let i=0;i<pixels.length;i+=4){
+        if(pixels[i+3]<12)continue;
+        const red=pixels[i],green=pixels[i+1],blue=pixels[i+2];
+        const luminance=.2126*red+.7152*green+.0722*blue;
+        bins.r[Math.min(63,Math.floor(red/4))]++;
+        bins.g[Math.min(63,Math.floor(green/4))]++;
+        bins.b[Math.min(63,Math.floor(blue/4))]++;
+        bins.y[Math.min(63,Math.floor(luminance/4))]++;
+        if(luminance<12)shadows++;
+        if(luminance>244)highlights++;
+        visible++;
+      }
+      const groups=scopeMode==="luma"?[bins.y]:[bins.r,bins.g,bins.b];
+      const max=Math.max(1,...groups.flatMap(values=>Array.from(values)));
+      if(scopeMode==="luma"){
+        bins.y.forEach((value,index)=>{
+          const x=index*width/64;
+          const barHeight=value/max*(height-12);
+          context.fillStyle="rgba(221,231,244,.82)";
+          context.fillRect(x,height-barHeight,Math.ceil(width/64)+1,barHeight);
+        });
+      }else{
+        const drawLine=(values,color)=>{
+          context.beginPath();
+          values.forEach((value,index)=>{
+            const x=index/(values.length-1)*width;
+            const y=height-5-(value/max)*(height-13);
+            if(index===0)context.moveTo(x,y);else context.lineTo(x,y);
+          });
+          context.strokeStyle=color;context.lineWidth=1.7;context.stroke();
+        };
+        drawLine(bins.r,"rgba(255,91,105,.95)");
+        drawLine(bins.g,"rgba(85,220,148,.92)");
+        drawLine(bins.b,"rgba(92,160,255,.95)");
+      }
+      if(stats)stats.textContent="96 × 96 sample · "+visible+" pixels · shadows "+Math.round(shadows/Math.max(1,visible)*100)+"% · highlights "+Math.round(highlights/Math.max(1,visible)*100)+"%";
+    }catch(error){
+      if(stats)stats.textContent="Scope sampling is unavailable for this image source in this browser.";
+    }
   }
 
   function updateLayerList() {
