@@ -115,7 +115,7 @@ export function mountCreativeSuite(host, options = {}) {
       '<button type="button" class="cs-tool" data-cs-tool="erase" title="Erase mask (E)"><i class="fa-solid fa-eraser"></i></button>' +
       '<span class="cs-tool-sep"></span>' +
       '<button type="button" class="cs-tool" data-cs-crop title="Crop to selection"><i class="fa-solid fa-crop-simple"></i></button>' +
-      '<button type="button" class="cs-tool" data-cs-clear-mask title="Clear mask / selection"><i class="fa-solid fa-broom"></i></button>' +
+      '<button type="button" class="cs-tool" data-cs-brush-studio title="Open Brush Studio"><i class="fa-solid fa-paintbrush"></i></button>' +
     '</nav>' +
     '<main class="cs-main">' +
       '<header class="cs-topbar">' +
@@ -294,13 +294,6 @@ export function mountCreativeSuite(host, options = {}) {
   q("[data-cs-panel-close]")?.addEventListener("click",closeStudioPanel);
   panelScrim.addEventListener("click",closeStudioPanel);
   launchers.querySelectorAll("[data-cs-open-panel]").forEach(button => button.addEventListener("click",()=>openStudioPanel(button.dataset.csOpenPanel)));
-  const brushStudioButton = document.createElement("button");
-  brushStudioButton.type = "button";
-  brushStudioButton.className = "cs-tool";
-  brushStudioButton.title = "Open brush studio";
-  brushStudioButton.dataset.csBrushStudio = "";
-  brushStudioButton.innerHTML = '<i class="fa-solid fa-paintbrush"></i>';
-  q(".cs-toolbar").append(brushStudioButton);
   const stage = q(".cs-stage");
   const viewCanvas = q("[data-cs-view]");
   const overlayTarget = q("[data-cs-overlay]");
@@ -2446,7 +2439,6 @@ export function mountCreativeSuite(host, options = {}) {
   host.querySelectorAll("[data-cs-color-brush],[data-cs-brush-color]").forEach(input=>input.addEventListener("input",event=>{brushColor=event.target.value;host.querySelectorAll("[data-cs-color-brush],[data-cs-brush-color]").forEach(item=>item.value=brushColor);persistLightState();}));
   q("[data-cs-start-color-brush]").addEventListener("click",()=>{setTool("color");openStudioPanel("skin");});
   q("[data-cs-brush-studio]").addEventListener("click",()=>{setTool("brush");openStudioPanel("brush");});
-  q(".cs-toolbar [data-cs-clear-mask]")?.remove();
   q("[data-cs-clear-mask]").addEventListener("click",resetMask);
   host.querySelectorAll("[data-cs-brush-preset]").forEach(button=>button.classList.toggle("is-active",button.dataset.csBrushPreset===brushType));
   q("[data-cs-brush-opacity]").addEventListener("input", (event) => {
