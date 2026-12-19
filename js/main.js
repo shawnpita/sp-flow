@@ -145,6 +145,7 @@ window.addEventListener("sp:pouches-changed", scheduleWorkspaceCloudSync);
 window.addEventListener("sp:saved-changed", scheduleWorkspaceCloudSync);
 window.addEventListener("sp:workspace-session-changed", scheduleWorkspaceCloudSync);
 window.addEventListener("sp:active-project-changed", scheduleWorkspaceCloudSync);
+window.addEventListener("sp:flow-chat-changed", scheduleWorkspaceCloudSync);
 
 let workspaceSyncTimer = 0;
 function scheduleWorkspaceCloudSync() {
