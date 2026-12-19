@@ -1,6 +1,7 @@
 // Vertical Multi-Tool Studio Stack (max 3 tools per project) with direct output-to-next-tool handoff & IndexedDB session persistence.
 import { mountAudioStudio } from "../audio/audio-studio-ui.js?v=20261219-native-fullscreen";
 import { createWorkspaceFullscreen } from "./workspace-fullscreen.js";
+import { bindDeviceOperationAlertButton, notifyDeviceOperation } from "./device-operation-notifications.js";
 import { mountCreativeSuite } from "../creative/creative-suite-ui.js?v=20261219-native-fullscreen";
 import { encodeWav } from "../audio/audio-export.js";
 import { transformAudio } from "../audio/audio-pitch.js";
@@ -307,7 +308,7 @@ export function mountWorkspaceToolStack({
           </style>
           <div data-cv-intro style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:10px"><span class="pg-ico pg-ico-blue"><i class="fa-solid fa-arrows-rotate"></i></span><div><strong>Local Converter</strong><p class="pg-muted" style="margin:3px 0 0;font-size:11px">Image · Audio · Video · Stages 1 + 2 active</p></div></div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:10px;font-weight:800;color:#059669;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.24);padding:6px 9px;border-radius:999px">DEVICE-ONLY PROCESSING</span><button type="button" class="pg-pill-btn cv-fullscreen-btn" data-cv-fullscreen aria-label="Enter full screen" aria-pressed="false"><i class="fa-solid fa-expand"></i> Full screen</button></div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:10px;font-weight:800;color:#059669;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.24);padding:6px 9px;border-radius:999px">DEVICE-ONLY PROCESSING</span><button type="button" class="pg-pill-btn cv-fullscreen-btn" data-cv-fullscreen aria-label="Enter full screen" aria-pressed="false"><i class="fa-solid fa-expand"></i> Full screen</button><button type="button" class="pg-pill-btn cv-device-alerts" data-cv-device-alerts aria-label="Enable device completion alerts"><i class="fa-regular fa-bell"></i> Alerts</button></div>
           </div>
           <div class="pg-ws-mini-grid" data-cv-overview>
             <div class="pg-card" style="padding:12px"><b><i class="fa-regular fa-image"></i> Images</b><p class="pg-muted" style="margin:5px 0 0">JPG · PNG · WebP · AVIF · JPEG XL · TIFF · BMP · GIF · QOI · ICO. Broad HEIC, PSD and RAW input decoding on demand.</p></div>
@@ -364,6 +365,7 @@ export function mountWorkspaceToolStack({
       cvQ("[data-cv-fullscreen]").addEventListener("click", () => fullscreenController.toggle());
       const queueHost = cvQ("[data-cv-queue]");
       const statusEl = cvQ("[data-cv-status]");
+      bindDeviceOperationAlertButton(cvQ("[data-cv-device-alerts]"), { onStatus: (message) => { statusEl.textContent = message; } });
       const runBtn = cvQ("[data-cv-run]");
       const cancelBtn = cvQ("[data-cv-cancel]");
       const existingSelect = cvQ("[data-cv-existing]");
@@ -591,6 +593,7 @@ export function mountWorkspaceToolStack({
             if (item.status === "unsupported") { item.status = "queued"; item.error = ""; }
           });
           engineStatus.textContent = "Engine ready · " + formats.video.length + " video format(s) · " + formats.audio.length + " audio format(s). Media stays on this device.";
+          notifyDeviceOperation({ title: "Converter resources ready", body: "The local FFmpeg engine is ready for audio and video conversion.", tag: "converter-ffmpeg-ready", route: "#room", tool: "converter" });
           ffmpegAssetsCached = true;
           try { localStorage.setItem(ffmpegAssetsStorageKey, "1"); } catch {}
           enableFFmpegButton.hidden = true;
@@ -704,6 +707,7 @@ export function mountWorkspaceToolStack({
             statusEl.textContent = `Queue finished · ${done} completed. Outputs remain in local project storage.`;
           }
           renderQueue();
+          if (done > 0) notifyDeviceOperation({ title: "Conversion complete", body: done + " converted file(s) are saved in this project.", tag: "converter-complete-" + projectId, route: "#room", tool: "converter" });
         }
       };
       runBtn.addEventListener("click", () => { processQueue(); });
