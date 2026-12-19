@@ -963,8 +963,14 @@ export function mountCreativeSuite(host, options = {}) {
       onToast("Paint or select the area to remove first.", "error");
       return;
     }
-    const inpaintMethod = method || host.dataset.inpaintMethod || "lama";
-    setBusy(true, inpaintMethod === "lama" ? "Preparing local AI fill…" : "Filling the selected area with nearby image detail…");
+    const bounds = maskBoundsFromCanvas();
+    const coverage = bounds ? bounds.pixelCount / Math.max(1, imageWidth * imageHeight) : 1;
+    const requestedMethod = method || "auto";
+    // Fast local inpainting is more responsive for small marks; reserve LaMa for larger regions.
+    const inpaintMethod = requestedMethod === "auto"
+      ? (coverage < .025 ? "telea" : (host.dataset.inpaintMethod || "lama"))
+      : requestedMethod;
+    setBusy(true, inpaintMethod === "lama" ? "Preparing local AI fill…" : "Using fast local inpainting…");
     pushHistory();
     try {
       const result = await inpaint(null, inpaintMethod, (progress, label) => {
@@ -1005,11 +1011,11 @@ export function mountCreativeSuite(host, options = {}) {
       onToast("Draw a rectangle around the text area first.", "error");
       return;
     }
-    const replacement = String(q("[data-cs-text-input]").value || "").trim();
+    if (!bounds) bounds = { x: imageWidth * .15, y: imageHeight * .38, width: imageWidth * .7, height: imageHeight * .22 };
+    let replacement = String(q("[data-cs-text-input]").value || "").trim();
     if (!replacement) {
-      onToast("Enter the text you want to add before creating a text layer.", "error");
-      q("[data-cs-text-input]").focus();
-      return;
+      replacement = "Your text";
+      q("[data-cs-text-input]").value = replacement;
     }
     const layer = {
       id: "text-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
@@ -1231,7 +1237,7 @@ export function mountCreativeSuite(host, options = {}) {
     canvasHost.className = "cs-canvas-host is-" + tool;
     q("[data-cs-mode]").textContent = tool.toUpperCase();
     if (tool === "text") q("[data-cs-text-panel]").classList.remove("hidden");
-    setStatus(tool === "brush" ? "Paint over the object to mark the removal area." : tool === "lasso" ? "Trace around the subject to create a freehand selection." : tool === "rect" || tool === "text" ? "Drag to select an area on the image." : "Ready.");
+    setStatus(tool === "brush" ? "Paint over an object to create a mask." : tool === "color" ? "Paint local colour corrections. Adjust blend mode, opacity and softness in the inspector." : tool === "lasso" ? "Trace around a subject to create a freehand selection." : tool === "rect" || tool === "text" ? "Drag to select an area on the image." : "Ready.");
   }
 
   function hideInlineTextEditor() {
@@ -1472,7 +1478,7 @@ export function mountCreativeSuite(host, options = {}) {
       return;
     }
     if (typing || event.altKey || event.ctrlKey || event.metaKey) return;
-    const shortcuts = { b: "brush", m: "rect", l: "lasso", t: "text", v: "move", e: "erase" };
+    const shortcuts = { b: "brush", c: "color", m: "rect", l: "lasso", t: "text", v: "move", e: "erase" };
     if (shortcuts[event.key.toLowerCase()]) setTool(shortcuts[event.key.toLowerCase()]);
   };
   window.addEventListener("keydown", onKeyDown);
