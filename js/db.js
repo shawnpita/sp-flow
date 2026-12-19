@@ -132,6 +132,20 @@ export async function deletePrivateFile(path) {
   return true;
 }
 
+export async function downloadPrivateFileBlob(path) {
+  const sb = await db();
+  const active = await session();
+  const userId = String(active?.user?.id || "");
+  const safePath = String(path || "").replace(/^\/+/, "");
+  if (!userId || !safePath.startsWith(userId + "/")) {
+    throw new Error("This private file does not belong to the signed-in account.");
+  }
+  const { data, error } = await sb.storage.from("sp-user-files").download(safePath);
+  if (error) throw error;
+  if (!(data instanceof Blob)) throw new Error("The private file could not be restored.");
+  return data;
+}
+
 export async function session() { try { return (await (await db()).auth.getSession()).data.session; } catch { return null; } }
 export async function signIn(email, password) {
   const { error } = await (await db()).auth.signInWithPassword({ email, password });
