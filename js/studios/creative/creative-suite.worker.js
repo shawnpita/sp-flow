@@ -270,6 +270,7 @@ function fallbackFill(image, mask, width, height, radius) {
 }
 
 async function runOpenCV(message, image, mask, width, height) {
+  const cv = await loadOpenCV();
   let minX = width, minY = height, maxX = -1, maxY = -1;
   for (let y = 0; y < height; y++) {
     const row = y * width;
