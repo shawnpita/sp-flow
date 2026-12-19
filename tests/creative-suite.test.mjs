@@ -11,7 +11,7 @@ const pagesUrl = new URL("../js/pages.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
-  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-native-fullscreen"'));
+  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-drawing-crop-alerts"'));
   assert.ok(stack.includes('toolId === "creative-suite"'));
   assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
