@@ -7,6 +7,7 @@ const workerUrl = new URL("../js/studios/creative/creative-suite.worker.js", imp
 const stackUrl = new URL("../js/studios/core/workspace-tool-stack.js", import.meta.url);
 const swUrl = new URL("../service-worker.js", import.meta.url);
 const showcaseUrl = new URL("../js/tool-showcase.js", import.meta.url);
+const pagesUrl = new URL("../js/pages.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
@@ -47,7 +48,7 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v39/);
+  assert.match(sw, /sp-flow-v40/);
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
   assert.match(sw, /js\/studios\/creative\/creative-suite\.worker\.js/);
 });
@@ -104,4 +105,12 @@ test("LaMa inpainting progress messages do not resolve the processing promise pr
   const editor = await readFile(editorUrl, "utf8");
   assert.match(editor, /if\s*\(data\.progress\s*!==\s*undefined\)\s*\{[\s\S]*?pending\.onProgress\?\./);
   assert.match(editor, /cvPending\.delete\(data\.id\)[\s\S]*?pending\.resolve\(data\)/);
+});
+
+test("Creative Suite route accepts name/registry aliases and forces a fresh room module", async () => {
+  const stack = await readFile(stackUrl, "utf8");
+  const pages = await readFile(pagesUrl, "utf8");
+  assert.match(stack, /toolName\s*===\s*["']creative suite["']/);
+  assert.match(stack, /registryId\s*===\s*["']sp-creative-suite["']/);
+  assert.match(pages, /workspace-tool-stack\.js\?v=20261219-creative-suite/);
 });
