@@ -12,7 +12,7 @@ const pagesUrl = new URL("../js/pages.js", import.meta.url);
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
   assert.match(stack, /import\s+\{\s*mountCreativeSuite\s*\}\s+from\s+["']\.\.\/creative\/creative-suite-ui\.js["']/);
-  assert.match(stack, /tool\?\.id\s*===\s*["']creative-suite["']/);
+  assert.ok(stack.includes('toolId === "creative-suite"'));
   assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
 });
