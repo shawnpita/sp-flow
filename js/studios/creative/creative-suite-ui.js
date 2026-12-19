@@ -263,6 +263,22 @@ export function mountCreativeSuite(host, options = {}) {
     context.restore();
   }
 
+  function drawStickerLayer(context, layer) {
+    if (!layer) return;
+    const image = layer.canvas || layer.image;
+    if (!image) return;
+    const width = Math.max(1, Number(layer.width) || 1);
+    const height = Math.max(1, Number(layer.height) || 1);
+    const x = Number(layer.x) || 0;
+    const y = Number(layer.y) || 0;
+    context.save();
+    context.globalAlpha = clamp(layer.opacity ?? 1, 0.05, 1);
+    context.translate(x + width / 2, y + height / 2);
+    context.rotate((Number(layer.rotation) || 0) * Math.PI / 180);
+    context.drawImage(image, -width / 2, -height / 2, width, height);
+    context.restore();
+  }
+
   function render() {
     if (!imageWidth || !imageHeight || destroyed) return;
     displayContext.clearRect(0, 0, imageWidth, imageHeight);
@@ -270,6 +286,7 @@ export function mountCreativeSuite(host, options = {}) {
     displayContext.filter = filterString();
     displayContext.drawImage(baseCanvas, 0, 0);
     displayContext.restore();
+    stickerLayers.forEach((layer) => drawStickerLayer(displayContext, layer));
     textLayers.forEach((layer) => drawTextLayer(displayContext, layer));
     overlayContext.clearRect(0, 0, imageWidth, imageHeight);
     maskTintCanvas.width = imageWidth;
@@ -296,24 +313,60 @@ export function mountCreativeSuite(host, options = {}) {
 
   function updateLayerList() {
     const layers = q("[data-cs-layers]");
-    const rows = ['<button type="button" class="cs-layer ' + (!selectedLayerId ? "active" : "") + '" data-cs-layer-base><i class="fa-regular fa-image"></i><span>' + esc(sourceName || "Image layer") + "</span></button>"];
+    const rows = ['<button type="button" class="cs-layer ' + (!selectedLayerId && !selectedStickerId ? "active" : "") + '" data-cs-layer-base><i class="fa-regular fa-image"></i><span>' + esc(sourceName || "Image layer") + "</span></button>"];
+    stickerLayers.forEach((layer) => {
+      rows.push('<button type="button" class="cs-layer ' + (selectedStickerId === layer.id ? "active" : "") + '" data-cs-layer-sticker="' + esc(layer.id) + '"><i class="fa-regular fa-note-sticky"></i><span>' + esc(layer.name || "Sticker") + '</span></button>');
+    });
     textLayers.forEach((layer) => {
       rows.push('<button type="button" class="cs-layer ' + (selectedLayerId === layer.id ? "active" : "") + '" data-cs-layer="' + esc(layer.id) + '"><i class="fa-solid fa-font"></i><span>' + esc(layer.text || "Text layer") + '</span><i class="fa-solid fa-ellipsis"></i></button>');
     });
     layers.innerHTML = rows.join("");
-    q("[data-cs-layer-count]").textContent = String(1 + textLayers.length);
-    layers.querySelector("[data-cs-layer-base]")?.addEventListener("click", () => { selectedLayerId = ""; q("[data-cs-text-panel]").classList.add("hidden"); updateLayerList(); });
+    q("[data-cs-layer-count]").textContent = String(1 + textLayers.length + stickerLayers.length);
+    layers.querySelector("[data-cs-layer-base]")?.addEventListener("click", () => {
+      selectedLayerId = "";
+      selectedStickerId = "";
+      q("[data-cs-text-panel]").classList.add("hidden");
+      q("[data-cs-sticker-panel]").classList.add("hidden");
+      updateLayerList();
+    });
     layers.querySelectorAll("[data-cs-layer]").forEach((button) => button.addEventListener("click", () => {
       selectedLayerId = button.dataset.csLayer;
+      selectedStickerId = "";
       const layer = textLayers.find((item) => item.id === selectedLayerId);
       if (layer) bindTextLayer(layer);
+      q("[data-cs-sticker-panel]").classList.add("hidden");
       q("[data-cs-text-panel]").classList.remove("hidden");
+      updateLayerList();
+    }));
+    layers.querySelectorAll("[data-cs-layer-sticker]").forEach((button) => button.addEventListener("click", () => {
+      selectedStickerId = button.dataset.csLayerSticker;
+      selectedLayerId = "";
+      const layer = stickerLayers.find((item) => item.id === selectedStickerId);
+      if (layer) bindStickerLayer(layer);
+      q("[data-cs-text-panel]").classList.add("hidden");
+      q("[data-cs-sticker-panel]").classList.remove("hidden");
       updateLayerList();
     }));
   }
 
   function selectedTextLayer() {
     return textLayers.find((layer) => layer.id === selectedLayerId) || null;
+  }
+
+  function selectedStickerLayer() {
+    return stickerLayers.find((layer) => layer.id === selectedStickerId) || null;
+  }
+
+  function bindStickerLayer(layer) {
+    if (!layer) return;
+    const originalWidth = Math.max(1, Number(layer.baseWidth) || Number(layer.width) || 1);
+    const scale = Number(layer.width) / originalWidth * 100;
+    q("[data-cs-sticker-scale]").value = String(clamp(scale, 10, 260));
+    q("[data-cs-sticker-rotation]").value = String(Number(layer.rotation) || 0);
+    q("[data-cs-sticker-opacity]").value = String(Math.round(clamp(layer.opacity ?? 1, .05, 1) * 100));
+    q("[data-cs-sticker-scale-value]").textContent = Math.round(scale) + "%";
+    q("[data-cs-sticker-rotation-value]").textContent = (Number(layer.rotation) || 0) + "°";
+    q("[data-cs-sticker-opacity-value]").textContent = Math.round(clamp(layer.opacity ?? 1, .05, 1) * 100) + "%";
   }
 
   function bindTextLayer(layer) {
@@ -337,6 +390,7 @@ export function mountCreativeSuite(host, options = {}) {
       history.push({
         image: baseContext.getImageData(0, 0, imageWidth, imageHeight),
         textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })),
+        stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)),
         adjustments: Object.assign({}, currentAdjustments)
       });
       if (history.length > historyLimit) history.shift();
@@ -351,6 +405,7 @@ export function mountCreativeSuite(host, options = {}) {
     if (!snapshot || !imageWidth) return;
     baseContext.putImageData(snapshot.image, 0, 0);
     textLayers = snapshot.textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) }));
+    stickerLayers = (snapshot.stickerLayers || []).map((layer) => Object.assign({}, layer));
     currentAdjustments = Object.assign({}, snapshot.adjustments);
     host.querySelectorAll("[data-cs-adjust]").forEach((input) => {
       input.value = currentAdjustments[input.dataset.csAdjust];
@@ -367,14 +422,14 @@ export function mountCreativeSuite(host, options = {}) {
 
   function undo() {
     if (!history.length || !imageWidth) return;
-    redoHistory.push({ image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), adjustments: Object.assign({}, currentAdjustments) });
+    redoHistory.push({ image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)), adjustments: Object.assign({}, currentAdjustments) });
     restoreSnapshot(history.pop());
     updateHistoryButtons();
   }
 
   function redo() {
     if (!redoHistory.length || !imageWidth) return;
-    history.push({ image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), adjustments: Object.assign({}, currentAdjustments) });
+    history.push({ image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)), adjustments: Object.assign({}, currentAdjustments) });
     restoreSnapshot(redoHistory.pop());
     updateHistoryButtons();
   }
@@ -472,7 +527,10 @@ export function mountCreativeSuite(host, options = {}) {
       sourceName = String(name || "image").replace(/\.[^.]+$/, "");
       sourceFileId = String(fileId || "");
       textLayers = [];
+      stickerLayers.forEach((layer) => layer.image?.close?.());
+      stickerLayers = [];
       selectedLayerId = "";
+      selectedStickerId = "";
       history = [];
       redoHistory = [];
       currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 };
