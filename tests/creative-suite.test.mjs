@@ -11,7 +11,7 @@ const pagesUrl = new URL("../js/pages.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
-  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-css-fix"'));
+  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-fullscreen-bg-export"'));
   assert.ok(stack.includes('toolId === "creative-suite"'));
   assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
@@ -46,6 +46,56 @@ test("Creative Suite exposes editing, selection, grading, layers and local backg
   ]) assert.ok(editor.includes(phrase), "Expected Creative Suite feature: " + phrase);
 });
 
+
+test("Creative Suite provides full-screen desktop layout and CapCut-style mobile tool dock", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  assert.match(editor, /data-cs-fullscreen/);
+  assert.match(editor, /is-fullscreen/);
+  assert.match(editor, /event\.key === "Escape"/);
+  assert.match(editor, /grid-template-rows:minmax\(0,1fr\) 62px minmax\(190px,30dvh\)/);
+  assert.match(editor, /flex-direction:row;justify-content:flex-start;overflow-x:auto/);
+});
+
+test("Creative Suite exports formats, size and quality independently of project save", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  for (const feature of [
+    'data-cs-format',
+    'data-cs-export-size',
+    'data-cs-quality',
+    'data-cs-download-panel',
+    'data-cs-save-panel',
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'outputWidth',
+    'outputHeight'
+  ]) assert.ok(editor.includes(feature), "Expected export feature: " + feature);
+  assert.match(editor, /if\s*\(downloadOnly\)\s*\{[\s\S]*?anchor\.download\s*=\s*name;[\s\S]*?return;/);
+});
+
+test("Creative Suite HD cutout uses a published BiRefNet Lite processor/model with the correct processor file", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  assert.match(editor, /vlad-grig\/birefnet-lite-512/);
+  assert.match(editor, /AutoModel\.from_pretrained/);
+  assert.match(editor, /AutoProcessor\.from_pretrained/);
+  assert.match(editor, /model\(\{ input_image: pixel_values \}\)/);
+  assert.match(editor, /logits\[0\]\.sigmoid\(\)/);
+  assert.match(editor, /pipeline\("image-segmentation", "Xenova\/modnet"/);
+  assert.doesNotMatch(editor, /shozebDev\/birefnet-lite-512-onnx/);
+});
+
+test("Creative Suite exposes explicit downloads for every optional AI resource", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  for (const feature of [
+    "data-cs-download-modnet",
+    "data-cs-download-selection",
+    "data-cs-download-cutout",
+    "data-cs-download-lama",
+    "preloadLamaModel",
+    "preload-lama"
+  ]) assert.ok(editor.includes(feature) || (feature === "preload-lama" && (await readFile(workerUrl, "utf8")).includes(feature)), "Expected optional model downloader: " + feature);
+});
+
 test("Creative Suite delegates object removal to OpenCV inpainting with two supported methods", async () => {
   const worker = await readFile(workerUrl, "utf8");
   assert.match(worker, /cv\.inpaint\(/);
@@ -56,7 +106,7 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v41/);
+  assert.match(sw, /sp-flow-v42/);
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
   assert.match(sw, /js\/studios\/creative\/creative-suite\.worker\.js/);
 });
@@ -120,5 +170,5 @@ test("Creative Suite route accepts name/registry aliases and forces a fresh room
   const pages = await readFile(pagesUrl, "utf8");
   assert.match(stack, /toolName\s*===\s*["']creative suite["']/);
   assert.match(stack, /registryId\s*===\s*["']sp-creative-suite["']/);
-  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-creative-suite-css-fix'));
+  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-fullscreen-bg-export'));
 });
