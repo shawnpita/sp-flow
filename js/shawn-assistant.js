@@ -5714,6 +5714,7 @@ export const devShawnChatRoute = {
           payload = makePayload();
         }
         localStorage.setItem(STORAGE_KEY, payload);
+        window.dispatchEvent(new CustomEvent("sp:flow-chat-changed"));
       } catch { /* Storage may be full or disabled; the active conversation remains usable in memory. */ }
     };
     const formatChatTime = (value) => {
