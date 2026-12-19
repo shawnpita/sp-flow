@@ -439,6 +439,7 @@ export function mountCreativeSuite(host, options = {}) {
     selection = null;
     lassoPoints = [];
     hideInlineTextEditor();
+    q("[data-cs-selection-popover]")?.classList.add("hidden");
     render();
     q("[data-cs-mask-state]").textContent = "NO MASK";
   }
@@ -652,9 +653,9 @@ export function mountCreativeSuite(host, options = {}) {
     if (selection && !maskHasPixels()) drawSelectionMask();
     if (!maskHasPixels()) return;
     showSelectionActions();
-    if (!smartSegmenter && slotState.params?.smartSelection) {
-      detectSmartObjects();
-    }
+    // The user just finished a mask, so this is the explicit intent to run smart detection.
+    // The optional model is downloaded lazily and failure never removes the manual mask.
+    detectSmartObjects();
   }
 
   async function decodeStickerImage(blob) {
@@ -980,6 +981,7 @@ export function mountCreativeSuite(host, options = {}) {
       baseContext.putImageData(new ImageData(pixels, imageWidth, imageHeight), 0, 0);
       resetMask();
       render();
+      q("[data-cs-selection-popover]").classList.add("hidden");
       setStatus(result.warning || ("Area removed with " + (result.engine || "local inpainting") + ". Inspect the edge and refine the mask if needed."));
       persistLightState();
     } catch (error) {
@@ -1140,7 +1142,11 @@ export function mountCreativeSuite(host, options = {}) {
 
   function matteCanvasFromOutput(output) {
     const mask = output?.mask || output?.segmentation || output;
-    if (mask?.toCanvas) return mask.toCanvas();
+    if (mask?.toCanvas) {
+      const canvas = mask.toCanvas();
+      canvas.dataset.matteMode = Number(mask.channels || 1) === 4 ? "alpha" : "luma";
+      return canvas;
+    }
     if (!mask?.data || !mask?.width || !mask?.height) return null;
     const width = Number(mask.width), height = Number(mask.height);
     const channels = Number(mask.channels || 1);
@@ -1158,6 +1164,7 @@ export function mountCreativeSuite(host, options = {}) {
       rgba[j + 3] = 255;
     }
     context.putImageData(new ImageData(rgba, width, height), 0, 0);
+    canvas.dataset.matteMode = channels === 4 ? "alpha" : "luma";
     return canvas;
   }
 
@@ -1173,7 +1180,7 @@ export function mountCreativeSuite(host, options = {}) {
     const mattePixels = sizedContext.getImageData(0, 0, imageWidth, imageHeight).data;
     const sourcePixels = baseContext.getImageData(0, 0, imageWidth, imageHeight);
     for (let i = 0; i < sourcePixels.data.length; i += 4) {
-      const matte = mattePixels[i + 3] < 250
+      const matte = matteCanvas.dataset.matteMode === "alpha"
         ? mattePixels[i + 3]
         : (mattePixels[i] * .2126 + mattePixels[i + 1] * .7152 + mattePixels[i + 2] * .0722);
       // Smooth models return a grayscale alpha matte; avoid touching source colour.
