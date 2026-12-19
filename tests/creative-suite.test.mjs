@@ -356,5 +356,5 @@ test("Object removal expands mask edges and skips crude fallback for larger regi
     "lowDetailFallbackError",
     "High-quality AI fill and OpenCV were unavailable"
   ]) assert.ok(worker.includes(phrase), "Expected high-quality removal behaviour: " + phrase);
-  assert.match(worker, /await runLama\(message, image, expandedMaskBytes/);
+  assert.match(worker, /await runLama\(message,\s*image,\s*expandedMaskBytes/);
 });
