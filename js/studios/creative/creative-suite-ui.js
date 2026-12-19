@@ -1,7 +1,7 @@
 import { addFilesToProject, getProjectFileRecord } from "../../store.js";
 import { createWorkspaceFullscreen } from "../core/workspace-fullscreen.js";
 import { bindDeviceOperationAlertButton, notifyDeviceOperation } from "../core/device-operation-notifications.js";
-import { createCreativeGradeRenderer, FILM_GRADE_PRESETS, SKIN_TONE_SWATCHES, downloadCreativeStudioResources } from "./creative-studio-resources.js?v=20261219-resolve-wheels-v2";
+import { createCreativeGradeRenderer, FILM_GRADE_PRESETS, SKIN_TONE_SWATCHES, createCreativeStudioResourceFiles } from "./creative-studio-resources.js?v=20261219-resource-install-v1";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
 const esc = (value = "") => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -96,7 +96,7 @@ export function mountCreativeSuite(host, options = {}) {
     "@media(max-width:1080px){.cs-main .cs-topbar{align-items:flex-start}.cs-main .cs-top-actions{flex-wrap:wrap;justify-content:flex-start}.cs-editor.is-fullscreen{grid-template-columns:52px minmax(0,1fr) 290px}}",
     "@media(max-width:780px){.cs-main .cs-topbar{padding:7px 8px;align-items:flex-start}.cs-main .cs-top-actions{flex:1 1 100%;width:100%;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-width:100%;justify-content:flex-start;scrollbar-width:thin}.cs-main .cs-top-actions .cs-long{display:inline-flex}.cs-editor.is-fullscreen{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 62px minmax(210px,34dvh);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}.cs-editor.is-fullscreen .cs-main{grid-column:1;grid-row:1;height:auto;grid-template-rows:auto minmax(0,1fr) 26px!important}.cs-editor.is-fullscreen .cs-main .cs-topbar{min-height:0;padding:7px 8px}.cs-editor.is-fullscreen .cs-main .cs-top-actions{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:3px}.cs-editor.is-fullscreen .cs-toolbar{grid-column:1;grid-row:2}.cs-editor.is-fullscreen .cs-inspector{grid-column:1;grid-row:3;max-height:34dvh;overflow:auto}.cs-editor.is-fullscreen .cs-stage{padding:8px}}",
     ".cs-pen-size-row{display:grid;grid-template-columns:minmax(0,1fr) 76px;align-items:center;gap:8px}.cs-pen-size-row input[type=number]{min-width:0;width:76px;border:1px solid var(--cs-line);border-radius:8px;background:#111824;color:#f2f5fb;padding:7px;font-variant-numeric:tabular-nums}",
-    ".cs-selection-popover{z-index:14}.cs-selection-actions .is-danger{border-color:rgba(248,113,113,.4);color:#fecaca}.cs-crop-popover{position:absolute;z-index:13;left:50%;bottom:12px;transform:translateX(-50%);width:min(760px,calc(100% - 20px));display:grid;gap:10px;padding:13px;border:1px solid rgba(125,211,252,.34);border-radius:16px;background:rgba(12,18,29,.97);box-shadow:0 18px 50px rgba(0,0,0,.5);backdrop-filter:blur(20px);color:#edf3fb}.cs-crop-popover.hidden{display:none!important}.cs-crop-head,.cs-crop-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}.cs-crop-head strong{display:block;font-size:12px}.cs-crop-head small{display:block;margin-top:3px;color:#9aabc0;font-size:10px}.cs-crop-presets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}.cs-crop-preset{display:grid;gap:4px;text-align:left;padding:9px 8px;border:1px solid rgba(255,255,255,.11);border-radius:10px;background:#1a2433;color:#eaf0f7;cursor:pointer;min-width:0}.cs-crop-preset b{font-size:12px}.cs-crop-preset small{font-size:9px;line-height:1.3;color:#9aabc0}.cs-crop-preset.is-active{border-color:#8b7cf6;background:rgba(139,124,246,.2);box-shadow:0 0 0 1px rgba(139,124,246,.22)}.cs-crop-foot>span{font-size:10px;color:#9aabc0;line-height:1.4}.cs-canvas-host.is-move canvas[data-cs-overlay]{cursor:default}.cs-canvas-host.is-move.is-hover-layer canvas[data-cs-overlay]{cursor:grab}.cs-canvas-host.is-move.is-dragging canvas[data-cs-overlay]{cursor:grabbing}.cs-canvas-host.is-crop canvas[data-cs-overlay]{cursor:crosshair}.cs-canvas-host.is-brush canvas[data-cs-overlay],.cs-canvas-host.is-erase canvas[data-cs-overlay],.cs-canvas-host.is-lasso canvas[data-cs-overlay],.cs-canvas-host.is-rect canvas[data-cs-overlay]{cursor:crosshair}.cs-resource-card [data-cs-download-all]{background:linear-gradient(130deg,#8b7cf6,#6478e7);border-color:transparent}",
+    ".cs-selection-popover{z-index:14}.cs-selection-actions .is-danger{border-color:rgba(248,113,113,.4);color:#fecaca}.cs-crop-popover{position:absolute;z-index:13;left:50%;bottom:12px;transform:translateX(-50%);width:min(760px,calc(100% - 20px));display:grid;gap:10px;padding:13px;border:1px solid rgba(125,211,252,.34);border-radius:16px;background:rgba(12,18,29,.97);box-shadow:0 18px 50px rgba(0,0,0,.5);backdrop-filter:blur(20px);color:#edf3fb}.cs-crop-popover.hidden{display:none!important}.cs-crop-head,.cs-crop-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}.cs-crop-head strong{display:block;font-size:12px}.cs-crop-head small{display:block;margin-top:3px;color:#9aabc0;font-size:10px}.cs-crop-presets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}.cs-crop-preset{display:grid;gap:4px;text-align:left;padding:9px 8px;border:1px solid rgba(255,255,255,.11);border-radius:10px;background:#1a2433;color:#eaf0f7;cursor:pointer;min-width:0}.cs-crop-preset b{font-size:12px}.cs-crop-preset small{font-size:9px;line-height:1.3;color:#9aabc0}.cs-crop-preset.is-active{border-color:#8b7cf6;background:rgba(139,124,246,.2);box-shadow:0 0 0 1px rgba(139,124,246,.22)}.cs-crop-foot>span{font-size:10px;color:#9aabc0;line-height:1.4}.cs-canvas-host.is-move canvas[data-cs-overlay]{cursor:default}.cs-canvas-host.is-move.is-hover-layer canvas[data-cs-overlay]{cursor:grab}.cs-canvas-host.is-move.is-dragging canvas[data-cs-overlay]{cursor:grabbing}.cs-canvas-host.is-crop canvas[data-cs-overlay]{cursor:crosshair}.cs-canvas-host.is-brush canvas[data-cs-overlay],.cs-canvas-host.is-erase canvas[data-cs-overlay],.cs-canvas-host.is-lasso canvas[data-cs-overlay],.cs-canvas-host.is-rect canvas[data-cs-overlay]{cursor:crosshair}.cs-resource-card [data-cs-download-models]{background:linear-gradient(130deg,#8b7cf6,#6478e7);border-color:transparent}",
     "@media(max-width:780px){.cs-crop-presets{grid-template-columns:repeat(3,minmax(0,1fr))}.cs-crop-popover{bottom:7px;padding:9px}.cs-crop-preset{padding:8px 7px}.cs-crop-preset small{font-size:8px}.cs-crop-foot{align-items:flex-end}.cs-pen-size-row{grid-template-columns:minmax(0,1fr) 68px}.cs-pen-size-row input[type=number]{width:68px}}",
     ".cs-editor{position:relative}.cs-inspector{overflow:hidden;align-content:start}.cs-inspector>.cs-panel,.cs-inspector>.cs-help{display:none!important}.cs-inspector-launchers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cs-inspector-launchers .cs-action{min-height:42px;text-align:left;white-space:normal}.cs-panel-slot{display:none!important}",
     ".cs-panel-scrim{position:absolute;inset:0;z-index:29;background:rgba(3,7,14,.28);backdrop-filter:blur(2px)}.cs-floating-panel{position:absolute;z-index:30;top:68px;right:14px;width:min(390px,calc(100% - 28px));max-height:calc(100% - 82px);display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(196,181,253,.28);border-radius:17px;background:rgba(17,23,35,.97);box-shadow:0 24px 70px rgba(0,0,0,.58);backdrop-filter:blur(22px)}.cs-floating-panel.hidden,.cs-panel-scrim.hidden{display:none!important}.cs-floating-panel.is-centered{left:50%;right:auto;top:50%;transform:translate(-50%,-50%);width:min(540px,calc(100% - 30px));max-height:calc(100% - 50px)}.cs-floating-head{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:11px 13px;border-bottom:1px solid var(--cs-line)}.cs-floating-head strong{font-size:12px}.cs-floating-body{overflow:auto;overscroll-behavior:contain;padding:12px;display:grid;gap:10px}.cs-floating-body>.cs-panel{display:grid!important;margin:0}.cs-brush-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.cs-brush-preset{display:grid;justify-items:center;gap:5px;min-width:0;padding:8px 5px;border:1px solid var(--cs-line);border-radius:10px;background:#121a28;color:#dce5f1;font-size:9px;cursor:pointer}.cs-brush-preset.is-active{border-color:#a78bfa;background:rgba(139,92,246,.2)}.cs-swatch-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}.cs-swatch{height:30px;min-width:0;border:2px solid rgba(255,255,255,.12);border-radius:8px;background:var(--swatch);cursor:pointer}.cs-swatch.is-active{border-color:#fff;box-shadow:0 0 0 2px rgba(167,139,250,.45)}",
@@ -146,7 +146,7 @@ export function mountCreativeSuite(host, options = {}) {
           '<button type="button" class="cs-action cs-long" data-cs-replace><i class="fa-solid fa-i-cursor"></i> Replace text</button>' +
           '<button type="button" class="cs-action" data-cs-new-text><i class="fa-solid fa-font"></i> Add text</button>' +
           '<button type="button" class="cs-action" data-cs-add-sticker><i class="fa-regular fa-note-sticky"></i> Sticker</button>' +
-          '<button type="button" class="cs-action cs-long" data-cs-scroll-models><i class="fa-solid fa-cloud-arrow-down"></i> AI models</button>' +
+          '<button type="button" class="cs-action cs-long" data-cs-scroll-models><i class="fa-solid fa-boxes-stacked"></i> Resources</button>' +
           '<button type="button" class="cs-action primary" data-cs-fullscreen title="Enter full screen"><i class="fa-solid fa-expand"></i></button>' +
           '<button type="button" class="cs-action" data-cs-download title="Export and download to device"><i class="fa-solid fa-download"></i> Export</button>' +
           '<button type="button" class="cs-action primary" data-cs-save><i class="fa-solid fa-floppy-disk"></i> Save project</button>' +
@@ -182,14 +182,13 @@ export function mountCreativeSuite(host, options = {}) {
     '<aside class="cs-inspector">' +
       '<div class="cs-inspector-head"><strong>Properties &amp; layers</strong><span class="cs-chip" data-cs-mode>MOVE</span></div>' +
       '<div class="cs-panel cs-resource-card" data-cs-ai-resources>' +
-        '<div class="cs-panel-title"><span><i class="fa-solid fa-bolt"></i> AI resources</span><small>OPTIONAL DOWNLOADS</small></div>' +
-        '<button type="button" class="cs-action primary" data-cs-download-all><i class="fa-solid fa-cloud-arrow-down"></i> Download all resources · one at a time</button>' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-boxes-stacked"></i> Creative Suite resources</span><small>ON-DEVICE LIBRARY</small></div>' +
+        '<button type="button" class="cs-action primary" data-cs-download-models><i class="fa-solid fa-microchip"></i> <span data-cs-model-label>AI Models</span></button>' +
+        '<div class="cs-note">Prepares the four optional AI models and their runtimes in this browser for local background removal, object selection and AI Fill.</div>' +
+        '<button type="button" class="cs-action" data-cs-install-tool-resources><i class="fa-solid fa-box-archive"></i> Tool Resources</button>' +
+        '<div class="cs-note">Adds LUTs, brush presets, SVG brush tips and typography templates directly to this project’s Files. No ZIP download or manual extraction.</div>' +
         '<button type="button" class="cs-action" data-cs-device-alerts><i class="fa-regular fa-bell"></i> Enable device alerts</button>' +
-        '<button type="button" class="cs-action" data-cs-download-modnet><i class="fa-solid fa-user"></i> Download portrait fallback · ~26 MB</button>' +
-        '<button type="button" class="cs-action" data-cs-download-selection><i class="fa-solid fa-crosshairs"></i> Download smart object selection · ~45 MB</button>' +
-        '<button type="button" class="cs-action" data-cs-download-cutout><i class="fa-solid fa-scissors"></i> Download HD BiRefNet cutout · ~94 MB</button>' +
-        '<button type="button" class="cs-action" data-cs-download-lama><i class="fa-solid fa-wand-magic-sparkles"></i> Download AI object fill · ~37 MB + runtime</button>' +
-        '<div class="cs-resource-status" data-cs-resource-status>Models download only when selected and are cached by your browser for later edits. Your photos stay on this device.</div>' +
+        '<div class="cs-resource-status" data-cs-resource-status>AI models are cached locally by this browser. Tool Resources can be installed into this project at any time.</div>' +
       '</div>' +
       '<div class="cs-panel">' +
         '<div class="cs-panel-title"><span><i class="fa-solid fa-wand-magic-sparkles"></i> AI tools</span><small>ON DEVICE</small></div>' +
@@ -410,7 +409,6 @@ export function mountCreativeSuite(host, options = {}) {
   gridButton.dataset.csGridToggle = "";
   gridButton.innerHTML = '<i class="fa-solid fa-border-all"></i> Grid';
   q("[data-cs-fullscreen]").before(gridButton);
-  panelSlots.get("resources")?.node.querySelector("[data-cs-download-all]")?.insertAdjacentHTML("beforebegin",'<button type="button" class="cs-action primary" data-cs-download-studio-files><i class="fa-solid fa-box-archive"></i> Download Studio Resource Files · LUTs, brushes &amp; text layouts</button>');
   const brushPanel = panelSlots.get("brush")?.node;
   if (brushPanel) {
     const presets=document.createElement("div");
@@ -464,18 +462,14 @@ export function mountCreativeSuite(host, options = {}) {
     if (Array.isArray(savedResources)) savedResources.forEach((id) => { if (resourceIds.includes(id)) readyResources.add(id); });
   } catch {}
   const refreshResourceDownloads = () => {
-    resourceIds.forEach((id) => {
-      const button = q(`[data-cs-download-${id}]`);
-      if (button) button.hidden = readyResources.has(id);
-    });
     const remaining = resourceIds.filter((id) => !readyResources.has(id)).length;
-    const downloadAllButton = q("[data-cs-download-all]");
-    if (downloadAllButton) downloadAllButton.hidden = remaining === 0;
+    const label = q("[data-cs-model-label]");
+    if (label) label.textContent = remaining ? "AI Models" : "AI Models · Ready";
     const resourceStatus = q("[data-cs-resource-status]");
-    if (resourceStatus) {
+    if (resourceStatus && !resourceStatus.dataset.busy) {
       resourceStatus.textContent = remaining
-        ? `${resourceIds.length - remaining} of ${resourceIds.length} optional AI resources downloaded · remaining downloads are optional. Models and runtime files are cached by this browser; your photos stay on this device.`
-        : "All optional AI resources have been downloaded in this browser. Their download buttons are hidden; your photos stay on this device.";
+        ? (resourceIds.length - remaining) + " of " + resourceIds.length + " AI model resources previously prepared in this browser. Select AI Models to verify or restore them."
+        : "All four AI model resources have been prepared in this browser. Tool Resources are installed separately into the project Files.";
     }
   };
   const markResourceReady = (id, { notify = true } = {}) => {
@@ -485,7 +479,7 @@ export function mountCreativeSuite(host, options = {}) {
     refreshResourceDownloads();
     if (notify) {
       const names = { modnet: "MODNet portrait fallback", selection: "Smart object selection", cutout: "BiRefNet HD cutout", lama: "LaMa AI Fill" };
-      notifyDeviceOperation({ title: "Creative Suite resource ready", body: names[id] + " is downloaded and ready on this device.", tag: "creative-resource-" + id, route: "#room", tool: "creative-suite" });
+      notifyDeviceOperation({ title: "Creative Suite model ready", body: names[id] + " is cached and ready on this device.", tag: "creative-resource-" + id, route: "#room", tool: "creative-suite" });
     }
   };
   refreshResourceDownloads();
@@ -2382,39 +2376,28 @@ export function mountCreativeSuite(host, options = {}) {
     addTextLayer(bounds, false);
   });
   q("[data-cs-scroll-models]").addEventListener("click", () => { openStudioPanel("resources"); q("[data-cs-floating-body]").scrollTo({ top: 0, behavior: "smooth" }); });
-  q("[data-cs-download-studio-files]").addEventListener("click",async()=>{
-    const button=q("[data-cs-download-studio-files]");
-    button.disabled=true;
-    try{
-      const result=await downloadCreativeStudioResources();
-      q("[data-cs-resource-status]").textContent="Studio Resource Files downloaded · "+result.count+" original assets · "+(result.size/1048576).toFixed(1)+" MB.";
-      notifyDeviceOperation({title:"Studio resources downloaded",body:"Your original LUTs, brush presets and text layouts are ready.",tag:"creative-studio-resources",route:"#room",tool:"creative-suite"});
-      setStatus("Studio Resource Files are ready on this device.");
-    }catch(error){onToast("Could not prepare Studio Resource Files: "+(error?.message||"download failed"),"error");}
-    finally{button.disabled=false;}
-  });
-  q("[data-cs-download-all]").addEventListener("click", async () => {
-    const button = q("[data-cs-download-all]");
+  q("[data-cs-download-models]").addEventListener("click", async () => {
+    const button = q("[data-cs-download-models]");
+    const status = q("[data-cs-resource-status]");
     if (button.disabled) return;
     const tasks = [
-      { id: "modnet", label: "portrait fallback", load: loadBackgroundModel },
-      { id: "selection", label: "smart object selection", load: loadSmartSelectionModel },
-      { id: "cutout", label: "HD background cutout", load: loadHighQualityCutoutModel },
-      { id: "lama", label: "AI object fill", load: preloadLamaModel },
+      { id: "modnet", label: "portrait background-removal model", load: loadBackgroundModel },
+      { id: "selection", label: "smart object selection model", load: loadSmartSelectionModel },
+      { id: "cutout", label: "HD BiRefNet cutout model", load: loadHighQualityCutoutModel },
+      { id: "lama", label: "LaMa AI Fill model and ONNX runtime", load: preloadLamaModel }
     ];
     const failures = [];
     let completed = 0;
     button.disabled = true;
+    status.dataset.busy = "true";
     try {
       for (const task of tasks) {
-        if (readyResources.has(task.id)) { completed++; continue; }
-        q("[data-cs-resource-status]").textContent = "Downloading " + task.label + " (" + (completed + 1) + " of " + tasks.length + ")…";
+        status.textContent = "Preparing " + task.label + " (" + (completed + 1) + " of " + tasks.length + ")…";
         try {
           await task.load();
           markResourceReady(task.id, { notify: false });
           completed++;
-          // Release inference objects between downloads. Transformers.js browser cache
-          // keeps the files locally, while this avoids retaining every model in memory.
+          // Free model objects between downloads; the browser cache keeps the fetched weights.
           if (task.id === "modnet") { backgroundPipeline = null; modelPromise = null; }
           if (task.id === "selection") { smartSegmenter = null; smartSegmenterPromise = null; }
           if (task.id === "cutout") { highQualityCutoutPipeline = null; highQualityCutoutPromise = null; }
@@ -2423,64 +2406,53 @@ export function mountCreativeSuite(host, options = {}) {
         }
       }
       if (failures.length) {
-        q("[data-cs-resource-status]").textContent = completed + " resource(s) ready. " + failures.join(" · ");
-        onToast("Some resources could not be prepared on this device. You can retry the remaining downloads.", "error");
+        status.textContent = completed + " model resource(s) ready. " + failures.join(" · ");
+        onToast("Some AI models could not be prepared. Select AI Models again to retry.", "error");
       } else {
-        q("[data-cs-resource-status]").textContent = "All optional Creative Suite resources are ready and cached on this device.";
-        onToast("All Creative Suite resources are ready.");
-        notifyDeviceOperation({ title: "Creative Suite downloads complete", body: "All optional AI resources are ready on this device.", tag: "creative-resources-all", route: "#room", tool: "creative-suite" });
+        status.textContent = "All four AI models and required runtimes are ready in this browser. They run locally on your device.";
+        onToast("Creative Suite AI models are ready.");
+        notifyDeviceOperation({ title: "Creative Suite AI models ready", body: "All four optional models are prepared for local use.", tag: "creative-ai-models-ready", route: "#room", tool: "creative-suite" });
+        setStatus("AI Models are ready for local editing.");
       }
     } finally {
       button.disabled = false;
+      delete status.dataset.busy;
       refreshResourceDownloads();
     }
   });
 
-  q("[data-cs-download-modnet]").addEventListener("click", async () => {
+  q("[data-cs-install-tool-resources]").addEventListener("click", async () => {
+    const button = q("[data-cs-install-tool-resources]");
     const status = q("[data-cs-resource-status]");
+    if (button.disabled) return;
+    button.disabled = true;
+    status.dataset.busy = "true";
     try {
-      status.textContent = "Downloading MODNet portrait model and processor files…";
-      await loadBackgroundModel();
-      markResourceReady("modnet");
-      status.textContent = "MODNet portrait fallback is ready and cached in this browser.";
-      onToast("Portrait background-removal model is ready.");
+      if (!projectId) throw new Error("Open Creative Suite inside a project before installing Tool Resources.");
+      const resourceFiles = createCreativeStudioResourceFiles();
+      const existingPaths = new Set((getFiles() || []).map((file) => String(file.folderPath || file.path || file.name || "").replace(/\\/g, "/").toLowerCase()));
+      const pendingFiles = resourceFiles.filter((file) => !existingPaths.has(file.folderPath.toLowerCase()));
+      if (!pendingFiles.length) {
+        status.textContent = "Tool Resources are already installed in this project's Files. No duplicate files were added.";
+        onToast("Tool Resources are already installed.");
+        return;
+      }
+      const updatedProject = await addFilesToProject(projectId, pendingFiles, { silent: false });
+      if (!updatedProject) throw new Error("The current project could not be updated.");
+      refreshProjectFiles();
+      status.textContent = pendingFiles.length + " Tool Resource files installed in Project Files. LUTs, brushes and typography assets are now part of this project.";
+      notifyDeviceOperation({ title: "Creative Suite Tool Resources installed", body: pendingFiles.length + " LUT, brush and typography assets were added to this project's Files.", tag: "creative-tool-resources-installed", route: "#room", tool: "creative-suite" });
+      onToast("Tool Resources installed into this project.");
+      setStatus("Tool Resources are integrated with this project.");
     } catch (error) {
-      status.textContent = "MODNet download failed: " + (error?.message || "network error");
-      onToast("Portrait fallback could not be downloaded.", "error");
+      status.textContent = "Tool Resources could not be installed: " + (error?.message || "storage error");
+      onToast("Tool Resources could not be installed.", "error");
+    } finally {
+      button.disabled = false;
+      delete status.dataset.busy;
     }
   });
-  q("[data-cs-download-lama]").addEventListener("click", async () => {
-    const status = q("[data-cs-resource-status]");
-    try {
-      status.textContent = "Downloading LaMa AI-fill model (~37 MB) and ONNX Runtime…";
-      const ready = await preloadLamaModel();
-      markResourceReady("lama");
-      status.textContent = "LaMa AI Fill is ready · " + (ready.provider || "local runtime") + " · cached by this browser.";
-      onToast("LaMa AI Fill is ready.");
-    } catch (error) {
-      status.textContent = "LaMa download failed: " + (error?.message || "network or runtime error");
-      onToast("LaMa AI Fill could not be downloaded.", "error");
-    }
-  });
-  q("[data-cs-download-selection]").addEventListener("click", async () => {
-    try {
-      await loadSmartSelectionModel();
-      markResourceReady("selection");
-      if (maskHasPixels()) await detectSmartObjects();
-      else onToast("Smart object selection is ready. Paint or select an image area to detect objects.");
-    } catch (error) {
-      onToast("Smart selection could not be downloaded. Manual masking is still available.", "error");
-    }
-  });
-  q("[data-cs-download-cutout]").addEventListener("click", async () => {
-    try {
-      await loadHighQualityCutoutModel();
-      markResourceReady("cutout");
-      onToast("HD background cutout model is ready. Use Remove background · Auto.");
-    } catch (error) {
-      onToast(error?.message || "HD cutout model could not be downloaded.", "error");
-    }
-  });
+
   q("[data-cs-selection-close]").addEventListener("click", () => q("[data-cs-selection-popover]").classList.add("hidden"));
   q("[data-cs-action-detect]").addEventListener("click", detectSmartObjects);
   q("[data-cs-action-remove]").addEventListener("click", () => removeMarkedArea("auto"));
