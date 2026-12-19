@@ -648,10 +648,12 @@ export async function getProjectFileRecord(fileId) {
 }
 
 const projectBackupInFlight = new Set();
+let activeProjectBackups = 0;
 async function backupProjectFileToCloud(projectId, fileId) {
   const key = String(projectId) + "::" + String(fileId);
   if (projectBackupInFlight.has(key)) return;
   projectBackupInFlight.add(key);
+  let announced = false;
   try {
     const active = await session();
     if (!active?.user?.id) return;
@@ -660,12 +662,25 @@ async function backupProjectFileToCloud(projectId, fileId) {
     if (!meta || meta.cloudPath) return;
     const record = await idbGet(STORE_PROJECT_FILES, fileId);
     if (!record?.blob || record.blob.size > 100 * 1024 * 1024) return;
+    activeProjectBackups += 1;
+    announced = true;
+    if (activeProjectBackups === 1) {
+      window.dispatchEvent(new CustomEvent("sp:assistant-status", {
+        detail: { active: true, message: "Backing up project files to your private cloud…" }
+      }));
+    }
     const path = await uploadPouchFileToCloud(record.blob, "projects");
     setProjectFileCloudPath(projectId, fileId, path);
   } catch (error) {
     console.warn("[SP-Flow] Project file cloud backup skipped:", error?.message || error);
   } finally {
     projectBackupInFlight.delete(key);
+    if (announced) {
+      activeProjectBackups = Math.max(0, activeProjectBackups - 1);
+      if (activeProjectBackups === 0) {
+        window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: false } }));
+      }
+    }
   }
 }
 function queueProjectFileCloudBackup(projectId, fileId) {
