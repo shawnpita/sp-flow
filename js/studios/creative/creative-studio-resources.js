@@ -392,7 +392,7 @@ const brushSvg = (shape) => {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${paths[shape] || paths.round}</svg>`;
 };
 
-export async function downloadCreativeStudioResources() {
+function createCreativeStudioResourceEntries() {
   const files = [
     {
       name: "README.md",
@@ -431,6 +431,26 @@ These are original starter assets for personal and commercial creative projects.
       data: createCube(preset)
     }))
   ];
+  return files;
+}
+
+export function createCreativeStudioResourceFiles() {
+  if (typeof File === "undefined") throw new Error("File storage is not available in this browser.");
+  return createCreativeStudioResourceEntries().map(({ name, data }) => {
+    const fileName = name.split("/").pop() || name;
+    const extension = fileName.split(".").pop().toLowerCase();
+    const type = extension === "json" ? "application/json" : extension === "svg" ? "image/svg+xml" : extension === "md" ? "text/markdown" : "text/plain";
+    return {
+      name: fileName,
+      folderPath: "Creative Suite Resources/" + name,
+      role: "creative-suite-resource",
+      file: new File([data], fileName, { type })
+    };
+  });
+}
+
+export async function downloadCreativeStudioResources() {
+  const files = createCreativeStudioResourceEntries();
   const blob = zipStore(files);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
