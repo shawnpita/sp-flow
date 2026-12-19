@@ -93,7 +93,7 @@ export async function uploadPouchFileToCloud(file, folder = "pouch") {
   if (!userId) throw new Error("Sign in to your SP-Flow account before syncing private files.");
   const safeFolder = String(folder || "pouch").replace(/[^a-z0-9_-]/gi, "").slice(0, 48) || "pouch";
   const originalName = String(file.name || "file").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "file";
-  const uniqueName = `${crypto.randomUUID?.() || Date.now().toString(36)}-${originalName}`;
+  const uniqueName = `${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}-${originalName}`;
   const path = `${userId}/${safeFolder}/${uniqueName}`;
   const { error } = await sb.storage.from("sp-user-files").upload(path, file, {
     cacheControl: "3600",
@@ -108,7 +108,7 @@ export async function createPrivateFileSignedUrl(path, expiresIn = 900) {
   const sb = await db();
   const active = await session();
   const userId = String(active?.user?.id || "");
-  const safePath = String(path || "").replace(/^\\/+/, "");
+  const safePath = String(path || "").replace(/^\/+/, "");
   if (!userId || !safePath.startsWith(userId + "/")) {
     throw new Error("This private file does not belong to the signed-in account.");
   }
@@ -123,7 +123,7 @@ export async function deletePrivateFile(path) {
   const sb = await db();
   const active = await session();
   const userId = String(active?.user?.id || "");
-  const safePath = String(path || "").replace(/^\\/+/, "");
+  const safePath = String(path || "").replace(/^\/+/, "");
   if (!userId || !safePath.startsWith(userId + "/")) {
     throw new Error("This private file does not belong to the signed-in account.");
   }
