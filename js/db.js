@@ -15,7 +15,8 @@ export async function db() {
         auth: {
           persistSession: true,
           autoRefreshToken: true,
-          detectSessionInUrl: false,
+          detectSessionInUrl: true,
+          flowType: "pkce",
           storageKey: "sp-flow-auth-client",
         },
       }));
@@ -103,6 +104,26 @@ export async function signUp(email, password) {
   if (error) throw error;
   window.dispatchEvent(new CustomEvent("sp:profile-changed"));
   return data;
+}
+export async function signInWithGoogle() {
+  const sb = await db();
+  const redirectTo = `${window.location.origin}${window.location.pathname}`;
+  const { data, error } = await sb.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo,
+      queryParams: { prompt: "select_account" },
+    },
+  });
+  if (error) throw error;
+  return data;
+}
+export async function onAuthStateChange(handler) {
+  const sb = await db();
+  const { data } = sb.auth.onAuthStateChange((event, nextSession) => {
+    handler(event, nextSession);
+  });
+  return () => data?.subscription?.unsubscribe?.();
 }
 export function getFunctionEndpoint(functionName) {
   const cleanName = String(functionName || "").replace(/[^a-z0-9_-]/gi, "");

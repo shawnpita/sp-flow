@@ -5,9 +5,9 @@ import {
   THEME_COLOR_PRESETS, STUDIO_IMAGE_PRESETS, DEFAULT_EXPLORE_CONFIG, hexToGlow,
   renderFontAwesomeIconHTML, slugify
 } from "./data.js";
-import { db, readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, session, signIn, signUp, signOut } from "./db.js";
+import { db, readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, session, signIn, signUp, signInWithGoogle, signOut } from "./db.js";
 import {
-  getProfile, updateProfile, processAvatarFile, isAdminProfile, isCloudAdminProfile, isMemberProfile, setAdminLocal, setSupabaseAdminActive,
+  getProfile, updateProfile, normalizeUsername, processAvatarFile, isAdminProfile, isCloudAdminProfile, isMemberProfile, setAdminLocal, setSupabaseAdminActive,
   getProjects, getProject, createProject, addFilesToProject, getProjectFileRecord, deleteProjectFile,
   attachToolToProject, removeToolFromProject, MAX_TOOLS_PER_PROJECT, updateProjectInfo, deleteProject, getSuggestedRoomTools,
   getActiveProjectId, setActiveProjectId, loadWorkspaceSession, saveWorkspaceSession,
@@ -720,18 +720,15 @@ const profileRoute = {
     const saved = getSavedItems();
     const appData = getAppData();
     const displayName = (profile.name || "").trim();
-    const displayHandle = (profile.email || "").trim();
+    const displayUsername = normalizeUsername(profile.username || "");
     const displayBio = (profile.bio || "").trim();
-    const hasIdentity = Boolean(displayName || displayHandle);
+    const hasIdentity = Boolean(displayName || displayUsername || displayBio);
     const projectsCount = projects.length;
     const savedCount = getSavedTotalCount();
     const shortHandle = (() => {
-      if (displayHandle) {
-        if (displayHandle.startsWith("@")) return displayHandle;
-        const local = displayHandle.includes("@") ? displayHandle.split("@")[0] : displayHandle;
-        return "@" + local.replace(/\s+/g, "_").toLowerCase();
-      }
-      if (displayName) return "@" + displayName.replace(/\s+/g, "_").toLowerCase();
+      if (displayUsername) return "@" + displayUsername;
+      const slug = normalizeUsername(displayName);
+      if (slug) return "@" + slug.slice(0, 24);
       return "@sp-flow";
     })();
     const nameLines = (() => {
@@ -822,7 +819,7 @@ const profileRoute = {
 
             <div class="pg-profile-bio-row">
               <div class="pg-profile-bio-col">
-                <p class="pg-profile-handle">${esc(displayHandle || shortHandle)}</p>
+                ${displayUsername ? `<p class="pg-profile-handle">@${esc(displayUsername)}</p>` : ""}
                 <p class="pg-profile-bio">${esc(displayBio || "Creative workspace for building, editing, and organizing projects across SP-Flow studios.")}</p>
               </div>
               <div class="pg-profile-quick-circles">
@@ -889,7 +886,7 @@ const profileRoute = {
               <div class="pg-profile-panel-head">
                 <div>
                   <h2>Profile Details</h2>
-                  <p>Update your photo, name, handle, and bio shown across SP-Flow.</p>
+                  <p>Customize your photo, name, username, and bio shown across SP-Flow.</p>
                 </div>
                 <button type="button" class="pg-icon-mini pg-profile-editor-close" id="pg-close-edit" aria-label="Close profile editor"><i class="fa-solid fa-xmark"></i></button>
               </div>
@@ -905,13 +902,24 @@ const profileRoute = {
               </div>
               <div class="pg-profile-fields">
                 <label class="pg-label" for="pg-edit-name">Display name
-                  <input id="pg-edit-name" class="pg-input" value="${esc(displayName)}" placeholder="Enter your name" />
+                  <input id="pg-edit-name" class="pg-input" maxlength="60" value="${esc(displayName)}" placeholder="Enter your name" />
                 </label>
-                <label class="pg-label" for="pg-edit-email">Email or handle
-                  <input id="pg-edit-email" class="pg-input" value="${esc(displayHandle)}" placeholder="Enter email or @handle" />
+                <label class="pg-label" for="pg-edit-username">Username
+                  <div class="pg-username-field">
+                    <span class="pg-username-at" aria-hidden="true">@</span>
+                    <input id="pg-edit-username" class="pg-input" maxlength="30" autocomplete="username" spellcheck="false" value="${esc(displayUsername)}" placeholder="your_username" />
+                  </div>
+                  <div class="pg-field-hint-row">
+                    <span>Letters, numbers, dots, underscores, or hyphens</span>
+                    <span id="pg-username-preview">${displayUsername ? "@" + esc(displayUsername) : "Hidden until set"}</span>
+                  </div>
                 </label>
                 <label class="pg-label" for="pg-edit-bio">Short bio
-                  <textarea id="pg-edit-bio" class="pg-input pg-textarea" rows="2" maxlength="200" placeholder="Tell people what you build or create...">${esc(displayBio)}</textarea>
+                  <textarea id="pg-edit-bio" class="pg-input pg-textarea" rows="3" maxlength="200" placeholder="Tell people what you build or create...">${esc(displayBio)}</textarea>
+                  <div class="pg-field-hint-row">
+                    <span>Shown under your name on your profile</span>
+                    <span id="pg-bio-count">${displayBio.length}/200</span>
+                  </div>
                 </label>
                 <div class="pg-profile-editor-actions">
                   <button type="button" id="pg-save-profile" class="pg-primary-btn">Save Profile</button>
@@ -936,18 +944,30 @@ const profileRoute = {
               <section class="pg-card pg-list pg-member-cloud-access pg-profile-panel" id="pg-member-cloud-access">
                 <div class="pg-row">
                   <span class="pg-ico"><i class="fa-solid fa-cloud-bolt"></i></span>
-                  <span class="pg-grow"><b>Full Flow AI access</b><small id="pg-member-cloud-status" aria-live="polite">Connect a member account for full cloud AI, live research and file-aware answers.</small></span>
+                  <span class="pg-grow"><b>Full Flow AI access</b><small id="pg-member-cloud-status" aria-live="polite">Sign in with Google or email for automatic sign-in and full cloud AI.</small></span>
+                </div>
+                <div id="pg-member-cloud-google-wrap" class="pg-google-wrap">
+                  <button type="button" class="pg-google-btn" id="pg-google-signin">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+                      <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+                    </svg>
+                    <span>Continue with Google</span>
+                  </button>
+                  <div class="pg-oauth-divider" aria-hidden="true"><span>or with email</span></div>
                 </div>
                 <form id="pg-member-cloud-form" class="pg-member-cloud-form">
-                  <input type="email" id="pg-member-cloud-email" class="pg-input" placeholder="Member account email" autocomplete="email" required />
+                  <input type="email" id="pg-member-cloud-email" class="pg-input" placeholder="Account email" autocomplete="email" required />
                   <input type="password" id="pg-member-cloud-password" class="pg-input" placeholder="Password (at least 6 characters)" autocomplete="current-password" minlength="6" required />
                   <div class="pg-member-cloud-actions">
                     <button type="submit" class="pg-primary-btn" id="pg-member-cloud-signin">Sign in</button>
-                    <button type="button" class="pg-ghost-btn" id="pg-member-cloud-signup">Create member account</button>
+                    <button type="button" class="pg-ghost-btn" id="pg-member-cloud-signup">Create account</button>
                   </div>
                 </form>
                 <button type="button" id="pg-member-cloud-signout" class="pg-ghost-btn" hidden>Sign out of cloud account</button>
-                <p class="pg-member-cloud-note">Your local profile remains available without signing in. A Supabase member account unlocks the same primary Flow model used by admins; it does not grant admin permissions.</p>
+                <p class="pg-member-cloud-note">Your email stays private and is never shown on your profile. Google sign-in keeps you signed in automatically when you return.</p>
               </section>` : ""}
 
             ${adminOn ? `
@@ -1007,11 +1027,24 @@ const profileRoute = {
     page.querySelector("#pg-reset-avatar")?.addEventListener("click", resetAvatar);
     page.querySelector("[data-profile-reset-trigger]")?.addEventListener("click", resetAvatar);
 
+    const usernameInput = page.querySelector("#pg-edit-username");
+    const usernamePreview = page.querySelector("#pg-username-preview");
+    usernameInput?.addEventListener("input", () => {
+      const clean = normalizeUsername(usernameInput.value);
+      if (usernamePreview) usernamePreview.textContent = clean ? `@${clean}` : "Hidden until set";
+    });
+    const bioInput = page.querySelector("#pg-edit-bio");
+    const bioCount = page.querySelector("#pg-bio-count");
+    bioInput?.addEventListener("input", () => {
+      if (bioCount) bioCount.textContent = `${bioInput.value.length}/200`;
+    });
+
     page.querySelector("#pg-save-profile")?.addEventListener("click", () => {
+      const cleanUsername = normalizeUsername(usernameInput?.value || "");
       updateProfile({
-        name: page.querySelector("#pg-edit-name")?.value.trim() || "",
-        email: page.querySelector("#pg-edit-email")?.value.trim() || "",
-        bio: page.querySelector("#pg-edit-bio")?.value.trim() || "",
+        name: page.querySelector("#pg-edit-name")?.value.trim().slice(0, 60) || "",
+        username: cleanUsername,
+        bio: bioInput?.value.trim().slice(0, 200) || "",
       });
       showToast("Profile saved");
       rerender();
@@ -1039,6 +1072,8 @@ const profileRoute = {
     page.querySelector("#pg-quick-create-pouch")?.addEventListener("click", () => navigate("profile/pouch", { create: "1" }));
     page.querySelector("#pg-lock-admin")?.addEventListener("click", async () => { setAdminLocal(false); setSupabaseAdminActive(false); await signOut(); showToast("Admin mode locked"); rerender(); });
     const memberCloudForm = page.querySelector("#pg-member-cloud-form");
+    const memberGoogleWrap = page.querySelector("#pg-member-cloud-google-wrap");
+    const googleSignInBtn = page.querySelector("#pg-google-signin");
     const memberCloudStatus = page.querySelector("#pg-member-cloud-status");
     const memberCloudSignOut = page.querySelector("#pg-member-cloud-signout");
     const memberCloudEmail = page.querySelector("#pg-member-cloud-email");
@@ -1048,12 +1083,31 @@ const profileRoute = {
       let active = null;
       try { active = await session(); } catch { /* Show the connect form if the session cannot be checked. */ }
       const connected = Boolean(active?.access_token && active?.user);
+      const isGoogle = active?.user?.app_metadata?.provider === "google"
+        || (active?.user?.identities || []).some((item) => item?.provider === "google");
       memberCloudStatus.textContent = connected
-        ? "Connected as " + String(active.user.email || "member account") + ". Full Flow AI is enabled for this signed-in account."
-        : "No cloud member account is connected. Sign in or create an account to unlock full Flow AI.";
+        ? (isGoogle
+          ? "Signed in with Google. Automatic sign-in and full Flow AI are enabled."
+          : "Cloud account connected. Automatic sign-in and full Flow AI are enabled.")
+        : "Sign in with Google or email for automatic sign-in and full cloud AI.";
       memberCloudForm.hidden = connected;
+      if (memberGoogleWrap) memberGoogleWrap.hidden = connected;
       if (memberCloudSignOut) memberCloudSignOut.hidden = !connected;
     };
+    googleSignInBtn?.addEventListener("click", async () => {
+      const labelEl = googleSignInBtn.querySelector("span");
+      googleSignInBtn.disabled = true;
+      if (labelEl) labelEl.textContent = "Redirecting to Google…";
+      try {
+        try { sessionStorage.setItem("sp_oauth_return_hash", window.location.hash || "#profile"); } catch { /* Optional. */ }
+        await signInWithGoogle();
+      } catch (error) {
+        try { sessionStorage.removeItem("sp_oauth_return_hash"); } catch { /* Optional. */ }
+        googleSignInBtn.disabled = false;
+        if (labelEl) labelEl.textContent = "Continue with Google";
+        showToast("Google sign-in unavailable: " + (error?.message || "Enable the Google provider in Supabase Auth settings."), "error");
+      }
+    });
     memberCloudForm?.addEventListener("submit", async (event) => {
       event.preventDefault();
       const submit = page.querySelector("#pg-member-cloud-signin");
@@ -1116,6 +1170,14 @@ const profileRoute = {
         showToast("Sign-out failed: " + (error?.message || "Please try again."), "error");
       }
     });
+    const onProfileSync = () => {
+      if (!page.isConnected) {
+        window.removeEventListener("sp:profile-changed", onProfileSync);
+        return;
+      }
+      void syncMemberCloudState();
+    };
+    window.addEventListener("sp:profile-changed", onProfileSync);
     void syncMemberCloudState();
   },
 };

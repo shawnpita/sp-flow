@@ -537,8 +537,15 @@ test("System resource files are hidden from downloads and user file lists while 
   assert.match(editor, /refreshProjectFiles[\s\S]*?creative-suite-resource/);
 });
 
-test("Profile redesign keeps all required features, IDs, and editorial desktop/mobile layout", async () => {
+test("Profile hides email, enables username/bio customization, and wires Google OAuth auto sign-in", async () => {
+  const { normalizeUsername } = await import("../js/store.js");
+  assert.equal(normalizeUsername("@Hello World!"), "hello_world");
+  assert.equal(normalizeUsername("  Sp.Flow-Dev_99  "), "sp.flow-dev_99");
+  assert.equal(normalizeUsername("a".repeat(45)).length, 30);
+
   const pages = await readFile(pagesUrl, "utf8");
+  const dbSource = await readFile(new URL("../js/db.js", import.meta.url), "utf8");
+  const mainSource = await readFile(new URL("../js/main.js", import.meta.url), "utf8");
   const css = await readFile(new URL("../html/frontend/css/pages.css", import.meta.url), "utf8");
   for (const id of [
     "pg-toggle-edit",
@@ -546,10 +553,13 @@ test("Profile redesign keeps all required features, IDs, and editorial desktop/m
     "pg-avatar-input",
     "pg-reset-avatar",
     "pg-edit-name",
-    "pg-edit-email",
+    "pg-edit-username",
+    "pg-username-preview",
     "pg-edit-bio",
+    "pg-bio-count",
     "pg-save-profile",
     "pg-theme",
+    "pg-google-signin",
     "pg-member-cloud-access",
     "pg-member-cloud-form",
     "pg-member-cloud-status",
@@ -564,9 +574,21 @@ test("Profile redesign keeps all required features, IDs, and editorial desktop/m
     "profile/pouch",
   ]) assert.ok(pages.includes(id), "Expected profile control: " + id);
 
+  assert.ok(!pages.includes("pg-edit-email"), "Expected email editor input to be removed from Profile");
+  assert.ok(!pages.includes("active.user.email"), "Expected raw user email to be hidden from Profile cloud status");
+  assert.ok(!pages.includes("displayHandle"), "Expected raw email handle to be removed from Profile hero");
+  assert.ok(!mainSource.includes("profile.email ||"), "Expected slide-out menu card to stop displaying email");
+
+  assert.match(dbSource, /detectSessionInUrl:\s*true/);
+  assert.match(dbSource, /flowType:\s*["']pkce["']/);
+  assert.match(dbSource, /export async function signInWithGoogle/);
+  assert.match(mainSource, /onAuthStateChange/);
+
   assert.match(css, /\.pg-profile-layout\s*\{[\s\S]*?grid-template-columns/);
   assert.match(css, /@media screen and \(min-width: 960px\)[\s\S]*?\.pg-profile-layout/);
   assert.match(css, /\.pg-profile-action-circle\.is-glow-star/);
   assert.match(css, /\.pg-profile-arrow-btn/);
   assert.match(css, /\.pg-profile-highlight/);
+  assert.match(css, /\.pg-google-btn/);
+  assert.match(css, /\.pg-username-field/);
 });

@@ -1,8 +1,8 @@
 // js/main.js — Main Home Controller: Slideshow, Categories, Multi-Row Blurred Tools Deck,
 // Continue/First-Project CTA, Omni-Search, & Profile Avatar Sync.
 import { defaultData, normalizeAppData, toolMatchesCategory, getToolsForInterest, interestMatchesQuery, renderFontAwesomeIconHTML, resolveAsset, DEFAULT_FALLBACK_IMAGE } from "./data.js";
-import { db, loadData, readCache, session, signIn } from "./db.js";
-import { getProfile, getProjects, getLastProject, getUserProjectFiles, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
+import { db, loadData, readCache, session, signIn, onAuthStateChange } from "./db.js";
+import { getProfile, updateProfile, normalizeUsername, getProjects, getLastProject, getUserProjectFiles, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
 import { initShawnAssistant } from "./shawn-assistant.js";
 import { normalizeThemePreference, resolveThemeIsDark } from "./theme.js";
@@ -66,11 +66,25 @@ document.addEventListener("DOMContentLoaded", async () => {
   // wait for the remote configuration so starter slides are never downloaded first.
   if (cachedAppData) applyAppData(cachedAppData);
 
-  session().then(async (activeSession) => {
+  const syncAuthSession = async (activeSession) => {
     if (!activeSession?.access_token) {
       setSupabaseAdminActive(false);
       setAdminLocal(false);
       return;
+    }
+    const userMeta = activeSession?.user?.user_metadata || {};
+    const current = getProfile();
+    const profilePatch = {};
+    if (!String(current.name || "").trim()) {
+      const oauthName = String(userMeta.full_name || userMeta.name || "").trim().slice(0, 60);
+      if (oauthName) profilePatch.name = oauthName;
+    }
+    if (!String(current.avatarDataUrl || "").trim()) {
+      const oauthAvatar = String(userMeta.avatar_url || userMeta.picture || "").trim();
+      if (/^https:\/\//i.test(oauthAvatar)) profilePatch.avatarDataUrl = oauthAvatar;
+    }
+    if (Object.keys(profilePatch).length) {
+      updateProfile(profilePatch);
     }
     try {
       const client = await db();
@@ -82,7 +96,30 @@ document.addEventListener("DOMContentLoaded", async () => {
       const roleAdmin = String(activeSession?.user?.app_metadata?.role || "").toLowerCase() === "admin";
       setSupabaseAdminActive(roleAdmin);
     }
-  }).catch(() => setSupabaseAdminActive(false));
+  };
+
+  try {
+    const returnHash = sessionStorage.getItem("sp_oauth_return_hash");
+    if (returnHash) {
+      sessionStorage.removeItem("sp_oauth_return_hash");
+      if (!window.location.hash && /^#[a-z0-9/_?=&-]+$/i.test(returnHash)) {
+        window.location.hash = returnHash;
+      }
+    }
+  } catch { /* sessionStorage may be unavailable. */ }
+
+  session().then(syncAuthSession).catch(() => setSupabaseAdminActive(false));
+  onAuthStateChange((event, nextSession) => {
+    if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
+      void syncAuthSession(nextSession).finally(() => {
+        window.dispatchEvent(new CustomEvent("sp:profile-changed"));
+      });
+    } else if (event === "SIGNED_OUT") {
+      setSupabaseAdminActive(false);
+      setAdminLocal(false);
+      window.dispatchEvent(new CustomEvent("sp:profile-changed"));
+    }
+  }).catch(() => {});
   try {
     const fresh = await loadData();
     if (!hasRenderedInitialData || JSON.stringify(fresh) !== JSON.stringify(appData)) applyAppData(fresh);
@@ -607,8 +644,10 @@ function setupOmniSearch() {
 function syncProfileEverywhere() {
   const profile = getProfile();
   const dAv = document.querySelector(".hmpg-profile-avatar"), dName = document.querySelector(".hmpg-profile-name"), dMail = document.querySelector(".hmpg-profile-email"), dBtn = document.querySelector(".hmpg-profile-btn");
+  const username = normalizeUsername(profile.username || "");
+  const bioSnippet = String(profile.bio || "").trim();
   if (dName) dName.textContent = profile.name || "Waiting for user";
-  if (dMail) dMail.textContent = profile.email || "Tap Open Profile to set up";
+  if (dMail) dMail.textContent = username ? `@${username}` : (bioSnippet ? bioSnippet.slice(0, 64) : "Tap Open Profile to customize");
   if (dBtn) { dBtn.textContent = isAdminProfile() ? "Admin Profile" : "Open Profile"; dBtn.setAttribute("data-go", "profile"); }
   if (dAv) {
     if (profile.avatarDataUrl) {

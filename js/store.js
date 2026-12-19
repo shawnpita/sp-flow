@@ -71,7 +71,16 @@ export function formatRelativeTime(ts) {
   return days < 30 ? `${days}d ago` : new Date(ts).toLocaleDateString();
 }
 
-const DEFAULT_PROFILE = { name: "", email: "", bio: "", avatarDataUrl: "", isAdminLocal: false };
+const DEFAULT_PROFILE = { name: "", username: "", email: "", bio: "", avatarDataUrl: "", isAdminLocal: false };
+export function normalizeUsername(raw = "") {
+  return String(raw || "")
+    .trim()
+    .replace(/^@+/, "")
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9._-]/g, "")
+    .slice(0, 30);
+}
 export const isSystemResourceFile = (meta = {}) => {
   const role = String(meta?.role || "").toLowerCase();
   const path = String(meta?.folderPath || meta?.path || "").replace(/\\/g, "/");
@@ -84,10 +93,19 @@ export const getProfile = () => {
   const clean = { ...DEFAULT_PROFILE, ...stored };
   if (clean.name === "Shawn Pita") clean.name = "";
   if (clean.email === "Shawnpita@email.com") clean.email = "";
+  clean.username = normalizeUsername(clean.username || "");
+  clean.bio = String(clean.bio || "").slice(0, 200);
   return clean;
 };
 export function updateProfile(patch) {
-  const next = { ...getProfile(), ...patch };
+  const safePatch = { ...(patch || {}) };
+  if (Object.prototype.hasOwnProperty.call(safePatch, "username")) {
+    safePatch.username = normalizeUsername(safePatch.username);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, "bio")) {
+    safePatch.bio = String(safePatch.bio || "").trim().slice(0, 200);
+  }
+  const next = { ...getProfile(), ...safePatch };
   writeJSON(KEY_PROFILE, next);
   window.dispatchEvent(new CustomEvent("sp:profile-changed", { detail: next }));
   return next;
@@ -109,7 +127,12 @@ export const isCloudAdminProfile = (sbSess = null) => Boolean(
 export const isMemberProfile = (sbSess = null, profileOverride = null) => {
   if (sbSess || supabaseAdminActive) return true;
   const profile = profileOverride && typeof profileOverride === "object" ? profileOverride : getProfile();
-  return Boolean(profile?.isAdminLocal || String(profile?.name || "").trim() || String(profile?.email || "").trim());
+  return Boolean(
+    profile?.isAdminLocal
+    || String(profile?.name || "").trim()
+    || String(profile?.username || "").trim()
+    || String(profile?.email || "").trim()
+  );
 };
 
 export function processAvatarFile(file) {
