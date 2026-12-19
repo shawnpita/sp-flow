@@ -70,6 +70,7 @@ export function mountCreativeSuite(host, options = {}) {
     '<nav class="cs-toolbar" aria-label="Image editing tools">' +
       '<button type="button" class="cs-tool is-active" data-cs-tool="move" title="Move / view (V)"><i class="fa-solid fa-arrow-pointer"></i></button>' +
       '<button type="button" class="cs-tool" data-cs-tool="brush" title="Brush mask (B)"><i class="fa-solid fa-paintbrush"></i></button>' +
+      '<button type="button" class="cs-tool" data-cs-tool="color" title="Color grade brush (C)"><i class="fa-solid fa-palette"></i></button>' +
       '<button type="button" class="cs-tool" data-cs-tool="rect" title="Rectangular selection (M)"><i class="fa-regular fa-square"></i></button>' +
       '<button type="button" class="cs-tool" data-cs-tool="lasso" title="Freehand lasso (L)"><i class="fa-solid fa-draw-polygon"></i></button>' +
       '<button type="button" class="cs-tool" data-cs-tool="text" title="Text selection / replacement (T)"><i class="fa-solid fa-font"></i></button>' +
@@ -87,21 +88,39 @@ export function mountCreativeSuite(host, options = {}) {
           '<button type="button" class="cs-action cs-long" data-cs-import><i class="fa-solid fa-folder-open"></i> Open</button>' +
           '<button type="button" class="cs-action cs-long" data-cs-remove><i class="fa-solid fa-wand-magic-sparkles"></i> Remove object</button>' +
           '<button type="button" class="cs-action cs-long" data-cs-replace><i class="fa-solid fa-i-cursor"></i> Replace text</button>' +
+          '<button type="button" class="cs-action" data-cs-new-text><i class="fa-solid fa-font"></i> Add text</button>' +
+          '<button type="button" class="cs-action" data-cs-add-sticker><i class="fa-regular fa-note-sticky"></i> Sticker</button>' +
+          '<button type="button" class="cs-action cs-long" data-cs-scroll-models><i class="fa-solid fa-cloud-arrow-down"></i> AI models</button>' +
           '<button type="button" class="cs-action primary" data-cs-save><i class="fa-solid fa-floppy-disk"></i> Save image</button>' +
         '</div>' +
         '<input type="file" accept="image/*,.psd,.psb,.heic,.heif,.tif,.tiff,.bmp,.webp,.avif" data-cs-file hidden>' +
+        '<input type="file" accept="image/*" data-cs-sticker-file hidden>' +
+        '<input type="file" accept="image/*" data-cs-replacement-file hidden>' +
       '</header>' +
       '<div class="cs-stage">' +
         '<div class="cs-empty" data-cs-empty><div class="cs-empty-icon"><i class="fa-regular fa-image"></i></div><h3>Start editing an image</h3><p>Open an image from this project or import one from your device. Your image stays in local project storage while you edit.</p><button type="button" class="cs-action primary" data-cs-open-empty><i class="fa-solid fa-plus"></i> Open image</button></div>' +
         '<div class="cs-canvas-host" data-cs-canvas-host><canvas data-cs-view></canvas><canvas data-cs-overlay></canvas></div>' +
+        '<div class="cs-selection-popover hidden" data-cs-selection-popover role="dialog" aria-label="Selection actions">' +
+          '<div class="cs-selection-head"><strong data-cs-selection-title>Selection ready</strong><button type="button" class="cs-action cs-icon-action" data-cs-selection-close aria-label="Close selection actions"><i class="fa-solid fa-xmark"></i></button></div>' +
+          '<div class="cs-selection-status" data-cs-selection-status>Choose an action or find the object edges inside your mask.</div>' +
+          '<div class="cs-suggestions" data-cs-suggestions></div>' +
+          '<div class="cs-selection-actions"><button type="button" class="cs-action" data-cs-action-detect><i class="fa-solid fa-wand-magic-sparkles"></i> Find object</button><button type="button" class="cs-action primary" data-cs-action-remove><i class="fa-solid fa-eraser"></i> Remove</button><button type="button" class="cs-action" data-cs-action-replace><i class="fa-solid fa-repeat"></i> Replace</button><button type="button" class="cs-action" data-cs-action-duplicate><i class="fa-regular fa-copy"></i> Duplicate</button></div>' +
+        '</div>' +
       '</div>' +
       '<footer class="cs-statusbar"><span data-cs-status>Ready · local editing</span><span data-cs-dimensions>—</span><span data-cs-zoom>Fit</span></footer>' +
     '</main>' +
     '<aside class="cs-inspector">' +
       '<div class="cs-inspector-head"><strong>Properties &amp; layers</strong><span class="cs-chip" data-cs-mode>MOVE</span></div>' +
+      '<div class="cs-panel cs-resource-card" data-cs-ai-resources>' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-bolt"></i> AI resources</span><small>OPTIONAL DOWNLOADS</small></div>' +
+        '<button type="button" class="cs-action" data-cs-download-selection><i class="fa-solid fa-crosshairs"></i> Enable smart object selection · ~45 MB</button>' +
+        '<button type="button" class="cs-action" data-cs-download-cutout><i class="fa-solid fa-scissors"></i> Download HD cutout · ~100 MB</button>' +
+        '<div class="cs-resource-status" data-cs-resource-status>Models download only when selected and are cached by your browser for later edits. Your photos stay on this device.</div>' +
+      '</div>' +
       '<div class="cs-panel">' +
         '<div class="cs-panel-title"><span><i class="fa-solid fa-wand-magic-sparkles"></i> AI tools</span><small>ON DEVICE</small></div>' +
-        '<button type="button" class="cs-action primary" data-cs-bg-remove><i class="fa-solid fa-user-astronaut"></i> Remove background</button>' +
+        '<button type="button" class="cs-action primary" data-cs-bg-remove><i class="fa-solid fa-user-astronaut"></i> Remove background · Auto</button>' +
+        '<div class="cs-note">Auto uses the HD BiRefNet model when enabled on a WebGPU device, otherwise it falls back to the smaller portrait matting model.</div>' +
         '<div class="cs-progress hidden" data-cs-ai-progress><span></span></div>' +
         '<div class="cs-note" data-cs-ai-note>Portrait matting model loads only when requested (about 26 MB). No image upload to a server.</div>' +
         '<div class="cs-two cs-fill-methods"><button type="button" class="cs-action primary" data-cs-inpaint-method="lama">AI Fill · LaMa</button><button type="button" class="cs-action" data-cs-inpaint-method="telea">Smooth fill</button><button type="button" class="cs-action" data-cs-inpaint-method="ns">Edge fill</button></div>' +
@@ -115,6 +134,20 @@ export function mountCreativeSuite(host, options = {}) {
         '<div class="cs-field"><label>Saturation <b data-cs-value="saturation">100%</b></label><input type="range" min="0" max="200" value="' + currentAdjustments.saturation + '" data-cs-adjust="saturation"></div>' +
         '<div class="cs-field"><label>Warmth <b data-cs-value="warmth">0</b></label><input type="range" min="-40" max="40" value="' + currentAdjustments.warmth + '" data-cs-adjust="warmth"></div>' +
         '<div class="cs-field"><label>Hue shift <b data-cs-value="hue">0°</b></label><input type="range" min="-90" max="90" value="' + currentAdjustments.hue + '" data-cs-adjust="hue"></div>' +
+      '</div>' +
+      '<div class="cs-panel" data-cs-color-panel>' +
+        '<div class="cs-panel-title"><span><i class="fa-solid fa-palette"></i> Color grading brush</span><small>LOCAL PAINT</small></div>' +
+        '<div class="cs-field"><label>Brush colour</label><input type="color" class="cs-color-swatch" value="#cf8f82" data-cs-color-brush></div>' +
+        '<div class="cs-two"><div class="cs-field"><label>Blend mode</label><select data-cs-color-blend><option value="color">Color (skin tint)</option><option value="soft-light">Soft light</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option></select></div><div class="cs-field"><label>Opacity <b data-cs-color-opacity-value>24%</b></label><input type="range" min="1" max="100" value="24" data-cs-color-opacity></div></div>' +
+        '<div class="cs-field"><label>Softness <b data-cs-color-softness-value>65%</b></label><input type="range" min="0" max="100" value="65" data-cs-color-softness></div>' +
+        '<div class="cs-note">Use the Color tool to paint skin tone, blush, warmth, shadows or highlight accents by hand. Soft-light and Color modes are intended for subtle local grading. Mouse, pen and touch input are supported.</div>' +
+      '</div>' +
+      '<div class="cs-panel hidden" data-cs-sticker-panel>' +
+        '<div class="cs-panel-title"><span><i class="fa-regular fa-note-sticky"></i> Sticker transform</span><small>IMAGE LAYER</small></div>' +
+        '<div class="cs-field"><label>Scale <b data-cs-sticker-scale-value>100%</b></label><input type="range" min="10" max="260" value="100" data-cs-sticker-scale></div>' +
+        '<div class="cs-field"><label>Rotation <b data-cs-sticker-rotation-value>0°</b></label><input type="range" min="-180" max="180" value="0" data-cs-sticker-rotation></div>' +
+        '<div class="cs-field"><label>Opacity <b data-cs-sticker-opacity-value>100%</b></label><input type="range" min="5" max="100" value="100" data-cs-sticker-opacity></div>' +
+        '<button type="button" class="cs-action" data-cs-delete-sticker>Delete sticker layer</button>' +
       '</div>' +
       '<div class="cs-panel">' +
         '<div class="cs-panel-title"><span><i class="fa-solid fa-brush"></i> Selection &amp; masking</span><small data-cs-mask-state>NO MASK</small></div>' +
