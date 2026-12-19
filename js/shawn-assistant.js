@@ -4070,73 +4070,204 @@ function ensureFlowPageStyles() {
 
 
     /* ========================================================================
-       FILE-LIKE NOTCHED CHAT CARD SILHOUETTE (download (22) reference)
-       Outer folder-tab shell look only — all chat internals stay untouched.
+       FILE-LIKE NOTCHED CHAT CARD SILHOUETTE & TRANSLUCENT FROSTED GLASS
+       Shared folder-tab shell for #flow-ai-card (full) & .flow-execution-card
+       (proportionally compact), plus perimeter-only SVG border glow tracing.
        ======================================================================== */
     .flow-ai-den-page .flow-ai-card {
-      --flow-file-bg: #101216;
-      --flow-file-border: rgba(255, 255, 255, 0.10);
+      --flow-file-bg: rgba(14, 18, 26, 0.68);
+      --flow-file-border: rgba(255, 255, 255, 0.14);
       position: relative;
+      isolation: auto !important;
       overflow: visible !important;
       margin-top: 26px !important;
       border-radius: 0 28px 34px 34px !important;
       background:
-        radial-gradient(80% 55% at 50% 100%, rgba(56, 189, 248, 0.08), transparent 68%),
+        radial-gradient(82% 58% at 50% 100%, rgba(56, 189, 248, 0.09), transparent 68%),
         var(--flow-file-bg) !important;
+      -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+      backdrop-filter: blur(22px) saturate(165%) !important;
       border: 0 !important;
-      box-shadow:
-        0 28px 66px rgba(0, 0, 0, 0.44),
-        0 0 0 1px var(--flow-file-border),
-        inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+      box-shadow: 0 26px 62px rgba(0, 0, 0, 0.38) !important;
     }
     .hmpg-dark-mode .flow-ai-den-page .flow-ai-card {
-      --flow-file-bg: #0c0e11;
-      --flow-file-border: rgba(255, 255, 255, 0.12);
-      box-shadow:
-        0 28px 66px rgba(0, 0, 0, 0.62),
-        0 0 0 1px var(--flow-file-border),
-        inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+      --flow-file-bg: rgba(9, 13, 20, 0.62);
+      --flow-file-border: rgba(255, 255, 255, 0.15);
+      box-shadow: 0 28px 66px rgba(0, 0, 0, 0.56) !important;
+    }
+    /* Disable legacy rotated ::before box so processing glow never enters card body */
+    .flow-ai-den-page .flow-ai-card::before,
+    .flow-ai-den-page .flow-ai-card.is-processing::before,
+    .flow-ai-den-page .flow-ai-card.is-completing::before {
+      content: none !important;
+      display: none !important;
+      opacity: 0 !important;
+      animation: none !important;
+    }
+    .flow-ai-den-page .flow-chat-log {
+      background: rgba(5, 7, 10, 0.72) !important;
+      border-color: rgba(148, 163, 184, 0.18) !important;
+    }
+    .hmpg-dark-mode .flow-ai-den-page .flow-chat-log {
+      background: rgba(4, 6, 10, 0.70) !important;
     }
     .flow-ai-den-page .flow-ai-card-content {
       position: relative;
-      z-index: 2;
-      overflow: hidden;
-      border-radius: inherit;
+      z-index: auto !important;
+      isolation: auto !important;
+      overflow: visible !important;
+      border-radius: 0 !important;
     }
     .flow-ai-den-page .flow-ai-file-tab {
       position: absolute;
       left: 0;
-      top: -24px;
+      bottom: 100%;
       width: clamp(168px, 54%, 340px);
-      height: 26px;
+      height: 24px;
       pointer-events: none;
       z-index: 1;
       color: var(--flow-file-bg);
       display: flex;
       align-items: stretch;
+      gap: 0;
     }
     .flow-ai-den-page .flow-ai-file-tab-body {
       flex: 1 1 auto;
       height: 100%;
       background: var(--flow-file-bg);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      backdrop-filter: blur(22px) saturate(165%);
       border-radius: 22px 0 0 0;
-      box-shadow: -1px 0 0 var(--flow-file-border), 0 -1px 0 var(--flow-file-border);
     }
     .flow-ai-den-page .flow-ai-file-tab-slope {
       flex: 0 0 64px;
       width: 64px;
-      height: 26px;
+      height: 24px;
       display: block;
-      margin-left: -1px;
+      margin-left: 0;
+      background: var(--flow-file-bg);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      backdrop-filter: blur(22px) saturate(165%);
+      -webkit-clip-path: polygon(0% 0%, 11.4% 2.8%, 20.8% 10.4%, 29.2% 21.6%, 37.6% 35.2%, 46.9% 50%, 57.2% 64.8%, 68.2% 78.4%, 79.6% 89.6%, 90.4% 97.2%, 100% 100%, 0% 100%);
+      clip-path: polygon(0% 0%, 11.4% 2.8%, 20.8% 10.4%, 29.2% 21.6%, 37.6% 35.2%, 46.9% 50%, 57.2% 64.8%, 68.2% 78.4%, 79.6% 89.6%, 90.4% 97.2%, 100% 100%, 0% 100%);
     }
+
+    /* Perimeter-only SVG border & processing orbit */
+    .flow-card-outline-svg {
+      position: absolute;
+      left: 0;
+      top: -24px;
+      width: 100%;
+      height: calc(100% + 24px);
+      overflow: visible;
+      pointer-events: none;
+      z-index: 6;
+    }
+    .flow-card-outline-base {
+      fill: none;
+      stroke: var(--flow-file-border, rgba(255, 255, 255, 0.14));
+      stroke-width: 1.15;
+    }
+    .flow-card-outline-glow {
+      fill: none;
+      stroke-width: 2.3;
+      stroke-linecap: round;
+      stroke-dasharray: 220 780;
+      stroke-dashoffset: 1000;
+      opacity: 0;
+      transition: opacity 0.65s ease;
+    }
+    .flow-ai-card.is-processing > .flow-card-outline-svg .flow-card-outline-glow,
+    .flow-execution-card[data-state="processing"] > .flow-card-outline-svg .flow-card-outline-glow {
+      opacity: 0.96;
+      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.62));
+      animation: flowOutlineTrace var(--flow-beam-duration, 2.4s) linear infinite;
+    }
+    .flow-ai-card.is-completing > .flow-card-outline-svg .flow-card-outline-glow {
+      opacity: 0.34;
+      filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.38));
+      animation: flowOutlineTrace 6.8s linear infinite;
+      transition: opacity 1.3s ease;
+    }
+    @keyframes flowOutlineTrace {
+      from { stroke-dashoffset: 1000; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    /* Compact notched file design for continuous prompt .flow-execution-card */
+    .flow-ai-den-page .flow-execution-map {
+      align-items: center;
+    }
+    .flow-ai-den-page .flow-execution-card {
+      --flow-file-bg: rgba(14, 18, 26, 0.64);
+      --flow-file-border: rgba(255, 255, 255, 0.13);
+      position: relative;
+      overflow: visible !important;
+      width: min(632px, 88%) !important;
+      align-self: center;
+      margin-top: 18px !important;
+      padding: 14px 16px 15px !important;
+      border: 0 !important;
+      border-radius: 0 20px 22px 22px !important;
+      background:
+        radial-gradient(78% 58% at 50% 100%, rgba(99, 102, 241, 0.08), transparent 68%),
+        var(--flow-file-bg) !important;
+      color: #edf4fb !important;
+      -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+      backdrop-filter: blur(20px) saturate(160%) !important;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34) !important;
+    }
+    .hmpg-dark-mode .flow-ai-den-page .flow-execution-card {
+      --flow-file-bg: rgba(9, 13, 20, 0.60);
+      --flow-file-border: rgba(255, 255, 255, 0.14);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.50) !important;
+    }
+    .flow-ai-den-page .flow-execution-card .flow-exec-file-tab {
+      top: auto;
+      bottom: 100%;
+      width: clamp(118px, 38%, 210px);
+      height: 16px;
+    }
+    .flow-ai-den-page .flow-execution-card .flow-exec-file-tab .flow-ai-file-tab-body {
+      border-radius: 14px 0 0 0;
+    }
+    .flow-ai-den-page .flow-execution-card .flow-exec-file-tab .flow-ai-file-tab-slope {
+      flex: 0 0 44px;
+      width: 44px;
+      height: 16px;
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-clip-path: polygon(0% 0%, 11.4% 2.8%, 20.8% 10.4%, 29.2% 21.6%, 37.6% 35.2%, 46.9% 50%, 57.2% 64.8%, 68.2% 78.4%, 79.6% 89.6%, 90.4% 97.2%, 100% 100%, 0% 100%);
+      clip-path: polygon(0% 0%, 11.4% 2.8%, 20.8% 10.4%, 29.2% 21.6%, 37.6% 35.2%, 46.9% 50%, 57.2% 64.8%, 68.2% 78.4%, 79.6% 89.6%, 90.4% 97.2%, 100% 100%, 0% 100%);
+    }
+    .flow-ai-den-page .flow-execution-card > .flow-card-outline-svg {
+      top: -16px;
+      height: calc(100% + 16px);
+    }
+    .flow-ai-den-page .flow-execution-card .flow-execution-heading strong {
+      color: #f8fafc;
+      font-size: 12.5px;
+    }
+    .flow-ai-den-page .flow-execution-card .flow-execution-heading small {
+      color: rgba(203, 213, 225, 0.72);
+    }
+    .flow-ai-den-page .flow-execution-card .flow-execution-log {
+      gap: 9px;
+    }
+
     @media (max-width: 720px) {
       .flow-ai-den-page .flow-ai-card {
         margin-top: 22px !important;
         border-radius: 0 22px 26px 26px !important;
+        overflow: visible !important;
+        border: 0 !important;
+      }
+      .flow-ai-den-page .flow-ai-card.is-processing {
+        border: 0 !important;
       }
       .flow-ai-den-page .flow-ai-file-tab {
-        top: -20px;
-        height: 22px;
+        bottom: 100%;
+        height: 20px;
         width: clamp(148px, 60%, 230px);
       }
       .flow-ai-den-page .flow-ai-file-tab-body {
@@ -4145,27 +4276,64 @@ function ensureFlowPageStyles() {
       .flow-ai-den-page .flow-ai-file-tab-slope {
         flex: 0 0 52px;
         width: 52px;
-        height: 22px;
+        height: 20px;
+      }
+      .flow-ai-den-page .flow-ai-card > .flow-card-outline-svg {
+        top: -20px;
+        height: calc(100% + 20px);
+      }
+      .flow-ai-den-page .flow-execution-card {
+        width: min(100%, 92%) !important;
+        padding: 12px 13px !important;
+        margin-top: 15px !important;
+        border-radius: 0 18px 20px 20px !important;
+      }
+      .flow-ai-den-page .flow-execution-card .flow-exec-file-tab {
+        height: 14px;
+        width: clamp(104px, 44%, 172px);
+      }
+      .flow-ai-den-page .flow-execution-card .flow-exec-file-tab .flow-ai-file-tab-body {
+        border-radius: 12px 0 0 0;
+      }
+      .flow-ai-den-page .flow-execution-card .flow-exec-file-tab .flow-ai-file-tab-slope {
+        flex: 0 0 38px;
+        width: 38px;
+        height: 14px;
+      }
+      .flow-ai-den-page .flow-execution-card > .flow-card-outline-svg {
+        top: -14px;
+        height: calc(100% + 14px);
       }
     }
 
     /* ========================================================================
        FLOW CHAT CARD GIF AVATAR (CONCEPTKICKS_3aefcaee.gif)
-       Circular glowing border with centered object-fit positioning.
+       Borderless radial-feather blend so it feels fused as one with the card.
        ======================================================================== */
+    .flow-ai-den-page .flow-chat-heading .flow-avatar-frame {
+      display: block !important;
+    }
     .flow-ai-den-page .flow-avatar-frame {
+      position: static !important;
+      isolation: auto !important;
       width: 58px !important;
       height: 58px !important;
       flex: 0 0 58px !important;
       border-radius: 50% !important;
-      overflow: hidden !important;
-      border: 2px solid rgba(165, 180, 252, 0.7) !important;
-      background: #05070a !important;
-      box-shadow:
-        0 0 20px rgba(99, 102, 241, 0.36),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.16) !important;
+      overflow: visible !important;
+      border: 0 !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      mix-blend-mode: normal !important;
+    }
+    .flow-ai-den-page .flow-avatar-frame::before,
+    .flow-ai-den-page .flow-avatar-frame::after {
+      content: none !important;
+      display: none !important;
     }
     .flow-ai-den-page .flow-avatar-frame img {
+      position: static !important;
+      z-index: auto !important;
       width: 100% !important;
       height: 100% !important;
       object-fit: cover !important;
@@ -4173,31 +4341,40 @@ function ensureFlowPageStyles() {
       border-radius: 50% !important;
       transform: none !important;
       display: block !important;
+      mix-blend-mode: screen !important;
+      -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.94) 22%, rgba(0, 0, 0, 0.66) 46%, rgba(0, 0, 0, 0.18) 70%, transparent 88%);
+      mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.94) 22%, rgba(0, 0, 0, 0.66) 46%, rgba(0, 0, 0, 0.18) 70%, transparent 88%);
+      filter: contrast(1.16) brightness(1.75);
     }
     .flow-ai-den-page .flow-chat-log .shawn-msg.assistant .shawn-msg-text::before,
     .flow-ai-den-page .flow-execution-log .shawn-msg.assistant .shawn-msg-text::before {
       width: 28px !important;
       height: 28px !important;
       border-radius: 50% !important;
-      border: 1.5px solid rgba(165, 180, 252, 0.56) !important;
-      background: #05070a url("${FLOW_CARD_GIF_AVATAR}") center/cover no-repeat !important;
-      box-shadow: 0 0 12px rgba(99, 102, 241, 0.28) !important;
+      border: 0 !important;
+      background: transparent url("${FLOW_CARD_GIF_AVATAR}") center/cover no-repeat !important;
+      box-shadow: none !important;
+      mix-blend-mode: screen !important;
+      -webkit-mask-image: radial-gradient(circle at center, #000 38%, rgba(0, 0, 0, 0.72) 64%, transparent 92%);
+      mask-image: radial-gradient(circle at center, #000 38%, rgba(0, 0, 0, 0.72) 64%, transparent 92%);
+      filter: contrast(1.18) brightness(1.42);
       transform: none !important;
     }
     @media (max-width: 640px) {
+      .flow-ai-den-page .flow-chat-heading {
+        gap: 8px !important;
+      }
       .flow-ai-den-page .flow-avatar-frame {
-        width: 48px !important;
-        height: 48px !important;
-        flex-basis: 48px !important;
+        width: 40px !important;
+        height: 40px !important;
+        flex: 0 0 40px !important;
       }
     }
 
     /* ========================================================================
-       FLOW PUSH MIRRORED ATTACHED-CHAT STREAM ANIMATION
-       One bluish-purple beam enters the left edge, passes through Push, and
-       splits into 3 curved streams on the right leading to animated attached-
-       chat containers. Shown ONLY when previous chats are attached in New Flow
-       search state (not on hover), and disappears once Push starts the chat.
+       FLOW PUSH DEFAULT (MATCHES + NEW FLOW) + ATTACHED-CHAT STREAM STATE
+       Default matches #flow-new-chat luminous white/ice-blue frosted pill;
+       transitions to bluish-purple stream palette ONLY when attached streams run.
        ======================================================================== */
     .flow-ai-den-page .flow-composer,
     .flow-ai-den-page .flow-input-row,
@@ -4291,18 +4468,24 @@ function ensureFlowPageStyles() {
       position: relative;
       z-index: 2;
       overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.42) !important;
-      color: #f8fafc !important;
-      background: linear-gradient(95deg, #646b73 0%, #3a3f46 50%, #7d838b 100%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.94) !important;
+      color: #0f172a !important;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(238, 246, 255, 0.88) 55%, rgba(255, 255, 255, 0.95) 100%) !important;
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.48),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.35),
-        0 6px 18px rgba(0, 0, 0, 0.32) !important;
-      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s ease, background 0.24s ease !important;
+        0 0 16px rgba(255, 255, 255, 0.55),
+        0 0 30px rgba(224, 242, 254, 0.30),
+        0 4px 14px rgba(15, 23, 42, 0.12),
+        inset 0 1px 0 #fff !important;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, background 0.24s ease, color 0.22s ease, border-color 0.22s ease !important;
     }
     .flow-push-stream-wrap .flow-push-btn:hover:not(:disabled) {
       transform: translateY(-1px);
-      background: linear-gradient(95deg, #747b85 0%, #3d434b 48%, #9aa1ab 100%) !important;
+      background: linear-gradient(135deg, #ffffff 0%, rgba(248, 252, 255, 0.98) 100%) !important;
+      box-shadow:
+        0 0 22px rgba(255, 255, 255, 0.82),
+        0 0 38px rgba(224, 242, 254, 0.46),
+        0 8px 20px rgba(15, 23, 42, 0.16),
+        inset 0 1px 0 #fff !important;
     }
     .flow-push-stream-wrap .flow-push-btn::after {
       content: "";
@@ -4339,8 +4522,9 @@ function ensureFlowPageStyles() {
       transition: none !important;
     }
     .flow-chat-layout.is-fresh.has-attached:not(.is-entering):not(.is-pushing) .flow-push-btn {
-      background: linear-gradient(95deg, #52628e 0%, #313b64 48%, #6d5ea8 100%) !important;
-      border-color: rgba(196, 181, 253, 0.72) !important;
+      color: #eef2ff !important;
+      background: linear-gradient(95deg, #4f46e5 0%, #312e81 48%, #7c3aed 100%) !important;
+      border-color: rgba(196, 181, 253, 0.78) !important;
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.76),
         0 0 24px rgba(99, 102, 241, 0.48),
@@ -4403,7 +4587,8 @@ function ensureFlowPageStyles() {
       .flow-push-stream-wrap .flow-push-btn::after,
       .fps-flow,
       .fps-flare,
-      .flow-push-chat-chip { animation: none !important; }
+      .flow-push-chat-chip,
+      .flow-card-outline-glow { animation: none !important; }
     }
 
   `;
@@ -4442,6 +4627,43 @@ export function buildFlowCablePath({ startX, startY, endX, endY, vertical = fals
   const c1x = sx + dx * 0.52;
   const c2x = ex - dx * 0.52;
   return `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${c1x.toFixed(1)} ${sy.toFixed(1)}, ${c2x.toFixed(1)} ${ey.toFixed(1)}, ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+}
+
+export function buildNotchedCardOutline({
+  width = 760,
+  height = 480,
+  tabWidth = 260,
+  tabHeight = 24,
+  slopeWidth = 64,
+  topLeftRadius = 22,
+  topRightRadius = 28,
+  bottomRadius = 34
+} = {}) {
+  const w = Math.max(80, Number(width) || 0);
+  const h = Math.max(60, Number(height) || 0);
+  const th = Math.max(8, Number(tabHeight) || 24);
+  const slope = Math.max(16, Math.min(Number(slopeWidth) || 64, w * 0.25));
+  const rTR = Math.max(4, Math.min(Number(topRightRadius) || 28, w * 0.2, h * 0.3));
+  const rB = Math.max(4, Math.min(Number(bottomRadius) || 34, w * 0.25, h * 0.35));
+  const maxTabBody = Math.max(36, w - slope - rTR - 8);
+  const tabBody = Math.max(36, Math.min(Number(tabWidth) || 240, maxTabBody));
+  const rTL = Math.max(4, Math.min(Number(topLeftRadius) || 22, tabBody * 0.45, th * 0.95));
+  const slopeEnd = tabBody + slope;
+  const c1x = tabBody + slope * 0.42;
+  const c2x = tabBody + slope * 0.54;
+  return [
+    `M 0 ${(-th + rTL).toFixed(1)}`,
+    `Q 0 ${(-th).toFixed(1)} ${rTL.toFixed(1)} ${(-th).toFixed(1)}`,
+    `L ${tabBody.toFixed(1)} ${(-th).toFixed(1)}`,
+    `C ${c1x.toFixed(1)} ${(-th).toFixed(1)} ${c2x.toFixed(1)} 0 ${slopeEnd.toFixed(1)} 0`,
+    `L ${(w - rTR).toFixed(1)} 0`,
+    `Q ${w.toFixed(1)} 0 ${w.toFixed(1)} ${rTR.toFixed(1)}`,
+    `L ${w.toFixed(1)} ${(h - rB).toFixed(1)}`,
+    `Q ${w.toFixed(1)} ${h.toFixed(1)} ${(w - rB).toFixed(1)} ${h.toFixed(1)}`,
+    `L ${rB.toFixed(1)} ${h.toFixed(1)}`,
+    `Q 0 ${h.toFixed(1)} 0 ${(h - rB).toFixed(1)}`,
+    `Z`
+  ].join(" ");
 }
 
 export function escapeFlowHtml(str) {
@@ -4668,7 +4890,7 @@ export const devShawnChatRoute = {
               <g id="flow-cable-paths"></g>
             </svg>
             <div class="pg-card flow-ai-card" id="flow-ai-card">
-              <div class="flow-ai-file-tab" aria-hidden="true"><span class="flow-ai-file-tab-body"></span><svg class="flow-ai-file-tab-slope" viewBox="0 0 64 26" preserveAspectRatio="none"><path d="M0 0 C26 0 34 25 64 25 L64 26 L0 26 Z" fill="currentColor"/><path d="M0 0 C26 0 34 25 64 25" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1"/></svg></div>
+              <div class="flow-ai-file-tab" aria-hidden="true"><span class="flow-ai-file-tab-body"></span><span class="flow-ai-file-tab-slope"></span></div>
               <div class="flow-ai-card-content">
                 <div class="flow-chat-tabs" id="flow-chat-tabs" aria-label="Recent chats"></div>
                 <div class="flow-chat-heading">
@@ -6112,12 +6334,94 @@ export const devShawnChatRoute = {
       });
     };
 
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    let outlineCardCounter = 0;
+    const syncNotchedCardOutline = (card) => {
+      if (!card || !card.isConnected) return;
+      const w = card.offsetWidth;
+      const h = card.offsetHeight;
+      if (w <= 0 || h <= 0) return;
+      const tab = card.querySelector(".flow-ai-file-tab");
+      const tabBodyEl = tab?.querySelector(".flow-ai-file-tab-body");
+      const slopeEl = tab?.querySelector(".flow-ai-file-tab-slope");
+      const th = Math.max(10, tab?.offsetHeight || (card.classList.contains("flow-execution-card") ? 16 : 24));
+      const slopeW = Math.max(20, slopeEl?.offsetWidth || (card.classList.contains("flow-execution-card") ? 44 : 64));
+      const tabBodyW = Math.max(40, tabBodyEl?.offsetWidth || ((tab?.offsetWidth || 200) - slopeW));
+      const isCompact = card.classList.contains("flow-execution-card");
+      const isMobile = window.matchMedia("(max-width: 720px)").matches;
+      const d = buildNotchedCardOutline({
+        width: w,
+        height: h,
+        tabWidth: tabBodyW,
+        tabHeight: th,
+        slopeWidth: slopeW,
+        topLeftRadius: isCompact ? (isMobile ? 12 : 14) : (isMobile ? 18 : 22),
+        topRightRadius: isCompact ? (isMobile ? 18 : 20) : (isMobile ? 22 : 28),
+        bottomRadius: isCompact ? (isMobile ? 20 : 22) : (isMobile ? 26 : 34)
+      });
+      let svg = [...card.children].find((el) => el.classList?.contains("flow-card-outline-svg"));
+      if (!svg) {
+        outlineCardCounter += 1;
+        const gradId = `flow-card-beam-${outlineCardCounter}`;
+        svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("class", "flow-card-outline-svg");
+        svg.setAttribute("aria-hidden", "true");
+        const defs = document.createElementNS(SVG_NS, "defs");
+        const grad = document.createElementNS(SVG_NS, "linearGradient");
+        grad.setAttribute("id", gradId);
+        grad.setAttribute("x1", "0%");
+        grad.setAttribute("y1", "0%");
+        grad.setAttribute("x2", "100%");
+        grad.setAttribute("y2", "100%");
+        [
+          ["0%", "#38bdf8", "0.2"],
+          ["28%", "#7dd3fc", "0.95"],
+          ["52%", "#ffffff", "1"],
+          ["76%", "#818cf8", "0.95"],
+          ["100%", "#fc7a00", "0.6"]
+        ].forEach(([offset, color, opacity]) => {
+          const stop = document.createElementNS(SVG_NS, "stop");
+          stop.setAttribute("offset", offset);
+          stop.setAttribute("stop-color", color);
+          stop.setAttribute("stop-opacity", opacity);
+          grad.appendChild(stop);
+        });
+        defs.appendChild(grad);
+        const basePath = document.createElementNS(SVG_NS, "path");
+        basePath.setAttribute("class", "flow-card-outline-base");
+        const glowPath = document.createElementNS(SVG_NS, "path");
+        glowPath.setAttribute("class", "flow-card-outline-glow");
+        glowPath.setAttribute("pathLength", "1000");
+        glowPath.setAttribute("stroke", `url(#${gradId})`);
+        svg.append(defs, basePath, glowPath);
+        card.appendChild(svg);
+      }
+      svg.setAttribute("viewBox", `0 ${-th} ${w} ${h + th}`);
+      const basePath = svg.querySelector(".flow-card-outline-base");
+      const glowPath = svg.querySelector(".flow-card-outline-glow");
+      if (basePath) basePath.setAttribute("d", d);
+      if (glowPath) glowPath.setAttribute("d", d);
+    };
+    let outlineRaf = 0;
+    const scheduleCardOutlineSync = () => {
+      if (outlineRaf) window.cancelAnimationFrame(outlineRaf);
+      outlineRaf = window.requestAnimationFrame(() => {
+        outlineRaf = 0;
+        syncNotchedCardOutline(flowCard);
+        executionMap?.querySelectorAll(".flow-execution-card").forEach((execCard) => syncNotchedCardOutline(execCard));
+      });
+    };
+
     const createExecutionNode = (turnNumber, prompt = "") => {
       if (!executionMap) return { card: flowCard, log };
       const card = document.createElement("article");
       card.className = "flow-execution-card";
       card.dataset.flowTurn = String(turnNumber);
       card.dataset.state = "processing";
+      const fileTab = document.createElement("div");
+      fileTab.className = "flow-ai-file-tab flow-exec-file-tab";
+      fileTab.setAttribute("aria-hidden", "true");
+      fileTab.innerHTML = `<span class="flow-ai-file-tab-body"></span><span class="flow-ai-file-tab-slope"></span>`;
       const head = document.createElement("div");
       head.className = "flow-execution-head";
       const heading = document.createElement("div");
@@ -6136,10 +6440,12 @@ export const devShawnChatRoute = {
       head.append(heading, state);
       const turnLog = document.createElement("div");
       turnLog.className = "flow-execution-log";
-      card.append(head, turnLog);
+      card.append(fileTab, head, turnLog);
       executionMap.appendChild(card);
+      cableObserver?.observe?.(card);
       activeExecutionCard = card;
       activeExecutionLog = turnLog;
+      scheduleCardOutlineSync();
       scheduleCableSync();
       return { card, log: turnLog };
     };
@@ -6194,7 +6500,6 @@ export const devShawnChatRoute = {
       persistChatState();
       renderHistorySurfaces();
     };
-    const SVG_NS = "http://www.w3.org/2000/svg";
     let cableRaf = 0;
     const syncCableGeometry = () => {
       if (!cableSvg || !cablePaths || !flowCard || !linkedList) return;
@@ -7634,6 +7939,7 @@ export const devShawnChatRoute = {
       syncKeyboardDock();
       scheduleCableSync();
       scheduleResearchCableSync();
+      scheduleCardOutlineSync();
     };
     const onViewportChange = () => window.requestAnimationFrame(syncKeyboardDock);
     const onInputFocus = () => window.requestAnimationFrame(syncKeyboardDock);
@@ -7650,8 +7956,13 @@ export const devShawnChatRoute = {
     window.addEventListener("sp:profile-changed", updateContext);
     let cableObserver = null;
     if (typeof ResizeObserver === "function") {
-      cableObserver = new ResizeObserver(() => { scheduleCableSync(); scheduleResearchCableSync(); });
-      [flowLayout, linkedList, flowCard, cableSvg, researchCable, researchViewport].forEach((el) => { if (el) cableObserver.observe(el); });
+      cableObserver = new ResizeObserver(() => {
+        scheduleCableSync();
+        scheduleResearchCableSync();
+        scheduleCardOutlineSync();
+      });
+      [flowLayout, linkedList, flowCard, cableSvg, researchCable, researchViewport, ...(executionMap ? executionMap.querySelectorAll(".flow-execution-card") : [])]
+        .forEach((el) => { if (el) cableObserver.observe(el); });
     }
     page._spLifecycle = {
       flush: () => {},
@@ -7660,6 +7971,7 @@ export const devShawnChatRoute = {
         flowMountDestroyed = true;
         if (cableRaf) window.cancelAnimationFrame(cableRaf);
         if (researchCableRaf) window.cancelAnimationFrame(researchCableRaf);
+        if (outlineRaf) window.cancelAnimationFrame(outlineRaf);
         cableObserver?.disconnect();
         window.removeEventListener("resize", onResize);
         window.visualViewport?.removeEventListener("resize", onViewportChange);
@@ -7673,6 +7985,7 @@ export const devShawnChatRoute = {
       }
     };
     renderConversation();
+    scheduleCardOutlineSync();
     void hydrateResearchArchives();
     updateContext();
   }

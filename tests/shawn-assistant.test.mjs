@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFlowCablePath, buildLocalMemberFlowReply, buildShawnDecision, devShawnChatRoute, resolveAssistantDisplayName, shouldUseFlowAppContext, shouldUseFlowResearch } from "../js/shawn-assistant.js";
+import { buildFlowCablePath, buildLocalMemberFlowReply, buildNotchedCardOutline, buildShawnDecision, devShawnChatRoute, resolveAssistantDisplayName, shouldUseFlowAppContext, shouldUseFlowResearch } from "../js/shawn-assistant.js";
 import { isMemberProfile } from "../js/store.js";
 
 const tools = [
@@ -130,4 +130,14 @@ test("Flow app context is attached for explicit app commands and kept off for un
   assert.equal(shouldUseFlowAppContext("create a new project for this track"), true);
   assert.equal(shouldUseFlowAppContext("where are my attached chats"), true);
   assert.equal(shouldUseFlowAppContext("explain how photosynthesis works"), false);
+});
+
+test("buildNotchedCardOutline traces a closed perimeter path including the top-left folder tab", () => {
+  const mainOutline = buildNotchedCardOutline({ width: 760, height: 480, tabWidth: 260, tabHeight: 24, slopeWidth: 64 });
+  assert.match(mainOutline, /^M 0 -2\.0 Q 0 -24\.0/);
+  assert.match(mainOutline, /C .* 0 324\.0 0/);
+  assert.match(mainOutline, /Z$/);
+  const compactOutline = buildNotchedCardOutline({ width: 620, height: 220, tabWidth: 180, tabHeight: 16, slopeWidth: 44, topLeftRadius: 14, topRightRadius: 20, bottomRadius: 22 });
+  assert.match(compactOutline, /^M 0 -2\.0 Q 0 -16\.0/);
+  assert.match(compactOutline, /Z$/);
 });
