@@ -4898,3 +4898,13 @@ html.hmpg-dark-mode .exp-orbs-btn-learn:hover,
   }
   .pg-profile-settings-head h2 { font-size: 20px; }
 }
+
+/* The profile identity card stays still; only the right utility column scrolls. */
+@media screen and (min-width: 960px) {
+  .pg-profile {
+    overflow: hidden !important;
+  }
+  .pg-profile-side {
+    overflow-y: auto;
+  }
+}
