@@ -1,4 +1,5 @@
 import { addFilesToProject, getProjectFileRecord } from "../../store.js";
+import { createWorkspaceFullscreen } from "../core/workspace-fullscreen.js";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
 const esc = (value = "") => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -67,6 +68,10 @@ export function mountCreativeSuite(host, options = {}) {
     ".cs-editor.is-fullscreen{position:fixed!important;inset:0!important;z-index:100000!important;width:100vw!important;height:100dvh!important;max-height:none!important;min-height:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;grid-template-columns:56px minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr);background:#0c1018}",
     ".cs-editor.is-fullscreen .cs-main{min-height:0;height:100dvh;grid-column:2;grid-row:1;grid-template-rows:58px minmax(0,1fr) 30px}.cs-editor.is-fullscreen .cs-toolbar{grid-column:1;grid-row:1}.cs-editor.is-fullscreen .cs-inspector{grid-column:3;grid-row:1;max-height:100dvh}.cs-editor.is-fullscreen .cs-stage{padding:20px}.cs-editor.is-fullscreen .cs-canvas-host{max-width:100%;max-height:100%}",
     "@media(max-width:780px){.cs-editor.is-fullscreen{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 62px minmax(190px,30dvh)}.cs-editor.is-fullscreen .cs-main{grid-column:1;grid-row:1;height:auto;grid-template-rows:auto minmax(0,1fr) 26px}.cs-editor.is-fullscreen .cs-toolbar{grid-column:1;grid-row:2;flex-direction:row;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;border-top:1px solid var(--cs-line);border-right:0}.cs-editor.is-fullscreen .cs-inspector{grid-column:1;grid-row:3;max-height:30dvh;border-left:0;border-top:1px solid var(--cs-line)}.cs-editor.is-fullscreen .cs-stage{padding:8px}}",
+    ".cs-main{grid-template-rows:auto minmax(0,1fr) 28px!important;min-height:0}.cs-main .cs-topbar{min-height:58px;height:auto;align-items:center;flex-wrap:wrap;padding:8px 12px}.cs-main .cs-top-actions{flex:1 1 100%;width:100%;min-width:0;max-width:none;justify-content:flex-start;flex-wrap:wrap;overflow:visible}.cs-main .cs-top-actions .cs-long{display:inline-flex}",
+    ".cs-editor.is-fullscreen{grid-template-columns:64px minmax(0,1fr) minmax(320px,360px);grid-template-rows:minmax(0,1fr);background:#0a0e16}.cs-editor.is-fullscreen .cs-main{grid-template-rows:auto minmax(0,1fr) 30px!important;min-height:0}.cs-editor.is-fullscreen .cs-main .cs-topbar{min-height:68px;padding:8px 16px;gap:9px}.cs-editor.is-fullscreen .cs-main .cs-top-actions{flex:1 1 100%;width:100%;max-width:none;justify-content:flex-start;flex-wrap:wrap;overflow:visible}.cs-editor.is-fullscreen .cs-main .cs-top-actions .cs-long{display:inline-flex}.cs-editor.is-fullscreen .cs-stage{padding:clamp(18px,2vw,36px)}.cs-editor.is-fullscreen .cs-inspector{padding:16px;gap:16px}.cs-editor:fullscreen{width:100vw;height:100dvh}",
+    "@media(max-width:1080px){.cs-main .cs-topbar{align-items:flex-start}.cs-main .cs-top-actions{flex-wrap:wrap;justify-content:flex-start}.cs-editor.is-fullscreen{grid-template-columns:52px minmax(0,1fr) 290px}}",
+    "@media(max-width:780px){.cs-main .cs-topbar{padding:7px 8px;align-items:flex-start}.cs-main .cs-top-actions{flex:1 1 100%;width:100%;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-width:100%;justify-content:flex-start;scrollbar-width:thin}.cs-main .cs-top-actions .cs-long{display:inline-flex}.cs-editor.is-fullscreen{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 62px minmax(210px,34dvh);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}.cs-editor.is-fullscreen .cs-main{grid-column:1;grid-row:1;height:auto;grid-template-rows:auto minmax(0,1fr) 26px!important}.cs-editor.is-fullscreen .cs-main .cs-topbar{min-height:0;padding:7px 8px}.cs-editor.is-fullscreen .cs-main .cs-top-actions{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:3px}.cs-editor.is-fullscreen .cs-toolbar{grid-column:1;grid-row:2}.cs-editor.is-fullscreen .cs-inspector{grid-column:1;grid-row:3;max-height:34dvh;overflow:auto}.cs-editor.is-fullscreen .cs-stage{padding:8px}}",
     "@media(prefers-reduced-motion:reduce){.cs-tool,.cs-action,.cs-progress span{transition:none}}"
   ].join("");
 
@@ -194,7 +199,8 @@ export function mountCreativeSuite(host, options = {}) {
 
   host.prepend(style);
 
-  const q = (selector) => host.querySelector(selector);
+  const editorRoot = host.querySelector(".cs-editor");
+  const q = (selector) => editorRoot.querySelector(selector);
   displayCanvas = q("[data-cs-view]");
   overlayCanvas = q("[data-cs-overlay]");
   const emptyEl = q("[data-cs-empty]");
@@ -202,9 +208,35 @@ export function mountCreativeSuite(host, options = {}) {
   const statusEl = q("[data-cs-status]");
   const fileInput = q("[data-cs-file]");
   const aiNote = q("[data-cs-ai-note]");
-  const editorRoot = q(".cs-editor");
   const aiProgress = q("[data-cs-ai-progress]");
   const aiProgressBar = aiProgress.querySelector("span");
+  const resourceStateKey = "sp-flow-creative-ai-resources-v1";
+  const resourceIds = ["modnet", "selection", "cutout", "lama"];
+  const readyResources = new Set();
+  try {
+    const savedResources = JSON.parse(localStorage.getItem(resourceStateKey) || "[]");
+    if (Array.isArray(savedResources)) savedResources.forEach((id) => { if (resourceIds.includes(id)) readyResources.add(id); });
+  } catch {}
+  const refreshResourceDownloads = () => {
+    resourceIds.forEach((id) => {
+      const button = q(`[data-cs-download-${id}]`);
+      if (button) button.hidden = readyResources.has(id);
+    });
+    const remaining = resourceIds.filter((id) => !readyResources.has(id)).length;
+    const resourceStatus = q("[data-cs-resource-status]");
+    if (resourceStatus) {
+      resourceStatus.textContent = remaining
+        ? `${resourceIds.length - remaining} of ${resourceIds.length} optional AI resources downloaded · remaining downloads are optional. Models and runtime files are cached by this browser; your photos stay on this device.`
+        : "All optional AI resources have been downloaded in this browser. Their download buttons are hidden; your photos stay on this device.";
+    }
+  };
+  const markResourceReady = (id) => {
+    if (!resourceIds.includes(id)) return;
+    readyResources.add(id);
+    try { localStorage.setItem(resourceStateKey, JSON.stringify([...readyResources])); } catch {}
+    refreshResourceDownloads();
+  };
+  refreshResourceDownloads();
   const maskContext = maskCanvas.getContext("2d", { willReadFrequently: true });
   const baseContext = baseCanvas.getContext("2d", { willReadFrequently: true });
   const overlayContext = overlayCanvas.getContext("2d");
@@ -1485,13 +1517,16 @@ export function mountCreativeSuite(host, options = {}) {
     const active = editorRoot.classList.contains("is-fullscreen");
     button.innerHTML = active ? '<i class="fa-solid fa-compress"></i>' : '<i class="fa-solid fa-expand"></i>';
     button.title = active ? "Exit full screen" : "Enter full screen";
+    button.setAttribute("aria-label", active ? "Exit full screen" : "Enter full screen");
     button.setAttribute("aria-pressed", active ? "true" : "false");
   };
-  q("[data-cs-fullscreen]").addEventListener("click", () => {
-    editorRoot.classList.toggle("is-fullscreen");
-    syncFullscreenControl();
-    requestAnimationFrame(() => fitCanvas());
+  const fullscreenController = createWorkspaceFullscreen(editorRoot, {
+    onChange: () => {
+      syncFullscreenControl();
+      requestAnimationFrame(() => fitCanvas());
+    },
   });
+  q("[data-cs-fullscreen]").addEventListener("click", () => fullscreenController.toggle());
   const updateExportControls = () => {
     const format = q("[data-cs-format]").value;
     const quality = q("[data-cs-quality]");
@@ -1540,6 +1575,7 @@ export function mountCreativeSuite(host, options = {}) {
     try {
       status.textContent = "Downloading MODNet portrait model and processor files…";
       await loadBackgroundModel();
+      markResourceReady("modnet");
       status.textContent = "MODNet portrait fallback is ready and cached in this browser.";
       onToast("Portrait background-removal model is ready.");
     } catch (error) {
@@ -1552,6 +1588,7 @@ export function mountCreativeSuite(host, options = {}) {
     try {
       status.textContent = "Downloading LaMa AI-fill model (~37 MB) and ONNX Runtime…";
       const ready = await preloadLamaModel();
+      markResourceReady("lama");
       status.textContent = "LaMa AI Fill is ready · " + (ready.provider || "local runtime") + " · cached by this browser.";
       onToast("LaMa AI Fill is ready.");
     } catch (error) {
@@ -1562,6 +1599,7 @@ export function mountCreativeSuite(host, options = {}) {
   q("[data-cs-download-selection]").addEventListener("click", async () => {
     try {
       await loadSmartSelectionModel();
+      markResourceReady("selection");
       if (maskHasPixels()) await detectSmartObjects();
       else onToast("Smart object selection is ready. Paint or select an image area to detect objects.");
     } catch (error) {
@@ -1571,6 +1609,7 @@ export function mountCreativeSuite(host, options = {}) {
   q("[data-cs-download-cutout]").addEventListener("click", async () => {
     try {
       await loadHighQualityCutoutModel();
+      markResourceReady("cutout");
       onToast("HD background cutout model is ready. Use Remove background · Auto.");
     } catch (error) {
       onToast(error?.message || "HD cutout model could not be downloaded.", "error");
@@ -1823,9 +1862,7 @@ export function mountCreativeSuite(host, options = {}) {
   const onKeyDown = (event) => {
     if (!host.isConnected || destroyed) return;
     if (event.key === "Escape" && editorRoot.classList.contains("is-fullscreen")) {
-      editorRoot.classList.remove("is-fullscreen");
-      syncFullscreenControl();
-      requestAnimationFrame(() => fitCanvas());
+      fullscreenController.exit();
       return;
     }
     const target = event.target;
@@ -1856,6 +1893,7 @@ export function mountCreativeSuite(host, options = {}) {
     flush: async () => persistLightState(),
     destroy() {
       destroyed = true;
+      fullscreenController.destroy();
       editorRoot.classList.remove("is-fullscreen");
       window.removeEventListener("keydown", onKeyDown);
       if (worker) worker.terminate();
