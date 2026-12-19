@@ -1557,38 +1557,172 @@ export function mountCreativeSuite(host, options = {}) {
     }
   }
 
+
+  function fitCropRect(ratio, region = null) {
+    const area = region || { x: 0, y: 0, width: imageWidth, height: imageHeight };
+    if (!ratio || !imageWidth || !imageHeight) return { ...area };
+    let width = Math.max(1, area.width);
+    let height = Math.max(1, area.height);
+    if (width / height > ratio) width = height * ratio;
+    else height = width / ratio;
+    return {
+      x: area.x + (area.width - width) / 2,
+      y: area.y + (area.height - height) / 2,
+      width,
+      height,
+    };
+  }
+
+  function updateCropSummary() {
+    if (!selection) {
+      q("[data-cs-crop-summary]").textContent = cropPresetName + " · draw a frame on the image";
+      return;
+    }
+    const width = Math.round(selection.width), height = Math.round(selection.height);
+    const ratioText = cropRatio ? " · " + cropRatio.toFixed(3) + ":1" : " · custom";
+    q("[data-cs-crop-summary]").textContent = cropPresetName + ratioText + " · " + width + " × " + height + " px";
+  }
+
+  function applyCropPreset(ratioText, label) {
+    cropMode = true;
+    cropRatio = ratioText ? (() => {
+      const [width, height] = ratioText.split(":").map(Number);
+      return width > 0 && height > 0 ? width / height : null;
+    })() : null;
+    cropPresetName = label || "Custom";
+    if (cropRatio) {
+      const region = selection && selection.width > 1 && selection.height > 1
+        ? { x: selection.x, y: selection.y, width: selection.width, height: selection.height }
+        : null;
+      selection = fitCropRect(cropRatio, region);
+      q("[data-cs-crop-help]").textContent = "The frame is fitted to the image. Drag on the image to resize; the ratio stays locked.";
+    } else {
+      selection = null;
+      q("[data-cs-crop-help]").textContent = "Custom crop: drag across the image to draw any width and height. Grid guides help align the frame.";
+    }
+    q("[data-cs-crop-popover]").querySelectorAll("[data-cs-crop-ratio], [data-cs-crop-custom]").forEach((button) => {
+      button.classList.toggle("is-active", ratioText ? button.dataset.csCropRatio === ratioText : button.hasAttribute("data-cs-crop-custom"));
+    });
+    setTool("crop");
+    q("[data-cs-crop-popover]").classList.remove("hidden");
+    updateCropSummary();
+    render();
+  }
+
+  function openCropTool() {
+    if (!imageWidth) return onToast("Open an image before cropping.", "error");
+    cropMode = true;
+    q("[data-cs-selection-popover]").classList.add("hidden");
+    q("[data-cs-crop-popover]").classList.remove("hidden");
+    applyCropPreset("16:9", "YouTube video");
+    setStatus("Crop mode · choose a framing preset or select Custom and draw directly on the image.");
+  }
+
+  function rectFromCropDrag(startPoint, endPoint) {
+    const dx = endPoint.x - startPoint.x;
+    const dy = endPoint.y - startPoint.y;
+    const directionX = dx < 0 ? -1 : 1;
+    const directionY = dy < 0 ? -1 : 1;
+    const availableWidth = directionX > 0 ? imageWidth - startPoint.x : startPoint.x;
+    const availableHeight = directionY > 0 ? imageHeight - startPoint.y : startPoint.y;
+    let width = Math.abs(dx);
+    let height = Math.abs(dy);
+    if (cropRatio) {
+      if (!width && !height) return { x: startPoint.x, y: startPoint.y, width: 0, height: 0 };
+      if (!height || width / Math.max(1, height) > cropRatio) height = width / cropRatio;
+      else width = height * cropRatio;
+      const scale = Math.min(1, availableWidth / Math.max(1, width), availableHeight / Math.max(1, height));
+      width *= scale;
+      height *= scale;
+    }
+    return {
+      x: directionX > 0 ? startPoint.x : startPoint.x - width,
+      y: directionY > 0 ? startPoint.y : startPoint.y - height,
+      width: Math.max(0, width),
+      height: Math.max(0, height),
+    };
+  }
+
   function cropToSelection() {
     if (!selection || !imageWidth) {
-      onToast("Select a crop area first.", "error");
+      onToast("Draw or choose a crop frame first.", "error");
       return;
     }
     const x = clamp(Math.round(selection.x), 0, imageWidth - 1);
     const y = clamp(Math.round(selection.y), 0, imageHeight - 1);
     const width = clamp(Math.round(selection.width), 1, imageWidth - x);
     const height = clamp(Math.round(selection.height), 1, imageHeight - y);
-    if (width < 2 || height < 2) return;
+    if (width < 2 || height < 2) {
+      onToast("The crop frame is too small. Draw a larger area.", "error");
+      return;
+    }
+
     pushHistory();
     const image = baseContext.getImageData(x, y, width, height);
     baseCanvas.width = width; baseCanvas.height = height;
     baseCanvas.getContext("2d", { willReadFrequently: true }).putImageData(image, 0, 0);
     imageWidth = width; imageHeight = height;
-    maskCanvas.width = width; maskCanvas.height = height;
-    displayCanvas.width = width; displayCanvas.height = height;
-    overlayCanvas.width = width; overlayCanvas.height = height;
-    textLayers = textLayers.filter((layer) => layer.bounds.x >= x && layer.bounds.y >= y).map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds, { x: layer.bounds.x - x, y: layer.bounds.y - y }) }));
+    [maskCanvas, displayCanvas, overlayCanvas, maskTintCanvas].forEach((canvas) => {
+      canvas.width = width; canvas.height = height;
+    });
+    maskContext.clearRect(0, 0, width, height);
+
+    textLayers = textLayers
+      .filter((layer) => {
+        const b = layer.bounds;
+        return b.x < x + width && b.y < y + height && b.x + b.width > x && b.y + b.height > y;
+      })
+      .map((layer) => Object.assign({}, layer, {
+        bounds: Object.assign({}, layer.bounds, { x: layer.bounds.x - x, y: layer.bounds.y - y }),
+      }));
+    stickerLayers = stickerLayers
+      .filter((layer) => layer.x < x + width && layer.y < y + height && layer.x + layer.width > x && layer.y + layer.height > y)
+      .map((layer) => Object.assign({}, layer, { x: layer.x - x, y: layer.y - y }));
+
     selection = null;
+    cropMode = false;
+    q("[data-cs-crop-popover]").classList.add("hidden");
+    q("[data-cs-selection-popover]").classList.add("hidden");
+    clearElementSelection();
+    setTool("move");
     render();
     fitCanvas();
-    setStatus("Image cropped to selected area.");
+    setStatus("Crop applied · " + width + " × " + height + " px. Undo is available.");
+  }
+
+  function cancelCrop() {
+    cropMode = false;
+    selection = null;
+    q("[data-cs-crop-popover]").classList.add("hidden");
+    q("[data-cs-crop]").classList.remove("is-active");
+    setTool("move");
+    render();
+    setStatus("Crop cancelled. Your original image is unchanged.");
   }
 
   function setTool(tool) {
+    if (tool !== "crop" && cropMode) {
+      cropMode = false;
+      q("[data-cs-crop-popover]").classList.add("hidden");
+      q("[data-cs-crop]").classList.remove("is-active");
+    }
     activeTool = tool;
     host.querySelectorAll("[data-cs-tool]").forEach((button) => button.classList.toggle("is-active", button.dataset.csTool === tool));
+    q("[data-cs-crop]").classList.toggle("is-active", tool === "crop");
     canvasHost.className = "cs-canvas-host is-" + tool;
     q("[data-cs-mode]").textContent = tool.toUpperCase();
     if (tool === "text") q("[data-cs-text-panel]").classList.remove("hidden");
-    setStatus(tool === "brush" ? "Paint over an object to create a mask." : tool === "color" ? "Paint local colour corrections. Adjust blend mode, opacity and softness in the inspector." : tool === "lasso" ? "Trace around a subject to create a freehand selection." : tool === "rect" || tool === "text" ? "Drag to select an area on the image." : "Ready.");
+    setStatus(tool === "brush" || tool === "erase"
+      ? "Paint or erase a mask. Choose a pen style, size and opacity in Drawing & masking."
+      : tool === "color"
+        ? "Paint local colour corrections. Adjust blend mode, opacity and softness in the inspector."
+        : tool === "lasso"
+          ? "Trace around a subject to create a freehand selection."
+          : tool === "crop"
+            ? "Crop mode · draw or resize the frame on the image."
+            : tool === "rect" || tool === "text"
+              ? "Drag to select an area on the image."
+              : "Select an object with the arrow cursor. Hover for the grab hand, then drag to move.");
   }
 
   function hideInlineTextEditor() {
