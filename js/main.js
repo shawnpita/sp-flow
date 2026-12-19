@@ -143,6 +143,8 @@ window.addEventListener("sp:profile-changed", () => {
 window.addEventListener("sp:projects-changed", scheduleWorkspaceCloudSync);
 window.addEventListener("sp:pouches-changed", scheduleWorkspaceCloudSync);
 window.addEventListener("sp:saved-changed", scheduleWorkspaceCloudSync);
+window.addEventListener("sp:workspace-session-changed", scheduleWorkspaceCloudSync);
+window.addEventListener("sp:active-project-changed", scheduleWorkspaceCloudSync);
 
 let workspaceSyncTimer = 0;
 function scheduleWorkspaceCloudSync() {
