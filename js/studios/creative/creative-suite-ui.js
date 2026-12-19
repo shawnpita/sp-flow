@@ -559,7 +559,7 @@ export function mountCreativeSuite(host, options = {}) {
   function applyGradePreset(id) {
     const preset = FILM_GRADE_PRESETS.find((item) => item.id === id);
     if (!preset) return;
-    currentAdjustments = Object.assign({}, preset.adjustments);
+    currentAdjustments = Object.assign({brightness:100,contrast:100,saturation:100,warmth:0,hue:0,temperature:0,tint:0,pivot:43.5,midDetail:0}, preset.adjustments || {});
     Object.keys(primaryGrade).forEach((key) => Object.assign(primaryGrade[key], preset.wheels[key] || { x: 0, y: 0, master: 0 }));
     host.querySelectorAll("[data-cs-adjust]").forEach((input) => {
       input.value = String(currentAdjustments[input.dataset.csAdjust]);
@@ -750,7 +750,7 @@ export function mountCreativeSuite(host, options = {}) {
       overlayContext.restore();
     }
     if (gradeRenderer) {
-      const ok = gradeRenderer.render(displayCanvas, primaryGrade);
+      const ok = gradeRenderer.render(displayCanvas, primaryGrade, currentAdjustments);
       gradeCanvas.classList.toggle("hidden", !ok);
     } else {
       const context = gradeCanvas.getContext("2d");
@@ -1485,7 +1485,7 @@ export function mountCreativeSuite(host, options = {}) {
 
   function updateAdjustmentValue(key) {
     const val = Number(currentAdjustments[key]) || 0;
-    const suffix = key === "brightness" || key === "contrast" || key === "saturation" ? "%" : key === "hue" ? "°" : "";
+    const suffix = ["brightness","contrast","saturation"].includes(key) ? "%" : ["hue","temperature","tint"].includes(key) ? "°" : "";
     const target = q('[data-cs-value="' + key + '"]');
     if (target) target.textContent = String(val) + suffix;
   }
