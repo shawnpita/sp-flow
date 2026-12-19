@@ -2,10 +2,11 @@
 // Continue/First-Project CTA, Omni-Search, & Profile Avatar Sync.
 import { defaultData, normalizeAppData, toolMatchesCategory, getToolsForInterest, interestMatchesQuery, renderFontAwesomeIconHTML, resolveAsset, DEFAULT_FALLBACK_IMAGE } from "./data.js";
 import { db, loadData, readCache, session, signIn, onAuthStateChange } from "./db.js";
-import { getProfile, updateProfile, normalizeUsername, getProjects, getLastProject, getUserProjectFiles, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount } from "./store.js";
+import { getProfile, updateProfile, normalizeUsername, getProjects, getLastProject, getUserProjectFiles, isAdminProfile, setAdminLocal, setSupabaseAdminActive, formatRelativeTime, isItemSaved, toggleSavedItem, getSavedTotalCount, hydrateWorkspaceStateFromCloud, syncWorkspaceStateToCloud } from "./store.js";
 import { esc, renderToolCardHTML, showToast } from "./pages.js";
 import { initShawnAssistant } from "./shawn-assistant.js";
 import { normalizeThemePreference, resolveThemeIsDark } from "./theme.js";
+import { normalizeTreeLinks, filterTreeLinks } from "./tree-link-data.js";
 
 const cachedAppData = readCache();
 let appData = cachedAppData || normalizeAppData(defaultData);
@@ -71,6 +72,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       setSupabaseAdminActive(false);
       return;
     }
+    try {
+      const cloudState = await hydrateWorkspaceStateFromCloud();
+      if (!cloudState.hydrated) await syncWorkspaceStateToCloud();
+    } catch (cloudError) {
+      console.warn("[SP-Flow] Account workspace sync is temporarily unavailable:", cloudError?.message || cloudError);
+    }
+
     const userMeta = activeSession?.user?.user_metadata || {};
     const current = getProfile();
     const profilePatch = {};
@@ -129,7 +137,26 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 window.addEventListener("sp:data-changed", (e) => applyAppData(e.detail || readCache() || defaultData));
 window.addEventListener("sp:projects-changed", () => renderProjectCtaSection());
-window.addEventListener("sp:profile-changed", () => syncProfileEverywhere());
+window.addEventListener("sp:profile-changed", () => {
+  syncProfileEverywhere();
+  scheduleWorkspaceCloudSync();
+});
+window.addEventListener("sp:projects-changed", scheduleWorkspaceCloudSync);
+window.addEventListener("sp:pouches-changed", scheduleWorkspaceCloudSync);
+window.addEventListener("sp:saved-changed", scheduleWorkspaceCloudSync);
+window.addEventListener("sp:workspace-session-changed", scheduleWorkspaceCloudSync);
+window.addEventListener("sp:active-project-changed", scheduleWorkspaceCloudSync);
+window.addEventListener("sp:flow-chat-changed", scheduleWorkspaceCloudSync);
+
+let workspaceSyncTimer = 0;
+function scheduleWorkspaceCloudSync() {
+  window.clearTimeout(workspaceSyncTimer);
+  workspaceSyncTimer = window.setTimeout(() => {
+    syncWorkspaceStateToCloud().catch((error) => {
+      console.warn("[SP-Flow] Workspace cloud sync failed:", error?.message || error);
+    });
+  }, 900);
+}
 
 function applyAppData(data) {
   appData = normalizeAppData(data || readCache() || defaultData);
@@ -600,6 +627,7 @@ function setupOmniSearch() {
     interests.forEach((item) => getToolsForInterest(item, appData.tools).forEach((t) => { if (!toolMap.has(t.id)) toolMap.set(t.id, t); }));
     const tools = Array.from(toolMap.values());
     const cats = appData.categories.filter((c) => c.label.toLowerCase().includes(q) || (c.code || "").toLowerCase().includes(q) || (c.aliases || []).some((a) => a.toLowerCase().includes(q)));
+    const treeLinks = filterTreeLinks(normalizeTreeLinks(appData.treeLinks || []), { query: q }).slice(0, 5);
     const projs = [];
     getProjects().forEach((p) => {
       const userFiles = getUserProjectFiles(p.files);
@@ -612,6 +640,7 @@ function setupOmniSearch() {
     if (tools.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Tools</div>${tools.slice(0, 6).map((t) => `<button type="button" class="hmpg-sr-item" data-sr="tool::${esc(t.id)}"><img src="${esc(t.src)}" alt="" onerror="this.style.display='none'" loading="lazy" decoding="async" /><span class="hmpg-sr-main"><b>${esc(t.name)}</b><small>${esc((t.categories || []).join(" • "))}</small></span><span class="hmpg-sr-tag">Launch</span></button>`).join("")}</div>`);
     if (projs.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Projects &amp; Files</div>${projs.slice(0, 5).map(({ p, files, count }) => `<button type="button" class="hmpg-sr-item" data-sr="project::${esc(p.id)}"><span class="hmpg-sr-ico"><i class="fa-solid fa-folder-open"></i></span><span class="hmpg-sr-main"><b>${esc(p.name)}</b><small>${esc(files.length ? `File: ${files.map((f) => f.name).slice(0, 2).join(", ")}` : `${count} file(s)`)}</small></span><span class="hmpg-sr-tag">Room</span></button>`).join("")}</div>`);
     if (cats.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Categories</div>${cats.slice(0, 4).map((c) => `<button type="button" class="hmpg-sr-item" data-sr="cat::${esc(c.id)}"><img src="${esc(c.src)}" alt="" class="is-round" onerror="this.style.display='none'" loading="lazy" decoding="async" /><span class="hmpg-sr-main"><b>${esc(c.label)}</b><small>Filter tools (${esc(c.code)})</small></span><span class="hmpg-sr-tag">Filter</span></button>`).join("")}</div>`);
+    if (treeLinks.length) parts.push(`<div class="hmpg-sr-group"><div class="hmpg-sr-label">Tree Link Resources</div>${treeLinks.map((link) => `<button type="button" class="hmpg-sr-item" data-sr="tree::${esc(link.id)}"><span class="hmpg-sr-ico"><i class="${esc(link.icon)}"></i></span><span class="hmpg-sr-main"><b>${esc(link.title)}</b><small>${esc(link.categoryLabel)} · ${esc(link.subcategory)} · ${esc(link.domain)}</small></span><span class="hmpg-sr-tag">Open</span></button>`).join("")}</div>`);
     panel.innerHTML = parts.length ? parts.join("") : `<div class="hmpg-sr-empty"><i class="fa-solid fa-magnifying-glass"></i> No matches for “${esc(raw)}”</div>`;
     panel.classList.add("is-open"); activeIdx = -1;
     panel.querySelectorAll("[data-sr]").forEach((btn) => btn.addEventListener("click", () => {
@@ -621,6 +650,10 @@ function setupOmniSearch() {
         window.spRouter?.navigate("tool", { id }, { triggerEl: btn });
       }
       else if (type === "project") window.spRouter?.navigate("room/workspace", { project: id }, { triggerEl: btn });
+      else if (type === "tree") {
+        const item = normalizeTreeLinks(appData.treeLinks || []).find((entry) => entry.id === id);
+        if (item) window.spRouter?.navigate("dev/tree-link", { q: item.title, link: item.id }, { triggerEl: btn });
+      }
       else { if (window.spRouter?.getRoute?.()?.name !== "home") window.spRouter?.navigate("home"); activeCategoryId = id; loadCategories(appData.categories); loadToolsDeck(appData.tools); setTimeout(() => document.getElementById("tools-section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }
     }));
   };

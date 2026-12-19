@@ -185,10 +185,27 @@ async function history() {
   const rows = await rest("sp_notifications", "GET", {
     select: "id,title,body,kind,url,audience,targeted_count,delivered_count,failed_count,status,created_at,sent_at",
     status: "in.(sent,partial)",
-    order: "sent_at.desc",
-    limit: "40",
+    order: "sent_at.desc,id.desc",
+    limit: "1000",
   });
   return json({ ok: true, notifications: Array.isArray(rows) ? rows : [] });
+}
+
+async function deleteNotification(request: Request, body: Record<string, unknown>) {
+  const auth = await requireAdmin(request);
+  if (auth.response) return auth.response;
+  const id = String(body.id || "").trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    return json({ ok: false, error: "A valid notification ID is required." }, 400);
+  }
+  const deleted = await rest("sp_notifications", "DELETE", {
+    id: "eq." + id,
+    status: "in.(sent,partial,failed)",
+  }, undefined, "return=representation");
+  if (!Array.isArray(deleted) || deleted.length === 0) {
+    return json({ ok: false, error: "The notification was not found or is still being sent." }, 404);
+  }
+  return json({ ok: true, deleted: true, id });
 }
 
 async function broadcast(request: Request, body: Record<string, unknown>) {
@@ -205,12 +222,21 @@ async function broadcast(request: Request, body: Record<string, unknown>) {
   if (!KINDS.has(kind)) return json({ ok: false, error: "Choose a valid notification type." }, 400);
   if (!["all", "interested"].includes(audience)) return json({ ok: false, error: "Choose a valid recipient group." }, 400);
 
-  const rows = await rest("sp_push_subscriptions", "GET", {
-    select: "id,subscription,categories",
-    order: "created_at.asc",
-    limit: "1000",
-  });
-  const subscriptions = Array.isArray(rows) ? rows : [];
+  // Read every opted-in device in bounded pages; PostgREST commonly caps one
+  // response at 1,000 rows even when the underlying project has more subscribers.
+  const subscriptions: Record<string, unknown>[] = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await rest("sp_push_subscriptions", "GET", {
+      select: "id,subscription,categories",
+      order: "created_at.asc,id.asc",
+      limit: String(pageSize),
+      offset: String(offset),
+    });
+    const rows = Array.isArray(page) ? page as Record<string, unknown>[] : [];
+    subscriptions.push(...rows);
+    if (rows.length < pageSize) break;
+  }
   const recipients = subscriptions.filter((row) =>
     audience === "all" || (Array.isArray(row.categories) && row.categories.includes(kind))
   );
@@ -334,6 +360,7 @@ Deno.serve(async (request: Request) => {
     else if (action === "unsubscribe") response = await unsubscribe(body);
     else if (action === "history") response = await history();
     else if (action === "broadcast") response = await broadcast(request, body);
+    else if (action === "delete") response = await deleteNotification(request, body);
     else response = json({ ok: false, error: "Unknown push service action." }, 400);
   } catch (error) {
     response = json({ ok: false, error: message(error) }, 500);

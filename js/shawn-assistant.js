@@ -1087,30 +1087,38 @@ function injectShawnStyles() {
     }
     .shawn-msg {
       display: flex;
-      max-width: 86%;
+      max-width: 90%;
+      min-width: 0;
     }
     .shawn-msg.assistant { align-self: flex-start; }
     .shawn-msg.user { align-self: flex-end; }
     .shawn-msg-text {
-      padding: 12px 14px;
-      border-radius: 18px;
+      min-width: 0;
+      padding: 13px 15px;
+      border: 1px solid var(--glass-border, rgba(148,163,184,.22));
+      border-radius: 17px;
+      background: color-mix(in srgb, var(--glass-surface, rgba(255,255,255,.9)) 90%, transparent);
+      box-shadow: 0 6px 18px rgba(15,23,42,.035);
       font-size: 13.5px;
-      line-height: 1.45;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
     }
     .shawn-msg.assistant .shawn-msg-text {
-      background: rgba(148,163,184,0.14);
       color: var(--ink-primary, #0f172a);
-      border-top-left-radius: 4px;
+      border-top-left-radius: 5px;
     }
     .hmpg-dark-mode .shawn-msg.assistant .shawn-msg-text {
-      background: rgba(255,255,255,0.08);
+      background: rgba(255,255,255,.075);
       color: #f8fafc;
     }
     .shawn-msg.user .shawn-msg-text {
-      background: #fc7a00;
-      color: #fff;
-      border-top-right-radius: 4px;
-      box-shadow: 0 4px 12px rgba(252,122,0,0.25);
+      border-color: rgba(101,216,239,.27);
+      background: linear-gradient(135deg,rgba(101,216,239,.12),rgba(161,139,255,.11));
+      color: var(--ink-primary, #0f172a);
+      border-top-right-radius: 5px;
+    }
+    .hmpg-dark-mode .shawn-msg.user .shawn-msg-text {
+      color: #f8fafc;
     }
     .shawn-chat-suggestions {
       padding: 8px 16px;
@@ -1223,6 +1231,16 @@ function injectShawnStyles() {
         right: 16px;
         width: 62px;
         height: 62px;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translate3d(0, 20px, 0) scale(.82);
+      }
+      .shawn-widget.is-flow-notice {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translate3d(0, -13px, 0) scale(1);
       }
       body:has(.flow-ai-den-page) .shawn-widget {
         bottom: 218px;
@@ -1248,11 +1266,10 @@ function injectShawnStyles() {
     }
 
 
-    /* Show the assistant alien as a clean, unframed image in chat replies. */
+    /* Assistant avatar belongs in the chat header, not inside every message bubble. */
     #shawn-assistant-root .shawn-chat-messages .shawn-msg.assistant .shawn-msg-text::before {
-      content:""; display:block; width:31px; height:31px; margin:0 0 7px;
-      border:0; border-radius:0; background:transparent url("${SHAWN_AVATAR}") center/contain no-repeat;
-      box-shadow:none;
+      content: none !important;
+      display: none !important;
     }
 
   `;
@@ -1287,22 +1304,54 @@ function setupShawnInteractions() {
 
   let flowNoticeTimer = null;
   let activeHoverTarget = null;
+  const isMobileAssistant = () => window.matchMedia("(max-width: 767px)").matches;
   const isFlowRoute = () => getShawnContext().routeName === "dev/shawn-chat" || Boolean(document.querySelector(".flow-ai-den-page"));
+  const alignWidgetToProfileNav = () => {
+    if (!isMobileAssistant()) {
+      widget.style.left = "";
+      widget.style.right = "24px";
+      widget.style.top = "";
+      widget.style.bottom = "24px";
+      return;
+    }
+    const profileLink = document.querySelector(".ftrr-footer-link[data-page='profile']");
+    const rect = profileLink?.getBoundingClientRect();
+    if (rect && rect.width > 0) {
+      const left = Math.max(6, Math.min(window.innerWidth - 68, rect.left + rect.width / 2 - 31));
+      widget.style.left = left + "px";
+      widget.style.right = "auto";
+      widget.style.top = Math.max(4, rect.top - 27) + "px";
+      widget.style.bottom = "auto";
+    } else {
+      widget.style.left = "auto";
+      widget.style.right = "12px";
+      widget.style.top = "";
+      widget.style.bottom = isFlowRoute() ? "218px" : "72px";
+    }
+  };
+  const hideFlowNotice = () => {
+    if (flowNoticeTimer) { window.clearTimeout(flowNoticeTimer); flowNoticeTimer = null; }
+    if (speechBubble) speechBubble.style.display = "none";
+    widget.classList.remove("is-flow-notice");
+    syncFlowWidgetVisibility();
+  };
   const syncFlowWidgetVisibility = () => {
     const onFlow = isFlowRoute();
     if (onFlow && !flowNoticeTimer && speechBubble) {
       speechBubble.style.display = "none";
       widget.classList.remove("is-flow-notice");
     }
+    alignWidgetToProfileNav();
     const showingNotice = widget.classList.contains("is-flow-notice");
     widget.classList.toggle("is-flow-idle", onFlow && !showingNotice);
     updateAssistantLabels(document);
     renderSuggestions();
     updateContextLabel();
   };
-  const showFlowNotice = (text, duration = 2400) => {
+  const showFlowNotice = (text, duration = 4000) => {
     if (!speechBubble || !text) return;
     if (flowNoticeTimer) { window.clearTimeout(flowNoticeTimer); flowNoticeTimer = null; }
+    alignWidgetToProfileNav();
     speechBubble.textContent = text;
     speechBubble.style.display = "block";
     widget.classList.add("is-flow-notice");
@@ -1318,8 +1367,45 @@ function setupShawnInteractions() {
   };
   window.addEventListener("shawn:flow-notice", (event) => {
     const detail = event?.detail || {};
-    showFlowNotice(String(detail.text || ""), Number(detail.duration) || 2400);
+    showFlowNotice(String(detail.text || ""), Number(detail.duration) || 4000);
   });
+  window.addEventListener("sp:assistant-status", (event) => {
+    const detail = event?.detail || {};
+    if (detail.active) showFlowNotice(String(detail.message || "Working on it…"), 0);
+    else hideFlowNotice();
+  });
+
+  const seenRouteKey = "sp_flow_mascot_seen_routes_v1";
+  window.addEventListener("sp:route-changed", (event) => {
+    const route = String(event?.detail?.name || getShawnContext().routeName || "");
+    syncFlowWidgetVisibility();
+    if (!route || ["home", "explore", "profile"].includes(route)) return;
+    let seen = [];
+    try { seen = JSON.parse(localStorage.getItem(seenRouteKey) || "[]"); } catch { seen = []; }
+    if (!Array.isArray(seen)) seen = [];
+    if (seen.includes(route)) return;
+    seen.push(route);
+    try { localStorage.setItem(seenRouteKey, JSON.stringify(seen.slice(-80))); } catch { /* optional */ }
+    showFlowNotice("Ohh, new page! Let's see what's going on here.", 4000);
+  });
+
+  const greetings = [
+    "Hey u, what's up?",
+    "You wanna talk, buddy?",
+    "What are we making today?",
+    "Need a hand finding something?",
+    "Got a new idea brewing?"
+  ];
+  let greetingIndex = 0;
+  window.setInterval(() => {
+    const route = String(getShawnContext().routeName || "");
+    const onMainTab = ["home", "explore", "profile"].includes(route);
+    if (!onMainTab || document.hidden || chatPanel?.classList.contains("shawn-chat-open") || flowNoticeTimer) return;
+    showFlowNotice(greetings[greetingIndex % greetings.length], 4000);
+    greetingIndex += 1;
+  }, 180000);
+
+  window.addEventListener("resize", alignWidgetToProfileNav, { passive: true });
 
   // Hover guidance with glowing top container across all pages
   let hoverHideTimer = null;
@@ -1347,6 +1433,53 @@ function setupShawnInteractions() {
   });
 
   const interactiveSelector = "button, a, [data-go], .hmpg-tool-card, .hmpg-category-item";
+  const stripNativeTitle = (element) => {
+    if (!(element instanceof Element) || !element.matches(interactiveSelector) || !element.hasAttribute("title")) return;
+    const title = String(element.getAttribute("title") || "").trim();
+    if (title && !element.dataset.shawnNativeTitle) element.dataset.shawnNativeTitle = title;
+    element.removeAttribute("title");
+  };
+  const titleSelector = "button[title], a[title], [data-go][title], .hmpg-tool-card[title], .hmpg-category-item[title]";
+  const stripTitlesIn = (node) => {
+    if (!(node instanceof Element)) return;
+    stripNativeTitle(node);
+    node.querySelectorAll?.(titleSelector).forEach(stripNativeTitle);
+  };
+  document.querySelectorAll(titleSelector).forEach(stripNativeTitle);
+  const titleObserver = new MutationObserver((records) => {
+    records.forEach((record) => {
+      if (record.type === "attributes") stripNativeTitle(record.target);
+      else record.addedNodes?.forEach(stripTitlesIn);
+    });
+  });
+  titleObserver.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
+
+  let longPressTimer = 0;
+  let longPressOrigin = null;
+  const cancelLongPress = () => {
+    if (longPressTimer) window.clearTimeout(longPressTimer);
+    longPressTimer = 0;
+    longPressOrigin = null;
+  };
+  document.addEventListener("pointerdown", (event) => {
+    if (!isMobileAssistant() || event.pointerType !== "touch") return;
+    const target = shawnClosestElement(event.target, interactiveSelector);
+    if (!target || target.closest("#shawn-assistant-root")) return;
+    cancelLongPress();
+    longPressOrigin = { x: event.clientX, y: event.clientY };
+    longPressTimer = window.setTimeout(() => {
+      const hint = getButtonUseDescription(target);
+      longPressTimer = 0;
+      if (hint) showFlowNotice(hint, 4000);
+    }, 560);
+  }, { capture: true, passive: true });
+  document.addEventListener("pointermove", (event) => {
+    if (!longPressTimer || !longPressOrigin) return;
+    if (Math.hypot(event.clientX - longPressOrigin.x, event.clientY - longPressOrigin.y) > 12) cancelLongPress();
+  }, { capture: true, passive: true });
+  document.addEventListener("pointerup", cancelLongPress, true);
+  document.addEventListener("pointercancel", cancelLongPress, true);
+
   document.addEventListener("pointerenter", (e) => {
     if (window.matchMedia("(max-width: 767px)").matches) return;
     const target = shawnClosestElement(e.target, interactiveSelector);
@@ -1537,6 +1670,7 @@ function setupShawnInteractions() {
   async function processShawnAIResponse(query) {
     if (guideBusy || !messagesEl) return;
     guideBusy = true;
+    window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: true, message: "Flow is thinking through your question…" } }));
     if (sendBtn) sendBtn.disabled = true;
     const typing = document.createElement("div");
     typing.className = "shawn-msg assistant flow-guide-typing";
@@ -1726,6 +1860,7 @@ function setupShawnInteractions() {
       }
     } finally {
       guideBusy = false;
+      window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: false } }));
       if (sendBtn) sendBtn.disabled = false;
       if (chatInput) {
         try { chatInput.focus({ preventScroll: true }); } catch { chatInput.focus(); }
@@ -1792,7 +1927,7 @@ function setupShawnInteractions() {
       const label = SHAWN_ROUTE_LABELS[route] || route.replace(/[/-]/g, " ");
       return `Open ${label}`;
     }
-    const readable = String(el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent || "")
+    const readable = String(el.getAttribute("aria-label") || el.dataset.shawnNativeTitle || el.getAttribute("title") || el.textContent || "")
       .replace(/\s+/g, " ")
       .trim();
     if (readable && readable.length <= 64) return readable;
@@ -3295,11 +3430,11 @@ function ensureFlowPageStyles() {
       object-fit:contain;object-position:center;padding:0;transform:none;
       border:0;border-radius:0;background:transparent;box-shadow:none;
     }
+    /* Keep the Flow avatar on the conversation card/header, not inside every reply. */
     .flow-ai-den-page .flow-chat-log .shawn-msg.assistant .shawn-msg-text::before,
     .flow-ai-den-page .flow-execution-log .shawn-msg.assistant .shawn-msg-text::before {
-      content:"";display:block;width:29px;height:29px;margin:0 0 8px;
-      border:0;border-radius:0;background:transparent url("${SHAWN_AVATAR}") center/contain no-repeat;
-      box-shadow:none;
+      content: none !important;
+      display: none !important;
     }
     #shawn-assistant-root .shawn-chat-messages .shawn-msg.assistant .shawn-msg-text::before {
       border:0;border-radius:0;background-color:transparent;box-shadow:none;
@@ -5579,6 +5714,7 @@ export const devShawnChatRoute = {
           payload = makePayload();
         }
         localStorage.setItem(STORAGE_KEY, payload);
+        window.dispatchEvent(new CustomEvent("sp:flow-chat-changed"));
       } catch { /* Storage may be full or disabled; the active conversation remains usable in memory. */ }
     };
     const formatChatTime = (value) => {
@@ -7617,6 +7753,9 @@ export const devShawnChatRoute = {
       };
 
       sending = true;
+      window.dispatchEvent(new CustomEvent("sp:assistant-status", {
+        detail: { active: true, message: pendingAttachments.length ? "Reading your attached files…" : "Flow is working on your message…" }
+      }));
       const isFirstPrompt = !conversation.messages.some((message) => message.role === "user");
       if (isFirstPrompt) {
         flowLayout?.classList.add("is-pushing");
@@ -7899,6 +8038,7 @@ export const devShawnChatRoute = {
         streamingNode?.remove();
         addMessage("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."), conversation);
       } finally {
+        window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: false } }));
         streamingNode?.remove();
         sending = false;
         (activeExecutionLog || log).querySelector(".flow-typing-indicator")?.remove();

@@ -1,5 +1,6 @@
 // js/store.js — Local IndexedDB binary storage, Workspace Sessions, Saved Items, Pending Room Demo, & Physical Folder Exporter.
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
+import { db, session, uploadPouchFileToCloud, downloadPrivateFileBlob, deletePrivateFile } from "./db.js";
 import { formatTreeLinkPouchNote, normalizeTreeLink } from "./tree-link-data.js";
 
 const DB_NAME = "sp_flow_db", DB_VERSION = 4;
@@ -354,9 +355,188 @@ export function setActiveProjectId(projectId) {
       localStorage.removeItem(KEY_ACTIVE_PROJECT);
     }
   } catch { /* ignore */ }
+  window.dispatchEvent(new CustomEvent("sp:active-project-changed", { detail: { projectId: pid } }));
   return pid;
 }
 export const getToolUsage = () => readJSON(KEY_USAGE, {});
+
+const CLOUD_SYNCED_AT_KEY = "sp_cloud_workspace_synced_at";
+const CLOUD_WORKSPACE_OWNER_KEY = "sp_cloud_workspace_owner_uid";
+let workspaceSyncPromise = null;
+
+function claimLocalWorkspaceForUser(userId) {
+  const nextOwner = String(userId || "");
+  if (!nextOwner) return;
+  let previousOwner = "";
+  try { previousOwner = localStorage.getItem(CLOUD_WORKSPACE_OWNER_KEY) || ""; } catch { /* ignore */ }
+  if (previousOwner && previousOwner !== nextOwner) {
+    // Never copy the previous signed-in account's local metadata into a new account.
+    writeJSON(KEY_PROJECTS, []);
+    writeJSON(KEY_POUCHES, []);
+    writeJSON(KEY_SAVED, DEFAULT_SAVED);
+    writeJSON(KEY_USAGE, {});
+    writeJSON(KEY_PROFILE, DEFAULT_PROFILE);
+    try { localStorage.removeItem("sp_flow_conversations_v1"); } catch { /* optional */ }
+    setActiveProjectId("");
+  }
+  try { localStorage.setItem(CLOUD_WORKSPACE_OWNER_KEY, nextOwner); } catch { /* optional */ }
+}
+
+async function workspaceStateSnapshot() {
+  const profile = getProfile();
+  const avatarValue = String(profile.avatarDataUrl || "");
+  const safeAvatar = /^https:\/\//i.test(avatarValue)
+    ? avatarValue
+    : (/^data:image\/(?:jpeg|png|webp);base64,/i.test(avatarValue) && avatarValue.length <= 350_000 ? avatarValue : "");
+  let workspaceSessions = [];
+  try {
+    workspaceSessions = (await idbGetAll(STORE_WORKSPACE_SESSIONS))
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+      .slice(0, 50);
+  } catch { /* Local workspace metadata can still sync without this optional collection. */ }
+
+  let flowChatState = null;
+  try {
+    const rawChats = JSON.parse(localStorage.getItem("sp_flow_conversations_v1") || "{}");
+    const conversations = (Array.isArray(rawChats?.conversations) ? rawChats.conversations : [])
+      .slice()
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+      .slice(0, 24)
+      .map((chat) => ({
+        id: String(chat?.id || "").slice(0, 80),
+        title: String(chat?.title || "New chat").slice(0, 48),
+        createdAt: Number(chat?.createdAt) || Date.now(),
+        updatedAt: Number(chat?.updatedAt) || Date.now(),
+        linkedChatIds: Array.isArray(chat?.linkedChatIds) ? chat.linkedChatIds.slice(0, 5).map((id) => String(id).slice(0, 80)) : [],
+        attachments: Array.isArray(chat?.attachments) ? chat.attachments.slice(-20).map((file) => ({
+          type: String(file?.type || "file").slice(0, 24),
+          name: String(file?.name || "File").slice(0, 180),
+          size: Math.max(0, Number(file?.size) || 0),
+          status: String(file?.status || "ready").slice(0, 24),
+        })) : [],
+        messages: (Array.isArray(chat?.messages) ? chat.messages : []).slice(-30).map((message) => ({
+          role: message?.role === "user" ? "user" : "assistant",
+          content: String(message?.content || "").slice(0, 4000),
+          createdAt: Number(message?.createdAt) || Date.now(),
+        })),
+      })).filter((chat) => chat.id);
+    flowChatState = {
+      activeId: String(rawChats?.activeId || ""),
+      navigationAnchorId: String(rawChats?.navigationAnchorId || ""),
+      conversations,
+    };
+    const stateSize = () => JSON.stringify(flowChatState).length;
+    while (stateSize() > 300_000 && flowChatState.conversations.length) {
+      const oldest = flowChatState.conversations[flowChatState.conversations.length - 1];
+      if (oldest.messages.length > 2) oldest.messages.shift();
+      else if (flowChatState.conversations.length > 1) flowChatState.conversations.pop();
+      else break;
+    }
+  } catch { flowChatState = null; }
+
+  return {
+    version: 1,
+    profile: {
+      name: String(profile.name || "").slice(0, 60),
+      username: normalizeUsername(profile.username || ""),
+      bio: String(profile.bio || "").slice(0, 200),
+      avatarDataUrl: safeAvatar,
+    },
+    projects: getProjects(),
+    pouches: getPouches(),
+    saved: getSavedItems(),
+    usage: getToolUsage(),
+    workspaceSessions,
+    flowChatState,
+    activeProjectId: getActiveProjectId(),
+  };
+}
+
+/**
+ * Account-scoped, offline-first metadata sync. Binary objects remain in IndexedDB
+ * until explicitly backed up to the private Storage bucket.
+ */
+export async function syncWorkspaceStateToCloud() {
+  if (workspaceSyncPromise) return workspaceSyncPromise;
+  workspaceSyncPromise = (async () => {
+    const active = await session();
+    const userId = String(active?.user?.id || "");
+    if (!userId) return { synced: false, reason: "signed-out" };
+    claimLocalWorkspaceForUser(userId);
+    const client = await db();
+    const now = new Date().toISOString();
+    const { error } = await client.from("user_workspace_state").upsert({
+      user_id: userId,
+      payload: await workspaceStateSnapshot(),
+      updated_at: now,
+    }, { onConflict: "user_id" });
+    if (error) throw error;
+    try { localStorage.setItem(CLOUD_SYNCED_AT_KEY, now); } catch { /* optional cache marker */ }
+    window.dispatchEvent(new CustomEvent("sp:workspace-state-synced", { detail: { updatedAt: now } }));
+    return { synced: true, updatedAt: now };
+  })().finally(() => { workspaceSyncPromise = null; });
+  return workspaceSyncPromise;
+}
+
+export async function hydrateWorkspaceStateFromCloud() {
+  const active = await session();
+  const userId = String(active?.user?.id || "");
+  if (!userId) return { hydrated: false, reason: "signed-out" };
+  claimLocalWorkspaceForUser(userId);
+  const client = await db();
+  const { data, error } = await client.from("user_workspace_state")
+    .select("payload,updated_at").eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  if (!data?.payload || typeof data.payload !== "object") return { hydrated: false, reason: "no-cloud-state" };
+
+  const payload = data.payload;
+  if (payload.version !== 1) return { hydrated: false, reason: "unsupported-version" };
+  if (Array.isArray(payload.projects)) writeJSON(KEY_PROJECTS, payload.projects);
+  if (Array.isArray(payload.pouches)) writeJSON(KEY_POUCHES, payload.pouches);
+  if (payload.saved && typeof payload.saved === "object") {
+    writeJSON(KEY_SAVED, {
+      tools: Array.isArray(payload.saved.tools) ? payload.saved.tools : [],
+      demos: Array.isArray(payload.saved.demos) ? payload.saved.demos : [],
+      categories: Array.isArray(payload.saved.categories) ? payload.saved.categories : [],
+      interests: Array.isArray(payload.saved.interests) ? payload.saved.interests : [],
+    });
+  }
+  if (payload.usage && typeof payload.usage === "object") writeJSON(KEY_USAGE, payload.usage);
+  if (payload.profile && typeof payload.profile === "object") {
+    const local = getProfile();
+    updateProfile({
+      name: typeof payload.profile.name === "string" ? payload.profile.name : local.name,
+      username: typeof payload.profile.username === "string" ? payload.profile.username : local.username,
+      bio: typeof payload.profile.bio === "string" ? payload.profile.bio : local.bio,
+      avatarDataUrl: /^https:\/\//i.test(String(payload.profile.avatarDataUrl || ""))
+        || (/^data:image\/(?:jpeg|png|webp);base64,/i.test(String(payload.profile.avatarDataUrl || "")) && String(payload.profile.avatarDataUrl || "").length <= 350_000)
+        ? payload.profile.avatarDataUrl : local.avatarDataUrl,
+      isAdminLocal: local.isAdminLocal,
+    });
+  }
+  if (Array.isArray(payload.workspaceSessions)) {
+    for (const savedSession of payload.workspaceSessions.slice(0, 50)) {
+      if (savedSession?.projectId) {
+        try { await idbPut(STORE_WORKSPACE_SESSIONS, normalizeWorkspaceSession(savedSession, savedSession.projectId)); } catch { /* skip corrupt or incompatible records */ }
+      }
+    }
+  }
+  if (payload.flowChatState && typeof payload.flowChatState === "object" && Array.isArray(payload.flowChatState.conversations)) {
+    try {
+      localStorage.setItem("sp_flow_conversations_v1", JSON.stringify({
+        activeId: String(payload.flowChatState.activeId || ""),
+        navigationAnchorId: String(payload.flowChatState.navigationAnchorId || ""),
+        conversations: payload.flowChatState.conversations.slice(0, 24),
+      }));
+    } catch { /* Flow history can remain local if browser storage is unavailable. */ }
+  }
+  if (typeof payload.activeProjectId === "string") setActiveProjectId(payload.activeProjectId);
+  try { localStorage.setItem(CLOUD_SYNCED_AT_KEY, data.updated_at || new Date().toISOString()); } catch { /* optional */ }
+  window.dispatchEvent(new CustomEvent("sp:projects-changed"));
+  window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
+  window.dispatchEvent(new CustomEvent("sp:saved-changed"));
+  return { hydrated: true, updatedAt: data.updated_at || null };
+}
 
 export async function loadWorkspaceSession(projectId) {
   const pid = String(projectId || "").trim();
@@ -374,6 +554,7 @@ export async function saveWorkspaceSession(projectId, sessionData = {}) {
   if (!pid) return null;
   const normalized = normalizeWorkspaceSession({ ...sessionData, projectId: pid, updatedAt: Date.now() }, pid);
   await idbPut(STORE_WORKSPACE_SESSIONS, normalized);
+  window.dispatchEvent(new CustomEvent("sp:workspace-session-changed", { detail: { projectId: pid } }));
   return normalized;
 }
 
@@ -408,6 +589,7 @@ export async function createProject({ name, notes = "", toolIds = [], files = []
   setActiveProjectId(project.id);
   recordToolUsage(uniqueTools);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project } }));
+  fileMeta.forEach((meta) => queueProjectFileCloudBackup(project.id, meta.id));
   return project;
 }
 
@@ -427,10 +609,83 @@ export async function addFilesToProject(projectId, files = [], { silent = false 
   project.updatedAt = now; writeJSON(KEY_PROJECTS, list);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project, silent } }));
   window.dispatchEvent(new CustomEvent("sp:project-files-changed", { detail: { project } }));
+  if (files.length) project.files.slice(-files.length).forEach((meta) => queueProjectFileCloudBackup(projectId, meta.id));
   return project;
 }
 
-export const getProjectFileRecord = (fileId) => idbGet(STORE_PROJECT_FILES, fileId);
+export function setProjectFileCloudPath(projectId, fileId, cloudPath) {
+  const list = getProjects();
+  const project = list.find((item) => item.id === String(projectId || ""));
+  const meta = project?.files?.find((item) => item.id === String(fileId || ""));
+  if (!meta) return null;
+  meta.cloudPath = String(cloudPath || "");
+  project.updatedAt = Date.now();
+  writeJSON(KEY_PROJECTS, list);
+  window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project } }));
+  return meta;
+}
+
+export async function getProjectFileRecord(fileId) {
+  const localRecord = await idbGet(STORE_PROJECT_FILES, fileId);
+  if (localRecord?.blob) return localRecord;
+  const project = getProjects().find((item) => (item.files || []).some((meta) => meta.id === fileId));
+  const meta = project?.files?.find((item) => item.id === fileId);
+  if (!meta?.cloudPath) return localRecord || null;
+  const blob = await downloadPrivateFileBlob(meta.cloudPath);
+  const record = {
+    id: fileId,
+    projectId: project.id,
+    name: meta.name || "file",
+    folderPath: meta.folderPath || meta.name || "file",
+    role: meta.role || "",
+    size: meta.size || blob.size,
+    type: meta.type || blob.type || "application/octet-stream",
+    blob,
+    addedAt: meta.addedAt || Date.now(),
+  };
+  await idbPut(STORE_PROJECT_FILES, record);
+  return record;
+}
+
+const projectBackupInFlight = new Set();
+let activeProjectBackups = 0;
+async function backupProjectFileToCloud(projectId, fileId) {
+  const key = String(projectId) + "::" + String(fileId);
+  if (projectBackupInFlight.has(key)) return;
+  projectBackupInFlight.add(key);
+  let announced = false;
+  try {
+    const active = await session();
+    if (!active?.user?.id) return;
+    const project = getProject(projectId);
+    const meta = project?.files?.find((item) => item.id === fileId);
+    if (!meta || meta.cloudPath) return;
+    const record = await idbGet(STORE_PROJECT_FILES, fileId);
+    if (!record?.blob || record.blob.size > 100 * 1024 * 1024) return;
+    activeProjectBackups += 1;
+    announced = true;
+    if (activeProjectBackups === 1) {
+      window.dispatchEvent(new CustomEvent("sp:assistant-status", {
+        detail: { active: true, message: "Backing up project files to your private cloud…" }
+      }));
+    }
+    const path = await uploadPouchFileToCloud(record.blob, "projects");
+    setProjectFileCloudPath(projectId, fileId, path);
+  } catch (error) {
+    console.warn("[SP-Flow] Project file cloud backup skipped:", error?.message || error);
+  } finally {
+    projectBackupInFlight.delete(key);
+    if (announced) {
+      activeProjectBackups = Math.max(0, activeProjectBackups - 1);
+      if (activeProjectBackups === 0) {
+        window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: false } }));
+      }
+    }
+  }
+}
+function queueProjectFileCloudBackup(projectId, fileId) {
+  window.setTimeout(() => { void backupProjectFileToCloud(projectId, fileId); }, 0);
+}
 
 /** Project-local embedding records. Vectors stay in this browser's IndexedDB. */
 export async function getProjectAIEmbeddings(projectId) {
@@ -463,8 +718,13 @@ export async function deleteProjectAIEmbeddings(projectId, fileId = "") {
 export async function deleteProjectFile(projectId, fileId) {
   const list = getProjects(), p = list.find((x) => x.id === projectId);
   if (!p) return null;
+  const meta = (p.files || []).find((file) => file.id === fileId);
   p.files = (p.files || []).filter((f) => f.id !== fileId); p.updatedAt = Date.now();
   await idbDelete(STORE_PROJECT_FILES, fileId);
+  if (meta?.cloudPath) {
+    try { await deletePrivateFile(meta.cloudPath); }
+    catch (error) { console.warn("[SP-Flow] Private project-file cleanup deferred:", error?.message || error); }
+  }
   await deleteProjectAIEmbeddings(projectId, fileId);
   writeJSON(KEY_PROJECTS, list);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project: p } }));
@@ -507,7 +767,13 @@ export function updateProjectInfo(projectId, patch = {}) {
 
 export async function deleteProject(projectId) {
   const list = getProjects(), target = list.find((p) => p.id === projectId);
-  for (const f of target?.files || []) await idbDelete(STORE_PROJECT_FILES, f.id);
+  for (const file of target?.files || []) {
+    await idbDelete(STORE_PROJECT_FILES, file.id);
+    if (file.cloudPath) {
+      try { await deletePrivateFile(file.cloudPath); }
+      catch (error) { console.warn("[SP-Flow] Private project-file cleanup deferred:", error?.message || error); }
+    }
+  }
   await deleteProjectAIEmbeddings(projectId);
   await deleteWorkspaceSession(projectId);
   if (getActiveProjectId() === projectId) setActiveProjectId("");
@@ -564,7 +830,14 @@ export function createPouch({ name, color = "#fc7a00", description = "" }) {
 
 export async function deletePouch(pouchId) {
   const pouches = getPouches(), target = pouches.find((p) => p.id === pouchId);
-  for (const item of target?.items || []) if (item.kind === "file") await idbDelete(STORE_POUCH_FILES, item.id);
+  for (const item of target?.items || []) {
+    if (item.kind !== "file") continue;
+    await idbDelete(STORE_POUCH_FILES, item.id);
+    if (item.cloudPath) {
+      try { await deletePrivateFile(item.cloudPath); }
+      catch (error) { console.warn("[SP-Flow] Private Pouch-file cleanup deferred:", error?.message || error); }
+    }
+  }
   const next = pouches.filter((p) => p.id !== pouchId); writeJSON(KEY_POUCHES, next);
   window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
   return next;
@@ -594,6 +867,18 @@ export async function addPouchFiles(pouchId, files = []) {
   return pouch;
 }
 
+export function setPouchFileCloudPath(pouchId, itemId, cloudPath) {
+  const pouches = getPouches(), pouch = pouches.find((p) => p.id === pouchId);
+  const item = pouch?.items.find((i) => i.id === itemId);
+  if (item) {
+    item.cloudPath = String(cloudPath || "");
+    writeJSON(KEY_POUCHES, pouches);
+    window.dispatchEvent(new CustomEvent("sp:pouches-changed"));
+  }
+  return item || null;
+}
+
+// Kept for legacy public-image Pouch links created before private user storage.
 export function setPouchFileCloudUrl(pouchId, itemId, cloudUrl) {
   const pouches = getPouches(), pouch = pouches.find((p) => p.id === pouchId);
   const item = pouch?.items.find((i) => i.id === itemId);
@@ -601,7 +886,27 @@ export function setPouchFileCloudUrl(pouchId, itemId, cloudUrl) {
   return item || null;
 }
 
-export const getPouchFileRecord = (fileId) => idbGet(STORE_POUCH_FILES, fileId);
+export async function getPouchFileRecord(fileId) {
+  const localRecord = await idbGet(STORE_POUCH_FILES, fileId);
+  if (localRecord?.blob) return localRecord;
+  const itemWithPouch = getPouches().flatMap((pouch) =>
+    (pouch.items || []).map((item) => ({ pouch, item }))
+  ).find((entry) => entry.item.id === fileId);
+  const item = itemWithPouch?.item;
+  if (!item?.cloudPath) return localRecord || null;
+  const blob = await downloadPrivateFileBlob(item.cloudPath);
+  const record = {
+    id: fileId,
+    pouchId: itemWithPouch.pouch.id,
+    name: item.fileName || item.title || "file",
+    size: item.fileSize || blob.size,
+    type: item.fileType || blob.type || "application/octet-stream",
+    blob,
+    createdAt: item.createdAt || Date.now(),
+  };
+  await idbPut(STORE_POUCH_FILES, record);
+  return record;
+}
 
 export async function deletePouchItem(pouchId, itemId) {
   const pouches = getPouches(), pouch = pouches.find((p) => p.id === pouchId);

@@ -178,7 +178,7 @@ function flowMessageHTML(message, index, terms) {
     : "";
   return '<article class="flow-message flow-message-' + role + (message.kind === "error" ? " is-error" : "") + '">' +
     '<div class="flow-message-top"><span class="flow-message-author">' +
-    (role === "assistant" ? '<i class="fa-solid fa-sparkles"></i>' : '<i class="fa-regular fa-user"></i>') +
+    (role === "assistant" ? "" : '<i class="fa-regular fa-user"></i>') +
     label + '</span><span class="flow-message-tools">' + copy + "</span></div>" +
     '<div class="flow-message-body">' + content + "</div></article>";
 }

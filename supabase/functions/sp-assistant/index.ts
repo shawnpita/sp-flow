@@ -69,16 +69,16 @@ function record(value: unknown): Record<string, unknown> {
 async function authenticateUser(request: Request) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token || !PROJECT_URL || !ANON_KEY) {
-    return { user: null, response: json({ ok: false, error: "Sign in to SP-Flow before using AI features." }, 401) };
+    return { token: "", user: null, response: json({ ok: false, error: "Sign in to SP-Flow before using AI features." }, 401) };
   }
   const response = await fetch(PROJECT_URL + "/auth/v1/user", {
     headers: { apikey: ANON_KEY, Authorization: "Bearer " + token }
   });
   if (!response.ok) {
-    return { user: null, response: json({ ok: false, error: "Your Supabase session is invalid or has expired. Sign in again." }, 401) };
+    return { token: "", user: null, response: json({ ok: false, error: "Your Supabase session is invalid or has expired. Sign in again." }, 401) };
   }
   const user = await response.json();
-  return { user, response: null };
+  return { token, user, response: null };
 }
 
 function isApprovedAdmin(user: Record<string, unknown>) {
@@ -88,8 +88,24 @@ function isApprovedAdmin(user: Record<string, unknown>) {
   return role === "admin" || ADMIN_EMAILS.includes(email);
 }
 
-// Best-effort isolate-local protection. Durable account/project quotas should be added before public scale.
-function withinRateLimit(userId: string) {
+// Shared database counters coordinate rate limits across Edge Function instances.
+// The in-memory map remains a safe fallback while the database is temporarily unreachable.
+async function withinRateLimit(userId: string, token: string) {
+  try {
+    const response = await fetch(PROJECT_URL + "/rest/v1/rpc/consume_sp_rate_limit", {
+      method: "POST",
+      headers: {
+        apikey: ANON_KEY,
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_bucket: "sp-assistant", p_limit: 30, p_window_seconds: 60 }),
+    });
+    if (response.ok) return (await response.json()) === true;
+    console.warn("[sp-assistant] Shared rate-limit RPC unavailable:", response.status);
+  } catch (error) {
+    console.warn("[sp-assistant] Shared rate-limit RPC failed:", String(error));
+  }
   const now = Date.now();
   const prior = rateBuckets.get(userId);
   const bucket = prior && now - prior.startedAt < 60_000 ? prior : { startedAt: now, count: 0 };
@@ -1325,7 +1341,7 @@ Deno.serve(async (request: Request) => {
   }
   const user = record(auth.user);
   const userId = clean(user.id, 100);
-  if (!userId || !withinRateLimit(userId)) {
+  if (!userId || !(await withinRateLimit(userId, String(auth.token || "")))) {
     return json({ ok: false, error: "AI rate limit reached. Please wait a minute before trying again." }, 429, corsState.headers);
   }
 

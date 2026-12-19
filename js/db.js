@@ -85,12 +85,65 @@ export async function uploadImage(file) {
   return sb.storage.from("images").getPublicUrl(path).data.publicUrl;
 }
 
-export async function uploadPouchFileToCloud(file) {
+export async function uploadPouchFileToCloud(file, folder = "pouch") {
+  if (!(file instanceof Blob)) throw new Error("Choose a valid file before uploading.");
   const sb = await db();
-  const path = `pouch/${Date.now()}-${(file.name || "file").replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-  const { error } = await sb.storage.from("images").upload(path, file, { cacheControl: "31536000", contentType: file.type || "application/octet-stream" });
+  const active = await session();
+  const userId = String(active?.user?.id || "");
+  if (!userId) throw new Error("Sign in to your SP-Flow account before syncing private files.");
+  const safeFolder = String(folder || "pouch").replace(/[^a-z0-9_-]/gi, "").slice(0, 48) || "pouch";
+  const originalName = String(file.name || "file").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "file";
+  const uniqueName = `${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}-${originalName}`;
+  const path = `${userId}/${safeFolder}/${uniqueName}`;
+  const { error } = await sb.storage.from("sp-user-files").upload(path, file, {
+    cacheControl: "3600",
+    contentType: file.type || "application/octet-stream",
+    upsert: false,
+  });
   if (error) throw error;
-  return sb.storage.from("images").getPublicUrl(path).data.publicUrl;
+  return path;
+}
+
+export async function createPrivateFileSignedUrl(path, expiresIn = 900) {
+  const sb = await db();
+  const active = await session();
+  const userId = String(active?.user?.id || "");
+  const safePath = String(path || "").replace(/^\/+/, "");
+  if (!userId || !safePath.startsWith(userId + "/")) {
+    throw new Error("This private file does not belong to the signed-in account.");
+  }
+  const ttl = Math.max(60, Math.min(3600, Number(expiresIn) || 900));
+  const { data, error } = await sb.storage.from("sp-user-files").createSignedUrl(safePath, ttl);
+  if (error) throw error;
+  if (!data?.signedUrl) throw new Error("A temporary download link could not be created.");
+  return data.signedUrl;
+}
+
+export async function deletePrivateFile(path) {
+  const sb = await db();
+  const active = await session();
+  const userId = String(active?.user?.id || "");
+  const safePath = String(path || "").replace(/^\/+/, "");
+  if (!userId || !safePath.startsWith(userId + "/")) {
+    throw new Error("This private file does not belong to the signed-in account.");
+  }
+  const { error } = await sb.storage.from("sp-user-files").remove([safePath]);
+  if (error) throw error;
+  return true;
+}
+
+export async function downloadPrivateFileBlob(path) {
+  const sb = await db();
+  const active = await session();
+  const userId = String(active?.user?.id || "");
+  const safePath = String(path || "").replace(/^\/+/, "");
+  if (!userId || !safePath.startsWith(userId + "/")) {
+    throw new Error("This private file does not belong to the signed-in account.");
+  }
+  const { data, error } = await sb.storage.from("sp-user-files").download(safePath);
+  if (error) throw error;
+  if (!(data instanceof Blob)) throw new Error("The private file could not be restored.");
+  return data;
 }
 
 export async function session() { try { return (await (await db()).auth.getSession()).data.session; } catch { return null; } }

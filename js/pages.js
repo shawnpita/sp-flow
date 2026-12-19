@@ -5,7 +5,7 @@ import {
   THEME_COLOR_PRESETS, STUDIO_IMAGE_PRESETS, DEFAULT_EXPLORE_CONFIG, hexToGlow,
   renderFontAwesomeIconHTML, slugify
 } from "./data.js";
-import { db, readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, session, signIn, signUp, signInWithGoogle, signOut } from "./db.js";
+import { db, readCache, loadData, saveData, uploadImage, uploadPouchFileToCloud, createPrivateFileSignedUrl, deletePrivateFile, session, signIn, signUp, signInWithGoogle, signOut } from "./db.js";
 import {
   getProfile, updateProfile, normalizeUsername, processAvatarFile, isAdminProfile, isCloudAdminProfile, isMemberProfile, setAdminLocal, setSupabaseAdminActive,
   getProjects, getProject, createProject, addFilesToProject, getProjectFileRecord, deleteProjectFile,
@@ -13,7 +13,7 @@ import {
   getActiveProjectId, setActiveProjectId, loadWorkspaceSession, saveWorkspaceSession,
   getUserProjectFiles, getSystemResourceFiles,
   getPouches, createPouch, deletePouch, addPouchNote, addPouchFiles, getPouchFileRecord,
-  setPouchFileCloudUrl, deletePouchItem, formatBytes, formatRelativeTime,
+  setPouchFileCloudUrl, setPouchFileCloudPath, deletePouchItem, formatBytes, formatRelativeTime,
   getSavedItems, getSavedTotalCount, isItemSaved, toggleSavedItem, clearSavedItems,
 } from "./store.js";
 import { normalizeWorkspaceSession } from "./studios/core/session-state.js";
@@ -803,9 +803,9 @@ const profileRoute = {
           <section class="pg-profile${profile.avatarDataUrl ? " has-photo" : ""}" aria-label="Profile overview"${backdropStyle}>
             <div class="pg-profile-sheet-top">
               <span class="pg-profile-grabber" aria-hidden="true"></span>
-              ${profile.avatarDataUrl
-                ? `<button type="button" class="pg-profile-hero-reset" data-profile-reset-trigger title="Use placeholder avatar" aria-label="Reset avatar to placeholder"><i class="fa-solid fa-rotate-left"></i></button>`
-                : `<label class="pg-profile-hero-reset" for="pg-avatar-input" title="Choose profile photo" aria-label="Choose profile photo"><i class="fa-solid fa-camera"></i></label>`}
+              <button type="button" class="pg-profile-hero-reset pg-profile-settings-trigger" id="pg-profile-settings-toggle" aria-label="Open profile settings" aria-expanded="false" title="Settings">
+                <i class="fa-solid fa-gear" aria-hidden="true"></i>
+              </button>
             </div>
 
             <div class="pg-profile-hero-identity">
@@ -905,6 +905,7 @@ const profileRoute = {
           </section>
 
           <div class="pg-profile-side">
+            <div id="pg-profile-main-content">
             <section class="pg-card pg-profile-panel pg-profile-editor" id="pg-profile-editor">
               <div class="pg-profile-panel-head">
                 <div>
@@ -1008,14 +1009,115 @@ const profileRoute = {
                 </div>
               </section>` : `
               <section class="pg-card pg-list pg-profile-panel">
-                <button type="button" class="pg-row" onclick="openDashboardModal()"><span class="pg-ico"><i class="fa-solid fa-shield-halved"></i></span><span class="pg-grow"><b>Admin Profile Access</b><small>Unlock Dashboard, Edit Home &amp; File Pouch</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
+                <button type="button" class="pg-row" data-go="profile/pouch"><span class="pg-ico pg-ico-purple"><i class="fa-solid fa-box-archive"></i></span><span class="pg-grow"><b>My Pouch</b><small>Your private files, notes and saved Tree Links</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
+                <button type="button" class="pg-row" onclick="openDashboardModal()"><span class="pg-ico"><i class="fa-solid fa-shield-halved"></i></span><span class="pg-grow"><b>Admin Profile Access</b><small>Unlock Admin Studio controls</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></button>
               </section>`}
+            </div>
+            <section class="pg-profile-settings" id="pg-profile-settings" hidden aria-label="Profile settings">
+              <div class="pg-profile-settings-head">
+                <button type="button" class="pg-icon-mini" id="pg-profile-settings-back" aria-label="Back to profile"><i class="fa-solid fa-arrow-left"></i></button>
+                <div><span class="pg-settings-eyebrow">SP-FLOW ACCOUNT</span><h2>Settings</h2><p>Account controls and workspace preferences.</p></div>
+              </div>
+              <div class="pg-profile-settings-grid" id="pg-profile-settings-grid">
+                <button type="button" class="pg-profile-setting-card" data-profile-setting="advanced"><span class="pg-ico pg-ico-blue"><i class="fa-solid fa-sliders"></i></span><span><b>Advanced settings</b><small>Privacy, behaviour and app preferences</small></span><i class="fa-solid fa-chevron-right"></i></button>
+                <button type="button" class="pg-profile-setting-card" data-profile-setting="storage"><span class="pg-ico pg-ico-purple"><i class="fa-solid fa-hard-drive"></i></span><span><b>Manage storage</b><small>Local space, private cloud files and Pouch</small></span><i class="fa-solid fa-chevron-right"></i></button>
+                <button type="button" class="pg-profile-setting-card" data-profile-setting="account"><span class="pg-ico"><i class="fa-solid fa-user-shield"></i></span><span><b>Account details</b><small>Profile identity and sign-in status</small></span><i class="fa-solid fa-chevron-right"></i></button>
+                <button type="button" class="pg-profile-setting-card" data-profile-setting="wallet"><span class="pg-ico"><i class="fa-solid fa-wallet"></i></span><span><b>Wallet</b><small>Payments and credits</small></span><i class="fa-solid fa-chevron-right"></i></button>
+                <button type="button" class="pg-profile-setting-card" data-profile-setting="about"><span class="pg-ico"><i class="fa-solid fa-circle-info"></i></span><span><b>About SP-Flow</b><small>Application information and support</small></span><i class="fa-solid fa-chevron-right"></i></button>
+              </div>
+              <div id="pg-profile-settings-detail" class="pg-profile-settings-detail" hidden></div>
+            </section>
           </div>
         </div>
       </div>`;
   },
   mount: (page, { navigate, rerender, back }) => {
     bindBack(page, back);
+    const profileMain = page.querySelector("#pg-profile-main-content");
+    const profileSettings = page.querySelector("#pg-profile-settings");
+    const settingsToggle = page.querySelector("#pg-profile-settings-toggle");
+    const settingsBack = page.querySelector("#pg-profile-settings-back");
+    const settingsGrid = page.querySelector("#pg-profile-settings-grid");
+    const settingsDetail = page.querySelector("#pg-profile-settings-detail");
+    const showProfileSettings = (show) => {
+      if (profileMain) profileMain.hidden = Boolean(show);
+      if (profileSettings) profileSettings.hidden = !show;
+      settingsToggle?.setAttribute("aria-expanded", show ? "true" : "false");
+      if (!show && settingsDetail) {
+        settingsDetail.hidden = true;
+        if (settingsGrid) settingsGrid.hidden = false;
+      }
+    };
+    settingsToggle?.addEventListener("click", () => showProfileSettings(profileSettings?.hidden !== false));
+    settingsBack?.addEventListener("click", () => showProfileSettings(false));
+
+    const settingContent = {
+      advanced: {
+        title: "Advanced settings",
+        text: "SP-Flow keeps studio work local-first and syncs account metadata when you sign in. Private cloud files are isolated to your account. Appearance and motion preferences continue to follow the app menu and your device settings.",
+      },
+      storage: {
+        title: "Manage storage",
+        text: "Review browser storage and manage private files stored in My Pouch. Large media remains local until you choose to back it up to your private cloud storage.",
+      },
+      account: {
+        title: "Account details",
+        text: "Your display name, username and bio appear across SP-Flow. Use Edit Profile to change them. Cloud sign-in is managed in the account access section.",
+      },
+      wallet: {
+        title: "Wallet",
+        text: "Wallet and payment features are not active yet. SP-Flow is not currently storing payment methods or balances here.",
+      },
+      about: {
+        title: "About SP-Flow",
+        text: "SP-Flow is a creative workspace for discovering tools, organising projects, researching ideas and working across connected studios. The app combines local browser processing with account-backed cloud services.",
+      },
+    };
+    settingsGrid?.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-profile-setting]");
+      if (!button) return;
+      const view = settingContent[button.dataset.profileSetting];
+      if (!view || !settingsDetail) return;
+      settingsDetail.innerHTML = `<div class="pg-profile-settings-detail-head"><button type="button" class="pg-icon-mini" data-settings-detail-back aria-label="Back to settings"><i class="fa-solid fa-arrow-left"></i></button><div><span class="pg-settings-eyebrow">SETTINGS</span><h3>${esc(view.title)}</h3></div></div><p>${esc(view.text)}</p><div class="pg-settings-detail-extra" id="pg-settings-detail-extra"></div>${button.dataset.profileSetting === "storage" ? '<button type="button" class="pg-primary-btn" data-settings-open-pouch><i class="fa-solid fa-box-archive"></i> Open My Pouch</button>' : ""}${button.dataset.profileSetting === "account" ? '<button type="button" class="pg-primary-btn" data-settings-edit-account><i class="fa-solid fa-user-pen"></i> Edit Profile</button>' : ""}`;
+      settingsGrid.hidden = true;
+      settingsDetail.hidden = false;
+      settingsDetail.querySelector("[data-settings-detail-back]")?.addEventListener("click", () => {
+        settingsDetail.hidden = true;
+        settingsGrid.hidden = false;
+      });
+      settingsDetail.querySelector("[data-settings-open-pouch]")?.addEventListener("click", () => navigate("profile/pouch"));
+      settingsDetail.querySelector("[data-settings-edit-account]")?.addEventListener("click", () => {
+        showProfileSettings(false);
+        if (window.innerWidth < 960) setEditorOpen(true);
+        else page.querySelector("#pg-edit-name")?.focus({ preventScroll: true });
+      });
+      if (button.dataset.profileSetting === "storage") {
+        const extra = settingsDetail.querySelector("#pg-settings-detail-extra");
+        try {
+          const estimate = await navigator.storage?.estimate?.();
+          const used = Number(estimate?.usage || 0);
+          const quota = Number(estimate?.quota || 0);
+          const fmt = (value) => value >= 1024 ** 3 ? `${(value / 1024 ** 3).toFixed(2)} GB` : value >= 1024 ** 2 ? `${(value / 1024 ** 2).toFixed(1)} MB` : `${Math.round(value / 1024)} KB`;
+          if (extra) extra.textContent = quota ? `This browser is using approximately ${fmt(used)} of ${fmt(quota)} available storage.` : "This browser does not expose a storage quota estimate.";
+        } catch {
+          if (extra) extra.textContent = "Storage estimates are unavailable in this browser.";
+        }
+      }
+      if (button.dataset.profileSetting === "account") {
+        const extra = settingsDetail.querySelector("#pg-settings-detail-extra");
+        try {
+          const active = await session();
+          const email = String(active?.user?.email || "");
+          const provider = String(active?.user?.app_metadata?.provider || active?.user?.identities?.[0]?.provider || "email");
+          if (extra) extra.textContent = email
+            ? `Signed in as ${email} · Provider: ${provider}.`
+            : "No cloud account is currently connected. Sign in with Google or email from the Profile panel.";
+        } catch {
+          if (extra) extra.textContent = "Cloud account details are currently unavailable.";
+        }
+      }
+    });
+
     const editor = page.querySelector("#pg-profile-editor");
     const toggleBtn = page.querySelector("#pg-toggle-edit");
     const closeBtn = page.querySelector("#pg-close-edit");
@@ -1031,6 +1133,7 @@ const profileRoute = {
       }
     };
     toggleBtn?.addEventListener("click", () => {
+      if (profileSettings && !profileSettings.hidden) showProfileSettings(false);
       const next = !editor?.classList.contains("is-open");
       if (window.innerWidth >= 960) {
         editor?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -2674,7 +2777,7 @@ function extractFirstNoteUrl(text = "") {
 const adminPouchRoute = {
   parentTab: "profile",
   render: ({ params } = {}) => {
-    if (!isAdminProfile()) return renderAdminGate("Admin File Pouch");
+
     const rawPouches = getPouches();
     const pouches = [...rawPouches].sort((a, b) => {
       if (pouchUiState.sortBy === "items") return (b.items?.length || 0) - (a.items?.length || 0);
@@ -2696,7 +2799,8 @@ const adminPouchRoute = {
     const activeFilesCount = (active?.items || []).filter((i) => i.kind === "file").length;
     const peekItems = (active?.items || []).slice(0, 3);
 
-    return head("Admin Pouch", { backBtn: true }) + `
+    const pouchTitle = isAdminProfile() ? "Admin Pouch" : "My Pouch";
+    return head(pouchTitle, { backBtn: true }) + `
       <section class="po-os-shell" id="po-os-shell">
         <div class="po-topbar">
           <div class="po-chip-group">
@@ -2732,7 +2836,7 @@ const adminPouchRoute = {
 
         <section class="po-create-drawer" id="pouch-create-drawer" ${drawerOpen ? "" : "hidden"}>
           <h3><i class="fa-solid fa-plus-circle"></i> Create New Pouch</h3>
-          <p class="pg-hint">Store private notes, saved Tree Links, credentials or raw files inside your Admin vault.</p>
+          <p class="pg-hint">Store private notes, files and saved Tree Links in your account.</p>
           <div class="pg-two-col">
             <input id="pouch-new-name" class="pg-input" placeholder="Pouch Name (e.g. Keys, Stems, Configs)" />
             <input id="pouch-new-desc" class="pg-input" placeholder="Short description (optional)" />
@@ -2888,8 +2992,8 @@ const adminPouchRoute = {
                           <div class="pg-pouch-item-head">
                             <span><i class="fa-regular fa-file"></i> <b>${esc(item.fileName)}</b> <small>(${formatBytes(item.fileSize)})</small></span>
                             <div class="pg-row-actions">
-                              ${item.cloudUrl ? `<a class="pg-icon-mini" href="${esc(item.cloudUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-cloud"></i></a>` : `<button type="button" class="pg-icon-mini" data-cloud-pouch-file="${esc(active.id)}::${esc(item.id)}" title="Sync to Cloud"><i class="fa-solid fa-cloud-arrow-up"></i></button>`}
-                              <button type="button" class="pg-icon-mini" data-dl-pouch-file="${esc(item.id)}" title="Download file"><i class="fa-solid fa-download"></i></button>
+                              ${item.cloudPath ? `<button type="button" class="pg-icon-mini" data-open-cloud-pouch-file="${esc(active.id)}::${esc(item.id)}" aria-label="Open private cloud copy"><i class="fa-solid fa-cloud"></i></button>` : item.cloudUrl ? `<a class="pg-icon-mini" href="${esc(item.cloudUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Open legacy public copy"><i class="fa-solid fa-cloud"></i></a>` : `<button type="button" class="pg-icon-mini" data-cloud-pouch-file="${esc(active.id)}::${esc(item.id)}" aria-label="Back up to private cloud"><i class="fa-solid fa-cloud-arrow-up"></i></button>`}
+                              <button type="button" class="pg-icon-mini" data-dl-pouch-file="${esc(active.id)}::${esc(item.id)}" aria-label="Download file"><i class="fa-solid fa-download"></i></button>
                               <button type="button" class="pg-icon-mini is-danger" data-del-pouch-item="${esc(active.id)}::${esc(item.id)}" title="Delete"><i class="fa-solid fa-xmark"></i></button>
                             </div>
                           </div>
@@ -2904,8 +3008,8 @@ const adminPouchRoute = {
         ` : `
           <div class="po-empty-vault">
             <div class="pg-empty-ico"><i class="fa-solid fa-box-open"></i></div>
-            <h3>No Admin Pouches Yet</h3>
-            <p>Create a pouch above to store files, notes, and saved Tree Links inside your ClauseOS-styled Admin Vault.</p>
+            <h3>No Pouches Yet</h3>
+            <p>Create a pouch above to store files, notes, and saved Tree Links inside your private SP-Flow vault.</p>
           </div>
         `}
       </section>
@@ -2913,7 +3017,6 @@ const adminPouchRoute = {
   },
   mount: (page, { params, back, rerender }) => {
     bindBack(page, back);
-    if (!isAdminProfile()) return;
     if (params?.create === "1") setTimeout(() => page.querySelector("#pouch-new-name")?.focus(), 200);
 
     page.querySelector("#po-toggle-create")?.addEventListener("click", () => {
@@ -3013,33 +3116,75 @@ const adminPouchRoute = {
     }));
 
     page.querySelectorAll("[data-dl-pouch-file]").forEach((b) => b.addEventListener("click", async () => {
-      const rec = await getPouchFileRecord(b.dataset.dlPouchFile);
-      if (!rec?.blob) return showToast("Unavailable", "error");
-      const url = URL.createObjectURL(rec.blob), a = Object.assign(document.createElement("a"), { href: url, download: rec.name || "pouch-file" });
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      const [pouchId, itemId] = b.dataset.dlPouchFile.split("::");
+      window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: true, message: "Opening your Pouch file…" } }));
+      try {
+        const rec = await getPouchFileRecord(itemId);
+        if (rec?.blob) {
+          const url = URL.createObjectURL(rec.blob);
+          const a = Object.assign(document.createElement("a"), { href: url, download: rec.name || "pouch-file" });
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          return;
+        }
+        const item = getPouches().find((p) => p.id === pouchId)?.items?.find((entry) => entry.id === itemId);
+        if (!item?.cloudPath) return showToast("This file has no local or cloud backup yet.", "error");
+        const url = await createPrivateFileSignedUrl(item.cloudPath, 300);
+        const a = Object.assign(document.createElement("a"), { href: url, download: item.fileName || item.title || "pouch-file", rel: "noopener" });
+        a.click();
+      } catch (error) {
+        showToast("Download failed: " + (error?.message || "Private file unavailable."), "error");
+      } finally {
+        window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: false } }));
+      }
     }));
 
     page.querySelectorAll("[data-cloud-pouch-file]").forEach((b) => b.addEventListener("click", async () => {
-      const [pouchId, itemId] = b.dataset.cloudPouchFile.split("::"), sb = await session();
-      if (!sb) return showToast("Sign in to Supabase in Admin Dashboard first", "info");
+      const [pouchId, itemId] = b.dataset.cloudPouchFile.split("::");
+      const activeSession = await session();
+      if (!activeSession?.user?.id) return showToast("Sign in to your SP-Flow account to back up private files.", "info");
       const rec = await getPouchFileRecord(itemId);
-      if (!rec?.blob) return;
+      if (!rec?.blob) return showToast("The local file is no longer available on this device.", "error");
       try {
+        b.disabled = true;
         b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
-        setPouchFileCloudUrl(pouchId, itemId, await uploadPouchFileToCloud(rec.blob));
-        showToast("Synced to Cloud");
+        window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: true, message: "Backing up your private Pouch file…" } }));
+        const cloudPath = await uploadPouchFileToCloud(rec.blob, "pouch");
+        setPouchFileCloudPath(pouchId, itemId, cloudPath);
+        showToast("Private cloud backup saved");
         rerender();
       } catch (err) {
-        showToast("Upload failed: " + err.message, "error");
+        b.disabled = false;
+        b.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i>';
+        showToast("Upload failed: " + (err?.message || "Private storage unavailable."), "error");
+      } finally {
+        window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: false } }));
+      }
+    }));
+
+    page.querySelectorAll("[data-open-cloud-pouch-file]").forEach((b) => b.addEventListener("click", async () => {
+      const [pouchId, itemId] = b.dataset.openCloudPouchFile.split("::");
+      const item = getPouches().find((p) => p.id === pouchId)?.items?.find((entry) => entry.id === itemId);
+      if (!item?.cloudPath) return;
+      try {
+        const url = await createPrivateFileSignedUrl(item.cloudPath, 300);
+        window.open(url, "_blank", "noopener,noreferrer");
+      } catch (error) {
+        showToast("Private file could not be opened: " + (error?.message || "Sign in again."), "error");
       }
     }));
 
     page.querySelectorAll("[data-del-pouch-item]").forEach((b) => b.addEventListener("click", async () => {
       const [pid, iid] = b.dataset.delPouchItem.split("::");
-      await deletePouchItem(pid, iid);
-      showToast("Removed");
-      rerender();
+      const item = getPouches().find((p) => p.id === pid)?.items?.find((entry) => entry.id === iid);
+      try {
+        if (item?.cloudPath) await deletePrivateFile(item.cloudPath);
+        await deletePouchItem(pid, iid);
+        showToast("Removed");
+        rerender();
+      } catch (error) {
+        showToast("Could not remove the cloud copy: " + (error?.message || "Try again while signed in."), "error");
+      }
     }));
   },
 };
