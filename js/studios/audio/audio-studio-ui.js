@@ -1,6 +1,7 @@
 import { createProject as createAudioProject, clipDuration, MAX_SONGS } from "./audio-project.js";
 import { registerAudioEngine } from "./audio-engine.js";
 import { createHistory } from "./audio-history.js";
+import { createWorkspaceFullscreen } from "../core/workspace-fullscreen.js";
 import { computePeaks, drawWaveform } from "./audio-waveform.js";
 import { STEM_KEYS, STEM_META, mixSelectedStems, activeStemCount, createDefaultStemMask } from "./audio-stems.js";
 import { encodeWav } from "./audio-export.js";
@@ -156,7 +157,12 @@ const STYLE = "<style>" + [
 ".as-mode-badge.is-hosted{color:#0369a1;border-color:rgba(14,165,233,.35)}.hmpg-dark-mode .as-mode-badge.is-hosted{color:#7dd3fc}",
 "@media(max-width:900px){.as-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}",
 "@media(max-width:640px){.as-topbar{padding:12px;border-radius:16px}.as-top-actions{width:100%}.as-top-actions .as-btn{flex:1}.as-metric{padding:11px}.as-metric-value{font-size:18px}.as-workbar{padding:11px 12px}.as-arrange{width:100%}.as-transport{width:100%}.as-transport .as-btn{flex:1;min-height:44px}.as-editor-head{padding:11px 12px}.as-editor-tools{width:100%;justify-content:space-between}.as-tool-btn{min-height:40px}}",
-"@media screen and (max-width:767px),(hover:none) and (pointer:coarse){.as-session-name,.as-track-name{font-size:max(16px,1rem)}}"
+"@media screen and (max-width:767px),(hover:none) and (pointer:coarse){.as-session-name,.as-track-name{font-size:max(16px,1rem)}}",
+".as-fullscreen-toggle{border-color:rgba(249,115,22,.32);background:rgba(249,115,22,.08);color:var(--ink-primary)}",
+".as-studio-shell.is-fullscreen{position:fixed!important;inset:0!important;z-index:100001!important;width:100vw!important;height:100dvh!important;max-width:none!important;margin:0!important;padding:12px max(12px,env(safe-area-inset-right)) 10px max(12px,env(safe-area-inset-left))!important;overflow:hidden!important;display:grid!important;grid-template-rows:auto auto auto auto minmax(0,1fr) auto!important;gap:10px!important;border:0!important;border-radius:0!important;background:var(--page-bg,#f1f5f9)!important}",
+".as-studio-shell.is-fullscreen:fullscreen{width:100vw;height:100dvh}.as-studio-shell.is-fullscreen .as-topbar{min-width:0;padding:9px 13px;border-radius:14px;gap:10px}.as-studio-shell.is-fullscreen .as-top-left{flex:0 0 auto}.as-studio-shell.is-fullscreen .as-top-actions{flex:1 1 auto;min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-end;scrollbar-width:thin;padding:2px}.as-studio-shell.is-fullscreen .as-top-actions .as-btn{flex:0 0 auto}.as-studio-shell.is-fullscreen .as-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.as-studio-shell.is-fullscreen .as-metric{padding:9px 12px;border-radius:13px}.as-studio-shell.is-fullscreen .as-metric-value{font-size:17px}.as-studio-shell.is-fullscreen .as-workbar,.as-studio-shell.is-fullscreen .as-master-rack{padding:9px 12px;border-radius:13px;gap:9px}.as-studio-shell.is-fullscreen .as-editor{height:100%;min-height:0;max-height:none;overflow:hidden;border-radius:15px;display:flex;flex-direction:column}.as-studio-shell.is-fullscreen .as-editor-head{flex:0 0 auto;padding:9px 13px;gap:9px}.as-studio-shell.is-fullscreen .as-timeline-scroll{flex:1 1 auto;min-height:0;height:auto;max-height:none}.as-studio-shell.is-fullscreen .as-track-row{min-height:clamp(120px,17vh,190px)}.as-studio-shell.is-fullscreen .as-bottom{padding:8px 12px;border-radius:13px}.as-studio-shell.is-fullscreen .as-fs-bar{display:none!important}",
+"@media(max-width:1050px){.as-studio-shell.is-fullscreen{padding:8px!important;gap:8px!important}.as-studio-shell.is-fullscreen .as-topbar{align-items:flex-start;flex-wrap:wrap}.as-studio-shell.is-fullscreen .as-top-actions{flex:1 1 100%;width:100%;justify-content:flex-start}.as-studio-shell.is-fullscreen .as-workbar{align-items:flex-start}.as-studio-shell.is-fullscreen .as-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}",
+"@media(max-width:760px){.as-studio-shell.is-fullscreen{padding:env(safe-area-inset-top,6px) max(6px,env(safe-area-inset-right)) env(safe-area-inset-bottom,6px) max(6px,env(safe-area-inset-left))!important;gap:7px!important;overflow-y:auto!important;overflow-x:hidden!important;grid-template-rows:auto auto auto minmax(210px,1fr) auto!important}.as-studio-shell.is-fullscreen .as-summary{display:none!important}.as-studio-shell.is-fullscreen .as-topbar{padding:8px 9px;gap:7px;flex-wrap:wrap}.as-studio-shell.is-fullscreen .as-top-left{flex:1 1 100%}.as-studio-shell.is-fullscreen .as-top-actions{flex:1 1 100%;width:100%;justify-content:flex-start;overflow-x:auto;flex-wrap:nowrap}.as-studio-shell.is-fullscreen .as-top-actions .as-btn{min-height:40px;padding:7px 10px}.as-studio-shell.is-fullscreen .as-workbar{display:grid;gap:8px;padding:8px 9px}.as-studio-shell.is-fullscreen .as-arrange{width:100%;gap:9px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px}.as-studio-shell.is-fullscreen .as-arrange>div,.as-studio-shell.is-fullscreen .as-arrange label{flex:0 0 auto}.as-studio-shell.is-fullscreen .as-transport{width:100%;gap:5px;flex-wrap:nowrap;overflow-x:auto}.as-studio-shell.is-fullscreen .as-transport .as-btn{flex:0 0 auto;min-height:42px}.as-studio-shell.is-fullscreen .as-master-rack{max-width:100%;flex-wrap:nowrap;overflow-x:auto;padding:7px 9px;gap:9px}.as-studio-shell.is-fullscreen .as-rack-group{flex:0 0 auto}.as-studio-shell.is-fullscreen .as-editor{min-height:0;flex:1 1 auto;border-radius:12px}.as-studio-shell.is-fullscreen .as-editor-head{padding:8px 9px;align-items:flex-start;flex-wrap:wrap}.as-studio-shell.is-fullscreen .as-editor-title p{display:none}.as-studio-shell.is-fullscreen .as-editor-tools{width:100%;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto}.as-studio-shell.is-fullscreen .as-timeline-scroll{min-height:180px}.as-studio-shell.is-fullscreen .as-track-row{min-height:126px}.as-studio-shell.is-fullscreen .as-bottom{padding:7px 9px}.as-studio-shell.is-fullscreen .as-meter{width:58px}}"
 ].join("\n") + "</style>";
 
 async function runSteps(steps) {
@@ -209,6 +215,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       `<button type="button" class="as-btn as-btn-icon as-restore-session" title="Restore last saved session" aria-label="Restore last saved session"><i class="fa-solid fa-clock-rotate-left"></i></button>` +
       `<button type="button" class="as-btn as-btn-record as-rec-btn"><i class="fa-solid fa-microphone"></i> <span>Record voice</span></button>` +
       `<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button>` +
+      `<button type="button" class="as-btn as-fullscreen-toggle" data-as-fullscreen aria-label="Enter full screen" aria-pressed="false" title="Enter full screen"><i class="fa-solid fa-expand"></i> Full screen</button>` +
       `<input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></header>`) +
     (embedded ?
       `<div class="as-topbar" style="padding:11px 14px"><div class="as-top-left"><div class="as-brand-icon" style="width:34px;height:34px;font-size:14px"><i class="fa-solid fa-wave-square"></i></div><div class="as-heading"><h1 style="font-size:16px">Audio Remix Studio</h1><p>Max 5 songs · Stem split · Cut &amp; drag · 2-Pass AI blend</p></div></div><div class="as-top-actions">` +
@@ -217,6 +224,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       `<button type="button" class="as-btn as-btn-icon as-restore-session" title="Restore last saved session" aria-label="Restore last saved session"><i class="fa-solid fa-clock-rotate-left"></i></button>` +
       `<button type="button" class="as-btn as-btn-record as-rec-btn"><i class="fa-solid fa-microphone"></i> <span>Record voice</span></button>` +
       `<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button>` +
+      `<button type="button" class="as-btn as-fullscreen-toggle" data-as-fullscreen aria-label="Enter full screen" aria-pressed="false" title="Enter full screen"><i class="fa-solid fa-expand"></i> Full screen</button>` +
       `<input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></div>` : "") +
     `<section class="as-summary">` +
       `<div class="as-metric"><span class="as-metric-label"><i class="fa-solid fa-layer-group"></i> Songs</span><strong class="as-metric-value as-track-count">0 / 5</strong><small class="as-metric-note as-rec-count">0 voice recordings</small></div>` +
@@ -248,7 +256,6 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         `<button type="button" class="as-tool-btn is-danger as-del-clip-btn" title="Delete selected segment and leave a silence gap" disabled><i class="fa-solid fa-eraser"></i> Delete Segment</button>` +
         `<button type="button" class="as-tool-btn as-snap-btn is-active" title="Snap dragged segments to 0.25s grid"><i class="fa-solid fa-magnet"></i> Snap</button>` +
         `<div class="as-zoom-group" aria-label="Timeline zoom"><button type="button" class="as-zoom-out" aria-label="Zoom out">−</button><span class="as-zoom-val">76px/s</span><button type="button" class="as-zoom-in" aria-label="Zoom in">+</button></div>` +
-        `<button type="button" class="as-tool-btn as-fullscreen-btn" title="Expand timeline to fullscreen focus"><i class="fa-solid fa-expand"></i> Fullscreen</button>` +
       `</div></div>` +
       `<div class="as-timeline-scroll" data-testid="timeline-scroll"><div class="as-timeline-content"><div class="as-timeline-head"><div class="as-track-head-label"><span>SONG STEMS &amp; MIX</span><span class="as-gutter-count">0/5</span></div><div class="as-ruler"></div></div><div class="as-playhead"></div>` +
       `<div class="as-track-rows"><div class="as-empty"><div><div class="as-empty-icon"><i class="fa-solid fa-music"></i></div><h3>Ready for multi-song remixing</h3><p>Add up to 5 songs, split them into editable vocal and instrument lanes, or record live vocals straight onto the timeline.</p><div class="as-empty-actions"><button type="button" class="as-btn as-btn-primary as-empty-add"><i class="fa-solid fa-plus"></i> Import first song</button><button type="button" class="as-btn as-btn-record as-empty-rec"><i class="fa-solid fa-microphone"></i> Record voice</button></div></div></div></div></div></div></section>` +
@@ -295,7 +302,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
   };
 
   const getTrackGutter = () => {
-    if (isFullscreen && window.innerWidth <= 700) return 220;
+    if (isFullscreen && window.innerWidth <= 700) return 168;
     if (window.innerWidth <= 680) return 246;
     return 304;
   };
@@ -2911,13 +2918,20 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     }
   };
 
-  const setFullscreen = (on) => {
-    isFullscreen = Boolean(on);
-    $(".as-editor").classList.toggle("is-fullscreen", isFullscreen);
-    const fsBtn = $(".as-fullscreen-btn");
-    if (fsBtn) fsBtn.innerHTML = isFullscreen ? '<i class="fa-solid fa-compress"></i> Exit' : '<i class="fa-solid fa-expand"></i> Fullscreen';
-    redrawTimeline();
-  };
+  const fullscreenController = createWorkspaceFullscreen(root, {
+    onChange: (active) => {
+      isFullscreen = active;
+      if (destroyed) return;
+      root.querySelectorAll("[data-as-fullscreen]").forEach((button) => {
+        button.innerHTML = active ? '<i class="fa-solid fa-compress"></i> Exit full screen' : '<i class="fa-solid fa-expand"></i> Full screen';
+        button.setAttribute("aria-label", active ? "Exit full screen" : "Enter full screen");
+        button.setAttribute("title", active ? "Exit full screen" : "Enter full screen");
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      redrawTimeline();
+    },
+  });
+  const setFullscreen = (on) => on ? fullscreenController.enter() : fullscreenController.exit();
 
   const confirmBeforeLeave = async () => {
     if (!sessionDirty && !saveTimer && !savePromise) return true;
@@ -3049,8 +3063,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     redrawTimeline();
     persist();
   }));
-  $(".as-fullscreen-btn").addEventListener("click", () => setFullscreen(!isFullscreen));
-  $(".as-fs-exit").addEventListener("click", () => setFullscreen(false));
+  root.querySelectorAll("[data-as-fullscreen]").forEach((button) => button.addEventListener("click", () => fullscreenController.toggle()));
+  $(".as-fs-exit")?.addEventListener("click", () => setFullscreen(false));
 
   $(".as-export").addEventListener("click", async () => {
     if (!project.tracks.length) { status("Add at least one audio file before exporting."); return; }
@@ -3173,6 +3187,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     },
     destroy() {
       destroyed = true;
+      fullscreenController.destroy();
       window.removeEventListener("beforeunload", onBeforeUnload);
       for (const ctrl of activeSeparationAbort.values()) ctrl.abort();
       activeSeparationAbort.clear();
