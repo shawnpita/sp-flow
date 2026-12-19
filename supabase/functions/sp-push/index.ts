@@ -191,6 +191,23 @@ async function history() {
   return json({ ok: true, notifications: Array.isArray(rows) ? rows : [] });
 }
 
+async function deleteNotification(request: Request, body: Record<string, unknown>) {
+  const auth = await requireAdmin(request);
+  if (auth.response) return auth.response;
+  const id = String(body.id || "").trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    return json({ ok: false, error: "A valid notification ID is required." }, 400);
+  }
+  const deleted = await rest("sp_notifications", "DELETE", {
+    id: "eq." + id,
+    status: "in.(sent,partial,failed)",
+  }, undefined, "return=representation");
+  if (!Array.isArray(deleted) || deleted.length === 0) {
+    return json({ ok: false, error: "The notification was not found or is still being sent." }, 404);
+  }
+  return json({ ok: true, deleted: true, id });
+}
+
 async function broadcast(request: Request, body: Record<string, unknown>) {
   const auth = await requireAdmin(request);
   if (auth.response) return auth.response;
@@ -334,6 +351,7 @@ Deno.serve(async (request: Request) => {
     else if (action === "unsubscribe") response = await unsubscribe(body);
     else if (action === "history") response = await history();
     else if (action === "broadcast") response = await broadcast(request, body);
+    else if (action === "delete") response = await deleteNotification(request, body);
     else response = json({ ok: false, error: "Unknown push service action." }, 400);
   } catch (error) {
     response = json({ ok: false, error: message(error) }, 500);
