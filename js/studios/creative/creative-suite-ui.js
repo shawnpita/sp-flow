@@ -1080,7 +1080,14 @@ export function mountCreativeSuite(host, options = {}) {
       modelPromise = import("https://esm.sh/@huggingface/transformers@3.8.1?bundle").then((module) => {
         const pipeline = module.pipeline || module.default?.pipeline;
         if (!pipeline) throw new Error("The browser model runtime could not be loaded.");
-        return pipeline("background-removal", "Xenova/modnet");
+        return pipeline("background-removal", "Xenova/modnet", {
+          progress_callback: (event) => {
+            if (!event || destroyed) return;
+            const total = Number(event.total || 0);
+            const loaded = Number(event.loaded || 0);
+            if (total > 0) aiNote.textContent = "Downloading portrait fallback · " + Math.round(loaded / total * 100) + "%";
+          }
+        });
       }).then((pipeline) => {
         backgroundPipeline = pipeline;
         return pipeline;
@@ -1092,66 +1099,136 @@ export function mountCreativeSuite(host, options = {}) {
     return modelPromise;
   }
 
+  async function loadHighQualityCutoutModel() {
+    if (highQualityCutoutPipeline) return highQualityCutoutPipeline;
+    if (!navigator.gpu) {
+      throw new Error("The HD cutout model requires WebGPU. Use Remove background · Auto for the compatible portrait fallback.");
+    }
+    if (!highQualityCutoutPromise) {
+      const status = q("[data-cs-resource-status]");
+      status.textContent = "Downloading BiRefNet Lite HD cutout model · about 100 MB. Keep this tab open while it downloads.";
+      highQualityCutoutPromise = import("https://esm.sh/@huggingface/transformers@3.8.1?bundle").then(async (module) => {
+        const pipeline = module.pipeline || module.default?.pipeline;
+        const RawImage = module.RawImage || module.default?.RawImage;
+        if (!pipeline || !RawImage?.fromCanvas) throw new Error("The image segmentation runtime is unavailable.");
+        const segmenter = await pipeline("image-segmentation", "shozebDev/birefnet-lite-512-onnx", {
+          dtype: "fp16",
+          device: "webgpu",
+          progress_callback: (event) => {
+            if (!event || destroyed) return;
+            const total = Number(event.total || 0);
+            const loaded = Number(event.loaded || 0);
+            const fileName = event.file || event.name || "HD model";
+            if (total > 0) status.textContent = "Downloading " + fileName + " · " + Math.round(loaded / total * 100) + "%";
+          }
+        });
+        return { segmenter, RawImage };
+      }).then((model) => {
+        highQualityCutoutPipeline = model;
+        slotState.params = Object.assign({}, slotState.params, { highQualityCutout: true });
+        persistLightState();
+        status.textContent = "BiRefNet Lite HD cutout is downloaded and cached for this browser.";
+        return model;
+      }).catch((error) => {
+        highQualityCutoutPromise = null;
+        status.textContent = "HD model unavailable: " + (error?.message || "download failed");
+        throw error;
+      });
+    }
+    return highQualityCutoutPromise;
+  }
+
+  function matteCanvasFromOutput(output) {
+    const mask = output?.mask || output?.segmentation || output;
+    if (mask?.toCanvas) return mask.toCanvas();
+    if (!mask?.data || !mask?.width || !mask?.height) return null;
+    const width = Number(mask.width), height = Number(mask.height);
+    const channels = Number(mask.channels || 1);
+    const raw = new Uint8ClampedArray(mask.data);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    const rgba = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0, j = 0; i < raw.length && j < rgba.length; i += channels, j += 4) {
+      const value = channels >= 3
+        ? (raw[i] * .2126 + raw[i + 1] * .7152 + raw[i + 2] * .0722)
+        : raw[i];
+      rgba[j] = rgba[j + 1] = rgba[j + 2] = value;
+      rgba[j + 3] = 255;
+    }
+    context.putImageData(new ImageData(rgba, width, height), 0, 0);
+    return canvas;
+  }
+
+  function applyBackgroundMatte(matteCanvas, engineLabel) {
+    if (!matteCanvas) throw new Error("The model did not return a usable foreground matte.");
+    const sized = document.createElement("canvas");
+    sized.width = imageWidth;
+    sized.height = imageHeight;
+    const sizedContext = sized.getContext("2d", { willReadFrequently: true });
+    sizedContext.imageSmoothingEnabled = true;
+    sizedContext.imageSmoothingQuality = "high";
+    sizedContext.drawImage(matteCanvas, 0, 0, imageWidth, imageHeight);
+    const mattePixels = sizedContext.getImageData(0, 0, imageWidth, imageHeight).data;
+    const sourcePixels = baseContext.getImageData(0, 0, imageWidth, imageHeight);
+    for (let i = 0; i < sourcePixels.data.length; i += 4) {
+      const matte = mattePixels[i + 3] < 250
+        ? mattePixels[i + 3]
+        : (mattePixels[i] * .2126 + mattePixels[i + 1] * .7152 + mattePixels[i + 2] * .0722);
+      // Smooth models return a grayscale alpha matte; avoid touching source colour.
+      const alpha = clamp((matte - 4) * 1.03, 0, 255);
+      sourcePixels.data[i + 3] = Math.round(sourcePixels.data[i + 3] * alpha / 255);
+    }
+    pushHistory();
+    baseContext.putImageData(sourcePixels, 0, 0);
+    resetMask();
+    render();
+    setStatus("Background removed with " + engineLabel + ". Export PNG to keep transparency.");
+    aiNote.textContent = engineLabel + " matte applied. Keep the original source file; refine edges with the erase/paint mask if needed.";
+  }
+
   async function removeBackground() {
     if (!imageWidth || isBusy) return;
-    setBusy(true, "Loading portrait matting model…");
+    setBusy(true, "Preparing background removal…");
     aiProgress.classList.remove("hidden");
     aiProgressBar.style.width = "4%";
     try {
+      if (highQualityCutoutPipeline) {
+        aiNote.textContent = "Running BiRefNet Lite HD locally using WebGPU…";
+        aiProgressBar.style.width = "28%";
+        const { segmenter, RawImage } = highQualityCutoutPipeline;
+        const outputs = await segmenter(RawImage.fromCanvas(baseCanvas), { threshold: .18, mask_threshold: .42 });
+        const candidates = (Array.isArray(outputs) ? outputs : [outputs]).filter((item) => item?.mask);
+        if (!candidates.length) throw new Error("BiRefNet did not return a usable matte.");
+        candidates.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
+        const matte = matteCanvasFromOutput(candidates[0]);
+        aiProgressBar.style.width = "88%";
+        applyBackgroundMatte(matte, "BiRefNet Lite HD");
+        aiProgressBar.style.width = "100%";
+        return;
+      }
+
+      aiNote.textContent = "Loading portrait matting fallback… Download the HD cutout model above for stronger general foreground separation on WebGPU.";
       const pipeline = await loadBackgroundModel();
-      aiProgressBar.style.width = "25%";
-      aiNote.textContent = "Model ready · running locally on this device.";
+      aiProgressBar.style.width = "32%";
       const sourceBlob = await new Promise((resolve, reject) => baseCanvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not read the current image.")), "image/png"));
       const url = URL.createObjectURL(sourceBlob);
       try {
-        aiProgressBar.style.width = "40%";
         const result = await pipeline(url);
         const image = Array.isArray(result) ? result[0] : result;
-        let resultCanvas = image?.toCanvas ? await image.toCanvas() : null;
-        if (!resultCanvas && image?.data && image?.width && image?.height) {
-          resultCanvas = document.createElement("canvas");
-          resultCanvas.width = image.width;
-          resultCanvas.height = image.height;
-          const context = resultCanvas.getContext("2d");
-          const raw = new Uint8ClampedArray(image.data);
-          const channels = Number(image.channels || 4);
-          if (channels === 4) context.putImageData(new ImageData(raw, image.width, image.height), 0, 0);
-          else {
-            const rgba = new Uint8ClampedArray(image.width * image.height * 4);
-            for (let i = 0, j = 0; i < raw.length; i += channels, j += 4) {
-              rgba[j] = raw[i] || 0; rgba[j + 1] = raw[i + 1] || raw[i] || 0; rgba[j + 2] = raw[i + 2] || raw[i] || 0; rgba[j + 3] = channels === 1 ? raw[i] : 255;
-            }
-            context.putImageData(new ImageData(rgba, image.width, image.height), 0, 0);
-          }
-        }
-        if (!resultCanvas) throw new Error("The model returned an unsupported matte format.");
-        const matteCanvas = document.createElement("canvas");
-        matteCanvas.width = imageWidth;
-        matteCanvas.height = imageHeight;
-        const matteContext = matteCanvas.getContext("2d", { willReadFrequently: true });
-        matteContext.drawImage(resultCanvas, 0, 0, imageWidth, imageHeight);
-        const mattePixels = matteContext.getImageData(0, 0, imageWidth, imageHeight).data;
-        const sourcePixels = baseContext.getImageData(0, 0, imageWidth, imageHeight);
-        for (let i = 0; i < sourcePixels.data.length; i += 4) {
-          // MODNet returns a soft foreground matte. Preserve the source RGB pixels
-          // and apply the predicted matte as alpha, retaining any existing transparency.
-          const alpha = (mattePixels[i] * .2126 + mattePixels[i + 1] * .7152 + mattePixels[i + 2] * .0722);
-          sourcePixels.data[i + 3] = Math.round(sourcePixels.data[i + 3] * alpha / 255);
-        }
-        pushHistory();
-        baseContext.putImageData(sourcePixels, 0, 0);
-        resetMask();
+        const matte = matteCanvasFromOutput(image);
+        aiProgressBar.style.width = "86%";
+        applyBackgroundMatte(matte, "MODNet portrait matting");
         aiProgressBar.style.width = "100%";
-        aiNote.textContent = "Portrait matte applied to the source image. Export as PNG to preserve transparency; edge quality depends on lighting and subject separation.";
-        render();
-        setStatus("Background matting complete · foreground pixels preserved with transparent background.");
+        aiNote.textContent = "MODNet portrait matte applied. For non-human subjects or difficult edges, download the optional HD BiRefNet model and retry.";
       } finally {
         URL.revokeObjectURL(url);
       }
     } catch (error) {
-      aiNote.textContent = "Background model unavailable: " + (error?.message || "load failed") + ". Manual masking and removal tools are still available.";
-      onToast("Background removal failed to load. Check your connection and try again.", "error");
-      setStatus("Background removal model could not be loaded.");
+      aiNote.textContent = "Background removal unavailable: " + (error?.message || "model could not run") + ". Manual masks remain available.";
+      onToast("Background removal did not complete: " + (error?.message || "model unavailable"), "error");
+      setStatus("Background removal failed; your original image is unchanged.");
     } finally {
       setTimeout(() => aiProgress.classList.add("hidden"), 900);
       setBusy(false);
