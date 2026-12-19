@@ -1,6 +1,6 @@
 // Vertical Multi-Tool Studio Stack (max 3 tools per project) with direct output-to-next-tool handoff & IndexedDB session persistence.
 import { mountAudioStudio } from "../audio/audio-studio-ui.js";
-import { mountCreativeSuite } from "../creative/creative-suite-ui.js";
+import { mountCreativeSuite } from "../creative/creative-suite-ui.js?v=20261219-css-fix";
 import { encodeWav } from "../audio/audio-export.js";
 import { transformAudio } from "../audio/audio-pitch.js";
 import { applyPass2MasterGlue } from "../audio/audio-ai-blender.js";
