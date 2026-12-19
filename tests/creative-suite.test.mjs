@@ -11,7 +11,7 @@ const pagesUrl = new URL("../js/pages.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
-  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-resource-install-v1"'));
+  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-resource-install-v2"'));
   assert.ok(stack.includes('toolId === "creative-suite"'));
   assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
@@ -106,12 +106,12 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v50/);
+  assert.match(sw, /sp-flow-v51/);
   assert.ok(sw.includes("js/studios/creative/creative-studio-resources.js"));
-  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resource-install-v1"));
-  assert.ok(sw.includes("creative-studio-resources.js?v=20261219-resource-install-v1"));
-  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resource-install-v1"));
-  assert.ok(sw.includes("workspace-tool-stack.js?v=20261219-resource-install-v1"));
+  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resource-install-v2"));
+  assert.ok(sw.includes("creative-studio-resources.js?v=20261219-resource-install-v2"));
+  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resource-install-v2"));
+  assert.ok(sw.includes("workspace-tool-stack.js?v=20261219-resource-install-v2"));
   assert.ok(sw.includes("js/studios/core/device-operation-notifications.js"));
   assert.ok(sw.includes("js/studios/core/workspace-fullscreen.js"));
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
@@ -177,7 +177,7 @@ test("Creative Suite route accepts name/registry aliases and forces a fresh room
   const pages = await readFile(pagesUrl, "utf8");
   assert.match(stack, /toolName\s*===\s*["']creative suite["']/);
   assert.match(stack, /registryId\s*===\s*["']sp-creative-suite["']/);
-  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-resource-install-v1'));
+  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-resource-install-v2'));
 });
 
 
@@ -348,19 +348,25 @@ test("Creative Suite provides light-preserving skin tone blending and profession
   }
 });
 
-test("Creative Studio Resource Files generates original LUT, brush and text-layout assets", async () => {
+test("Creative Suite creates installable resource files without generating a ZIP archive", async () => {
   const resources = await readFile(new URL("../js/studios/creative/creative-studio-resources.js", import.meta.url), "utf8");
+  const editor = await readFile(editorUrl, "utf8");
   for (const phrase of [
-    "downloadCreativeStudioResources",
     "createCreativeStudioResourceFiles",
     "folderPath: \"Creative Suite Resources/\" + name",
+    "role: \"creative-suite-resource\"",
+    "new File([data], fileName, { type })",
     "color-grading/luts/",
     ".cube",
     "brushes/svg/",
     "brushes/presets.json",
-    "typography/text-layout-templates.json",
-    "sp-flow-creative-studio-resources.zip"
-  ]) assert.ok(resources.includes(phrase), "Expected studio resource pack file: " + phrase);
+    "typography/text-layout-templates.json"
+  ]) assert.ok(resources.includes(phrase), "Expected project-ready studio asset: " + phrase);
+  assert.match(editor, /addFilesToProject\(projectId, pendingFiles, \{ silent: false \}\)/);
+  assert.match(editor, /No ZIP download or manual extraction/);
+  assert.ok(!resources.includes("zipStore"));
+  assert.ok(!resources.includes("downloadCreativeStudioResources"));
+  assert.ok(!resources.includes("sp-flow-creative-studio-resources.zip"));
 });
 
 test("Object removal expands mask edges and skips crude fallback for larger regions", async () => {

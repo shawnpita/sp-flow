@@ -1,7 +1,7 @@
 import { addFilesToProject, getProjectFileRecord } from "../../store.js";
 import { createWorkspaceFullscreen } from "../core/workspace-fullscreen.js";
 import { bindDeviceOperationAlertButton, notifyDeviceOperation } from "../core/device-operation-notifications.js";
-import { createCreativeGradeRenderer, FILM_GRADE_PRESETS, SKIN_TONE_SWATCHES, createCreativeStudioResourceFiles } from "./creative-studio-resources.js?v=20261219-resource-install-v1";
+import { createCreativeGradeRenderer, FILM_GRADE_PRESETS, SKIN_TONE_SWATCHES, createCreativeStudioResourceFiles } from "./creative-studio-resources.js?v=20261219-resource-install-v2";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
 const esc = (value = "") => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -185,7 +185,7 @@ export function mountCreativeSuite(host, options = {}) {
         '<div class="cs-panel-title"><span><i class="fa-solid fa-boxes-stacked"></i> Creative Suite resources</span><small>ON-DEVICE LIBRARY</small></div>' +
         '<button type="button" class="cs-action primary" data-cs-download-models><i class="fa-solid fa-microchip"></i> <span data-cs-model-label>AI Models</span></button>' +
         '<div class="cs-note">Prepares the four optional AI models and their runtimes in this browser for local background removal, object selection and AI Fill.</div>' +
-        '<button type="button" class="cs-action" data-cs-install-tool-resources><i class="fa-solid fa-box-archive"></i> Tool Resources</button>' +
+        '<button type="button" class="cs-action" data-cs-install-tool-resources><i class="fa-solid fa-box-archive"></i> Install Tool Resources</button>' +
         '<div class="cs-note">Adds LUTs, brush presets, SVG brush tips and typography templates directly to this project’s Files. No ZIP download or manual extraction.</div>' +
         '<button type="button" class="cs-action" data-cs-device-alerts><i class="fa-regular fa-bell"></i> Enable device alerts</button>' +
         '<div class="cs-resource-status" data-cs-resource-status>AI models are cached locally by this browser. Tool Resources can be installed into this project at any time.</div>' +

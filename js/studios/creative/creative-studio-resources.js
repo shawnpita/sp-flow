@@ -303,82 +303,6 @@ function createCube(preset) {
   return rows.join("\n") + "\n";
 }
 
-function crc32(bytes) {
-  let crc = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) {
-    crc ^= bytes[i];
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-function zipStore(entries) {
-  const encoder = new TextEncoder();
-  const localParts = [];
-  const centralParts = [];
-  let localOffset = 0;
-  const write16 = (view, offset, value) => view.setUint16(offset, value, true);
-  const write32 = (view, offset, value) => view.setUint32(offset, value >>> 0, true);
-
-  for (const entry of entries) {
-    const name = encoder.encode(entry.name);
-    const data = typeof entry.data === "string" ? encoder.encode(entry.data) : entry.data;
-    const crc = crc32(data);
-    const local = new Uint8Array(30 + name.length + data.length);
-    const localView = new DataView(local.buffer);
-    write32(localView, 0, 0x04034b50);
-    write16(localView, 4, 20);
-    write16(localView, 6, 0x0800);
-    write16(localView, 8, 0);
-    write16(localView, 10, 0);
-    write16(localView, 12, 0);
-    write32(localView, 14, crc);
-    write32(localView, 18, data.length);
-    write32(localView, 22, data.length);
-    write16(localView, 26, name.length);
-    write16(localView, 28, 0);
-    local.set(name, 30);
-    local.set(data, 30 + name.length);
-    localParts.push(local);
-
-    const central = new Uint8Array(46 + name.length);
-    const centralView = new DataView(central.buffer);
-    write32(centralView, 0, 0x02014b50);
-    write16(centralView, 4, 20);
-    write16(centralView, 6, 20);
-    write16(centralView, 8, 0x0800);
-    write16(centralView, 10, 0);
-    write16(centralView, 12, 0);
-    write16(centralView, 14, 0);
-    write32(centralView, 16, crc);
-    write32(centralView, 20, data.length);
-    write32(centralView, 24, data.length);
-    write16(centralView, 28, name.length);
-    write16(centralView, 30, 0);
-    write16(centralView, 32, 0);
-    write16(centralView, 34, 0);
-    write16(centralView, 36, 0);
-    write32(centralView, 38, 0);
-    write32(centralView, 42, localOffset);
-    central.set(name, 46);
-    centralParts.push(central);
-    localOffset += local.length;
-  }
-
-  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
-  const end = new Uint8Array(22);
-  const endView = new DataView(end.buffer);
-  write32(endView, 0, 0x06054b50);
-  write16(endView, 4, 0);
-  write16(endView, 6, 0);
-  write16(endView, 8, entries.length);
-  write16(endView, 10, entries.length);
-  write32(endView, 12, centralSize);
-  write32(endView, 16, localOffset);
-  write16(endView, 20, 0);
-  return new Blob([...localParts, ...centralParts, end], { type: "application/zip" });
-}
-
 const brushSvg = (shape) => {
   const paths = {
     round: '<circle cx="50" cy="50" r="43" fill="#fff"/>',
@@ -447,18 +371,4 @@ export function createCreativeStudioResourceFiles() {
       file: new File([data], fileName, { type })
     };
   });
-}
-
-export async function downloadCreativeStudioResources() {
-  const files = createCreativeStudioResourceEntries();
-  const blob = zipStore(files);
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "sp-flow-creative-studio-resources.zip";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
-  return { count: files.length, size: blob.size };
 }
