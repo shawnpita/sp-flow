@@ -552,7 +552,7 @@ export async function addFilesToProject(projectId, files = [], { silent = false 
   project.updatedAt = now; writeJSON(KEY_PROJECTS, list);
   window.dispatchEvent(new CustomEvent("sp:projects-changed", { detail: { project, silent } }));
   window.dispatchEvent(new CustomEvent("sp:project-files-changed", { detail: { project } }));
-  project.files.slice(-files.length).forEach((meta) => queueProjectFileCloudBackup(projectId, meta.id));
+  if (files.length) project.files.slice(-files.length).forEach((meta) => queueProjectFileCloudBackup(projectId, meta.id));
   return project;
 }
 
