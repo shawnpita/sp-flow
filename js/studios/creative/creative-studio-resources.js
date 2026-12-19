@@ -117,18 +117,24 @@ uniform vec3 u_gamma;
 uniform vec3 u_gain;
 uniform vec3 u_offset;
 uniform vec4 u_masters;
+uniform vec4 u_primary;
 out vec4 outColor;
 void main() {
   vec4 sampleColor = texture(u_image, v_uv);
   vec3 rgb = sampleColor.rgb;
   float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-  float shadows = 1.0 - smoothstep(0.08, 0.58, luma);
-  float highlights = smoothstep(0.42, 0.94, luma);
+  float pivot = clamp(u_primary.z, 0.20, 0.80);
+  float shadows = 1.0 - smoothstep(max(0.0, pivot - 0.355), min(1.0, pivot + 0.145), luma);
+  float highlights = smoothstep(max(0.0, pivot - 0.015), min(1.0, pivot + 0.505), luma);
   float midtones = max(0.0, 1.0 - shadows * 0.78 - highlights * 0.78);
-  vec3 tint = u_lift * shadows + u_gamma * midtones + u_gain * highlights + u_offset;
-  rgb += tint;
+  vec3 wheelTintValue = u_lift * shadows + u_gamma * midtones + u_gain * highlights + u_offset;
+  rgb += wheelTintValue;
   float master = u_masters.x * shadows + u_masters.y * midtones + u_masters.z * highlights + u_masters.w;
   rgb += vec3(master * 0.085);
+  float temperature = u_primary.x;
+  float tint = u_primary.y;
+  rgb += vec3(temperature * 0.105 + tint * 0.035, -tint * 0.09, -temperature * 0.105 + tint * 0.035);
+  rgb += (rgb - vec3(luma)) * (u_primary.w * 0.18 * midtones);
   outColor = vec4(clamp(rgb, 0.0, 1.0), sampleColor.a);
 }`;
 
@@ -191,12 +197,13 @@ export function createCreativeGradeRenderer(canvas) {
     gamma: gl.getUniformLocation(program, "u_gamma"),
     gain: gl.getUniformLocation(program, "u_gain"),
     offset: gl.getUniformLocation(program, "u_offset"),
-    masters: gl.getUniformLocation(program, "u_masters")
+    masters: gl.getUniformLocation(program, "u_masters"),
+    primary: gl.getUniformLocation(program, "u_primary")
   };
 
   return {
     canvas,
-    render(sourceCanvas, wheels) {
+    render(sourceCanvas, wheels, adjustments = {}) {
       if (disposed || !sourceCanvas || sourceCanvas.width > maxTextureSize || sourceCanvas.height > maxTextureSize) return false;
       const width = sourceCanvas.width;
       const height = sourceCanvas.height;
@@ -226,6 +233,13 @@ export function createCreativeGradeRenderer(canvas) {
         clamp(wheels?.gamma?.master, -50, 50) / 100,
         clamp(wheels?.gain?.master, -50, 50) / 100,
         clamp(wheels?.offset?.master, -50, 50) / 100
+      );
+      gl.uniform4f(
+        uniforms.primary,
+        clamp(adjustments.temperature, -100, 100) / 100,
+        clamp(adjustments.tint, -100, 100) / 100,
+        clamp(adjustments.pivot ?? 43.5, 20, 80) / 100,
+        clamp(adjustments.midDetail, -100, 100) / 100
       );
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       return gl.getError() === gl.NO_ERROR;
