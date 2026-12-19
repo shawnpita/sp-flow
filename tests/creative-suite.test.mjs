@@ -255,7 +255,7 @@ test("Creative Suite crop assistant provides social presets, custom grid crop an
     "function cancelCrop",
     "selection = null"
   ]) assert.ok(editor.includes(phrase), "Expected crop feature: " + phrase);
-  assert.equal((editor.match(/q\("\\[data-cs-crop\\]"\)\.addEventListener\("click", openCropTool\)/g) || []).length, 1);
+  assert.equal(editor.split('q("[data-cs-crop]").addEventListener("click", openCropTool)').length - 1, 1);
   assert.equal(editor.includes('q("[data-cs-crop]").addEventListener("click", cropToSelection)'), false);
 });
 
