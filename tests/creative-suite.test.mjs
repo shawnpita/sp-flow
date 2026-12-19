@@ -421,3 +421,13 @@ test("Creative Suite right inspector contains a working AI panel, Quick Tools, a
   assert.match(editor, /registerExtraPanel\("scopes",scopesPanel\)/);
   assert.match(editor, /registerExtraPanel\("quick",quickPanel\)/);
 });
+
+
+test("Creative Suite undo and redo preserve primary wheel and Resolve-style adjustment state", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  assert.match(editor, /primaryGrade: JSON\.parse\(JSON\.stringify\(primaryGrade\)\)/);
+  assert.match(editor, /function undo\(\)[\s\S]*?primaryGrade: JSON\.parse\(JSON\.stringify\(primaryGrade\)\)/);
+  assert.match(editor, /function redo\(\)[\s\S]*?primaryGrade: JSON\.parse\(JSON\.stringify\(primaryGrade\)\)/);
+  assert.match(editor, /host\.querySelectorAll\("\[data-cs-adjust\],\[data-cs-wheel-master\]"\)/);
+  assert.match(editor, /data-cs-grade-reset-all/);
+});
