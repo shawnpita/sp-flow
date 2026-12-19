@@ -407,6 +407,9 @@ export function mountCreativeSuite(host, options = {}) {
       brushSize,
       brushType,
       brushOpacity,
+      brushColor,
+      brushColor,
+      primaryGrade: JSON.parse(JSON.stringify(primaryGrade)),
       adjustments: Object.assign({}, currentAdjustments)
     });
     if (typeof options.onStateChange === "function") options.onStateChange(slotState.params);
@@ -421,18 +424,134 @@ export function mountCreativeSuite(host, options = {}) {
     if (message) setStatus(message);
   }
 
-  function fitCanvas() {
+  function fitCanvas(resetZoom = false) {
     if (!imageWidth || !imageHeight) return;
-    const width = imageWidth, height = imageHeight;
+    if (resetZoom) viewportZoom = 1;
+    const stage = q(".cs-stage");
+    const style = getComputedStyle(stage);
+    const availableWidth = Math.max(120, stage.clientWidth - parseFloat(style.paddingLeft || 0) - parseFloat(style.paddingRight || 0));
+    const availableHeight = Math.max(120, stage.clientHeight - parseFloat(style.paddingTop || 0) - parseFloat(style.paddingBottom || 0));
+    const fitScale = Math.min(1, availableWidth / imageWidth, availableHeight / imageHeight);
+    const width = Math.max(1, Math.round(imageWidth * fitScale * viewportZoom));
+    const height = Math.max(1, Math.round(imageHeight * fitScale * viewportZoom));
     canvasHost.style.display = "block";
     emptyEl.classList.add("hidden");
     canvasHost.style.aspectRatio = width + " / " + height;
-    canvasHost.style.width = "min(100%, " + width + "px)";
-    canvasHost.style.height = "auto";
-    q("[data-cs-dimensions]").textContent = width + " × " + height;
-    q("[data-cs-zoom]").textContent = "Fit";
+    canvasHost.style.width = width + "px";
+    canvasHost.style.height = height + "px";
+    canvasHost.style.maxWidth = viewportZoom > 1.001 ? "none" : "100%";
+    canvasHost.style.maxHeight = viewportZoom > 1.001 ? "none" : "100%";
+    canvasHost.classList.toggle("is-zoomed", viewportZoom > 1.001);
+    q("[data-cs-dimensions]").textContent = imageWidth + " × " + imageHeight;
+    q("[data-cs-zoom]").textContent = Math.round(viewportZoom * 100) + "%";
     render();
   }
+
+  function setViewportZoom(nextZoom, focalPoint = null) {
+    if (!imageWidth || !imageHeight) return;
+    const stage = q(".cs-stage");
+    const before = canvasHost.getBoundingClientRect();
+    const stageRect = stage.getBoundingClientRect();
+    const focal = focalPoint || { x: stageRect.left + stageRect.width / 2, y: stageRect.top + stageRect.height / 2 };
+    const rx = before.width ? clamp((focal.x - before.left) / before.width, 0, 1) : .5;
+    const ry = before.height ? clamp((focal.y - before.top) / before.height, 0, 1) : .5;
+    viewportZoom = clamp(nextZoom, .25, 5);
+    fitCanvas();
+    const after = canvasHost.getBoundingClientRect();
+    stage.scrollLeft += after.left + rx * after.width - focal.x;
+    stage.scrollTop += after.top + ry * after.height - focal.y;
+  }
+
+  function syncGradeControls() {
+    host.querySelectorAll("[data-cs-wheel]").forEach((wheel) => {
+      const value = primaryGrade[wheel.dataset.csWheel] || { x: 0, y: 0 };
+      const dot = wheel.querySelector(".cs-wheel-dot");
+      if (dot) {
+        dot.style.left = (50 + clamp(value.x, -1, 1) * 34) + "%";
+        dot.style.top = (50 + clamp(value.y, -1, 1) * 34) + "%";
+      }
+      wheel.setAttribute("aria-valuetext", "X " + Math.round(value.x * 100) + ", Y " + Math.round(value.y * 100));
+    });
+    host.querySelectorAll("[data-cs-wheel-master]").forEach((input) => {
+      const key = input.dataset.csWheelMaster;
+      input.value = String(primaryGrade[key]?.master || 0);
+      const label = q('[data-cs-wheel-value="' + key + '"]');
+      if (label) label.textContent = String(Math.round(primaryGrade[key]?.master || 0));
+    });
+  }
+
+  function applyGradePreset(id) {
+    const preset = FILM_GRADE_PRESETS.find((item) => item.id === id);
+    if (!preset) return;
+    currentAdjustments = Object.assign({}, preset.adjustments);
+    Object.keys(primaryGrade).forEach((key) => Object.assign(primaryGrade[key], preset.wheels[key] || { x: 0, y: 0, master: 0 }));
+    host.querySelectorAll("[data-cs-adjust]").forEach((input) => {
+      input.value = String(currentAdjustments[input.dataset.csAdjust]);
+      updateAdjustmentValue(input.dataset.csAdjust);
+    });
+    host.querySelectorAll("[data-cs-grade-preset]").forEach((button) => button.classList.toggle("is-active", button.dataset.csGradePreset === id));
+    q("[data-cs-grade-label]").textContent = preset.name.toUpperCase() + " · CUSTOMISABLE";
+    syncGradeControls();
+    render();
+    persistLightState();
+    setStatus(preset.name + " look applied. Continue tuning the wheels and adjustment controls.");
+  }
+
+  host.querySelectorAll("[data-cs-grade-preset]").forEach((button) => button.addEventListener("click", () => applyGradePreset(button.dataset.csGradePreset)));
+  host.querySelectorAll("[data-cs-wheel-master]").forEach((input) => input.addEventListener("input", () => {
+    primaryGrade[input.dataset.csWheelMaster].master = Number(input.value);
+    syncGradeControls();
+    render();
+    persistLightState();
+  }));
+  host.querySelectorAll("[data-cs-wheel]").forEach((wheel) => {
+    const change = (event) => {
+      const rect = wheel.getBoundingClientRect();
+      const radius = Math.max(1, Math.min(rect.width, rect.height) / 2 * .72);
+      let x = (event.clientX - (rect.left + rect.width / 2)) / radius;
+      let y = (event.clientY - (rect.top + rect.height / 2)) / radius;
+      const length = Math.hypot(x, y);
+      if (length > 1) { x /= length; y /= length; }
+      primaryGrade[wheel.dataset.csWheel].x = clamp(x, -1, 1);
+      primaryGrade[wheel.dataset.csWheel].y = clamp(y, -1, 1);
+      syncGradeControls();
+      render();
+    };
+    wheel.addEventListener("pointerdown", (event) => { event.preventDefault(); wheel.setPointerCapture(event.pointerId); change(event); });
+    wheel.addEventListener("pointermove", (event) => { if (wheel.hasPointerCapture(event.pointerId)) change(event); });
+    wheel.addEventListener("pointerup", persistLightState);
+    wheel.addEventListener("pointercancel", persistLightState);
+    wheel.addEventListener("keydown", (event) => {
+      const step = event.shiftKey ? .12 : .035;
+      const value = primaryGrade[wheel.dataset.csWheel];
+      if (event.key === "ArrowLeft") value.x = clamp(value.x - step, -1, 1);
+      else if (event.key === "ArrowRight") value.x = clamp(value.x + step, -1, 1);
+      else if (event.key === "ArrowUp") value.y = clamp(value.y - step, -1, 1);
+      else if (event.key === "ArrowDown") value.y = clamp(value.y + step, -1, 1);
+      else return;
+      event.preventDefault();
+      syncGradeControls(); render(); persistLightState();
+    });
+  });
+  syncGradeControls();
+
+  host.querySelectorAll("[data-cs-grid-toggle]").forEach((button) => button.addEventListener("click", () => {
+    gridEnabled = !gridEnabled;
+    host.querySelectorAll("[data-cs-grid-toggle]").forEach((item) => {
+      item.classList.toggle("primary", gridEnabled);
+      item.setAttribute("aria-pressed", gridEnabled ? "true" : "false");
+    });
+    setStatus(gridEnabled ? "Composition grid enabled." : "Composition grid hidden.");
+    render();
+  }));
+  q("[data-cs-zoom-in]").addEventListener("click", () => setViewportZoom(viewportZoom * 1.25));
+  q("[data-cs-zoom-out]").addEventListener("click", () => setViewportZoom(viewportZoom / 1.25));
+  q("[data-cs-zoom-fit]").addEventListener("click", () => { viewportZoom = 1; stage.scrollTo(0, 0); fitCanvas(); });
+  stage.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    setViewportZoom(viewportZoom * Math.exp(-event.deltaY * .002), { x: event.clientX, y: event.clientY });
+  }, { passive: false });
 
   function filterString() {
     const a = currentAdjustments;
@@ -440,6 +559,12 @@ export function mountCreativeSuite(host, options = {}) {
     const warmth = Math.max(0, rawWarmth) / 100;
     const coolShift = rawWarmth < 0 ? Math.abs(rawWarmth) * .28 : 0;
     const hue = (Number(a.hue) || 0) + coolShift;
+    if (!gradeRenderer) {
+      const hueBias = (primaryGrade.lift.y + primaryGrade.gamma.y + primaryGrade.gain.y + primaryGrade.offset.y) * 4;
+      const warmthBias = primaryGrade.lift.x * .12 + primaryGrade.gamma.x * .17 + primaryGrade.gain.x * .16 + primaryGrade.offset.x * .08;
+      const level = (primaryGrade.lift.master + primaryGrade.gamma.master + primaryGrade.gain.master + primaryGrade.offset.master) * .025;
+      return "brightness(" + ((Number(a.brightness) || 100) + level) + "%) contrast(" + (Number(a.contrast) || 100) + "%) saturate(" + (Number(a.saturation) || 100) + "%) sepia(" + clamp(warmth + Math.max(0,warmthBias),0,.4) + ") hue-rotate(" + (hue + hueBias) + "deg)";
+    }
     return "brightness(" + (Number(a.brightness) || 100) + "%) contrast(" + (Number(a.contrast) || 100) + "%) saturate(" + (Number(a.saturation) || 100) + "%) sepia(" + warmth + ") hue-rotate(" + hue + "deg)";
   }
 
@@ -509,16 +634,17 @@ export function mountCreativeSuite(host, options = {}) {
       overlayContext.lineWidth = Math.max(1, imageWidth / 1400);
       overlayContext.strokeStyle = cropMode ? "#7dd3fc" : "#c4b5fd";
       overlayContext.strokeRect(selection.x + .5, selection.y + .5, selection.width, selection.height);
-      if (cropMode && selection.width > 12 && selection.height > 12) {
-        overlayContext.setLineDash([]);
-        overlayContext.strokeStyle = "rgba(255,255,255,.62)";
-        overlayContext.lineWidth = Math.max(1, imageWidth / 2200);
-        for (let i = 1; i <= 2; i++) {
-          const gx = selection.x + selection.width * i / 3;
-          const gy = selection.y + selection.height * i / 3;
-          overlayContext.beginPath(); overlayContext.moveTo(gx, selection.y); overlayContext.lineTo(gx, selection.y + selection.height); overlayContext.stroke();
-          overlayContext.beginPath(); overlayContext.moveTo(selection.x, gy); overlayContext.lineTo(selection.x + selection.width, gy); overlayContext.stroke();
-        }
+      overlayContext.restore();
+    }
+    if (gridEnabled) {
+      overlayContext.save();
+      overlayContext.setLineDash([]);
+      overlayContext.strokeStyle = "rgba(255,255,255,.28)";
+      overlayContext.lineWidth = Math.max(1, imageWidth / 2600);
+      for (let i = 1; i <= 2; i++) {
+        const gx = imageWidth * i / 3, gy = imageHeight * i / 3;
+        overlayContext.beginPath(); overlayContext.moveTo(gx,0); overlayContext.lineTo(gx,imageHeight); overlayContext.stroke();
+        overlayContext.beginPath(); overlayContext.moveTo(0,gy); overlayContext.lineTo(imageWidth,gy); overlayContext.stroke();
       }
       overlayContext.restore();
     }
@@ -534,6 +660,18 @@ export function mountCreativeSuite(host, options = {}) {
       overlayContext.lineWidth = Math.max(1.5, imageWidth / 1800);
       overlayContext.strokeRect(elementBounds.x, elementBounds.y, elementBounds.width, elementBounds.height);
       overlayContext.restore();
+    }
+    if (gradeRenderer) {
+      const ok = gradeRenderer.render(displayCanvas, primaryGrade);
+      gradeCanvas.classList.toggle("hidden", !ok);
+    } else {
+      const context = gradeCanvas.getContext("2d");
+      if (context) {
+        context.clearRect(0,0,imageWidth,imageHeight);
+        context.filter = "sepia(" + clamp(Math.max(0,primaryGrade.gamma.x*.17+primaryGrade.gain.x*.16),0,.35) + ") hue-rotate(" + ((primaryGrade.lift.y+primaryGrade.gamma.y+primaryGrade.gain.y+primaryGrade.offset.y)*5) + "deg) saturate(" + (100+Math.abs(primaryGrade.gamma.x+primaryGrade.gain.x)*24) + "%)";
+        context.drawImage(displayCanvas,0,0);
+        context.filter = "none";
+      }
     }
     updateLayerList();
   }
@@ -722,7 +860,8 @@ export function mountCreativeSuite(host, options = {}) {
         image: baseContext.getImageData(0, 0, imageWidth, imageHeight),
         textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })),
         stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)),
-        adjustments: Object.assign({}, currentAdjustments)
+        adjustments: Object.assign({}, currentAdjustments),
+        primaryGrade: JSON.parse(JSON.stringify(primaryGrade))
       });
       if (history.length > historyLimit) history.shift();
       redoHistory = [];
@@ -736,12 +875,14 @@ export function mountCreativeSuite(host, options = {}) {
     if (!snapshot || !snapshot.image) return;
     if (snapshot.width && snapshot.height && (snapshot.width !== imageWidth || snapshot.height !== imageHeight)) {
       imageWidth = snapshot.width; imageHeight = snapshot.height;
-      [baseCanvas, maskCanvas, displayCanvas, overlayCanvas, maskTintCanvas].forEach((canvas) => { canvas.width = imageWidth; canvas.height = imageHeight; });
+      [baseCanvas, maskCanvas, displayCanvas, gradeCanvas, overlayCanvas, maskTintCanvas, colorStrokeMaskCanvas].forEach((canvas) => { canvas.width = imageWidth; canvas.height = imageHeight; });
     }
     baseContext.putImageData(snapshot.image, 0, 0);
     textLayers = snapshot.textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) }));
     stickerLayers = (snapshot.stickerLayers || []).map((layer) => Object.assign({}, layer));
     currentAdjustments = Object.assign({}, snapshot.adjustments);
+    Object.keys(primaryGrade).forEach((key) => Object.assign(primaryGrade[key], snapshot.primaryGrade?.[key] || {x:0,y:0,master:0}));
+    syncGradeControls();
     host.querySelectorAll("[data-cs-adjust]").forEach((input) => {
       input.value = currentAdjustments[input.dataset.csAdjust];
       updateAdjustmentValue(input.dataset.csAdjust);
@@ -757,7 +898,7 @@ export function mountCreativeSuite(host, options = {}) {
 
   function undo() {
     if (!history.length || !imageWidth) return;
-    redoHistory.push({ width: imageWidth, height: imageHeight, image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)), adjustments: Object.assign({}, currentAdjustments) });
+    redoHistory.push({ width: imageWidth, height: imageHeight, image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)), adjustments: Object.assign({}, currentAdjustments), primaryGrade: JSON.parse(JSON.stringify(primaryGrade)) });
     restoreSnapshot(history.pop());
     updateHistoryButtons();
   }
@@ -1324,10 +1465,8 @@ export function mountCreativeSuite(host, options = {}) {
     const bounds = maskBoundsFromCanvas();
     const coverage = bounds ? bounds.pixelCount / Math.max(1, imageWidth * imageHeight) : 1;
     const requestedMethod = method || "auto";
-    // Fast local inpainting is more responsive for small marks; reserve LaMa for larger regions.
-    const inpaintMethod = requestedMethod === "auto"
-      ? (coverage < .025 ? "telea" : (host.dataset.inpaintMethod || "lama"))
-      : requestedMethod;
+    // Prefer the generative LaMa model for auto removal even on small masks; fast Telea remains explicit.
+    const inpaintMethod = requestedMethod === "auto" ? (host.dataset.inpaintMethod || "lama") : requestedMethod;
     setBusy(true, inpaintMethod === "lama" ? "Preparing local AI fill…" : "Using fast local inpainting…");
     pushHistory();
     try {
@@ -1643,7 +1782,7 @@ export function mountCreativeSuite(host, options = {}) {
       }
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = "high";
-      context.drawImage(displayCanvas, 0, 0, outputWidth, outputHeight);
+      context.drawImage(gradeCanvas && !gradeCanvas.classList.contains("hidden") ? gradeCanvas : displayCanvas, 0, 0, outputWidth, outputHeight);
       const quality = clamp(Number(q("[data-cs-quality]").value) / 100, .5, 1);
       out.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not encode " + type + ".")), type, quality);
     });
@@ -1791,7 +1930,7 @@ export function mountCreativeSuite(host, options = {}) {
     baseCanvas.width = width; baseCanvas.height = height;
     baseCanvas.getContext("2d", { willReadFrequently: true }).putImageData(image, 0, 0);
     imageWidth = width; imageHeight = height;
-    [maskCanvas, displayCanvas, overlayCanvas, maskTintCanvas].forEach((canvas) => {
+    [maskCanvas, displayCanvas, gradeCanvas, overlayCanvas, maskTintCanvas, colorStrokeMaskCanvas].forEach((canvas) => {
       canvas.width = width; canvas.height = height;
     });
     maskContext.clearRect(0, 0, width, height);
