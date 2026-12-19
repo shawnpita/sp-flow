@@ -216,8 +216,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       `<button type="button" class="as-btn as-btn-icon as-restore-session" title="Restore last saved session" aria-label="Restore last saved session"><i class="fa-solid fa-clock-rotate-left"></i></button>` +
       `<button type="button" class="as-btn as-btn-record as-rec-btn"><i class="fa-solid fa-microphone"></i> <span>Record voice</span></button>` +
       `<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button>` +
-      `<button type="button" class="as-btn as-fullscreen-toggle" data-as-fullscreen aria-label="Enter full screen" aria-pressed="false" title="Enter full screen"><i class="fa-solid fa-expand"></i> Full screen</button>
-      `<button type="button" class="as-btn as-device-alerts" data-as-device-alerts aria-label="Enable device completion alerts" title="Enable device completion alerts"><i class="fa-regular fa-bell"></i> Alerts</button>` +` +
+      `<button type="button" class="as-btn as-fullscreen-toggle" data-as-fullscreen aria-label="Enter full screen" aria-pressed="false" title="Enter full screen"><i class="fa-solid fa-expand"></i> Full screen</button>` +
+      `<button type="button" class="as-btn as-device-alerts" data-as-device-alerts aria-label="Enable device completion alerts" title="Enable device completion alerts"><i class="fa-regular fa-bell"></i> Alerts</button>` +
       `<input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></header>`) +
     (embedded ?
       `<div class="as-topbar" style="padding:11px 14px"><div class="as-top-left"><div class="as-brand-icon" style="width:34px;height:34px;font-size:14px"><i class="fa-solid fa-wave-square"></i></div><div class="as-heading"><h1 style="font-size:16px">Audio Remix Studio</h1><p>Max 5 songs · Stem split · Cut &amp; drag · 2-Pass AI blend</p></div></div><div class="as-top-actions">` +
@@ -226,8 +226,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       `<button type="button" class="as-btn as-btn-icon as-restore-session" title="Restore last saved session" aria-label="Restore last saved session"><i class="fa-solid fa-clock-rotate-left"></i></button>` +
       `<button type="button" class="as-btn as-btn-record as-rec-btn"><i class="fa-solid fa-microphone"></i> <span>Record voice</span></button>` +
       `<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button>` +
-      `<button type="button" class="as-btn as-fullscreen-toggle" data-as-fullscreen aria-label="Enter full screen" aria-pressed="false" title="Enter full screen"><i class="fa-solid fa-expand"></i> Full screen</button>
-      `<button type="button" class="as-btn as-device-alerts" data-as-device-alerts aria-label="Enable device completion alerts" title="Enable device completion alerts"><i class="fa-regular fa-bell"></i> Alerts</button>` +` +
+      `<button type="button" class="as-btn as-fullscreen-toggle" data-as-fullscreen aria-label="Enter full screen" aria-pressed="false" title="Enter full screen"><i class="fa-solid fa-expand"></i> Full screen</button>` +
+      `<button type="button" class="as-btn as-device-alerts" data-as-device-alerts aria-label="Enable device completion alerts" title="Enable device completion alerts"><i class="fa-regular fa-bell"></i> Alerts</button>` +
       `<input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></div>` : "") +
     `<section class="as-summary">` +
       `<div class="as-metric"><span class="as-metric-label"><i class="fa-solid fa-layer-group"></i> Songs</span><strong class="as-metric-value as-track-count">0 / 5</strong><small class="as-metric-note as-rec-count">0 voice recordings</small></div>` +
