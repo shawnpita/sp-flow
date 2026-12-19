@@ -2,7 +2,7 @@
 import { mountAudioStudio } from "../audio/audio-studio-ui.js?v=20261219-device-notifications";
 import { createWorkspaceFullscreen } from "./workspace-fullscreen.js";
 import { bindDeviceOperationAlertButton, notifyDeviceOperation } from "./device-operation-notifications.js";
-import { mountCreativeSuite } from "../creative/creative-suite-ui.js?v=20261219-resolve-wheels-v2";
+import { mountCreativeSuite } from "../creative/creative-suite-ui.js?v=20261219-resource-install-v1";
 import { encodeWav } from "../audio/audio-export.js";
 import { transformAudio } from "../audio/audio-pitch.js";
 import { applyPass2MasterGlue } from "../audio/audio-ai-blender.js";
