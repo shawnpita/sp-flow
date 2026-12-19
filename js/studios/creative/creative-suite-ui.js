@@ -373,6 +373,7 @@ export function mountCreativeSuite(host, options = {}) {
   const gradeRestoreButton=document.createElement("button");
   gradeRestoreButton.type="button";
   gradeRestoreButton.className="cs-grade-restore";
+  gradeRestoreButton.dataset.csGradeRestore="";
   gradeRestoreButton.innerHTML='<i class="fa-solid fa-palette"></i> Show colour wheels <i class="fa-solid fa-chevron-up"></i>';
   gradeRestoreButton.hidden=true;
   q(".cs-stage").append(gradeRestoreButton);
@@ -1515,7 +1516,7 @@ export function mountCreativeSuite(host, options = {}) {
       selectedStickerId = "";
       history = [];
       redoHistory = [];
-      currentAdjustments = Object.assign({}, currentAdjustments, { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0, temperature: 0, tint: 0, pivot: 43.5, midDetail: 0 });
+      currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0, temperature: 0, tint: 0, pivot: 43.5, midDetail: 0 };
       Object.keys(primaryGrade).forEach(key=>Object.assign(primaryGrade[key],{x:0,y:0,master:0}));
       syncGradeControls();
       viewportZoom=1;
@@ -1578,8 +1579,7 @@ export function mountCreativeSuite(host, options = {}) {
   function updateAdjustmentValue(key) {
     const val = Number(currentAdjustments[key]) || 0;
     const suffix = ["brightness","contrast","saturation"].includes(key) ? "%" : ["hue","temperature","tint"].includes(key) ? "°" : "";
-    const target = q('[data-cs-value="' + key + '"]');
-    if (target) target.textContent = String(val) + suffix;
+    host.querySelectorAll('[data-cs-value="' + key + '"]').forEach(target=>{target.textContent=String(val)+suffix;});
   }
 
   function makeWorker() {
@@ -2373,7 +2373,7 @@ export function mountCreativeSuite(host, options = {}) {
       : { x: imageWidth * .12, y: imageHeight * .38, width: imageWidth * .76, height: imageHeight * .24 };
     addTextLayer(bounds, false);
   });
-  q("[data-cs-scroll-models]").addEventListener("click", () => q("[data-cs-ai-resources]").scrollIntoView({ behavior: "smooth", block: "start" }));
+  q("[data-cs-scroll-models]").addEventListener("click", () => { openStudioPanel("resources"); q("[data-cs-floating-body]").scrollTo({ top: 0, behavior: "smooth" }); });
   q("[data-cs-download-studio-files]").addEventListener("click",async()=>{
     const button=q("[data-cs-download-studio-files]");
     button.disabled=true;
@@ -2538,7 +2538,7 @@ export function mountCreativeSuite(host, options = {}) {
   }));
   q("[data-cs-crop-custom]").addEventListener("click", () => applyCropPreset(null, "Custom crop"));
   q("[data-cs-reset-adjust]").addEventListener("click", () => {
-    currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 };
+    currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0, temperature: 0, tint: 0, pivot: 43.5, midDetail: 0 };
     Object.keys(primaryGrade).forEach(key=>Object.assign(primaryGrade[key],{x:0,y:0,master:0}));
     syncGradeControls();
     host.querySelectorAll("[data-cs-adjust]").forEach((input) => { input.value = currentAdjustments[input.dataset.csAdjust]; updateAdjustmentValue(input.dataset.csAdjust); });
