@@ -1,6 +1,7 @@
 import { addFilesToProject, getProjectFileRecord } from "../../store.js";
 import { createWorkspaceFullscreen } from "../core/workspace-fullscreen.js";
 import { bindDeviceOperationAlertButton, notifyDeviceOperation } from "../core/device-operation-notifications.js";
+import { createCreativeGradeRenderer, FILM_GRADE_PRESETS, SKIN_TONE_SWATCHES, downloadCreativeStudioResources } from "./creative-studio-resources.js?v=20261219-pro-grading";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, Number(n) || 0));
 const esc = (value = "") => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -35,7 +36,16 @@ export function mountCreativeSuite(host, options = {}) {
   let brushSize = Number(slotState.params?.brushSize || 34);
   let brushType = String(slotState.params?.brushType || "round");
   let brushOpacity = Number(slotState.params?.brushOpacity || 88);
+  let brushColor = String(slotState.params?.brushColor || "#cf8f82");
   let cropMode = false;
+  let viewportZoom = 1;
+  let gridEnabled = false;
+  let activeStudioPanel = "";
+  let isPinching = false;
+  let suppressTouchUntilClear = false;
+  let pinchStartDistance = 0;
+  let pinchStartZoom = 1;
+  const activeTouchPointers = new Map();
   let cropRatio = 16 / 9;
   let cropPresetName = "YouTube 16:9";
   let selection = null;
@@ -50,10 +60,16 @@ export function mountCreativeSuite(host, options = {}) {
   let redoHistory = [];
   let isBusy = false;
   let currentAdjustments = Object.assign({ brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 }, slotState.params?.adjustments || {});
+  const primaryGrade = Object.assign({ lift:{x:0,y:0,master:0}, gamma:{x:0,y:0,master:0}, gain:{x:0,y:0,master:0}, offset:{x:0,y:0,master:0} }, slotState.params?.primaryGrade || {});
+  ["lift","gamma","gain","offset"].forEach((key) => { primaryGrade[key] = Object.assign({x:0,y:0,master:0}, primaryGrade[key] || {}); });
   let maskCanvas = document.createElement("canvas");
   let baseCanvas = document.createElement("canvas");
   let displayCanvas = null;
+  let gradeCanvas = null;
   let overlayCanvas = null;
+  let gradeRenderer = null;
+  const colorStrokeMaskCanvas = document.createElement("canvas");
+  const colorStrokeMaskContext = colorStrokeMaskCanvas.getContext("2d", { willReadFrequently: true });
   const maskTintCanvas = document.createElement("canvas");
   const maskTintContext = maskTintCanvas.getContext("2d");
   let historyLimit = Number(navigator.deviceMemory || 8) <= 4 ? 2 : 4;
@@ -81,7 +97,11 @@ export function mountCreativeSuite(host, options = {}) {
     ".cs-pen-size-row{display:grid;grid-template-columns:minmax(0,1fr) 76px;align-items:center;gap:8px}.cs-pen-size-row input[type=number]{min-width:0;width:76px;border:1px solid var(--cs-line);border-radius:8px;background:#111824;color:#f2f5fb;padding:7px;font-variant-numeric:tabular-nums}",
     ".cs-selection-popover{z-index:14}.cs-selection-actions .is-danger{border-color:rgba(248,113,113,.4);color:#fecaca}.cs-crop-popover{position:absolute;z-index:13;left:50%;bottom:12px;transform:translateX(-50%);width:min(760px,calc(100% - 20px));display:grid;gap:10px;padding:13px;border:1px solid rgba(125,211,252,.34);border-radius:16px;background:rgba(12,18,29,.97);box-shadow:0 18px 50px rgba(0,0,0,.5);backdrop-filter:blur(20px);color:#edf3fb}.cs-crop-popover.hidden{display:none!important}.cs-crop-head,.cs-crop-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}.cs-crop-head strong{display:block;font-size:12px}.cs-crop-head small{display:block;margin-top:3px;color:#9aabc0;font-size:10px}.cs-crop-presets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}.cs-crop-preset{display:grid;gap:4px;text-align:left;padding:9px 8px;border:1px solid rgba(255,255,255,.11);border-radius:10px;background:#1a2433;color:#eaf0f7;cursor:pointer;min-width:0}.cs-crop-preset b{font-size:12px}.cs-crop-preset small{font-size:9px;line-height:1.3;color:#9aabc0}.cs-crop-preset.is-active{border-color:#8b7cf6;background:rgba(139,124,246,.2);box-shadow:0 0 0 1px rgba(139,124,246,.22)}.cs-crop-foot>span{font-size:10px;color:#9aabc0;line-height:1.4}.cs-canvas-host.is-move canvas[data-cs-overlay]{cursor:default}.cs-canvas-host.is-move.is-hover-layer canvas[data-cs-overlay]{cursor:grab}.cs-canvas-host.is-move.is-dragging canvas[data-cs-overlay]{cursor:grabbing}.cs-canvas-host.is-crop canvas[data-cs-overlay]{cursor:crosshair}.cs-canvas-host.is-brush canvas[data-cs-overlay],.cs-canvas-host.is-erase canvas[data-cs-overlay],.cs-canvas-host.is-lasso canvas[data-cs-overlay],.cs-canvas-host.is-rect canvas[data-cs-overlay]{cursor:crosshair}.cs-resource-card [data-cs-download-all]{background:linear-gradient(130deg,#8b7cf6,#6478e7);border-color:transparent}",
     "@media(max-width:780px){.cs-crop-presets{grid-template-columns:repeat(3,minmax(0,1fr))}.cs-crop-popover{bottom:7px;padding:9px}.cs-crop-preset{padding:8px 7px}.cs-crop-preset small{font-size:8px}.cs-crop-foot{align-items:flex-end}.cs-pen-size-row{grid-template-columns:minmax(0,1fr) 68px}.cs-pen-size-row input[type=number]{width:68px}}",
-    "@media(prefers-reduced-motion:reduce){.cs-tool,.cs-action,.cs-progress span{transition:none}}"
+    ".cs-editor{position:relative}.cs-inspector{overflow:hidden;align-content:start}.cs-inspector>.cs-panel,.cs-inspector>.cs-help{display:none!important}.cs-inspector-launchers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cs-inspector-launchers .cs-action{min-height:42px;text-align:left;white-space:normal}.cs-panel-slot{display:none!important}",
+    ".cs-panel-scrim{position:absolute;inset:0;z-index:29;background:rgba(3,7,14,.28);backdrop-filter:blur(2px)}.cs-floating-panel{position:absolute;z-index:30;top:68px;right:14px;width:min(390px,calc(100% - 28px));max-height:calc(100% - 82px);display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(196,181,253,.28);border-radius:17px;background:rgba(17,23,35,.97);box-shadow:0 24px 70px rgba(0,0,0,.58);backdrop-filter:blur(22px)}.cs-floating-panel.hidden,.cs-panel-scrim.hidden{display:none!important}.cs-floating-panel.is-centered{left:50%;right:auto;top:50%;transform:translate(-50%,-50%);width:min(540px,calc(100% - 30px));max-height:calc(100% - 50px)}.cs-floating-head{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:11px 13px;border-bottom:1px solid var(--cs-line)}.cs-floating-head strong{font-size:12px}.cs-floating-body{overflow:auto;overscroll-behavior:contain;padding:12px;display:grid;gap:10px}.cs-floating-body>.cs-panel{display:grid!important;margin:0}.cs-brush-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.cs-brush-preset{display:grid;justify-items:center;gap:5px;min-width:0;padding:8px 5px;border:1px solid var(--cs-line);border-radius:10px;background:#121a28;color:#dce5f1;font-size:9px;cursor:pointer}.cs-brush-preset.is-active{border-color:#a78bfa;background:rgba(139,92,246,.2)}.cs-swatch-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}.cs-swatch{height:30px;min-width:0;border:2px solid rgba(255,255,255,.12);border-radius:8px;background:var(--swatch);cursor:pointer}.cs-swatch.is-active{border-color:#fff;box-shadow:0 0 0 2px rgba(167,139,250,.45)}",
+    ".cs-grade-dock{display:grid;gap:8px;padding:8px 12px 10px;border-top:1px solid var(--cs-line);background:#111722;min-width:0}.cs-grade-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.cs-grade-head strong{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#dce5f1}.cs-grade-head small{font-size:9px;color:#93a0b3}.cs-grade-presets{display:flex;gap:6px;overflow-x:auto;padding:1px 1px 3px}.cs-grade-preset{flex:0 0 auto;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:#1b2432;color:#dce5f1;padding:6px 9px;font-size:9px;cursor:pointer}.cs-grade-preset.is-active{background:rgba(139,124,246,.24);border-color:#a78bfa}.cs-grade-wheels{display:grid;grid-template-columns:repeat(4,minmax(80px,1fr));gap:8px}.cs-grade-wheel-card{display:grid;justify-items:center;gap:5px;min-width:0;padding:5px;border:1px solid rgba(255,255,255,.08);border-radius:10px;background:rgba(255,255,255,.025)}.cs-grade-wheel-label{font-size:9px;font-weight:800;color:#dce5f1}.cs-color-wheel{position:relative;width:clamp(55px,6vw,80px);height:clamp(55px,6vw,80px);border:1px solid rgba(255,255,255,.22);border-radius:50%;background:conic-gradient(#ff4747,#ffc247,#baff55,#42e5a5,#41d7ff,#6573ff,#d96aff,#ff4747);box-shadow:inset 0 0 0 8px rgba(7,12,20,.5);touch-action:none;cursor:crosshair}.cs-wheel-dot{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border:2px solid #fff;border-radius:50%;background:#111827;box-shadow:0 0 0 2px rgba(0,0,0,.45);pointer-events:none}.cs-wheel-master{width:100%;display:grid;grid-template-columns:1fr 24px;align-items:center;gap:5px}.cs-wheel-master input{width:100%;min-width:0;accent-color:#a78bfa}.cs-wheel-master b{font-size:8px;color:#aab6c9;text-align:right}.cs-zoom-controls{display:flex;align-items:center;gap:5px}.cs-zoom-controls .cs-action{padding:3px 7px;min-height:22px}.cs-stage{overscroll-behavior:contain;touch-action:none;scrollbar-width:thin}.cs-canvas-host{flex:0 0 auto;margin:auto}.cs-canvas-host.is-zoomed{max-width:none!important;max-height:none!important}.cs-canvas-host canvas[data-cs-grade]{pointer-events:none}.cs-main{grid-template-rows:auto minmax(220px,1fr) auto 28px!important}.cs-editor.is-fullscreen .cs-main{grid-template-rows:auto minmax(0,1fr) auto 30px!important}",
+    "@media(max-width:780px){.cs-inspector-launchers{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.cs-inspector-launchers .cs-action{font-size:9px;min-height:42px;padding:6px}.cs-inspector-launchers .cs-action i{display:block;margin:0 0 3px}.cs-grade-dock{padding:6px 7px 8px}.cs-grade-wheels{grid-template-columns:repeat(4,minmax(70px,1fr));gap:5px}.cs-color-wheel{width:56px;height:56px}.cs-floating-panel{right:8px;top:auto;bottom:72px;width:calc(100% - 16px);max-height:calc(100% - 90px)}.cs-floating-panel.is-centered{left:50%;right:auto;top:50%;bottom:auto;width:calc(100% - 16px);max-height:calc(100% - 80px)}.cs-main{grid-template-rows:auto minmax(220px,1fr) auto 26px!important}}",
+    "@media(prefers-reduced-motion:reduce){.cs-tool,.cs-action,.cs-progress span,.cs-floating-panel{transition:none}}"
   ].join("");
 
   host.innerHTML = '<section class="cs-editor" aria-label="Creative Suite image editor">' +
@@ -227,6 +247,108 @@ export function mountCreativeSuite(host, options = {}) {
 
   const editorRoot = host.querySelector(".cs-editor");
   const q = (selector) => editorRoot.querySelector(selector);
+  // Move the existing inspector groups into a single, closable floating tool window.
+  const inspector = q(".cs-inspector");
+  const panelKeys = ["resources","ai","grade","skin","sticker","brush","text","layers","export"];
+  const panelNodes = [...inspector.querySelectorAll(":scope > .cs-panel")];
+  const panelSlots = new Map();
+  panelNodes.forEach((node,index) => {
+    const key = panelKeys[index];
+    node.dataset.csPanel = key;
+    const slot = document.createElement("span");
+    slot.className = "cs-panel-slot";
+    node.before(slot);
+    panelSlots.set(key,{node,slot});
+  });
+  const launchers = document.createElement("div");
+  launchers.className = "cs-inspector-launchers";
+  launchers.innerHTML = '<button type="button" class="cs-action" data-cs-open-panel="resources"><i class="fa-solid fa-box-open"></i> Studio files</button><button type="button" class="cs-action" data-cs-open-panel="ai"><i class="fa-solid fa-wand-magic-sparkles"></i> AI tools</button><button type="button" class="cs-action" data-cs-open-panel="grade"><i class="fa-solid fa-sliders"></i> Adjust</button><button type="button" class="cs-action" data-cs-open-panel="skin"><i class="fa-solid fa-palette"></i> Skin tone</button><button type="button" class="cs-action" data-cs-open-panel="brush"><i class="fa-solid fa-paintbrush"></i> Brush</button><button type="button" class="cs-action" data-cs-open-panel="layers"><i class="fa-solid fa-layer-group"></i> Layers</button><button type="button" class="cs-action" data-cs-open-panel="export"><i class="fa-solid fa-file-export"></i> Export</button><button type="button" class="cs-action" data-cs-grid-toggle aria-pressed="false"><i class="fa-solid fa-border-all"></i> Grid guides</button>';
+  q(".cs-inspector-head").after(launchers);
+  const panelScrim = document.createElement("div");
+  panelScrim.className = "cs-panel-scrim hidden";
+  const floatingPanel = document.createElement("section");
+  floatingPanel.className = "cs-floating-panel hidden";
+  floatingPanel.innerHTML = '<header class="cs-floating-head"><strong data-cs-floating-title>Studio controls</strong><button type="button" class="cs-action cs-icon-action" data-cs-panel-close aria-label="Close tools panel"><i class="fa-solid fa-xmark"></i></button></header><div class="cs-floating-body" data-cs-floating-body></div>';
+  editorRoot.append(panelScrim,floatingPanel);
+  const panelTitles = {resources:"Studio Resource Files & AI Models",ai:"AI tools & object removal",grade:"Color adjustments",skin:"Skin tone · light-aware colour blend",brush:"Brush studio · paint and mask",sticker:"Sticker transform",text:"Text & typography",layers:"Layers",export:"Export settings"};
+  const closeStudioPanel = () => {
+    if (!activeStudioPanel) return;
+    const entry = panelSlots.get(activeStudioPanel);
+    if (entry) entry.slot.after(entry.node);
+    floatingPanel.classList.add("hidden","is-centered");
+    panelScrim.classList.add("hidden");
+    activeStudioPanel = "";
+  };
+  const openStudioPanel = (key) => {
+    const entry = panelSlots.get(key);
+    if (!entry) return;
+    if (activeStudioPanel && activeStudioPanel !== key) closeStudioPanel();
+    floatingPanel.querySelector("[data-cs-floating-body]").append(entry.node);
+    q("[data-cs-floating-title]").textContent = panelTitles[key] || "Studio controls";
+    floatingPanel.classList.toggle("is-centered",key==="skin");
+    floatingPanel.classList.remove("hidden");
+    panelScrim.classList.remove("hidden");
+    activeStudioPanel = key;
+  };
+  q("[data-cs-panel-close]")?.addEventListener("click",closeStudioPanel);
+  panelScrim.addEventListener("click",closeStudioPanel);
+  launchers.querySelectorAll("[data-cs-open-panel]").forEach(button => button.addEventListener("click",()=>openStudioPanel(button.dataset.csOpenPanel)));
+  const brushStudioButton = document.createElement("button");
+  brushStudioButton.type = "button";
+  brushStudioButton.className = "cs-tool";
+  brushStudioButton.title = "Open brush studio";
+  brushStudioButton.innerHTML = '<i class="fa-solid fa-paintbrush"></i>';
+  brushStudioButton.addEventListener("click",()=>openStudioPanel("brush"));
+  q(".cs-toolbar").append(brushStudioButton);
+  const stage = q(".cs-stage");
+  const viewCanvas = q("[data-cs-view]");
+  const overlayTarget = q("[data-cs-overlay]");
+  gradeCanvas = document.createElement("canvas");
+  gradeCanvas.dataset.csGrade = "";
+  overlayTarget.before(gradeCanvas);
+  gradeRenderer = createCreativeGradeRenderer(gradeCanvas);
+  const gradeDock = document.createElement("section");
+  gradeDock.className = "cs-grade-dock";
+  gradeDock.setAttribute("aria-label","Primary colour grading wheels");
+  gradeDock.innerHTML = '<div class="cs-grade-head"><strong>Primary colour wheels · Lift / Gamma / Gain / Offset</strong><small data-cs-grade-label>REC.709 · CUSTOMISABLE</small></div><div class="cs-grade-presets">'+FILM_GRADE_PRESETS.map(p=>'<button type="button" class="cs-grade-preset" data-cs-grade-preset="'+p.id+'" title="'+esc(p.description)+'">'+esc(p.name)+'</button>').join("")+'</div><div class="cs-grade-wheels">'+[["lift","Lift · Shadows"],["gamma","Gamma · Midtones"],["gain","Gain · Highlights"],["offset","Offset · Global"]].map(([id,label])=>'<div class="cs-grade-wheel-card"><div class="cs-grade-wheel-label">'+label+'</div><div class="cs-color-wheel" tabindex="0" role="slider" aria-label="'+label+' colour wheel" data-cs-wheel="'+id+'"><span class="cs-wheel-dot"></span></div><label class="cs-wheel-master"><input type="range" min="-50" max="50" value="0" data-cs-wheel-master="'+id+'"><b data-cs-wheel-value="'+id+'">0</b></label></div>').join("")+'</div>';
+  q(".cs-statusbar").before(gradeDock);
+  const zoomControls = document.createElement("div");
+  zoomControls.className = "cs-zoom-controls";
+  zoomControls.innerHTML = '<button type="button" class="cs-action" data-cs-zoom-out aria-label="Zoom out">−</button><span data-cs-zoom>100%</span><button type="button" class="cs-action" data-cs-zoom-in aria-label="Zoom in">+</button><button type="button" class="cs-action" data-cs-zoom-fit>Fit</button>';
+  q("[data-cs-zoom]").replaceWith(zoomControls);
+  const gridButton = document.createElement("button");
+  gridButton.type = "button";
+  gridButton.className = "cs-action";
+  gridButton.dataset.csGridToggle = "";
+  gridButton.innerHTML = '<i class="fa-solid fa-border-all"></i> Grid';
+  q("[data-cs-fullscreen]").before(gridButton);
+  panelSlots.get("resources")?.node.querySelector("[data-cs-download-all]")?.insertAdjacentHTML("beforebegin",'<button type="button" class="cs-action primary" data-cs-download-studio-files><i class="fa-solid fa-box-archive"></i> Download Studio Resource Files · LUTs, brushes &amp; text layouts</button>');
+  const brushPanel = panelSlots.get("brush")?.node;
+  if (brushPanel) {
+    const presets=document.createElement("div");
+    presets.className="cs-brush-presets";
+    presets.innerHTML='<button type="button" class="cs-brush-preset" data-cs-brush-preset="round">Round</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="hard">Hard edge</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="soft">Airbrush</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="marker">Marker</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="square">Square</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="pencil">Pencil</button><button type="button" class="cs-brush-preset" data-cs-brush-preset="calligraphy">Calligraphy</button>';
+    brushPanel.querySelector(".cs-panel-title").after(presets);
+    brushPanel.querySelector("[data-cs-brush-type]").insertAdjacentHTML("beforeend",'<option value="pencil">Pencil · fine detail</option><option value="calligraphy">Calligraphy · broad</option>');
+    const size=brushPanel.querySelector("[data-cs-brush-size]");
+    const number=brushPanel.querySelector("[data-cs-brush-size-number]");
+    if(size) size.max="600";
+    if(number) number.max="600";
+    brushPanel.querySelector(".cs-note")?.insertAdjacentHTML("beforebegin",'<div class="cs-two"><button type="button" class="cs-action" data-cs-clear-mask>Clear mask</button><button type="button" class="cs-action" data-cs-start-color-brush>Skin colour brush</button></div>');
+  }
+  const skinPanel=panelSlots.get("skin")?.node;
+  if(skinPanel) {
+    const swatches=document.createElement("div");
+    swatches.className="cs-swatch-grid";
+    swatches.innerHTML=SKIN_TONE_SWATCHES.map(item=>'<button type="button" class="cs-swatch" style="--swatch:'+item.color+'" data-cs-color-preset="'+item.color+'" title="'+esc(item.name)+'" aria-label="'+esc(item.name)+'"></button>').join("");
+    skinPanel.querySelector("[data-cs-color-brush]").after(swatches);
+    skinPanel.querySelector("[data-cs-color-blend]").insertAdjacentHTML("afterbegin",'<option value="skin-light" selected>Skin-light match · preserve lighting</option>');
+    skinPanel.querySelector(".cs-note").textContent="Skin-light match preserves each pixel’s original luminance so highlights, shadows and facial contours remain visible while the selected hue and saturation blend into the existing skin tone.";
+  }
+  const topActions=q(".cs-top-actions");
+  const topGrid=topActions?.querySelector("[data-cs-grid-toggle]");
+  if(topGrid) topGrid.remove();
+
   displayCanvas = q("[data-cs-view]");
   overlayCanvas = q("[data-cs-overlay]");
   const emptyEl = q("[data-cs-empty]");
