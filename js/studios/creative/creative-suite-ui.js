@@ -2362,7 +2362,6 @@ export function mountCreativeSuite(host, options = {}) {
     if (!q("[data-cs-text-input]").value.trim()) q("[data-cs-text-input]").value = "Your text";
     addTextLayer(selection ? { x: selection.x, y: selection.y, width: selection.width, height: selection.height } : null, false);
   });
-  q("[data-cs-crop]").addEventListener("click", cropToSelection);
   q("[data-cs-clear-mask]").addEventListener("click", resetMask);
   q("[data-cs-crop]").addEventListener("click", openCropTool);
   q("[data-cs-crop-change]").addEventListener("click", cropToSelection);
