@@ -978,6 +978,19 @@ export function mountCreativeSuite(host, options = {}) {
     });
   }
 
+  function preloadLamaModel() {
+    return new Promise((resolve, reject) => {
+      const id = ++cvJob;
+      cvPending.set(id, { resolve, reject, onProgress: null });
+      try {
+        makeWorker().postMessage({ id, type: "preload-lama" });
+      } catch (error) {
+        cvPending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
   async function removeMarkedArea(method) {
     if (!imageWidth || isBusy) return;
     if (!maskHasPixels()) drawSelectionMask();
@@ -1314,12 +1327,23 @@ export function mountCreativeSuite(host, options = {}) {
 
   async function saveOutput(downloadOnly = false) {
     if (!imageWidth || isBusy) return;
-    setBusy(true, "Rendering final image…");
+    setBusy(true, downloadOnly ? "Rendering export for download…" : "Rendering final project image…");
     try {
       const type = q("[data-cs-format]").value || "image/png";
       const blob = await exportBlob(type);
       const ext = type === "image/jpeg" ? "jpg" : type === "image/webp" ? "webp" : "png";
       const name = (sourceName || "creative-edit") + "-edited-" + Date.now().toString(36) + "." + ext;
+      if (downloadOnly) {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = name;
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        setStatus("Exported " + name + " · " + imageWidth + " × " + imageHeight + " source pixels.");
+        onToast("Export download started.");
+        return;
+      }
       const file = new File([blob], name, { type });
       const updated = await addFilesToProject(projectId, [{ file, role: "creative-output" }], { silent: true });
       const meta = updated?.files?.[updated.files.length - 1];
@@ -1328,14 +1352,8 @@ export function mountCreativeSuite(host, options = {}) {
       refreshProjectFiles();
       setStatus("Saved " + name + " to this project.");
       onToast("Saved edited image to project files.");
-      if (downloadOnly) {
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url; anchor.download = name; anchor.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
-      }
     } catch (error) {
-      onToast("Could not save image: " + (error?.message || "export failed"), "error");
+      onToast((downloadOnly ? "Could not export image: " : "Could not save image: ") + (error?.message || "export failed"), "error");
       setStatus("Export failed.");
     } finally {
       setBusy(false);
@@ -1517,6 +1535,30 @@ export function mountCreativeSuite(host, options = {}) {
     addTextLayer(bounds, false);
   });
   q("[data-cs-scroll-models]").addEventListener("click", () => q("[data-cs-ai-resources]").scrollIntoView({ behavior: "smooth", block: "start" }));
+  q("[data-cs-download-modnet]").addEventListener("click", async () => {
+    const status = q("[data-cs-resource-status]");
+    try {
+      status.textContent = "Downloading MODNet portrait model and processor files…";
+      await loadBackgroundModel();
+      status.textContent = "MODNet portrait fallback is ready and cached in this browser.";
+      onToast("Portrait background-removal model is ready.");
+    } catch (error) {
+      status.textContent = "MODNet download failed: " + (error?.message || "network error");
+      onToast("Portrait fallback could not be downloaded.", "error");
+    }
+  });
+  q("[data-cs-download-lama]").addEventListener("click", async () => {
+    const status = q("[data-cs-resource-status]");
+    try {
+      status.textContent = "Downloading LaMa AI-fill model (~37 MB) and ONNX Runtime…";
+      const ready = await preloadLamaModel();
+      status.textContent = "LaMa AI Fill is ready · " + (ready.provider || "local runtime") + " · cached by this browser.";
+      onToast("LaMa AI Fill is ready.");
+    } catch (error) {
+      status.textContent = "LaMa download failed: " + (error?.message || "network or runtime error");
+      onToast("LaMa AI Fill could not be downloaded.", "error");
+    }
+  });
   q("[data-cs-download-selection]").addEventListener("click", async () => {
     try {
       await loadSmartSelectionModel();
