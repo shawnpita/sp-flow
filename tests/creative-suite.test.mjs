@@ -106,7 +106,7 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v49/);
+  assert.match(sw, /sp-flow-v50/);
   assert.ok(sw.includes("js/studios/creative/creative-studio-resources.js"));
   assert.ok(sw.includes("creative-suite-ui.js?v=20261219-resource-install-v1"));
   assert.ok(sw.includes("creative-studio-resources.js?v=20261219-resource-install-v1"));
@@ -196,10 +196,8 @@ test("Creative Suite full-screen keeps all top controls visible and remembers co
   assert.match(editor, /grid-template-rows:auto minmax\(0,1fr\) 28px!important/);
   assert.match(editor, /\.cs-main \.cs-top-actions\{flex:1 1 100%;width:100%/);
   assert.match(editor, /sp-flow-creative-ai-resources-v1/);
-  assert.match(editor, /markResourceReady\("modnet"\)/);
-  assert.match(editor, /markResourceReady\("selection"\)/);
-  assert.match(editor, /markResourceReady\("cutout"\)/);
-  assert.match(editor, /markResourceReady\("lama"\)/);
+  for (const id of ["modnet", "selection", "cutout", "lama"]) assert.ok(editor.includes('id: "' + id + '"'));
+  assert.match(editor, /markResourceReady\(task\.id, \{ notify: false \}\)/);
   assert.match(editor, /data-cs-download-models/);
   assert.match(editor, /AI Models · Ready/);
   assert.match(editor, /resourceStateKey/);
@@ -281,12 +279,13 @@ test("Creative Suite selects canvas elements with a grab cursor and deletes only
 test("Creative Suite prepares AI models sequentially and installs tool resources directly into project storage", async () => {
   const editor = await readFile(editorUrl, "utf8");
   const helper = await readFile(new URL("../js/studios/core/device-operation-notifications.js", import.meta.url), "utf8");
+  const resources = await readFile(new URL("../js/studios/creative/creative-studio-resources.js", import.meta.url), "utf8");
   assert.match(editor, /data-cs-download-models/);
   assert.match(editor, /for \(const task of tasks\)/);
   assert.match(editor, /markResourceReady\(task\.id, \{ notify: false \}\)/);
   assert.match(editor, /data-cs-install-tool-resources/);
   assert.match(editor, /addFilesToProject\(projectId, pendingFiles/);
-  assert.match(editor, /folderPath: "Creative Suite Resources\/" \+ name/);
+  assert.match(resources, /folderPath: "Creative Suite Resources\/" \+ name/);
   assert.match(editor, /bindDeviceOperationAlertButton\(q\("\[data-cs-device-alerts\]"\)/);
   assert.match(helper, /Notification\.requestPermission\(\)/);
   assert.match(helper, /registration\.showNotification/);
