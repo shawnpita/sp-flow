@@ -1439,12 +1439,13 @@ function setupShawnInteractions() {
     if (title && !element.dataset.shawnNativeTitle) element.dataset.shawnNativeTitle = title;
     element.removeAttribute("title");
   };
+  const titleSelector = "button[title], a[title], [data-go][title], .hmpg-tool-card[title], .hmpg-category-item[title]";
   const stripTitlesIn = (node) => {
     if (!(node instanceof Element)) return;
     stripNativeTitle(node);
-    node.querySelectorAll?.(interactiveSelector + "[title]").forEach(stripNativeTitle);
+    node.querySelectorAll?.(titleSelector).forEach(stripNativeTitle);
   };
-  document.querySelectorAll(interactiveSelector + "[title]").forEach(stripNativeTitle);
+  document.querySelectorAll(titleSelector).forEach(stripNativeTitle);
   const titleObserver = new MutationObserver((records) => {
     records.forEach((record) => {
       if (record.type === "attributes") stripNativeTitle(record.target);
@@ -3429,11 +3430,11 @@ function ensureFlowPageStyles() {
       object-fit:contain;object-position:center;padding:0;transform:none;
       border:0;border-radius:0;background:transparent;box-shadow:none;
     }
+    /* Keep the Flow avatar on the conversation card/header, not inside every reply. */
     .flow-ai-den-page .flow-chat-log .shawn-msg.assistant .shawn-msg-text::before,
     .flow-ai-den-page .flow-execution-log .shawn-msg.assistant .shawn-msg-text::before {
-      content:"";display:block;width:29px;height:29px;margin:0 0 8px;
-      border:0;border-radius:0;background:transparent url("${SHAWN_AVATAR}") center/contain no-repeat;
-      box-shadow:none;
+      content: none !important;
+      display: none !important;
     }
     #shawn-assistant-root .shawn-chat-messages .shawn-msg.assistant .shawn-msg-text::before {
       border:0;border-radius:0;background-color:transparent;box-shadow:none;
