@@ -1363,6 +1363,29 @@ export function mountCreativeSuite(host, options = {}) {
     input.focus();
   }
 
+  function paintColorStroke(from, to) {
+    const ctx = baseContext;
+    const rect = overlayCanvas.getBoundingClientRect();
+    const ratio = imageWidth / Math.max(1, rect.width);
+    const size = brushSize * ratio;
+    const softness = Number(q("[data-cs-color-softness]").value) / 100;
+    ctx.save();
+    ctx.globalCompositeOperation = q("[data-cs-color-blend]").value || "color";
+    ctx.globalAlpha = Number(q("[data-cs-color-opacity]").value) / 100;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = size;
+    ctx.strokeStyle = q("[data-cs-color-brush]").value || "#cf8f82";
+    ctx.shadowColor = ctx.strokeStyle;
+    ctx.shadowBlur = softness * size * .72;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    ctx.restore();
+    render();
+  }
+
   function updateTextLayerFromControls() {
     const layer = selectedTextLayer();
     if (!layer) return;
@@ -1387,6 +1410,91 @@ export function mountCreativeSuite(host, options = {}) {
   }
 
   q("[data-cs-open-empty]").addEventListener("click", () => fileInput.click());
+  const stickerFileInput = q("[data-cs-sticker-file]");
+  const replacementFileInput = q("[data-cs-replacement-file]");
+  q("[data-cs-add-sticker]").addEventListener("click", () => stickerFileInput.click());
+  stickerFileInput.addEventListener("change", async () => {
+    const file = stickerFileInput.files?.[0];
+    stickerFileInput.value = "";
+    await importSticker(file);
+  });
+  replacementFileInput.addEventListener("change", async () => {
+    const file = replacementFileInput.files?.[0];
+    replacementFileInput.value = "";
+    await replaceSelectionWithImage(file);
+  });
+  q("[data-cs-new-text]").addEventListener("click", () => {
+    if (!imageWidth) return onToast("Open an image before adding text.", "error");
+    q("[data-cs-text-input]").value = "Your text";
+    q("[data-cs-text-panel]").classList.remove("hidden");
+    const bounds = selection && selection.width > 1 && selection.height > 1
+      ? { x: selection.x, y: selection.y, width: selection.width, height: selection.height }
+      : { x: imageWidth * .12, y: imageHeight * .38, width: imageWidth * .76, height: imageHeight * .24 };
+    addTextLayer(bounds, false);
+  });
+  q("[data-cs-scroll-models]").addEventListener("click", () => q("[data-cs-ai-resources]").scrollIntoView({ behavior: "smooth", block: "start" }));
+  q("[data-cs-download-selection]").addEventListener("click", async () => {
+    try {
+      await loadSmartSelectionModel();
+      if (maskHasPixels()) await detectSmartObjects();
+      else onToast("Smart object selection is ready. Paint or select an image area to detect objects.");
+    } catch (error) {
+      onToast("Smart selection could not be downloaded. Manual masking is still available.", "error");
+    }
+  });
+  q("[data-cs-download-cutout]").addEventListener("click", async () => {
+    try {
+      await loadHighQualityCutoutModel();
+      onToast("HD background cutout model is ready. Use Remove background · Auto.");
+    } catch (error) {
+      onToast(error?.message || "HD cutout model could not be downloaded.", "error");
+    }
+  });
+  q("[data-cs-selection-close]").addEventListener("click", () => q("[data-cs-selection-popover]").classList.add("hidden"));
+  q("[data-cs-action-detect]").addEventListener("click", detectSmartObjects);
+  q("[data-cs-action-remove]").addEventListener("click", () => {
+    q("[data-cs-selection-popover]").classList.add("hidden");
+    removeMarkedArea("auto");
+  });
+  q("[data-cs-action-replace]").addEventListener("click", () => replacementFileInput.click());
+  q("[data-cs-action-duplicate]").addEventListener("click", duplicateSelectionAsSticker);
+  q("[data-cs-sticker-scale]").addEventListener("input", (event) => {
+    const layer = selectedStickerLayer();
+    if (!layer) return;
+    const centerX = layer.x + layer.width / 2, centerY = layer.y + layer.height / 2;
+    const ratio = Number(event.target.value) / 100;
+    layer.width = layer.baseWidth * ratio;
+    layer.height = layer.baseHeight * ratio;
+    layer.x = centerX - layer.width / 2;
+    layer.y = centerY - layer.height / 2;
+    q("[data-cs-sticker-scale-value]").textContent = Math.round(ratio * 100) + "%";
+    render();
+  });
+  q("[data-cs-sticker-rotation]").addEventListener("input", (event) => {
+    const layer = selectedStickerLayer();
+    if (!layer) return;
+    layer.rotation = Number(event.target.value);
+    q("[data-cs-sticker-rotation-value]").textContent = layer.rotation + "°";
+    render();
+  });
+  q("[data-cs-sticker-opacity]").addEventListener("input", (event) => {
+    const layer = selectedStickerLayer();
+    if (!layer) return;
+    layer.opacity = Number(event.target.value) / 100;
+    q("[data-cs-sticker-opacity-value]").textContent = Number(event.target.value) + "%";
+    render();
+  });
+  q("[data-cs-delete-sticker]").addEventListener("click", () => {
+    const layer = selectedStickerLayer();
+    if (!layer) return;
+    pushHistory();
+    layer.image?.close?.();
+    stickerLayers = stickerLayers.filter((item) => item.id !== layer.id);
+    selectedStickerId = "";
+    q("[data-cs-sticker-panel]").classList.add("hidden");
+    updateLayerList();
+    render();
+  });
   q("[data-cs-import]").addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files?.[0];
@@ -1403,8 +1511,9 @@ export function mountCreativeSuite(host, options = {}) {
   q("[data-cs-replace]").addEventListener("click", replaceText);
   q("[data-cs-replace-text]").addEventListener("click", replaceText);
   q("[data-cs-add-text]").addEventListener("click", () => {
-    if (!selection) return onToast("Select an area for the new text first.", "error");
-    addTextLayer({ x: selection.x, y: selection.y, width: selection.width, height: selection.height }, false);
+    if (!imageWidth) return onToast("Open an image before adding text.", "error");
+    if (!q("[data-cs-text-input]").value.trim()) q("[data-cs-text-input]").value = "Your text";
+    addTextLayer(selection ? { x: selection.x, y: selection.y, width: selection.width, height: selection.height } : null, false);
   });
   q("[data-cs-crop]").addEventListener("click", cropToSelection);
   q("[data-cs-clear-mask]").addEventListener("click", resetMask);
@@ -1448,6 +1557,12 @@ export function mountCreativeSuite(host, options = {}) {
     brushSize = Number(event.target.value);
     q("[data-cs-brush-value]").textContent = brushSize + " px";
     persistLightState();
+  });
+  q("[data-cs-color-opacity]").addEventListener("input", (event) => {
+    q("[data-cs-color-opacity-value]").textContent = event.target.value + "%";
+  });
+  q("[data-cs-color-softness]").addEventListener("input", (event) => {
+    q("[data-cs-color-softness-value]").textContent = event.target.value + "%";
   });
   ["input", "change"].forEach((name) => {
     ["[data-cs-text-input]", "[data-cs-font]", "[data-cs-weight]", "[data-cs-text-color]", "[data-cs-text-size]", "[data-cs-text-x]", "[data-cs-text-y]", "[data-cs-text-align]", "[data-cs-text-case]"].forEach((selector) => q(selector).addEventListener(name, updateTextLayerFromControls));
