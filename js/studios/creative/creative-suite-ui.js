@@ -386,6 +386,7 @@ export function mountCreativeSuite(host, options = {}) {
   q("[data-cs-grade-collapse]").addEventListener("click",()=>setGradeDockVisible(false));
   gradeRestoreButton.addEventListener("click",()=>setGradeDockVisible(true));
   q("[data-cs-grade-reset-all]").addEventListener("click",()=>{
+    pushHistory();
     Object.keys(primaryGrade).forEach(key=>Object.assign(primaryGrade[key],{x:0,y:0,master:0}));
     currentAdjustments=Object.assign({},currentAdjustments,{temperature:0,tint:0,pivot:43.5,midDetail:0,contrast:100});
     host.querySelectorAll("[data-cs-adjust]").forEach(input=>{input.value=String(currentAdjustments[input.dataset.csAdjust]??0);updateAdjustmentValue(input.dataset.csAdjust);});
@@ -394,6 +395,7 @@ export function mountCreativeSuite(host, options = {}) {
     syncGradeControls();render();persistLightState();
   });
   host.querySelectorAll("[data-cs-wheel-reset]").forEach(button=>button.addEventListener("click",()=>{
+    pushHistory();
     Object.assign(primaryGrade[button.dataset.csWheelReset],{x:0,y:0,master:0});
     syncGradeControls();render();persistLightState();
   }));
@@ -581,6 +583,7 @@ export function mountCreativeSuite(host, options = {}) {
   function applyGradePreset(id) {
     const preset = FILM_GRADE_PRESETS.find((item) => item.id === id);
     if (!preset) return;
+    pushHistory();
     currentAdjustments = Object.assign({brightness:100,contrast:100,saturation:100,warmth:0,hue:0,temperature:0,tint:0,pivot:43.5,midDetail:0}, preset.adjustments || {});
     Object.keys(primaryGrade).forEach((key) => Object.assign(primaryGrade[key], preset.wheels[key] || { x: 0, y: 0, master: 0 }));
     host.querySelectorAll("[data-cs-adjust]").forEach((input) => {
@@ -596,6 +599,10 @@ export function mountCreativeSuite(host, options = {}) {
   }
 
   host.querySelectorAll("[data-cs-grade-preset]").forEach((button) => button.addEventListener("click", () => applyGradePreset(button.dataset.csGradePreset)));
+  host.querySelectorAll("[data-cs-adjust],[data-cs-wheel-master]").forEach(control=>{
+    control.addEventListener("pointerdown",()=>pushHistory());
+    control.addEventListener("keydown",event=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(event.key))pushHistory();});
+  });
   host.querySelectorAll("[data-cs-wheel-master]").forEach((input) => input.addEventListener("input", () => {
     primaryGrade[input.dataset.csWheelMaster].master = Number(input.value);
     syncGradeControls();
@@ -615,7 +622,7 @@ export function mountCreativeSuite(host, options = {}) {
       syncGradeControls();
       render();
     };
-    wheel.addEventListener("pointerdown", (event) => { event.preventDefault(); wheel.setPointerCapture(event.pointerId); change(event); });
+    wheel.addEventListener("pointerdown", (event) => { event.preventDefault(); pushHistory(); wheel.setPointerCapture(event.pointerId); change(event); });
     wheel.addEventListener("pointermove", (event) => { if (wheel.hasPointerCapture(event.pointerId)) change(event); });
     wheel.addEventListener("pointerup", persistLightState);
     wheel.addEventListener("pointercancel", persistLightState);
@@ -628,6 +635,7 @@ export function mountCreativeSuite(host, options = {}) {
       else if (event.key === "ArrowDown") value.y = clamp(value.y + step, -1, 1);
       else return;
       event.preventDefault();
+      pushHistory();
       syncGradeControls(); render(); persistLightState();
     });
   });
@@ -1088,7 +1096,7 @@ export function mountCreativeSuite(host, options = {}) {
 
   function redo() {
     if (!redoHistory.length || !imageWidth) return;
-    history.push({ width: imageWidth, height: imageHeight, image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)), adjustments: Object.assign({}, currentAdjustments) });
+    history.push({ width: imageWidth, height: imageHeight, image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)), adjustments: Object.assign({}, currentAdjustments), primaryGrade: JSON.parse(JSON.stringify(primaryGrade)) });
     restoreSnapshot(redoHistory.pop());
     updateHistoryButtons();
   }
