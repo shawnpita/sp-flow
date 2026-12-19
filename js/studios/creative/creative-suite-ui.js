@@ -265,21 +265,34 @@ export function mountCreativeSuite(host, options = {}) {
   launchers.className = "cs-inspector-launchers";
   launchers.innerHTML = '<button type="button" class="cs-action" data-cs-open-panel="ai"><i class="fa-solid fa-wand-magic-sparkles"></i> AI tools</button><button type="button" class="cs-action" data-cs-open-panel="grade"><i class="fa-solid fa-sliders"></i> Adjust</button><button type="button" class="cs-action" data-cs-open-panel="skin"><i class="fa-solid fa-palette"></i> Skin tone</button><button type="button" class="cs-action" data-cs-open-panel="brush"><i class="fa-solid fa-paintbrush"></i> Brush</button><button type="button" class="cs-action" data-cs-open-panel="layers"><i class="fa-solid fa-layer-group"></i> Layers</button><button type="button" class="cs-action" data-cs-open-panel="scopes"><i class="fa-solid fa-chart-column"></i> Scopes</button><button type="button" class="cs-action" data-cs-open-panel="quick"><i class="fa-solid fa-bolt"></i> Quick tools</button><button type="button" class="cs-action" data-cs-open-panel="resources"><i class="fa-solid fa-box-open"></i> Studio files</button><button type="button" class="cs-action" data-cs-open-panel="export"><i class="fa-solid fa-file-export"></i> Export</button><button type="button" class="cs-action" data-cs-grid-toggle aria-pressed="false"><i class="fa-solid fa-border-all"></i> Grid</button>';
   q(".cs-inspector-head").after(launchers);
-  const panelScrim = document.createElement("div");
-  panelScrim.className = "cs-panel-scrim hidden";
   const floatingPanel = document.createElement("section");
-  floatingPanel.className = "cs-floating-panel hidden";
+  floatingPanel.className = "cs-inspector-workspace is-empty";
   floatingPanel.setAttribute("data-cs-floating-panel","");
-  floatingPanel.innerHTML = '<header class="cs-floating-head"><strong data-cs-floating-title>Studio controls</strong><button type="button" class="cs-action cs-icon-action" data-cs-panel-close aria-label="Close tools panel"><i class="fa-solid fa-xmark"></i></button></header><div class="cs-floating-body" data-cs-floating-body></div>';
-  editorRoot.append(panelScrim,floatingPanel);
-  const panelTitles = {resources:"Studio Resource Files & AI Models",ai:"AI tools & object removal",grade:"Color adjustments",skin:"Skin tone · light-aware colour blend",brush:"Brush studio · paint and mask",sticker:"Sticker transform",text:"Text & typography",layers:"Layers",export:"Export settings"};
+  floatingPanel.innerHTML = '<header class="cs-inspector-headline"><div><strong data-cs-floating-title>AI tools</strong><small>ACTIVE TOOL PANEL</small></div><button type="button" class="cs-action cs-icon-action" data-cs-panel-close aria-label="Close active tools"><i class="fa-solid fa-xmark"></i></button></header><div class="cs-floating-body" data-cs-floating-body><div class="cs-panel-intro"><i class="fa-solid fa-sliders"></i><strong>Choose a studio tool</strong><span>AI tools, grading, layers, scopes and quick actions stay in this inspector.</span></div></div>';
+  inspector.append(floatingPanel);
+  const panelTitles = {resources:"Studio Resource Files & AI Models",ai:"AI tools & object removal",grade:"Color adjustments",skin:"Skin tone · light-aware colour blend",brush:"Brush studio · paint and mask",sticker:"Sticker transform",text:"Text & typography",layers:"Layers",export:"Export settings",scopes:"Image scopes",quick:"Quick tools"};
+  const registerExtraPanel = (key,node) => {
+    node.classList.add("cs-panel");
+    node.dataset.csPanel=key;
+    const slot=document.createElement("span");
+    slot.className="cs-panel-slot";
+    floatingPanel.before(slot);
+    slot.after(node);
+    panelSlots.set(key,{node,slot});
+  };
+  const scopesPanel=document.createElement("div");
+  scopesPanel.innerHTML='<div class="cs-panel-title"><span><i class="fa-solid fa-chart-column"></i> Image scopes</span><small>LIVE · GRADED OUTPUT</small></div><div class="cs-scope-tabs"><button type="button" class="cs-action primary" data-cs-scope-mode="rgb" aria-pressed="true">RGB</button><button type="button" class="cs-action" data-cs-scope-mode="luma" aria-pressed="false">Luma</button></div><canvas class="cs-scope-canvas" data-cs-scope-canvas width="256" height="116" aria-label="Image histogram scope"></canvas><div class="cs-scope-stats" data-cs-scope-stats>Open an image to inspect its tonal distribution.</div><button type="button" class="cs-action" data-cs-scope-refresh><i class="fa-solid fa-rotate"></i> Refresh scopes</button><div class="cs-note">The histogram samples the final visible image locally. Use it to check highlight clipping, shadow crush and channel balance.</div>';
+  registerExtraPanel("scopes",scopesPanel);
+  const quickPanel=document.createElement("div");
+  quickPanel.innerHTML='<div class="cs-panel-title"><span><i class="fa-solid fa-bolt"></i> Quick tools</span><small>EDITOR SHORTCUTS</small></div><div class="cs-quick-section"><strong>Tool selection</strong><div class="cs-quick-grid"><button type="button" class="cs-action" data-cs-quick-tool="move"><i class="fa-solid fa-arrow-pointer"></i> Move</button><button type="button" class="cs-action" data-cs-quick-tool="brush"><i class="fa-solid fa-paintbrush"></i> Mask brush</button><button type="button" class="cs-action" data-cs-quick-tool="rect"><i class="fa-regular fa-square"></i> Rectangle</button><button type="button" class="cs-action" data-cs-quick-tool="lasso"><i class="fa-solid fa-draw-polygon"></i> Lasso</button><button type="button" class="cs-action" data-cs-quick-tool="color"><i class="fa-solid fa-palette"></i> Skin colour</button><button type="button" class="cs-action" data-cs-open-panel="scopes"><i class="fa-solid fa-chart-column"></i> Scopes</button></div></div><div class="cs-quick-section"><strong>Common actions</strong><div class="cs-quick-grid"><button type="button" class="cs-action" data-cs-quick-action="undo"><i class="fa-solid fa-rotate-left"></i> Undo</button><button type="button" class="cs-action" data-cs-quick-action="redo"><i class="fa-solid fa-rotate-right"></i> Redo</button><button type="button" class="cs-action" data-cs-quick-action="fit"><i class="fa-solid fa-expand"></i> Fit view</button><button type="button" class="cs-action" data-cs-quick-action="grid"><i class="fa-solid fa-border-all"></i> Toggle grid</button><button type="button" class="cs-action" data-cs-quick-action="clear-mask"><i class="fa-solid fa-broom"></i> Clear mask</button><button type="button" class="cs-action" data-cs-quick-action="export"><i class="fa-solid fa-download"></i> Export</button><button type="button" class="cs-action" data-cs-quick-action="save"><i class="fa-solid fa-floppy-disk"></i> Save project</button><button type="button" class="cs-action" data-cs-quick-action="resource"><i class="fa-solid fa-box-open"></i> Studio files</button></div></div><div class="cs-note">Each shortcut calls the same command used by the main editor toolbar.</div>';
+  registerExtraPanel("quick",quickPanel);
   const closeStudioPanel = () => {
     if (!activeStudioPanel) return;
     const entry = panelSlots.get(activeStudioPanel);
     if (entry) entry.slot.after(entry.node);
-    floatingPanel.classList.add("hidden","is-centered");
-    panelScrim.classList.add("hidden");
+    floatingPanel.classList.add("is-empty");
     activeStudioPanel = "";
+    launchers.querySelectorAll("[data-cs-open-panel]").forEach(button=>{button.classList.remove("is-active");button.setAttribute("aria-pressed","false");});
   };
   const openStudioPanel = (key) => {
     const entry = panelSlots.get(key);
@@ -287,14 +300,41 @@ export function mountCreativeSuite(host, options = {}) {
     if (activeStudioPanel && activeStudioPanel !== key) closeStudioPanel();
     floatingPanel.querySelector("[data-cs-floating-body]").append(entry.node);
     q("[data-cs-floating-title]").textContent = panelTitles[key] || "Studio controls";
-    floatingPanel.classList.toggle("is-centered",key==="skin");
-    floatingPanel.classList.remove("hidden");
-    panelScrim.classList.remove("hidden");
+    floatingPanel.classList.remove("is-empty");
     activeStudioPanel = key;
+    launchers.querySelectorAll("[data-cs-open-panel]").forEach(button=>{
+      const active=button.dataset.csOpenPanel===key;
+      button.classList.toggle("is-active",active);
+      button.setAttribute("aria-pressed",active?"true":"false");
+    });
+    if(key==="scopes") renderScopes();
   };
   q("[data-cs-panel-close]")?.addEventListener("click",closeStudioPanel);
-  panelScrim.addEventListener("click",closeStudioPanel);
   launchers.querySelectorAll("[data-cs-open-panel]").forEach(button => button.addEventListener("click",()=>openStudioPanel(button.dataset.csOpenPanel)));
+  quickPanel.querySelectorAll("[data-cs-quick-tool]").forEach(button=>button.addEventListener("click",()=>{
+    const tool=button.dataset.csQuickTool;
+    setTool(tool);
+    if(tool==="color")openStudioPanel("skin");
+    else if(tool==="brush")openStudioPanel("brush");
+  }));
+  quickPanel.querySelectorAll("[data-cs-quick-action]").forEach(button=>button.addEventListener("click",()=>{
+    const action=button.dataset.csQuickAction;
+    if(action==="undo")q("[data-cs-undo]").click();
+    else if(action==="redo")q("[data-cs-redo]").click();
+    else if(action==="fit")q("[data-cs-zoom-fit]").click();
+    else if(action==="grid")q("[data-cs-grid-toggle]")?.click();
+    else if(action==="clear-mask")q("[data-cs-clear-mask]").click();
+    else if(action==="export")q("[data-cs-download]").click();
+    else if(action==="save")q("[data-cs-save]").click();
+    else if(action==="resource")openStudioPanel("resources");
+  }));
+  scopesPanel.querySelectorAll("[data-cs-scope-mode]").forEach(button=>button.addEventListener("click",()=>{
+    scopeMode=button.dataset.csScopeMode;
+    scopesPanel.querySelectorAll("[data-cs-scope-mode]").forEach(item=>{const active=item===button;item.classList.toggle("primary",active);item.setAttribute("aria-pressed",active?"true":"false");});
+    renderScopes();
+  }));
+  q("[data-cs-scope-refresh]")?.addEventListener("click",renderScopes);
+  openStudioPanel("ai");
   const stage = q(".cs-stage");
   const viewCanvas = q("[data-cs-view]");
   const overlayTarget = q("[data-cs-overlay]");
