@@ -2978,8 +2978,8 @@ const adminPouchRoute = {
                           <div class="pg-pouch-item-head">
                             <span><i class="fa-regular fa-file"></i> <b>${esc(item.fileName)}</b> <small>(${formatBytes(item.fileSize)})</small></span>
                             <div class="pg-row-actions">
-                              ${item.cloudUrl ? `<a class="pg-icon-mini" href="${esc(item.cloudUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-cloud"></i></a>` : `<button type="button" class="pg-icon-mini" data-cloud-pouch-file="${esc(active.id)}::${esc(item.id)}" title="Sync to Cloud"><i class="fa-solid fa-cloud-arrow-up"></i></button>`}
-                              <button type="button" class="pg-icon-mini" data-dl-pouch-file="${esc(item.id)}" title="Download file"><i class="fa-solid fa-download"></i></button>
+                              ${item.cloudPath ? `<button type="button" class="pg-icon-mini" data-open-cloud-pouch-file="${esc(active.id)}::${esc(item.id)}" aria-label="Open private cloud copy"><i class="fa-solid fa-cloud"></i></button>` : item.cloudUrl ? `<a class="pg-icon-mini" href="${esc(item.cloudUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Open legacy public copy"><i class="fa-solid fa-cloud"></i></a>` : `<button type="button" class="pg-icon-mini" data-cloud-pouch-file="${esc(active.id)}::${esc(item.id)}" aria-label="Back up to private cloud"><i class="fa-solid fa-cloud-arrow-up"></i></button>`}
+                              <button type="button" class="pg-icon-mini" data-dl-pouch-file="${esc(active.id)}::${esc(item.id)}" aria-label="Download file"><i class="fa-solid fa-download"></i></button>
                               <button type="button" class="pg-icon-mini is-danger" data-del-pouch-item="${esc(active.id)}::${esc(item.id)}" title="Delete"><i class="fa-solid fa-xmark"></i></button>
                             </div>
                           </div>
@@ -3102,33 +3102,72 @@ const adminPouchRoute = {
     }));
 
     page.querySelectorAll("[data-dl-pouch-file]").forEach((b) => b.addEventListener("click", async () => {
-      const rec = await getPouchFileRecord(b.dataset.dlPouchFile);
-      if (!rec?.blob) return showToast("Unavailable", "error");
-      const url = URL.createObjectURL(rec.blob), a = Object.assign(document.createElement("a"), { href: url, download: rec.name || "pouch-file" });
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      const [pouchId, itemId] = b.dataset.dlPouchFile.split("::");
+      try {
+        const rec = await getPouchFileRecord(itemId);
+        if (rec?.blob) {
+          const url = URL.createObjectURL(rec.blob);
+          const a = Object.assign(document.createElement("a"), { href: url, download: rec.name || "pouch-file" });
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          return;
+        }
+        const item = getPouches().find((p) => p.id === pouchId)?.items?.find((entry) => entry.id === itemId);
+        if (!item?.cloudPath) return showToast("This file has no local or cloud backup yet.", "error");
+        const url = await createPrivateFileSignedUrl(item.cloudPath, 300);
+        const a = Object.assign(document.createElement("a"), { href: url, download: item.fileName || item.title || "pouch-file", rel: "noopener" });
+        a.click();
+      } catch (error) {
+        showToast("Download failed: " + (error?.message || "Private file unavailable."), "error");
+      }
     }));
 
     page.querySelectorAll("[data-cloud-pouch-file]").forEach((b) => b.addEventListener("click", async () => {
-      const [pouchId, itemId] = b.dataset.cloudPouchFile.split("::"), sb = await session();
-      if (!sb) return showToast("Sign in to Supabase in Admin Dashboard first", "info");
+      const [pouchId, itemId] = b.dataset.cloudPouchFile.split("::");
+      const activeSession = await session();
+      if (!activeSession?.user?.id) return showToast("Sign in to your SP-Flow account to back up private files.", "info");
       const rec = await getPouchFileRecord(itemId);
-      if (!rec?.blob) return;
+      if (!rec?.blob) return showToast("The local file is no longer available on this device.", "error");
       try {
+        b.disabled = true;
         b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
-        setPouchFileCloudUrl(pouchId, itemId, await uploadPouchFileToCloud(rec.blob));
-        showToast("Synced to Cloud");
+        window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: true, message: "Backing up your private Pouch file…" } }));
+        const cloudPath = await uploadPouchFileToCloud(rec.blob, "pouch");
+        setPouchFileCloudPath(pouchId, itemId, cloudPath);
+        showToast("Private cloud backup saved");
         rerender();
       } catch (err) {
-        showToast("Upload failed: " + err.message, "error");
+        b.disabled = false;
+        b.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i>';
+        showToast("Upload failed: " + (err?.message || "Private storage unavailable."), "error");
+      } finally {
+        window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: false } }));
+      }
+    }));
+
+    page.querySelectorAll("[data-open-cloud-pouch-file]").forEach((b) => b.addEventListener("click", async () => {
+      const [pouchId, itemId] = b.dataset.openCloudPouchFile.split("::");
+      const item = getPouches().find((p) => p.id === pouchId)?.items?.find((entry) => entry.id === itemId);
+      if (!item?.cloudPath) return;
+      try {
+        const url = await createPrivateFileSignedUrl(item.cloudPath, 300);
+        window.open(url, "_blank", "noopener,noreferrer");
+      } catch (error) {
+        showToast("Private file could not be opened: " + (error?.message || "Sign in again."), "error");
       }
     }));
 
     page.querySelectorAll("[data-del-pouch-item]").forEach((b) => b.addEventListener("click", async () => {
       const [pid, iid] = b.dataset.delPouchItem.split("::");
-      await deletePouchItem(pid, iid);
-      showToast("Removed");
-      rerender();
+      const item = getPouches().find((p) => p.id === pid)?.items?.find((entry) => entry.id === iid);
+      try {
+        if (item?.cloudPath) await deletePrivateFile(item.cloudPath);
+        await deletePouchItem(pid, iid);
+        showToast("Removed");
+        rerender();
+      } catch (error) {
+        showToast("Could not remove the cloud copy: " + (error?.message || "Try again while signed in."), "error");
+      }
     }));
   },
 };
