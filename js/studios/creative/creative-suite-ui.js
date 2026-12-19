@@ -315,6 +315,7 @@ export function mountCreativeSuite(host, options = {}) {
     const entry = panelSlots.get(key);
     if (!entry) return;
     if (activeStudioPanel && activeStudioPanel !== key) closeStudioPanel();
+    entry.node.classList.remove("hidden");
     floatingPanel.querySelector("[data-cs-floating-body]").append(entry.node);
     q("[data-cs-floating-title]").textContent = panelTitles[key] || "Studio controls";
     floatingPanel.classList.remove("is-empty");
@@ -328,6 +329,7 @@ export function mountCreativeSuite(host, options = {}) {
   };
   q("[data-cs-panel-close]")?.addEventListener("click",closeStudioPanel);
   launchers.querySelectorAll("[data-cs-open-panel]").forEach(button => button.addEventListener("click",()=>openStudioPanel(button.dataset.csOpenPanel)));
+  quickPanel.querySelectorAll("[data-cs-open-panel]").forEach(button=>button.addEventListener("click",()=>openStudioPanel(button.dataset.csOpenPanel)));
   quickPanel.querySelectorAll("[data-cs-quick-tool]").forEach(button=>button.addEventListener("click",()=>{
     const tool=button.dataset.csQuickTool;
     setTool(tool);
@@ -1060,7 +1062,7 @@ export function mountCreativeSuite(host, options = {}) {
     baseContext.putImageData(snapshot.image, 0, 0);
     textLayers = snapshot.textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) }));
     stickerLayers = (snapshot.stickerLayers || []).map((layer) => Object.assign({}, layer));
-    currentAdjustments = Object.assign({}, snapshot.adjustments);
+    currentAdjustments = Object.assign({brightness:100,contrast:100,saturation:100,warmth:0,hue:0,temperature:0,tint:0,pivot:43.5,midDetail:0}, snapshot.adjustments || {});
     Object.keys(primaryGrade).forEach((key) => Object.assign(primaryGrade[key], snapshot.primaryGrade?.[key] || {x:0,y:0,master:0}));
     syncGradeControls();
     host.querySelectorAll("[data-cs-adjust]").forEach((input) => {
