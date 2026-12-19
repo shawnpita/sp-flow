@@ -119,8 +119,10 @@ export function mountCreativeSuite(host, options = {}) {
       '<div class="cs-inspector-head"><strong>Properties &amp; layers</strong><span class="cs-chip" data-cs-mode>MOVE</span></div>' +
       '<div class="cs-panel cs-resource-card" data-cs-ai-resources>' +
         '<div class="cs-panel-title"><span><i class="fa-solid fa-bolt"></i> AI resources</span><small>OPTIONAL DOWNLOADS</small></div>' +
-        '<button type="button" class="cs-action" data-cs-download-selection><i class="fa-solid fa-crosshairs"></i> Enable smart object selection · ~45 MB</button>' +
-        '<button type="button" class="cs-action" data-cs-download-cutout><i class="fa-solid fa-scissors"></i> Download HD cutout · ~100 MB</button>' +
+        '<button type="button" class="cs-action" data-cs-download-modnet><i class="fa-solid fa-user"></i> Download portrait fallback · ~26 MB</button>' +
+        '<button type="button" class="cs-action" data-cs-download-selection><i class="fa-solid fa-crosshairs"></i> Download smart object selection · ~45 MB</button>' +
+        '<button type="button" class="cs-action" data-cs-download-cutout><i class="fa-solid fa-scissors"></i> Download HD BiRefNet cutout · ~94 MB</button>' +
+        '<button type="button" class="cs-action" data-cs-download-lama><i class="fa-solid fa-wand-magic-sparkles"></i> Download AI object fill · ~37 MB + runtime</button>' +
         '<div class="cs-resource-status" data-cs-resource-status>Models download only when selected and are cached by your browser for later edits. Your photos stay on this device.</div>' +
       '</div>' +
       '<div class="cs-panel">' +
@@ -128,9 +130,9 @@ export function mountCreativeSuite(host, options = {}) {
         '<button type="button" class="cs-action primary" data-cs-bg-remove><i class="fa-solid fa-user-astronaut"></i> Remove background · Auto</button>' +
         '<div class="cs-note">Auto uses the HD BiRefNet model when enabled on a WebGPU device, otherwise it falls back to the smaller portrait matting model.</div>' +
         '<div class="cs-progress hidden" data-cs-ai-progress><span></span></div>' +
-        '<div class="cs-note" data-cs-ai-note>Portrait matting model loads only when requested (about 26 MB). No image upload to a server.</div>' +
+        '<div class="cs-note" data-cs-ai-note>MODNet portrait fallback is optional (~26 MB). BiRefNet Lite HD is the stronger general foreground model (~94 MB) and requires WebGPU. No image upload to a server.</div>' +
         '<div class="cs-two cs-fill-methods"><button type="button" class="cs-action primary" data-cs-inpaint-method="lama">AI Fill · LaMa</button><button type="button" class="cs-action" data-cs-inpaint-method="telea">Smooth fill</button><button type="button" class="cs-action" data-cs-inpaint-method="ns">Edge fill</button></div>' +
-        '<div class="cs-note">AI Fill downloads a quantized model (about 37 MB) on first use and runs locally using WebGPU when supported, otherwise WASM. OpenCV remains available as a smaller fallback.</div>' +
+        '<div class="cs-note">AI Fill uses the optional LaMa model (~37 MB) plus ONNX Runtime. Download it here first; it runs locally using WebGPU when supported, otherwise WASM. OpenCV remains available as a smaller fallback.</div>' +
         '<div class="cs-note">For complex objects and larger selections, LaMa can reconstruct missing regions more naturally than simple pixel-neighbour filling. Results still depend on the surrounding image and may need cleanup.</div>' +
       '</div>' +
       '<div class="cs-panel">' +
