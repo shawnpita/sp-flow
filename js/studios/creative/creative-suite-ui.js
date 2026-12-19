@@ -201,7 +201,7 @@ export function mountCreativeSuite(host, options = {}) {
         '<div class="cs-two"><div class="cs-field"><label>Horizontal position <b data-cs-x-value>0</b></label><input type="range" min="-100" max="100" value="0" data-cs-text-x></div><div class="cs-field"><label>Vertical position <b data-cs-y-value>0</b></label><input type="range" min="-100" max="100" value="0" data-cs-text-y></div></div>' +
         '<div class="cs-two"><div class="cs-field"><label>Alignment</label><select data-cs-text-align><option value="center">Center</option><option value="left">Left</option><option value="right">Right</option></select></div><div class="cs-field"><label>Style</label><select data-cs-text-case><option value="none">As typed</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option></select></div></div>' +
         '<div class="cs-two"><button type="button" class="cs-action" data-cs-add-text>Add text</button><button type="button" class="cs-action primary" data-cs-replace-text>Erase &amp; replace</button></div>' +
-        '<button type="button" class="cs-action" data-cs-delete-text>Delete selected text layer</button>' +
+        '<button type="button" class="cs-action hidden" data-cs-delete-text>Delete selected text layer</button>' +
         '<div class="cs-note">The editor samples light/dark contrast and estimates a readable text size. Exact font recognition from flattened pixels is not guaranteed; fine-tune the result here.</div>' +
       '</div>' +
       '<div class="cs-panel">' +
@@ -489,6 +489,7 @@ export function mountCreativeSuite(host, options = {}) {
     selectedLayerId = "";
     selectedStickerId = "";
     q("[data-cs-text-panel]").classList.add("hidden");
+    q("[data-cs-delete-text]").classList.add("hidden");
     q("[data-cs-sticker-panel]").classList.add("hidden");
     q("[data-cs-selection-popover]").classList.add("hidden");
   }
@@ -576,6 +577,7 @@ export function mountCreativeSuite(host, options = {}) {
 
   function bindTextLayer(layer) {
     if (!layer) return;
+    q("[data-cs-delete-text]").classList.remove("hidden");
     q("[data-cs-text-input]").value = layer.text || "";
     q("[data-cs-font]").value = layer.font || "Arial, sans-serif";
     q("[data-cs-weight]").value = layer.weight || "700";
@@ -1600,7 +1602,7 @@ export function mountCreativeSuite(host, options = {}) {
         ? { x: selection.x, y: selection.y, width: selection.width, height: selection.height }
         : null;
       selection = fitCropRect(cropRatio, region);
-      q("[data-cs-crop-help]").textContent = "The frame is fitted to the image. Drag on the image to resize; the ratio stays locked.";
+      q("[data-cs-crop-help]").textContent = "Aspect ratio preset · drag on the image to resize the frame. The crop keeps its ratio and original pixel density.";
     } else {
       selection = null;
       q("[data-cs-crop-help]").textContent = "Custom crop: drag across the image to draw any width and height. Grid guides help align the frame.";
@@ -2093,8 +2095,8 @@ export function mountCreativeSuite(host, options = {}) {
     const scale = imageWidth / Math.max(1, overlayCanvas.getBoundingClientRect().width);
     const type = brushType || "round";
     context.lineWidth = brushSize * scale * (type === "marker" ? 1.65 : 1);
-    context.lineCap = type === "square" ? "square" : "round";
-    context.lineJoin = type === "square" ? "bevel" : "round";
+    context.lineCap = type === "square" ? "square" : type === "hard" ? "butt" : "round";
+    context.lineJoin = type === "square" ? "bevel" : type === "hard" ? "miter" : "round";
     context.globalCompositeOperation = activeTool === "erase" ? "destination-out" : "source-over";
     context.globalAlpha = (brushOpacity / 100) * (type === "marker" ? .58 : 1);
     context.strokeStyle = "#fff";
