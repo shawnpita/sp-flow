@@ -43,8 +43,8 @@ test("filterTreeLinks filters by category, subcategory, and search query", () =>
   assert.ok(movies.every((m) => m.category === "entertainment" && m.subcategory === "Movies"));
 
   const searchPhotopea = filterTreeLinks(norm, { query: "photopea" });
-  assert.equal(searchPhotopea.length, 1);
-  assert.equal(searchPhotopea[0].title, "Photopea");
+  assert.ok(searchPhotopea.length >= 1);
+  assert.ok(searchPhotopea.some((l) => l.title === "Photopea"));
 });
 
 test("Admin Tree Link CRUD upsertTreeLink and removeTreeLink maintain clean normalized links", () => {

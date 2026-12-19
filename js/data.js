@@ -510,6 +510,24 @@ export const defaultData = {
 
   tools: [
     {
+      id: "sp-flow-ai",
+      name: "Flow AI",
+      src: "/public/assets/aistudio/CONCEPTKICKS_3aefcaee.gif",
+      categories: ["DEV", "DSN"],
+      pageLink: "#dev/shawn-chat",
+      description: "SP-Flow's integrated AI workspace for conversation, live web research, coding, creative planning, project context, file-aware help, and approved in-app actions.",
+      capabilities: [
+        "General AI conversation and problem solving",
+        "Live web research with source-aware answers",
+        "Code generation and a dedicated code viewport",
+        "Current SP-Flow project and tool context",
+        "File attachments and up to five connected previous chats",
+        "Reviewable action plans for supported app operations"
+      ],
+      createdAt: Date.now() - 2 * 86400000,
+      hideNewBadge: false
+    },
+    {
       id: "science-sim-lab",
       name: "Sim Physics Lab",
       src: "/images/Recursos de Física y Química _ FisiQuímicamente.jpg",
@@ -861,7 +879,7 @@ export function normalizeAppData(raw) {
       id: "sp-flow-ai",
       registryId: "sp-flow-ai",
       name: "Flow AI",
-      src: existingFlowAiImage || "/images/flow-alien-avatar.webp",
+      src: existingFlowAiImage || "/public/assets/aistudio/CONCEPTKICKS_3aefcaee.gif" || "/images/flow-alien-avatar.webp",
       categories: ["DEV"],
       pageLink: "#dev/shawn-chat",
       description: "SP-Flow's integrated AI workspace for conversation, live web research, coding, creative planning, project context, file-aware help, and approved in-app actions.",

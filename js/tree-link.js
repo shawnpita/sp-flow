@@ -62,41 +62,40 @@ export const treeLinkRoute = {
       : TREE_LINK_CATEGORIES;
 
     return `
-      <div class="tl-page-wrap">
-        <div class="pg-head" style="margin-bottom:12px">
-          <button type="button" class="pg-back" data-action="back" aria-label="Back"><i class="fa-solid fa-chevron-left"></i></button>
-          <h1>Tree Link</h1>
-          <div class="pg-head-right">
-            ${admin ? `<button type="button" class="tl-admin-edit-btn" data-tl-admin-manage><i class="fa-solid fa-pen-to-square"></i> Manage Links</button>` : ""}
-          </div>
-        </div>
-
-        <section class="tl-shell" id="tl-shell" aria-label="Tree Link 3D neural resource map">
+      <div class="tl-page-wrap tl-fullscreen-wrap">
+        <section class="tl-shell" id="tl-shell" aria-label="SP-Flow Tree Link 3D neural resource map">
           <header class="tl-topbar">
-            <div class="tl-brand-block">
-              <div class="tl-brand-row">
-                <h2 class="tl-brand-title">Neurones<span class="tl-brand-dot">.</span> Tree Link</h2>
-                <span class="tl-brand-sub" id="tl-summary-count">${links.length} free web resources</span>
-              </div>
-              <div class="tl-spectrum-bar" id="tl-spectrum-bar" role="group" aria-label="Quick category spectrum">
-                ${spectrumCols.map((c) => `
-                  <button
-                    type="button"
-                    class="tl-spectrum-seg"
-                    data-tl-cat="${esc(c.id)}"
-                    style="background:${esc(c.color)}"
-                    title="${esc(c.label)}"
-                    aria-label="Filter ${esc(c.label)}"
-                  ></button>
-                `).join("")}
+            <div class="tl-head-left">
+              <button type="button" class="tl-back-btn" data-action="back" aria-label="Back to Dev">
+                <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+              </button>
+              <div class="tl-brand-block">
+                <div class="tl-brand-row">
+                  <span class="tl-brand-prefix">sp-flow<span class="tl-brand-dot">.</span></span>
+                  <h1 class="tl-brand-title">Tree Link</h1>
+                  <span class="tl-brand-sub" id="tl-summary-count">${links.length} free web resources</span>
+                </div>
+                <div class="tl-spectrum-bar" id="tl-spectrum-bar" role="group" aria-label="Quick category spectrum">
+                  ${spectrumCols.map((c) => `
+                    <button
+                      type="button"
+                      class="tl-spectrum-seg"
+                      data-tl-cat="${esc(c.id)}"
+                      style="background:${esc(c.color)}"
+                      title="${esc(c.label)}"
+                      aria-label="Filter ${esc(c.label)}"
+                    ></button>
+                  `).join("")}
+                </div>
               </div>
             </div>
 
             <div class="tl-controls-right">
-              <label class="tl-search-wrap" aria-label="Search free tools and media">
+              <label class="tl-search-wrap" aria-label="Search free tools, movies, and media">
                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                 <input id="tl-search" class="tl-search-input" type="search" placeholder="Search free tools, movies, AI..." autocomplete="off" />
               </label>
+              ${admin ? `<button type="button" class="tl-admin-edit-btn" data-tl-admin-manage><i class="fa-solid fa-pen-to-square"></i> Manage</button>` : ""}
             </div>
           </header>
 
@@ -121,10 +120,10 @@ export const treeLinkRoute = {
                 <span class="tl-index-cap" id="tl-idx-cap">Drag to orbit · Tap any node</span>
               </div>
 
-              <div class="tl-edge-meta" aria-hidden="true">3D NEURAL BLUEPRINT · FREE WEB INDEX</div>
+              <div class="tl-edge-meta" aria-hidden="true">SP-FLOW · 3D NEURAL BLUEPRINT</div>
             </div>
 
-            <article class="tl-link-card" id="tl-link-card" aria-live="polite"></article>
+            <article class="tl-link-card tl-link-card-fixed" id="tl-link-card" aria-live="polite"></article>
           </div>
         </section>
       </div>
