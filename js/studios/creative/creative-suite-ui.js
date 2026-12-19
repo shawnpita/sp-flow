@@ -1207,21 +1207,25 @@ export function mountCreativeSuite(host, options = {}) {
     aiProgressBar.style.width = "4%";
     try {
       if (highQualityCutoutPipeline) {
-        aiNote.textContent = "Running BiRefNet Lite HD locally using WebGPU…";
-        aiProgressBar.style.width = "28%";
-        const { segmenter, RawImage } = highQualityCutoutPipeline;
-        const outputs = await segmenter(RawImage.fromCanvas(baseCanvas), { threshold: .18, mask_threshold: .42 });
-        const candidates = (Array.isArray(outputs) ? outputs : [outputs]).filter((item) => item?.mask);
-        if (!candidates.length) throw new Error("BiRefNet did not return a usable matte.");
-        candidates.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
-        const matte = matteCanvasFromOutput(candidates[0]);
-        aiProgressBar.style.width = "88%";
-        applyBackgroundMatte(matte, "BiRefNet Lite HD");
-        aiProgressBar.style.width = "100%";
-        return;
+        try {
+          aiNote.textContent = "Running BiRefNet Lite HD locally using WebGPU…";
+          aiProgressBar.style.width = "28%";
+          const { segmenter, RawImage } = highQualityCutoutPipeline;
+          const outputs = await segmenter(RawImage.fromCanvas(baseCanvas), { threshold: .18, mask_threshold: .42 });
+          const candidates = (Array.isArray(outputs) ? outputs : [outputs]).filter((item) => item?.mask);
+          if (!candidates.length) throw new Error("BiRefNet did not return a usable matte.");
+          candidates.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
+          const matte = matteCanvasFromOutput(candidates[0]);
+          aiProgressBar.style.width = "88%";
+          applyBackgroundMatte(matte, "BiRefNet Lite HD");
+          aiProgressBar.style.width = "100%";
+          return;
+        } catch (highQualityError) {
+          aiNote.textContent = "HD inference failed; switching to the smaller portrait fallback. " + (highQualityError?.message || "");
+        }
       }
 
-      aiNote.textContent = "Loading portrait matting fallback… Download the HD cutout model above for stronger general foreground separation on WebGPU.";
+      aiNote.textContent = "Loading portrait matting fallback… Download the HD cutout model above for stronger foreground separation on WebGPU.";
       const pipeline = await loadBackgroundModel();
       aiProgressBar.style.width = "32%";
       const sourceBlob = await new Promise((resolve, reject) => baseCanvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not read the current image.")), "image/png"));
