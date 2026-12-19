@@ -106,8 +106,10 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v46/);
+  assert.match(sw, /sp-flow-v47/);
   assert.ok(sw.includes("js/studios/creative/creative-studio-resources.js"));
+  assert.ok(sw.includes("creative-suite-ui.js?v=20261219-creative-suite-pro"));
+  assert.ok(sw.includes("creative-studio-resources.js?v=20261219-pro-grading"));
   assert.ok(sw.includes("js/studios/core/device-operation-notifications.js"));
   assert.ok(sw.includes("js/studios/core/workspace-fullscreen.js"));
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
