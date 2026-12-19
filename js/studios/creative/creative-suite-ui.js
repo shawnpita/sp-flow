@@ -1098,12 +1098,13 @@ export function mountCreativeSuite(host, options = {}) {
       modelPromise = import("https://esm.sh/@huggingface/transformers@3.8.1?bundle").then((module) => {
         const pipeline = module.pipeline || module.default?.pipeline;
         if (!pipeline) throw new Error("The browser model runtime could not be loaded.");
-        return pipeline("background-removal", "Xenova/modnet", {
+        return pipeline("image-segmentation", "Xenova/modnet", {
           progress_callback: (event) => {
             if (!event || destroyed) return;
             const total = Number(event.total || 0);
             const loaded = Number(event.loaded || 0);
-            if (total > 0) aiNote.textContent = "Downloading portrait fallback · " + Math.round(loaded / total * 100) + "%";
+            const fileName = event.file || event.name || "MODNet model";
+            if (total > 0) aiNote.textContent = "Downloading MODNet portrait fallback · " + fileName + " · " + Math.round(loaded / total * 100) + "%";
           }
         });
       }).then((pipeline) => {
@@ -1120,32 +1121,43 @@ export function mountCreativeSuite(host, options = {}) {
   async function loadHighQualityCutoutModel() {
     if (highQualityCutoutPipeline) return highQualityCutoutPipeline;
     if (!navigator.gpu) {
-      throw new Error("The HD cutout model requires WebGPU. Use Remove background · Auto for the compatible portrait fallback.");
+      throw new Error("The HD BiRefNet model needs WebGPU. Use the automatic MODNet portrait fallback on this device.");
     }
     if (!highQualityCutoutPromise) {
       const status = q("[data-cs-resource-status]");
-      status.textContent = "Downloading BiRefNet Lite HD cutout model · about 100 MB. Keep this tab open while it downloads.";
+      status.textContent = "Downloading BiRefNet Lite 512 · FP16 model (~94 MB) and its processor files…";
       highQualityCutoutPromise = import("https://esm.sh/@huggingface/transformers@3.8.1?bundle").then(async (module) => {
-        const pipeline = module.pipeline || module.default?.pipeline;
+        const AutoModel = module.AutoModel || module.default?.AutoModel;
+        const AutoProcessor = module.AutoProcessor || module.default?.AutoProcessor;
         const RawImage = module.RawImage || module.default?.RawImage;
-        if (!pipeline || !RawImage?.fromCanvas) throw new Error("The image segmentation runtime is unavailable.");
-        const segmenter = await pipeline("image-segmentation", "shozebDev/birefnet-lite-512-onnx", {
+        if (!AutoModel || !AutoProcessor || !RawImage?.fromURL) throw new Error("Transformers.js image model components are unavailable.");
+        const modelId = "vlad-grig/birefnet-lite-512";
+        const progress_callback = (event) => {
+          if (!event || destroyed) return;
+          const fileName = event.file || event.name || "BiRefNet model";
+          const loaded = Number(event.loaded || 0);
+          const total = Number(event.total || 0);
+          if (total > 0) {
+            const message = "Downloading " + fileName + " · " + Math.round(loaded / total * 100) + "%";
+            status.textContent = message;
+            aiNote.textContent = message;
+          }
+        };
+        // The mirror contains config.json AND preprocessor_config.json, unlike the
+        // previous shozebDev export which caused the exact missing-file error.
+        const model = await AutoModel.from_pretrained(modelId, {
           dtype: "fp16",
           device: "webgpu",
-          progress_callback: (event) => {
-            if (!event || destroyed) return;
-            const total = Number(event.total || 0);
-            const loaded = Number(event.loaded || 0);
-            const fileName = event.file || event.name || "HD model";
-            if (total > 0) status.textContent = "Downloading " + fileName + " · " + Math.round(loaded / total * 100) + "%";
-          }
+          progress_callback
         });
-        return { segmenter, RawImage };
+        const processor = await AutoProcessor.from_pretrained(modelId, { progress_callback });
+        return { model, processor, RawImage };
       }).then((model) => {
         highQualityCutoutPipeline = model;
         slotState.params = Object.assign({}, slotState.params, { highQualityCutout: true });
         persistLightState();
-        status.textContent = "BiRefNet Lite HD cutout is downloaded and cached for this browser.";
+        status.textContent = "BiRefNet Lite HD is ready and cached for this browser.";
+        aiNote.textContent = "HD foreground model ready · WebGPU · 512 px model input · original output size retained.";
         return model;
       }).catch((error) => {
         highQualityCutoutPromise = null;
