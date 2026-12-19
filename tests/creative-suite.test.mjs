@@ -11,7 +11,7 @@ const pagesUrl = new URL("../js/pages.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
-  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-drawing-crop-alerts"'));
+  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-pro-grading"'));
   assert.ok(stack.includes('toolId === "creative-suite"'));
   assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
@@ -106,7 +106,8 @@ test("Creative Suite delegates object removal to OpenCV inpainting with two supp
 
 test("Creative Suite editor and its processing worker are included in the service-worker cache", async () => {
   const sw = await readFile(swUrl, "utf8");
-  assert.match(sw, /sp-flow-v44/);
+  assert.match(sw, /sp-flow-v45/);
+  assert.ok(sw.includes("js/studios/creative/creative-studio-resources.js"));
   assert.ok(sw.includes("js/studios/core/device-operation-notifications.js"));
   assert.ok(sw.includes("js/studios/core/workspace-fullscreen.js"));
   assert.match(sw, /js\/studios\/creative\/creative-suite-ui\.js/);
@@ -290,4 +291,70 @@ test("Audio Remix and Converter send local completion events for completed opera
   assert.match(stack, /data-cv-device-alerts/);
   assert.match(stack, /notifyDeviceOperation\(\{ title: "Converter resources ready"/);
   assert.match(stack, /notifyDeviceOperation\(\{ title: "Conversion complete"/);
+});
+
+
+test("Creative Suite supports pinch zoom and independent composition grid guides", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  for (const phrase of [
+    "function setViewportZoom",
+    "pointerDistance",
+    "pinchStartZoom",
+    "suppressTouchUntilClear",
+    "data-cs-zoom-in",
+    "data-cs-grid-toggle",
+    "if (gridEnabled)"
+  ]) assert.ok(editor.includes(phrase), "Expected viewport feature: " + phrase);
+});
+
+test("Creative Suite uses compact contextual tool panels and a dedicated brush studio", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  for (const phrase of [
+    "openStudioPanel",
+    "closeStudioPanel",
+    "data-cs-floating-panel",
+    "data-cs-panel-close",
+    "data-cs-brush-preset",
+    "data-cs-clear-mask",
+    "data-cs-start-color-brush",
+    "calligraphy",
+    "pencil"
+  ]) assert.ok(editor.includes(phrase), "Expected contextual studio feature: " + phrase);
+});
+
+test("Creative Suite provides light-preserving skin tone blending and professional primary wheels", async () => {
+  const editor = await readFile(editorUrl, "utf8");
+  const resources = await readFile(new URL("../js/studios/creative/creative-studio-resources.js", import.meta.url), "utf8");
+  for (const phrase of ["paintSkinToneStroke", "rgbToHsl", "hslToRgb", "skin-light", "primaryGrade", "data-cs-wheel"]) {
+    assert.ok(editor.includes(phrase), "Expected skin and grading feature: " + phrase);
+  }
+  for (const phrase of ["createCreativeGradeRenderer", "FILM_GRADE_PRESETS", "lift", "gamma", "gain", "offset", "Teal & Orange", "Bleach Bypass", "Moody Indie", "Golden Hour"]) {
+    assert.ok(resources.includes(phrase), "Expected colour grading resource: " + phrase);
+  }
+});
+
+test("Creative Studio Resource Files generates original LUT, brush and text-layout assets", async () => {
+  const resources = await readFile(new URL("../js/studios/creative/creative-studio-resources.js", import.meta.url), "utf8");
+  for (const phrase of [
+    "downloadCreativeStudioResources",
+    "color-grading/luts/",
+    ".cube",
+    "brushes/svg/",
+    "brushes/presets.json",
+    "typography/text-layout-templates.json",
+    "sp-flow-creative-studio-resources.zip"
+  ]) assert.ok(resources.includes(phrase), "Expected studio resource pack file: " + phrase);
+});
+
+test("Object removal expands mask edges and skips crude fallback for larger regions", async () => {
+  const worker = await readFile(workerUrl, "utf8");
+  for (const phrase of [
+    "dilateBinaryMask",
+    "edgeRadius",
+    "expandedMaskBytes",
+    "mayUseBasicFallback",
+    "lowDetailFallbackError",
+    "High-quality AI fill and OpenCV were unavailable"
+  ]) assert.ok(worker.includes(phrase), "Expected high-quality removal behaviour: " + phrase);
+  assert.match(worker, /await runLama\(message, image, expandedMaskBytes/);
 });
