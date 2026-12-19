@@ -922,8 +922,9 @@ export function mountCreativeSuite(host, options = {}) {
     q("[data-cs-sticker-panel]").classList.remove("hidden");
     q("[data-cs-text-panel]").classList.add("hidden");
     updateLayerList();
+    showElementPopover("sticker", layer);
     render();
-    setStatus("Sticker added as an editable image layer. Select Move and drag it into place.");
+    setStatus("Sticker added as an editable image layer. Drag it into place or delete it from the element pop-up.");
   }
 
   async function importSticker(file) {
@@ -1270,6 +1271,7 @@ export function mountCreativeSuite(host, options = {}) {
     selectedLayerId = layer.id;
     bindTextLayer(layer);
     q("[data-cs-text-panel]").classList.remove("hidden");
+    showElementPopover("text", layer);
     render();
     setStatus(eraseFirst ? "Text replaced as an editable overlay." : "Editable text layer added.");
   }
@@ -2019,12 +2021,11 @@ export function mountCreativeSuite(host, options = {}) {
   q("[data-cs-crop]").addEventListener("click", openCropTool);
   q("[data-cs-crop-change]").addEventListener("click", cropToSelection);
   q("[data-cs-crop-cancel]").addEventListener("click", cancelCrop);
-  q("[data-cs-crop-ratio]").addEventListener("click", (event) => {
-    const button = event.currentTarget;
+  host.querySelectorAll("[data-cs-crop-ratio]").forEach((button) => button.addEventListener("click", () => {
     const ratio = button.dataset.csCropRatio;
     const labels = { "16:9": "YouTube video", "9:16": "Shorts / Reels", "1:1": "Square post", "4:5": "Portrait post", "3:2": "Photo" };
     applyCropPreset(ratio, labels[ratio] || ratio);
-  });
+  }));
   q("[data-cs-crop-custom]").addEventListener("click", () => applyCropPreset(null, "Custom crop"));
   q("[data-cs-reset-adjust]").addEventListener("click", () => {
     currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 };
