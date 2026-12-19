@@ -222,12 +222,21 @@ async function broadcast(request: Request, body: Record<string, unknown>) {
   if (!KINDS.has(kind)) return json({ ok: false, error: "Choose a valid notification type." }, 400);
   if (!["all", "interested"].includes(audience)) return json({ ok: false, error: "Choose a valid recipient group." }, 400);
 
-  const rows = await rest("sp_push_subscriptions", "GET", {
-    select: "id,subscription,categories",
-    order: "created_at.asc",
-    limit: "1000",
-  });
-  const subscriptions = Array.isArray(rows) ? rows : [];
+  // Read every opted-in device in bounded pages; PostgREST commonly caps one
+  // response at 1,000 rows even when the underlying project has more subscribers.
+  const subscriptions: Record<string, unknown>[] = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await rest("sp_push_subscriptions", "GET", {
+      select: "id,subscription,categories",
+      order: "created_at.asc",
+      limit: String(pageSize),
+      offset: String(offset),
+    });
+    const rows = Array.isArray(page) ? page as Record<string, unknown>[] : [];
+    subscriptions.push(...rows);
+    if (rows.length < pageSize) break;
+  }
   const recipients = subscriptions.filter((row) =>
     audience === "all" || (Array.isArray(row.categories) && row.categories.includes(kind))
   );
