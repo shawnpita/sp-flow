@@ -571,9 +571,6 @@ export function mountCreativeSuite(host, options = {}) {
     suggestionHost.innerHTML = "";
     try {
       const segmenter = await loadSmartSelectionModel();
-      const module = await import("https://esm.sh/@huggingface/transformers@3.8.1?bundle");
-      const RawImage = module.RawImage || module.default?.RawImage;
-      if (!RawImage?.fromCanvas) throw new Error("The image tensor utility is unavailable.");
       const region = selectionRegion(bounds);
       const maxSide = 1280;
       const scale = Math.min(1, maxSide / Math.max(region.width, region.height));
@@ -582,8 +579,14 @@ export function mountCreativeSuite(host, options = {}) {
       crop.height = Math.max(1, Math.round(region.height * scale));
       crop.getContext("2d").drawImage(baseCanvas, region.x, region.y, region.width, region.height, 0, 0, crop.width, crop.height);
       status.textContent = "Finding objects inside your selection…";
-      const rawImage = RawImage.fromCanvas(crop);
-      const outputs = await segmenter(rawImage, { threshold: .2, mask_threshold: .42, subtask: "panoptic" });
+      const cropBlob = await new Promise((resolve, reject) => crop.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not prepare the selected image region.")), "image/png"));
+      const cropUrl = URL.createObjectURL(cropBlob);
+      let outputs;
+      try {
+        outputs = await segmenter(cropUrl, { threshold: .2, mask_threshold: .42, subtask: "panoptic" });
+      } finally {
+        URL.revokeObjectURL(cropUrl);
+      }
       const manual = maskContext.getImageData(region.x, region.y, region.width, region.height).data;
       const candidates = [];
       for (const output of (Array.isArray(outputs) ? outputs : [outputs])) {
@@ -660,7 +663,7 @@ export function mountCreativeSuite(host, options = {}) {
     q("[data-cs-selection-title]").textContent = "Selection ready";
     q("[data-cs-selection-status]").textContent = smartSegmenter
       ? "Detecting possible elements inside your mask…"
-      : "Mask complete. Enable Smart Object Selection to snap to object edges, or use the manual mask below.";
+      : "Mask complete. Tap Find object to download and run smart selection (~45 MB), or use the manual mask actions now.";
     q("[data-cs-selection-popover]").classList.remove("hidden");
   }
 
@@ -668,9 +671,9 @@ export function mountCreativeSuite(host, options = {}) {
     if (selection && !maskHasPixels()) drawSelectionMask();
     if (!maskHasPixels()) return;
     showSelectionActions();
-    // The user just finished a mask, so this is the explicit intent to run smart detection.
-    // The optional model is downloaded lazily and failure never removes the manual mask.
-    detectSmartObjects();
+    // Avoid starting a large model download just because the user painted a mask.
+    // Once enabled, object detection runs automatically on subsequent selections.
+    if (smartSegmenter || slotState.params?.smartSelection) detectSmartObjects();
   }
 
   async function decodeStickerImage(blob) {
@@ -1230,21 +1233,28 @@ export function mountCreativeSuite(host, options = {}) {
     aiProgressBar.style.width = "4%";
     try {
       if (highQualityCutoutPipeline) {
+        const sourceBlob = await new Promise((resolve, reject) => baseCanvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not prepare the source image.")), "image/png"));
+        const sourceUrl = URL.createObjectURL(sourceBlob);
         try {
           aiNote.textContent = "Running BiRefNet Lite HD locally using WebGPU…";
           aiProgressBar.style.width = "28%";
-          const { segmenter, RawImage } = highQualityCutoutPipeline;
-          const outputs = await segmenter(RawImage.fromCanvas(baseCanvas), { threshold: .18, mask_threshold: .42 });
-          const candidates = (Array.isArray(outputs) ? outputs : [outputs]).filter((item) => item?.mask);
-          if (!candidates.length) throw new Error("BiRefNet did not return a usable matte.");
-          candidates.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
-          const matte = matteCanvasFromOutput(candidates[0]);
+          const { model, processor, RawImage } = highQualityCutoutPipeline;
+          const rawImage = await RawImage.fromURL(sourceUrl);
+          const { pixel_values } = await processor(rawImage);
+          aiProgressBar.style.width = "56%";
+          const prediction = await model({ input_image: pixel_values });
+          const logits = prediction.logits || prediction.output_image;
+          if (!logits?.[0]?.sigmoid) throw new Error("BiRefNet returned an unexpected matte tensor.");
+          const matteImage = RawImage.fromTensor(logits[0].sigmoid().mul(255).to("uint8")).resize(imageWidth, imageHeight);
+          const matte = matteCanvasFromOutput(matteImage);
           aiProgressBar.style.width = "88%";
           applyBackgroundMatte(matte, "BiRefNet Lite HD");
           aiProgressBar.style.width = "100%";
           return;
         } catch (highQualityError) {
           aiNote.textContent = "HD inference failed; switching to the smaller portrait fallback. " + (highQualityError?.message || "");
+        } finally {
+          URL.revokeObjectURL(sourceUrl);
         }
       }
 
@@ -1255,8 +1265,9 @@ export function mountCreativeSuite(host, options = {}) {
       const url = URL.createObjectURL(sourceBlob);
       try {
         const result = await pipeline(url);
-        const image = Array.isArray(result) ? result[0] : result;
-        const matte = matteCanvasFromOutput(image);
+        const outputs = Array.isArray(result) ? result : [result];
+        const image = outputs.find((item) => item?.mask) || outputs[0];
+        const matte = matteCanvasFromOutput(image?.mask || image);
         aiProgressBar.style.width = "86%";
         applyBackgroundMatte(matte, "MODNet portrait matting");
         aiProgressBar.style.width = "100%";
