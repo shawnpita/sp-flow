@@ -346,7 +346,7 @@ export function mountWorkspaceToolStack({
           <div class="pg-muted" data-cv-note style="font-size:11px;line-height:1.55">Image outputs use local WebAssembly codecs and dedicated encoders. Unsupported source images can use the larger ImageMagick decoder on demand. FFmpeg output formats are detected from the loaded codec list. FFmpeg progress is approximate; very large files can still exceed device memory. Image exports do not retain EXIF metadata, and animated image formats are exported as still frames. User media remains in the local browser project store.</div>
         </section>`;
 
-      const cvWorkbench = cvQ(".cv-workbench");
+      const cvWorkbench = body.querySelector(".cv-workbench");
       const cvQ = (selector) => cvWorkbench.querySelector(selector);
       const ffmpegAssetsStorageKey = "sp-flow-converter-ffmpeg-assets-v1";
       let ffmpegAssetsCached = false;
