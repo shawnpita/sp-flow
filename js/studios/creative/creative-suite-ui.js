@@ -1572,21 +1572,30 @@ export function mountCreativeSuite(host, options = {}) {
     if (!imageWidth || isBusy) return;
     const point = pointFromEvent(event);
     if (activeTool === "move") {
-      const layer = selectedTextLayer();
+      const textLayer = selectedTextLayer();
+      const stickerLayer = selectedStickerLayer();
+      const layer = textLayer || stickerLayer;
       if (!layer) return;
       event.preventDefault();
       overlayCanvas.setPointerCapture(event.pointerId);
       drawing = true;
       drawStart = point;
       movingLayer = layer;
-      moveStartOffsets = { x: Number(layer.offsetX) || 0, y: Number(layer.offsetY) || 0 };
+      movingLayerType = textLayer ? "text" : "sticker";
+      moveStartOffsets = textLayer
+        ? { x: Number(layer.offsetX) || 0, y: Number(layer.offsetY) || 0 }
+        : { x: Number(layer.x) || 0, y: Number(layer.y) || 0 };
       return;
     }
     event.preventDefault();
     overlayCanvas.setPointerCapture(event.pointerId);
     drawing = true;
     drawStart = point;
-    if (activeTool === "brush" || activeTool === "erase") {
+    if (activeTool === "color") {
+      pushHistory();
+      paintColorStroke(point, point);
+      q("[data-cs-mask-state]").textContent = "COLOUR PAINT";
+    } else if (activeTool === "brush" || activeTool === "erase") {
       const ctx = maskContext;
       ctx.save();
       ctx.lineCap = "round";
@@ -1611,16 +1620,24 @@ export function mountCreativeSuite(host, options = {}) {
     if (!drawing || !imageWidth || !drawStart) return;
     const point = pointFromEvent(event);
     if (activeTool === "move" && movingLayer && moveStartOffsets) {
-      movingLayer.offsetX = clamp(moveStartOffsets.x + (point.x - drawStart.x) / Math.max(1, movingLayer.bounds.width) * 100, -100, 100);
-      movingLayer.offsetY = clamp(moveStartOffsets.y + (point.y - drawStart.y) / Math.max(1, movingLayer.bounds.height) * 100, -100, 100);
-      q("[data-cs-text-x]").value = String(Math.round(movingLayer.offsetX));
-      q("[data-cs-text-y]").value = String(Math.round(movingLayer.offsetY));
-      q("[data-cs-x-value]").textContent = String(Math.round(movingLayer.offsetX));
-      q("[data-cs-y-value]").textContent = String(Math.round(movingLayer.offsetY));
+      if (movingLayerType === "sticker") {
+        movingLayer.x = moveStartOffsets.x + point.x - drawStart.x;
+        movingLayer.y = moveStartOffsets.y + point.y - drawStart.y;
+      } else {
+        movingLayer.offsetX = clamp(moveStartOffsets.x + (point.x - drawStart.x) / Math.max(1, movingLayer.bounds.width) * 100, -100, 100);
+        movingLayer.offsetY = clamp(moveStartOffsets.y + (point.y - drawStart.y) / Math.max(1, movingLayer.bounds.height) * 100, -100, 100);
+        q("[data-cs-text-x]").value = String(Math.round(movingLayer.offsetX));
+        q("[data-cs-text-y]").value = String(Math.round(movingLayer.offsetY));
+        q("[data-cs-x-value]").textContent = String(Math.round(movingLayer.offsetX));
+        q("[data-cs-y-value]").textContent = String(Math.round(movingLayer.offsetY));
+      }
       render();
       return;
     }
-    if (activeTool === "brush" || activeTool === "erase") {
+    if (activeTool === "color") {
+      paintColorStroke(drawStart, point);
+      drawStart = point;
+    } else if (activeTool === "brush" || activeTool === "erase") {
       const ctx = maskContext;
       ctx.save();
       ctx.lineCap = "round";
@@ -1649,15 +1666,28 @@ export function mountCreativeSuite(host, options = {}) {
     drawing = false;
     drawStart = null;
     movingLayer = null;
+    movingLayerType = "";
     moveStartOffsets = null;
-    if (activeTool === "lasso" && lassoPoints.length > 2 && selection) {
-      selection.points = lassoPoints.slice();
-    }
-    if ((activeTool === "rect" || activeTool === "text" || activeTool === "lasso") && selection?.width > 1 && selection?.height > 1) {
-      q("[data-cs-mask-state]").textContent = "SELECTION";
-      if (activeTool === "text") {
-        q("[data-cs-text-panel]").classList.remove("hidden");
-        showInlineTextEditor(selection);
+    if (activeTool === "color") {
+      persistLightState();
+      setStatus("Colour correction painted into the image. Undo is available.");
+    } else {
+      if (activeTool === "lasso" && lassoPoints.length > 2 && selection) {
+        selection.points = lassoPoints.slice();
+      }
+      if ((activeTool === "rect" || activeTool === "text" || activeTool === "lasso") && selection?.width > 1 && selection?.height > 1) {
+        drawSelectionMask();
+        q("[data-cs-mask-state]").textContent = "SELECTION";
+        if (activeTool === "text") {
+          q("[data-cs-text-panel]").classList.remove("hidden");
+          showInlineTextEditor(selection);
+        }
+        finishSelectionWorkflow();
+      } else if ((activeTool === "brush" || activeTool === "erase") && maskHasPixels()) {
+        finishSelectionWorkflow();
+      } else if (activeTool === "erase" && !maskHasPixels()) {
+        q("[data-cs-selection-popover]").classList.add("hidden");
+        q("[data-cs-mask-state]").textContent = "NO MASK";
       }
     }
     lassoPoints = [];
