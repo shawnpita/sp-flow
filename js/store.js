@@ -376,6 +376,7 @@ function claimLocalWorkspaceForUser(userId) {
     writeJSON(KEY_SAVED, DEFAULT_SAVED);
     writeJSON(KEY_USAGE, {});
     writeJSON(KEY_PROFILE, DEFAULT_PROFILE);
+    try { localStorage.removeItem("sp_flow_conversations_v1"); } catch { /* optional */ }
     setActiveProjectId("");
   }
   try { localStorage.setItem(CLOUD_WORKSPACE_OWNER_KEY, nextOwner); } catch { /* optional */ }
@@ -383,11 +384,56 @@ function claimLocalWorkspaceForUser(userId) {
 
 async function workspaceStateSnapshot() {
   const profile = getProfile();
-  const safeAvatar = /^https:\/\//i.test(String(profile.avatarDataUrl || "")) ? profile.avatarDataUrl : "";
+  const avatarValue = String(profile.avatarDataUrl || "");
+  const safeAvatar = /^https:\/\//i.test(avatarValue)
+    ? avatarValue
+    : (/^data:image\/(?:jpeg|png|webp);base64,/i.test(avatarValue) && avatarValue.length <= 350_000 ? avatarValue : "");
   let workspaceSessions = [];
   try {
-    workspaceSessions = (await idbGetAll(STORE_WORKSPACE_SESSIONS)).slice(-50);
+    workspaceSessions = (await idbGetAll(STORE_WORKSPACE_SESSIONS))
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+      .slice(0, 50);
   } catch { /* Local workspace metadata can still sync without this optional collection. */ }
+
+  let flowChatState = null;
+  try {
+    const rawChats = JSON.parse(localStorage.getItem("sp_flow_conversations_v1") || "{}");
+    const conversations = (Array.isArray(rawChats?.conversations) ? rawChats.conversations : [])
+      .slice()
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+      .slice(0, 24)
+      .map((chat) => ({
+        id: String(chat?.id || "").slice(0, 80),
+        title: String(chat?.title || "New chat").slice(0, 48),
+        createdAt: Number(chat?.createdAt) || Date.now(),
+        updatedAt: Number(chat?.updatedAt) || Date.now(),
+        linkedChatIds: Array.isArray(chat?.linkedChatIds) ? chat.linkedChatIds.slice(0, 5).map((id) => String(id).slice(0, 80)) : [],
+        attachments: Array.isArray(chat?.attachments) ? chat.attachments.slice(-20).map((file) => ({
+          type: String(file?.type || "file").slice(0, 24),
+          name: String(file?.name || "File").slice(0, 180),
+          size: Math.max(0, Number(file?.size) || 0),
+          status: String(file?.status || "ready").slice(0, 24),
+        })) : [],
+        messages: (Array.isArray(chat?.messages) ? chat.messages : []).slice(-30).map((message) => ({
+          role: message?.role === "user" ? "user" : "assistant",
+          content: String(message?.content || "").slice(0, 4000),
+          createdAt: Number(message?.createdAt) || Date.now(),
+        })),
+      })).filter((chat) => chat.id);
+    flowChatState = {
+      activeId: String(rawChats?.activeId || ""),
+      navigationAnchorId: String(rawChats?.navigationAnchorId || ""),
+      conversations,
+    };
+    const stateSize = () => JSON.stringify(flowChatState).length;
+    while (stateSize() > 300_000 && flowChatState.conversations.length) {
+      const oldest = flowChatState.conversations[flowChatState.conversations.length - 1];
+      if (oldest.messages.length > 2) oldest.messages.shift();
+      else if (flowChatState.conversations.length > 1) flowChatState.conversations.pop();
+      else break;
+    }
+  } catch { flowChatState = null; }
+
   return {
     version: 1,
     profile: {
@@ -401,6 +447,7 @@ async function workspaceStateSnapshot() {
     saved: getSavedItems(),
     usage: getToolUsage(),
     workspaceSessions,
+    flowChatState,
     activeProjectId: getActiveProjectId(),
   };
 }
@@ -462,16 +509,26 @@ export async function hydrateWorkspaceStateFromCloud() {
       username: typeof payload.profile.username === "string" ? payload.profile.username : local.username,
       bio: typeof payload.profile.bio === "string" ? payload.profile.bio : local.bio,
       avatarDataUrl: /^https:\/\//i.test(String(payload.profile.avatarDataUrl || ""))
+        || (/^data:image\/(?:jpeg|png|webp);base64,/i.test(String(payload.profile.avatarDataUrl || "")) && String(payload.profile.avatarDataUrl || "").length <= 350_000)
         ? payload.profile.avatarDataUrl : local.avatarDataUrl,
       isAdminLocal: local.isAdminLocal,
     });
   }
   if (Array.isArray(payload.workspaceSessions)) {
-    for (const savedSession of payload.workspaceSessions.slice(-50)) {
+    for (const savedSession of payload.workspaceSessions.slice(0, 50)) {
       if (savedSession?.projectId) {
         try { await idbPut(STORE_WORKSPACE_SESSIONS, normalizeWorkspaceSession(savedSession, savedSession.projectId)); } catch { /* skip corrupt or incompatible records */ }
       }
     }
+  }
+  if (payload.flowChatState && typeof payload.flowChatState === "object" && Array.isArray(payload.flowChatState.conversations)) {
+    try {
+      localStorage.setItem("sp_flow_conversations_v1", JSON.stringify({
+        activeId: String(payload.flowChatState.activeId || ""),
+        navigationAnchorId: String(payload.flowChatState.navigationAnchorId || ""),
+        conversations: payload.flowChatState.conversations.slice(0, 24),
+      }));
+    } catch { /* Flow history can remain local if browser storage is unavailable. */ }
   }
   if (typeof payload.activeProjectId === "string") setActiveProjectId(payload.activeProjectId);
   try { localStorage.setItem(CLOUD_SYNCED_AT_KEY, data.updated_at || new Date().toISOString()); } catch { /* optional */ }
