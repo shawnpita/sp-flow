@@ -13,6 +13,31 @@ Creative Suite keeps the user's selected image and all editing pixels in the bro
 
 The matte is applied to the original source pixels as an alpha channel; export as PNG to preserve transparency.
 
+## HD background removal — BiRefNet Lite 512
+
+- Model: [vlad-grig/birefnet-lite-512](https://huggingface.co/vlad-grig/birefnet-lite-512), a mirror of the browser-ready Studio Ludens BiRefNet Lite 512 export.
+- License: MIT.
+- Runtime: Transformers.js `AutoModel` + `AutoProcessor` + `RawImage`.
+- Files: includes both `config.json` and `preprocessor_config.json`; this is important because the earlier shozebDev repository used by Creative Suite did not contain the processor config requested by Transformers.js.
+- Model weights: FP16 ONNX is about 94 MB; fixed 512 × 512 input; WebGPU inference.
+- Output: single-channel logits are converted with sigmoid into a soft alpha matte, then resized to the image's working dimensions. The source RGB is preserved and only its alpha is changed.
+- Limitation: it is a general foreground/salient-object matte, not a promise of pixel-perfect edges for every transparent, reflective, or overlapping subject. Manual mask refinement remains available.
+
+The HD model is an explicit download. Devices without WebGPU can still use the smaller MODNet portrait fallback, which is less reliable on non-human subjects.
+
+## Smart object selection — DETR panoptic
+
+- Model: [Xenova/detr-resnet-50-panoptic](https://huggingface.co/Xenova/detr-resnet-50-panoptic).
+- License: Apache-2.0 (upstream model).
+- Runtime: Transformers.js image-segmentation pipeline.
+- Model variants: the quantized ONNX file is about 44.5 MB; the model repository also publishes larger FP16 and FP32 variants.
+- Purpose: proposes labelled object masks that intersect the user's painted/lasso/rectangle selection. The user chooses a proposed mask before applying Remove, Replace or Duplicate.
+- Limitation: pretrained panoptic classes are finite; unknown objects or crowded scenes may not be segmented correctly. The hand-painted selection always remains available as a fallback.
+
+## LaMa and OpenCV downloads
+
+The LaMa AI-fill model (~37 MB) and ONNX Runtime are now preloaded from the AI resources panel on request. Small selections are routed to fast OpenCV inpainting automatically; larger selections use LaMa when its model is ready. If LaMa cannot load, OpenCV Telea is attempted, then the limited colour-propagation fallback.
+
 ## Object removal and generative-style fill — LaMa
 
 - Model: [othytenk/lama-int4-int8](https://huggingface.co/othytenk/lama-int4-int8)
