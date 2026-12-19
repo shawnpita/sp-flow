@@ -129,7 +129,7 @@ export const treeLinkRoute = {
       </div>
     `;
   },
-  mount: (page, { back, navigate }) => {
+  mount: (page, { back, navigate, params = {} }) => {
     page.querySelector("[data-action='back']")?.addEventListener("click", () => back());
     page.querySelector("[data-tl-admin-manage]")?.addEventListener("click", () => {
       navigate("profile/admin-home", { tab: "treeLinks" });
@@ -157,6 +157,58 @@ export const treeLinkRoute = {
     let activeLinkId = filteredLinks[0]?.id || allLinks[0]?.id || "";
     let hoveredNodeId = "";
     let selectedPouchId = "";
+    let linkCardDismissTimer = 0;
+    let linkCardFadeTimer = 0;
+    let linkCardPinned = false;
+
+    const showLinkCard = ({ autoHide = true } = {}) => {
+      if (!cardEl) return;
+      window.clearTimeout(linkCardDismissTimer);
+      window.clearTimeout(linkCardFadeTimer);
+      cardEl.classList.remove("is-fading");
+      cardEl.classList.add("is-visible");
+      linkCardPinned = false;
+      if (autoHide) {
+        linkCardDismissTimer = window.setTimeout(() => {
+          if (linkCardPinned) return;
+          cardEl.classList.add("is-fading");
+          linkCardFadeTimer = window.setTimeout(() => {
+            cardEl.classList.remove("is-visible", "is-fading");
+          }, 260);
+        }, 2000);
+      }
+    };
+    const pinLinkCard = () => {
+      if (!cardEl) return;
+      linkCardPinned = true;
+      window.clearTimeout(linkCardDismissTimer);
+      window.clearTimeout(linkCardFadeTimer);
+      cardEl.classList.remove("is-fading");
+      cardEl.classList.add("is-visible");
+    };
+    const dismissLinkCard = () => {
+      linkCardPinned = false;
+      window.clearTimeout(linkCardDismissTimer);
+      window.clearTimeout(linkCardFadeTimer);
+      if (!cardEl) return;
+      cardEl.classList.add("is-fading");
+      linkCardFadeTimer = window.setTimeout(() => {
+        cardEl.classList.remove("is-visible", "is-fading");
+      }, 260);
+    };
+
+    const routeQuery = String(params.q || params.query || "").trim();
+    const routeLinkId = String(params.link || params.linkId || "").trim();
+    if (routeQuery) {
+      searchQuery = routeQuery;
+      if (searchInput) searchInput.value = routeQuery;
+      const routeMatches = filterTreeLinks(allLinks, { query: routeQuery });
+      activeLinkId = routeMatches.find((item) => item.id === routeLinkId)?.id || routeMatches[0]?.id || activeLinkId;
+      if (routeMatches.length) {
+        activeCategory = routeMatches.find((item) => item.id === activeLinkId)?.category || "all";
+        activeSubcategory = routeMatches.find((item) => item.id === activeLinkId)?.subcategory || "all";
+      }
+    }
 
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
@@ -361,8 +413,13 @@ export const treeLinkRoute = {
         ` : ""}
       `;
 
+      cardEl.querySelector("[data-tl-card-close]")?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        dismissLinkCard();
+      });
       cardEl.querySelectorAll("[data-tl-step]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          pinLinkCard();
           if (!filteredLinks.length) return;
           const dir = Number(btn.dataset.tlStep) || 1;
           const nextIdx = (activeIdx + dir + filteredLinks.length) % filteredLinks.length;
@@ -398,7 +455,7 @@ export const treeLinkRoute = {
       });
     }
 
-    function refreshSelection({ refocus = false } = {}) {
+    function refreshSelection({ refocus = false, showDetails = false } = {}) {
       filteredLinks = filterTreeLinks(allLinks, {
         categoryId: activeCategory,
         subcategory: activeSubcategory,
@@ -410,13 +467,19 @@ export const treeLinkRoute = {
       if (refocus) focusCameraOnTarget();
       renderTaxonomyBars();
       renderLinkCard();
+      if (showDetails && filteredLinks.length) showLinkCard({ autoHide: true });
       if (reducedMotion) drawFrame(performance.now());
     }
 
     searchInput?.addEventListener("input", () => {
       searchQuery = searchInput.value;
-      refreshSelection({ refocus: false });
+      const matches = filterTreeLinks(allLinks, { query: searchQuery });
+      activeLinkId = matches[0]?.id || "";
+      refreshSelection({ refocus: false, showDetails: Boolean(searchQuery.trim() && matches.length) });
     });
+
+    cardEl?.addEventListener("pointerdown", pinLinkCard);
+    cardEl?.addEventListener("focusin", pinLinkCard);
 
     page.querySelector("#tl-zoom-in")?.addEventListener("click", () => {
       camera.targetZoom = Math.min(2.3, camera.targetZoom + 0.22);
@@ -535,7 +598,7 @@ export const treeLinkRoute = {
         activeCategory = hit.categoryId;
         activeSubcategory = hit.subcategory;
         activeLinkId = hit.linkId;
-        refreshSelection({ refocus: true });
+        refreshSelection({ refocus: true, showDetails: true });
       }
     });
 
@@ -753,7 +816,7 @@ export const treeLinkRoute = {
     const onDataChanged = () => {
       allLinks = loadTreeLinks();
       layout = buildNeuralTreeLayout(allLinks);
-      refreshSelection({ refocus: false });
+      refreshSelection({ refocus: Boolean(routeQuery), showDetails: Boolean(routeQuery && filteredLinks.length) });
     };
     const onPouchesChanged = () => {
       renderLinkCard();
@@ -777,6 +840,8 @@ export const treeLinkRoute = {
         destroyed = true;
         if (rafId) cancelAnimationFrame(rafId);
         rafId = 0;
+        window.clearTimeout(linkCardDismissTimer);
+        window.clearTimeout(linkCardFadeTimer);
         resizeObserver.disconnect();
         document.removeEventListener("visibilitychange", onVisibility);
         window.removeEventListener("sp:data-changed", onDataChanged);
