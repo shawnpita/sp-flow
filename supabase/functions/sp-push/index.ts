@@ -185,8 +185,8 @@ async function history() {
   const rows = await rest("sp_notifications", "GET", {
     select: "id,title,body,kind,url,audience,targeted_count,delivered_count,failed_count,status,created_at,sent_at",
     status: "in.(sent,partial)",
-    order: "sent_at.desc",
-    limit: "40",
+    order: "sent_at.desc,id.desc",
+    limit: "1000",
   });
   return json({ ok: true, notifications: Array.isArray(rows) ? rows : [] });
 }
