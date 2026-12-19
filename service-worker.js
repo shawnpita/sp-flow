@@ -1,6 +1,6 @@
 // service-worker.js — SP-Flow Offline-first Service Worker.
 
-const CACHE_NAME = "sp-flow-v46";
+const CACHE_NAME = "sp-flow-v47";
 const MEDIA_CACHE_NAME = "sp-flow-media-v1";
 
 // Derive the GitHub Pages project root from this file's own URL.
@@ -36,6 +36,7 @@ const PRECACHE_URLS = [
   new URL("js/studios/core/task-scheduler.js", BASE).href,
   new URL("js/studios/core/session-state.js", BASE).href,
   new URL("js/studios/core/workspace-tool-stack.js", BASE).href,
+  new URL("js/studios/core/workspace-tool-stack.js?v=20261219-creative-suite-pro", BASE).href,
   new URL("js/studios/core/workspace-fullscreen.js", BASE).href,
   new URL("js/studios/core/device-operation-notifications.js", BASE).href,
   new URL("js/studios/converter/converter-engine.js", BASE).href,
@@ -46,6 +47,8 @@ const PRECACHE_URLS = [
   new URL("js/studios/converter/wav-encode.worker.js", BASE).href,
   new URL("js/studios/creative/creative-suite-ui.js", BASE).href,
   new URL("js/studios/creative/creative-studio-resources.js", BASE).href,
+  new URL("js/studios/creative/creative-suite-ui.js?v=20261219-creative-suite-pro", BASE).href,
+  new URL("js/studios/creative/creative-studio-resources.js?v=20261219-pro-grading", BASE).href,
   new URL("js/studios/creative/creative-suite.worker.js", BASE).href,
   new URL("js/studios/core/ai-capability-registry.js", BASE).href,
   new URL("js/studios/core/project-ai-copilot.js", BASE).href,
