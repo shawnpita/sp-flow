@@ -11,7 +11,7 @@ const pagesUrl = new URL("../js/pages.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
-  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-pro-grading"'));
+  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-creative-suite-pro"'));
   assert.ok(stack.includes('toolId === "creative-suite"'));
   assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
@@ -315,6 +315,8 @@ test("Creative Suite uses compact contextual tool panels and a dedicated brush s
     "data-cs-floating-panel",
     "data-cs-panel-close",
     "data-cs-brush-preset",
+    "data-cs-brush-color",
+    "Quick colour palette",
     "data-cs-clear-mask",
     "data-cs-start-color-brush",
     "calligraphy",
