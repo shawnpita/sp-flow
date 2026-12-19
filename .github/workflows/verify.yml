@@ -53,6 +53,7 @@ jobs:
           node --check js/studios/converter/image-convert.worker.js
           node --check js/studios/converter/image-wasm.worker.js
           node --check js/studios/creative/creative-suite-ui.js
+          node --check js/studios/creative/creative-studio-resources.js
           node --check js/studios/creative/creative-suite.worker.js
       - uses: denoland/setup-deno@v2
         with:
