@@ -387,12 +387,10 @@ async function runInpaint(message) {
   // is removed too. A separable binary dilation keeps this close to O(width × height).
   const edgeRadius = Math.max(1,Math.min(12,Math.round(message.edgeExpand || 4)));
   const expandedMask = dilateBinaryMask(mask,width,height,edgeRadius);
-  const expandedMaskBytes = new Uint8ClampedArray(image.length);
+  // Reuse the original mask buffer instead of allocating a second full-size RGBA image.
+  const expandedMaskBytes = maskBytes;
   for(let index=0;index<expandedMask.length;index++){
-    if(expandedMask[index]){
-      const offset=index*4;
-      expandedMaskBytes[offset]=255;expandedMaskBytes[offset+1]=255;expandedMaskBytes[offset+2]=255;expandedMaskBytes[offset+3]=255;
-    }
+    if(expandedMask[index]) expandedMaskBytes[index*4+3]=255;
   }
   const mayUseBasicFallback = maskCount <= Math.max(400,Math.floor(width*height*0.00015));
   const lowDetailFallbackError = () => new Error("High-quality AI fill and OpenCV were unavailable. A low-detail fallback was skipped because this removal area is too large to fill cleanly. Download the LaMa AI Fill resource and retry.");
