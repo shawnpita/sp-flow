@@ -540,19 +540,22 @@ export function mountCreativeSuite(host, options = {}) {
 
   function syncGradeControls() {
     host.querySelectorAll("[data-cs-wheel]").forEach((wheel) => {
-      const value = primaryGrade[wheel.dataset.csWheel] || { x: 0, y: 0 };
-      const dot = wheel.querySelector(".cs-wheel-dot");
-      if (dot) {
-        dot.style.left = (50 + clamp(value.x, -1, 1) * 34) + "%";
-        dot.style.top = (50 + clamp(value.y, -1, 1) * 34) + "%";
-      }
-      wheel.setAttribute("aria-valuetext", "X " + Math.round(value.x * 100) + ", Y " + Math.round(value.y * 100));
+      const value=primaryGrade[wheel.dataset.csWheel]||{x:0,y:0,master:0};
+      const dot=wheel.querySelector(".cs-wheel-dot");
+      if(dot){dot.style.left=(50+clamp(value.x,-1,1)*34)+"%";dot.style.top=(50+clamp(value.y,-1,1)*34)+"%";}
+      const red=(value.x+value.y*.12)*.16,green=(-value.y*.56+value.x*.025)*.16,blue=(-value.x+value.y*.12)*.16;
+      const readings={Y:(Number(value.master)||0)/100,R:red,G:green,B:blue};
+      Object.entries(readings).forEach(([channel,amount])=>{
+        const target=q('[data-cs-wheel-readout="'+wheel.dataset.csWheel+'-'+channel+'"]');
+        if(target)target.textContent=amount.toFixed(2);
+      });
+      wheel.setAttribute("aria-valuetext","Y "+readings.Y.toFixed(2)+", R "+red.toFixed(2)+", G "+green.toFixed(2)+", B "+blue.toFixed(2));
     });
-    host.querySelectorAll("[data-cs-wheel-master]").forEach((input) => {
-      const key = input.dataset.csWheelMaster;
-      input.value = String(primaryGrade[key]?.master || 0);
-      const label = q('[data-cs-wheel-value="' + key + '"]');
-      if (label) label.textContent = String(Math.round(primaryGrade[key]?.master || 0));
+    host.querySelectorAll("[data-cs-wheel-master]").forEach(input=>{
+      const key=input.dataset.csWheelMaster;
+      input.value=String(primaryGrade[key]?.master||0);
+      const label=q('[data-cs-wheel-value="'+key+'"]');
+      if(label)label.textContent=((Number(primaryGrade[key]?.master)||0)/100).toFixed(2);
     });
   }
 
@@ -1423,7 +1426,7 @@ export function mountCreativeSuite(host, options = {}) {
       selectedStickerId = "";
       history = [];
       redoHistory = [];
-      currentAdjustments = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0 };
+      currentAdjustments = Object.assign({}, currentAdjustments, { brightness: 100, contrast: 100, saturation: 100, warmth: 0, hue: 0, temperature: 0, tint: 0, pivot: 43.5, midDetail: 0 });
       Object.keys(primaryGrade).forEach(key=>Object.assign(primaryGrade[key],{x:0,y:0,master:0}));
       syncGradeControls();
       viewportZoom=1;
@@ -2477,11 +2480,12 @@ export function mountCreativeSuite(host, options = {}) {
     onToast(label);
   }));
   syncInpaintMethodButtons();
-  host.querySelectorAll("[data-cs-adjust]").forEach((input) => input.addEventListener("input", () => {
-    currentAdjustments[input.dataset.csAdjust] = Number(input.value);
-    updateAdjustmentValue(input.dataset.csAdjust);
-    render();
-    persistLightState();
+  host.querySelectorAll("[data-cs-adjust]").forEach(input=>input.addEventListener("input",()=>{
+    const key=input.dataset.csAdjust;
+    currentAdjustments[key]=Number(input.value);
+    host.querySelectorAll('[data-cs-adjust="'+key+'"]').forEach(other=>{if(other!==input)other.value=input.value;});
+    updateAdjustmentValue(key);
+    render();persistLightState();
   }));
   const syncPenSize = (value) => {
     brushSize = clamp(Math.round(Number(value) || 1), 1, 600);
