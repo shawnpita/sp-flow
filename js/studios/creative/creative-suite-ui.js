@@ -381,12 +381,36 @@ export function mountCreativeSuite(host, options = {}) {
     overlayContext.drawImage(maskTintCanvas, 0, 0);
     if (selection) {
       overlayContext.save();
-      overlayContext.fillStyle = "rgba(157,140,255,.08)";
+      overlayContext.fillStyle = cropMode ? "rgba(0,0,0,.04)" : "rgba(157,140,255,.08)";
       overlayContext.fillRect(selection.x, selection.y, selection.width, selection.height);
       overlayContext.setLineDash([9, 5]);
       overlayContext.lineWidth = Math.max(1, imageWidth / 1400);
-      overlayContext.strokeStyle = "#c4b5fd";
+      overlayContext.strokeStyle = cropMode ? "#7dd3fc" : "#c4b5fd";
       overlayContext.strokeRect(selection.x + .5, selection.y + .5, selection.width, selection.height);
+      if (cropMode && selection.width > 12 && selection.height > 12) {
+        overlayContext.setLineDash([]);
+        overlayContext.strokeStyle = "rgba(255,255,255,.62)";
+        overlayContext.lineWidth = Math.max(1, imageWidth / 2200);
+        for (let i = 1; i <= 2; i++) {
+          const gx = selection.x + selection.width * i / 3;
+          const gy = selection.y + selection.height * i / 3;
+          overlayContext.beginPath(); overlayContext.moveTo(gx, selection.y); overlayContext.lineTo(gx, selection.y + selection.height); overlayContext.stroke();
+          overlayContext.beginPath(); overlayContext.moveTo(selection.x, gy); overlayContext.lineTo(selection.x + selection.width, gy); overlayContext.stroke();
+        }
+      }
+      overlayContext.restore();
+    }
+    const textSelection = selectedTextLayer();
+    const stickerSelection = selectedStickerLayer();
+    const elementBounds = textSelection
+      ? { x: textSelection.bounds.x, y: textSelection.bounds.y, width: textSelection.bounds.width, height: textSelection.bounds.height }
+      : stickerSelection ? { x: stickerSelection.x, y: stickerSelection.y, width: stickerSelection.width, height: stickerSelection.height } : null;
+    if (elementBounds) {
+      overlayContext.save();
+      overlayContext.setLineDash([5, 3]);
+      overlayContext.strokeStyle = "#67e8f9";
+      overlayContext.lineWidth = Math.max(1.5, imageWidth / 1800);
+      overlayContext.strokeRect(elementBounds.x, elementBounds.y, elementBounds.width, elementBounds.height);
       overlayContext.restore();
     }
     updateLayerList();
@@ -408,25 +432,26 @@ export function mountCreativeSuite(host, options = {}) {
       selectedStickerId = "";
       q("[data-cs-text-panel]").classList.add("hidden");
       q("[data-cs-sticker-panel]").classList.add("hidden");
-      updateLayerList();
+      q("[data-cs-selection-popover]").classList.add("hidden");
+      render();
     });
     layers.querySelectorAll("[data-cs-layer]").forEach((button) => button.addEventListener("click", () => {
       selectedLayerId = button.dataset.csLayer;
       selectedStickerId = "";
       const layer = textLayers.find((item) => item.id === selectedLayerId);
-      if (layer) bindTextLayer(layer);
+      if (layer) { bindTextLayer(layer); showElementPopover("text", layer); }
       q("[data-cs-sticker-panel]").classList.add("hidden");
       q("[data-cs-text-panel]").classList.remove("hidden");
-      updateLayerList();
+      render();
     }));
     layers.querySelectorAll("[data-cs-layer-sticker]").forEach((button) => button.addEventListener("click", () => {
       selectedStickerId = button.dataset.csLayerSticker;
       selectedLayerId = "";
       const layer = stickerLayers.find((item) => item.id === selectedStickerId);
-      if (layer) bindStickerLayer(layer);
+      if (layer) { bindStickerLayer(layer); showElementPopover("sticker", layer); }
       q("[data-cs-text-panel]").classList.add("hidden");
       q("[data-cs-sticker-panel]").classList.remove("hidden");
-      updateLayerList();
+      render();
     }));
   }
 
@@ -436,6 +461,105 @@ export function mountCreativeSuite(host, options = {}) {
 
   function selectedStickerLayer() {
     return stickerLayers.find((layer) => layer.id === selectedStickerId) || null;
+  }
+
+  function resetSelectionPopoverActions() {
+    ["[data-cs-action-detect]", "[data-cs-action-remove]", "[data-cs-action-replace]", "[data-cs-action-duplicate]"].forEach((selector) => {
+      q(selector).hidden = false;
+    });
+    q("[data-cs-action-delete-element]").classList.add("hidden");
+    q("[data-cs-suggestions]").hidden = false;
+  }
+
+  function showElementPopover(type, layer) {
+    const popover = q("[data-cs-selection-popover]");
+    resetSelectionPopoverActions();
+    ["[data-cs-action-detect]", "[data-cs-action-remove]", "[data-cs-action-replace]", "[data-cs-action-duplicate]"].forEach((selector) => {
+      q(selector).hidden = true;
+    });
+    q("[data-cs-suggestions]").hidden = true;
+    q("[data-cs-action-delete-element]").classList.remove("hidden");
+    q("[data-cs-selection-title]").textContent = (type === "text" ? "Text box selected" : "Sticker selected");
+    q("[data-cs-selection-status]").textContent = (layer?.text || layer?.name || (type === "text" ? "Text layer" : "Sticker")) + " · drag to reposition, or delete this element.";
+    popover.dataset.context = "element";
+    popover.classList.remove("hidden");
+  }
+
+  function clearElementSelection() {
+    selectedLayerId = "";
+    selectedStickerId = "";
+    q("[data-cs-text-panel]").classList.add("hidden");
+    q("[data-cs-sticker-panel]").classList.add("hidden");
+    q("[data-cs-selection-popover]").classList.add("hidden");
+  }
+
+  function hitTestElement(point) {
+    for (let i = textLayers.length - 1; i >= 0; i--) {
+      const layer = textLayers[i];
+      const bounds = layer.bounds;
+      const x = bounds.x + (Number(layer.offsetX) || 0) * bounds.width / 100;
+      const y = bounds.y + (Number(layer.offsetY) || 0) * bounds.height / 100;
+      if (point.x >= x && point.x <= x + bounds.width && point.y >= y && point.y <= y + bounds.height) {
+        return { type: "text", layer };
+      }
+    }
+    for (let i = stickerLayers.length - 1; i >= 0; i--) {
+      const layer = stickerLayers[i];
+      const width = Math.max(1, Number(layer.width) || 1);
+      const height = Math.max(1, Number(layer.height) || 1);
+      const cx = (Number(layer.x) || 0) + width / 2;
+      const cy = (Number(layer.y) || 0) + height / 2;
+      const radians = -(Number(layer.rotation) || 0) * Math.PI / 180;
+      const dx = point.x - cx;
+      const dy = point.y - cy;
+      const localX = dx * Math.cos(radians) - dy * Math.sin(radians) + width / 2;
+      const localY = dx * Math.sin(radians) + dy * Math.cos(radians) + height / 2;
+      if (localX >= 0 && localX <= width && localY >= 0 && localY <= height) {
+        return { type: "sticker", layer };
+      }
+    }
+    return null;
+  }
+
+  function selectElementAt(point) {
+    const hit = hitTestElement(point);
+    if (!hit) {
+      clearElementSelection();
+      render();
+      return null;
+    }
+    if (hit.type === "text") {
+      selectedLayerId = hit.layer.id;
+      selectedStickerId = "";
+      bindTextLayer(hit.layer);
+      q("[data-cs-text-panel]").classList.remove("hidden");
+      q("[data-cs-sticker-panel]").classList.add("hidden");
+    } else {
+      selectedStickerId = hit.layer.id;
+      selectedLayerId = "";
+      bindStickerLayer(hit.layer);
+      q("[data-cs-sticker-panel]").classList.remove("hidden");
+      q("[data-cs-text-panel]").classList.add("hidden");
+    }
+    showElementPopover(hit.type, hit.layer);
+    render();
+    return hit;
+  }
+
+  function deleteSelectedElement() {
+    const textLayer = selectedTextLayer();
+    const stickerLayer = selectedStickerLayer();
+    if (!textLayer && !stickerLayer) return;
+    pushHistory();
+    if (textLayer) textLayers = textLayers.filter((item) => item.id !== textLayer.id);
+    if (stickerLayer) {
+      stickerLayer.image?.close?.();
+      stickerLayers = stickerLayers.filter((item) => item.id !== stickerLayer.id);
+    }
+    clearElementSelection();
+    updateLayerList();
+    render();
+    setStatus("Selected " + (textLayer ? "text" : "sticker") + " element deleted. Undo is available.");
   }
 
   function bindStickerLayer(layer) {
@@ -469,6 +593,8 @@ export function mountCreativeSuite(host, options = {}) {
     if (!imageWidth || !imageHeight) return;
     try {
       history.push({
+        width: imageWidth,
+        height: imageHeight,
         image: baseContext.getImageData(0, 0, imageWidth, imageHeight),
         textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })),
         stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)),
@@ -483,7 +609,11 @@ export function mountCreativeSuite(host, options = {}) {
   }
 
   function restoreSnapshot(snapshot) {
-    if (!snapshot || !imageWidth) return;
+    if (!snapshot || !snapshot.image) return;
+    if (snapshot.width && snapshot.height && (snapshot.width !== imageWidth || snapshot.height !== imageHeight)) {
+      imageWidth = snapshot.width; imageHeight = snapshot.height;
+      [baseCanvas, maskCanvas, displayCanvas, overlayCanvas, maskTintCanvas].forEach((canvas) => { canvas.width = imageWidth; canvas.height = imageHeight; });
+    }
     baseContext.putImageData(snapshot.image, 0, 0);
     textLayers = snapshot.textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) }));
     stickerLayers = (snapshot.stickerLayers || []).map((layer) => Object.assign({}, layer));
@@ -503,14 +633,14 @@ export function mountCreativeSuite(host, options = {}) {
 
   function undo() {
     if (!history.length || !imageWidth) return;
-    redoHistory.push({ image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)), adjustments: Object.assign({}, currentAdjustments) });
+    redoHistory.push({ width: imageWidth, height: imageHeight, image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)), adjustments: Object.assign({}, currentAdjustments) });
     restoreSnapshot(history.pop());
     updateHistoryButtons();
   }
 
   function redo() {
     if (!redoHistory.length || !imageWidth) return;
-    history.push({ image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)), adjustments: Object.assign({}, currentAdjustments) });
+    history.push({ width: imageWidth, height: imageHeight, image: baseContext.getImageData(0, 0, imageWidth, imageHeight), textLayers: textLayers.map((layer) => Object.assign({}, layer, { bounds: Object.assign({}, layer.bounds) })), stickerLayers: stickerLayers.map((layer) => Object.assign({}, layer)), adjustments: Object.assign({}, currentAdjustments) });
     restoreSnapshot(redoHistory.pop());
     updateHistoryButtons();
   }
