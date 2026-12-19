@@ -1,6 +1,7 @@
 import { createProject as createAudioProject, clipDuration, MAX_SONGS } from "./audio-project.js";
 import { registerAudioEngine } from "./audio-engine.js";
 import { createHistory } from "./audio-history.js";
+import { bindDeviceOperationAlertButton, notifyDeviceOperation } from "../core/device-operation-notifications.js";
 import { createWorkspaceFullscreen } from "../core/workspace-fullscreen.js";
 import { computePeaks, drawWaveform } from "./audio-waveform.js";
 import { STEM_KEYS, STEM_META, mixSelectedStems, activeStemCount, createDefaultStemMask } from "./audio-stems.js";
@@ -215,7 +216,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       `<button type="button" class="as-btn as-btn-icon as-restore-session" title="Restore last saved session" aria-label="Restore last saved session"><i class="fa-solid fa-clock-rotate-left"></i></button>` +
       `<button type="button" class="as-btn as-btn-record as-rec-btn"><i class="fa-solid fa-microphone"></i> <span>Record voice</span></button>` +
       `<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button>` +
-      `<button type="button" class="as-btn as-fullscreen-toggle" data-as-fullscreen aria-label="Enter full screen" aria-pressed="false" title="Enter full screen"><i class="fa-solid fa-expand"></i> Full screen</button>` +
+      `<button type="button" class="as-btn as-fullscreen-toggle" data-as-fullscreen aria-label="Enter full screen" aria-pressed="false" title="Enter full screen"><i class="fa-solid fa-expand"></i> Full screen</button>
+      `<button type="button" class="as-btn as-device-alerts" data-as-device-alerts aria-label="Enable device completion alerts" title="Enable device completion alerts"><i class="fa-regular fa-bell"></i> Alerts</button>` +` +
       `<input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></header>`) +
     (embedded ?
       `<div class="as-topbar" style="padding:11px 14px"><div class="as-top-left"><div class="as-brand-icon" style="width:34px;height:34px;font-size:14px"><i class="fa-solid fa-wave-square"></i></div><div class="as-heading"><h1 style="font-size:16px">Audio Remix Studio</h1><p>Max 5 songs · Stem split · Cut &amp; drag · 2-Pass AI blend</p></div></div><div class="as-top-actions">` +
@@ -224,7 +226,8 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       `<button type="button" class="as-btn as-btn-icon as-restore-session" title="Restore last saved session" aria-label="Restore last saved session"><i class="fa-solid fa-clock-rotate-left"></i></button>` +
       `<button type="button" class="as-btn as-btn-record as-rec-btn"><i class="fa-solid fa-microphone"></i> <span>Record voice</span></button>` +
       `<button type="button" class="as-btn as-btn-primary as-import"><i class="fa-solid fa-plus"></i> Add songs</button>` +
-      `<button type="button" class="as-btn as-fullscreen-toggle" data-as-fullscreen aria-label="Enter full screen" aria-pressed="false" title="Enter full screen"><i class="fa-solid fa-expand"></i> Full screen</button>` +
+      `<button type="button" class="as-btn as-fullscreen-toggle" data-as-fullscreen aria-label="Enter full screen" aria-pressed="false" title="Enter full screen"><i class="fa-solid fa-expand"></i> Full screen</button>
+      `<button type="button" class="as-btn as-device-alerts" data-as-device-alerts aria-label="Enable device completion alerts" title="Enable device completion alerts"><i class="fa-regular fa-bell"></i> Alerts</button>` +` +
       `<input class="as-file-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.webm" multiple></div></div>` : "") +
     `<section class="as-summary">` +
       `<div class="as-metric"><span class="as-metric-label"><i class="fa-solid fa-layer-group"></i> Songs</span><strong class="as-metric-value as-track-count">0 / 5</strong><small class="as-metric-note as-rec-count">0 voice recordings</small></div>` +
@@ -354,6 +357,10 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     const prev = trackSeparationState.get(sourceId) || {};
     const merged = { ...prev, ...next };
     trackSeparationState.set(sourceId, merged);
+    if (merged.state === PROCESSING_STATES.COMPLETED && prev.state !== PROCESSING_STATES.COMPLETED) {
+      const track = project.tracks.find((item) => item.id === sourceId);
+      notifyDeviceOperation({ title: "Audio stems ready", body: (track?.name || "Your track") + " has finished separation and is ready in the timeline.", tag: "audio-stems-" + sourceId, route: "#room", tool: "audio-remix" });
+    }
     if (redraw) redrawTimeline();
     else updateTrackStateUi(sourceId);
   };
@@ -3064,6 +3071,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     persist();
   }));
   root.querySelectorAll("[data-as-fullscreen]").forEach((button) => button.addEventListener("click", () => fullscreenController.toggle()));
+  bindDeviceOperationAlertButton(root.querySelector("[data-as-device-alerts]"), { onStatus: (message) => status(message, "good") });
   $(".as-fs-exit")?.addEventListener("click", () => setFullscreen(false));
 
   $(".as-export").addEventListener("click", async () => {
@@ -3078,6 +3086,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       status("WAV exported cleanly.", "good");
+      notifyDeviceOperation({ title: "Audio export complete", body: base + "-mix.wav is ready to use.", tag: "audio-export-" + projectId, route: "#room", tool: "audio-remix" });
     } catch (e) {
       status("WAV export failed: " + e.message);
     } finally {
@@ -3096,6 +3105,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
       const updated = await addFilesToProject(projectId, [{ file: wavFile, role: "mix-export" }], { silent: embedded });
       const latestMeta = updated?.files?.[updated.files.length - 1] || { name: fileName, type: "audio/wav", size: wav.byteLength };
       status(`Saved ${fileName} to Project Files.`, "good");
+      notifyDeviceOperation({ title: "Audio mix saved", body: fileName + " was saved to your project files.", tag: "audio-project-save-" + projectId, route: "#room", tool: "audio-remix" });
       if (typeof onMixSaved === "function") onMixSaved(latestMeta, updated);
     } catch (e) {
       status("Could not save mix: " + e.message);
@@ -3113,6 +3123,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     status("Session JSON exported successfully.", "good");
+    notifyDeviceOperation({ title: "Audio session backup ready", body: "Your SP-Flow session JSON backup has been exported.", tag: "audio-session-json-" + projectId, route: "#room", tool: "audio-remix" });
   });
 
   $(".as-export-stems")?.addEventListener("click", async () => {
@@ -3133,6 +3144,7 @@ export function mountAudioStudio(hostEl, { projectId = "", embedded = false, nav
         }
       }
       status(`Exported ${count} stem files successfully.`, "good");
+      notifyDeviceOperation({ title: "Audio stems exported", body: count + " individual stem file(s) have been exported.", tag: "audio-stems-export-" + projectId, route: "#room", tool: "audio-remix" });
     } catch (e) {
       status("Stem export failed: " + e.message);
     }
