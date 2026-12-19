@@ -11,7 +11,7 @@ const pagesUrl = new URL("../js/pages.js", import.meta.url);
 
 test("Creative Suite is mounted as its own project workspace, not the generic decorative canvas", async () => {
   const stack = await readFile(stackUrl, "utf8");
-  assert.match(stack, /import\s+\{\s*mountCreativeSuite\s*\}\s+from\s+["']\.\.\/creative\/creative-suite-ui\.js["']/);
+  assert.ok(stack.includes('from "../creative/creative-suite-ui.js?v=20261219-css-fix"'));
   assert.ok(stack.includes('toolId === "creative-suite"'));
   assert.match(stack, /if\s*\(kind\s*===\s*["']creative-suite["']\)/);
   assert.match(stack, /onOutput:\s*\(meta\)\s*=>\s*recordSlotOutput/);
@@ -22,7 +22,7 @@ test("Creative Suite injects its stylesheet after replacing the editor markup", 
   const markupIndex = editor.indexOf("host.innerHTML =");
   const styleIndex = editor.indexOf("host.prepend(style);");
   assert.ok(markupIndex >= 0 && styleIndex > markupIndex, "The stylesheet must be added after host.innerHTML creates the editor markup.");
-  assert.doesNotMatch(editor, /host\\.appendChild\\(style\\)/, "Do not append the stylesheet before host.innerHTML clears the host.");
+  assert.equal(editor.includes("host.appendChild(style);"), false, "Do not append the stylesheet before host.innerHTML clears the host.");
 });
 
 test("Creative Suite exposes editing, selection, grading, layers and local background matting", async () => {
@@ -120,5 +120,5 @@ test("Creative Suite route accepts name/registry aliases and forces a fresh room
   const pages = await readFile(pagesUrl, "utf8");
   assert.match(stack, /toolName\s*===\s*["']creative suite["']/);
   assert.match(stack, /registryId\s*===\s*["']sp-creative-suite["']/);
-  assert.match(pages, /workspace-tool-stack\.js\?v=20261219-creative-suite/);
+  assert.ok(pages.includes('workspace-tool-stack.js?v=20261219-creative-suite-css-fix'));
 });
