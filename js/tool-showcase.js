@@ -5,6 +5,7 @@ import { isProjectRequiredRoute } from "./studios/core/session-state.js";
 export const PREVIEW_PRESETS = [
   { id: "flow-assistant", label: "Flow AI Conversation & Research Workspace", heroStripType: "nodes", summary: "Connected conversation, AI modes, research and code workspaces" },
   { id: "media-converter", label: "Local-First Media Conversion Pipeline", heroStripType: "spectrum", summary: "Browser-based image, audio and video conversion on the device" },
+  { id: "bench-press", label: "Bench Press · Media Enhancement & Playback", heroStripType: "spectrum", summary: "Photo and video upscaling, compression, compatibility playback and original recovery" },
   { id: "audio-daw", label: "Multitrack Waveform DAW", heroStripType: "waveform", summary: "Animated multi-track audio lanes with sweeping playhead" },
   { id: "synth-keys", label: "Synth Keyboard & Step Grid", heroStripType: "waveform", summary: "Illuminated synth keys, harmonic scope, and live step pads" },
   { id: "spatial-3d", label: "3D Viewport & Mesh Gizmo", heroStripType: "mesh", summary: "Rotating 3D wireframe lattice, material orbs, and pass timeline" },
@@ -384,41 +385,43 @@ export const DEFAULT_TOOL_SHOWCASE_BY_ID = {
     finalSubtitle: "Launch Cloud Deploy in Room to organize manifests, storage setups, and build notes.",
   },
   "code-workbench": {
-    previewPreset: "code-workbench",
-    heroStripType: "telemetry",
-    accentColor: "#10b981",
-    secondaryColor: "#22d3ee",
-    headline: "Code Bench",
-    lede: "Inspect JavaScript, TypeScript, CSS, and JSON modules inline, bundle utility scripts, and keep reproducible builds inside one workspace.",
-    ctaLabel: "Open in Room",
-    metaBadges: ["JS · TS · HTML · CSS · JSON", "Syntax preview built in", "Zero cloud lock-in"],
-    featuresHeading: "Fast, focused workspace for scripts and web modules.",
-    featuresSub: "Designed for prototyping tools, inspecting code bundles, and shipping modular scripts across your apps.",
+    previewPreset: "bench-press",
+    heroStripType: "spectrum",
+    accentColor: "#38bdf8",
+    secondaryColor: "#a78bfa",
+    headline: "Bench Press",
+    lede: "A local-first media workbench for photo and video upscaling, visual enhancement, video compression, format conversion and broad browser-first playback. Originals remain in the project for exact restoration.",
+    ctaLabel: "Create Project",
+    metaBadges: ["Photo · Video · Audio", "Local FFmpeg + WebAssembly", "Originals preserved"],
+    featuresHeading: "One media bench for cleanup, playback and export.",
+    featuresSub: "Work from a project-aware media queue, preview files in place and run supported processing locally without sending the source to a conversion service.",
     features: [
-      { icon: "terminal", title: "Inline Code Inspection", desc: "Preview .js, .ts, .html, .css, and .json source files directly in the workspace drawer.", badge: "DEV" },
-      { icon: "bolt", title: "Modular Pipeline Prep", desc: "Structure helper libraries, adapters, and unit test specs cleanly in one folder.", badge: "ESM" },
-      { icon: "layers", title: "Multi-File Project Trees", desc: "Attach full nested folders while preserving relative directory hierarchy.", badge: "TREE" },
-      { icon: "export", title: "Clean Source Archives", desc: "Export code modules directly to a local directory or portable .zip package.", badge: "ZIP" },
+      { icon: "image", title: "Photo Upscaling", desc: "Enlarge supported images at 2× or 4× using high-quality resampling, with a 40-megapixel output guard and local WebAssembly codecs.", badge: "IMAGE" },
+      { icon: "film", title: "Video Enhancement", desc: "Upscale video to 2× with Lanczos scaling and a light unsharp pass, or reduce dimensions for lighter exports.", badge: "VIDEO" },
+      { icon: "sliders", title: "Video Compression", desc: "Choose formats exposed by the loaded FFmpeg build, tune quality and compare the resulting file size.", badge: "ENCODE" },
+      { icon: "play", title: "Media Player", desc: "Preview images, audio and video with native browser controls. When a codec is unsupported, try a local compatibility copy using detected encoders.", badge: "PLAYER" },
+      { icon: "rotate-ccw", title: "Original Recovery", desc: "Every imported original remains a separate project file. Download it byte-for-byte after processing; compression itself is not reversible.", badge: "RESTORE" },
+      { icon: "layers", title: "Batch Queue & Project Storage", desc: "Queue files sequentially, monitor progress, cancel supported tasks and keep outputs beside their source assets in the project.", badge: "LOCAL" }
     ],
-    previewTitle: "Split-pane module editor & live build output stream.",
-    previewSubtitle: "Preview clean ES module definitions alongside automated unit check telemetry.",
-    previewSessionTitle: "code-workbench — engine_module.js",
-    previewItems: ["src/core/registry.js — loaded", "src/utils/transform.js — ready", "tests/suite.test.mjs — 100%", "dist/bundle.zip — clean"],
-    workflowHeading: "Write, inspect, and ship code modules in four steps.",
+    previewTitle: "A media desk with player, processing controls and a file queue.",
+    previewSubtitle: "Illustrative Bench Press showcase; playback and processing options are checked against the active browser and codec runtime.",
+    previewSessionTitle: "bench-press — media_desk",
+    previewItems: ["Photo · 2× / 4× upscale", "Video · Lanczos + sharpen", "Encode · quality + size comparison", "Player · browser codec fallback"],
+    workflowHeading: "From source file to an export you can inspect and recover.",
     workflow: [
-      { title: "Drop source files or folders", desc: "Add .js, .ts, .css, .html, or .json files directly into a Room container." },
-      { title: "Inspect module code inline", desc: "Review source text, imports, and configuration files without leaving the app." },
-      { title: "Pair companion tools", desc: "Link Cloud Deploy, Blender 3D, or Audio tools in the same project workspace." },
-      { title: "Export clean folder tree", desc: "Write directly to disk or download a structured ZIP bundle anytime." },
+      { title: "Add media to the project", desc: "Import a photo, video or audio file, or choose an asset already saved in this Room project. The original is kept separately." },
+      { title: "Preview and choose a treatment", desc: "Play the source in the media player, choose a resize factor or output format, and set the quality and resolution controls." },
+      { title: "Process locally and verify", desc: "Run image codecs or load the FFmpeg.wasm engine on demand for video and advanced audio. Output formats are limited to detected codecs." },
+      { title: "Compare, download or restore", desc: "Review output dimensions and size change, save the result to the project, download it, or download the untouched original." }
     ],
     stats: [
-      { value: "ESM", label: "Zero-build module support" },
-      { value: "0 ms", label: "Offline IndexedDB read" },
-      { value: "Inline", label: "Built-in code previewer" },
-      { value: "ZIP", label: "Instant source packaging" },
+      { value: "2× / 4×", label: "Photo resampling" },
+      { value: "2×", label: "Video upscale option" },
+      { value: "Local", label: "Processing by default" },
+      { value: "Original", label: "Separate source retained" }
     ],
-    finalTitle: "Open your code bench.",
-    finalSubtitle: "Spin up a Room project to inspect, organize, and bundle your modules locally.",
+    finalTitle: "Put your media through Bench Press.",
+    finalSubtitle: "Create a project to preview, enhance, compress and export media while keeping the original source available."
   },
 };
 
@@ -431,6 +434,7 @@ const PRESET_TO_STRIP = {
   "glass-design": "spectrum",
   "cloud-pipeline": "nodes",
   "code-workbench": "telemetry",
+  "bench-press": "spectrum",
   "flow-assistant": "nodes",
   "media-converter": "spectrum",
 };
@@ -439,6 +443,7 @@ function detectPresetForTool(tool = {}) {
   const name = String(tool.name || "").toLowerCase();
   const id = String(tool.id || tool.registryId || "").toLowerCase();
   if (id === "sp-flow-ai" || /\bflow\s*ai\b/.test(name)) return "flow-assistant";
+  if (id === "code-workbench" || id === "sp-converter" || /bench\\s*press/.test(name) || /(converter|transcod|format)/.test(name)) return "bench-press";
   const cats = (Array.isArray(tool.categories) ? tool.categories : []).map((c) => String(c).toUpperCase());
   const acc = String(tool.acceptedFiles || "").toLowerCase();
 
@@ -808,6 +813,38 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
     },
   };
 
+  domainMap["bench-press"] = {
+    ...domainMap["media-converter"],
+    headline: name,
+    lede: baseDesc || "Enhance and convert supported photos, video and audio locally in a project-based media desk.",
+    featuresHeading: "A full media desk, from first preview to final export.",
+    featuresSub: "Bench Press keeps source assets safe, exposes the encoders actually available and makes the result easy to compare.",
+    features: [
+      { icon: "image", title: "Photo Upscaling", desc: "Resize supported photos at 2× or 4× with high-quality resampling and a strict output pixel ceiling.", badge: "IMAGE" },
+      { icon: "film", title: "Video Enhancement", desc: "Upscale video using Lanczos scaling and sharpening, or reduce its output dimensions for smaller files.", badge: "VIDEO" },
+      { icon: "sliders", title: "Compression Controls", desc: "Tune quality, choose a supported output codec and compare source versus export size after processing.", badge: "ENCODE" },
+      { icon: "play", title: "VLC-style Media Desk", desc: "Preview images, audio and video in one workspace. Unsupported browser codecs can be converted locally when the FFmpeg build supports them.", badge: "PLAYER" },
+      { icon: "rotate-ccw", title: "Originals Stay Recoverable", desc: "The source stays untouched as a separate project file, so you can download the exact original after a lossy export.", badge: "RESTORE" },
+      { icon: "layers", title: "Queue & Batch Export", desc: "Process assets sequentially, follow job progress and keep output files in the same project.", badge: "LOCAL" }
+    ],
+    previewTitle: "A media player and processing queue in one workspace.",
+    previewSubtitle: "The showcase is illustrative; actual playback and output formats depend on detected browser and FFmpeg codec support.",
+    previewSessionTitle: "bench-press — media_desk",
+    previewItems: ["Image · 2× / 4×", "Video · sharpen + resize", "Compression · compare size", "Player · codec fallback"],
+    workflowHeading: "Four steps from source to recoverable output.",
+    workflow: [
+      { title: "Import source media", desc: "Add a file from your device or select a file saved in the project. The source remains separate from generated output." },
+      { title: "Preview and configure", desc: "Preview the source, choose image or video scaling, set quality and select an output codec." },
+      { title: "Run a local job", desc: "Process images with the local image worker or load FFmpeg.wasm for supported audio and video encoders." },
+      { title: "Compare and export", desc: "Review output size and dimensions, download the output, or download the untouched original file." }
+    ],
+    stats: [
+      { value: "2× / 4×", label: "Photo resampling" },
+      { value: "2×", label: "Video scaling" },
+      { value: "Local", label: "Media processing" },
+      { value: "Original", label: "Source file retained" }
+    ]
+  };
   const chosen = domainMap[preset] || domainMap["code-workbench"];
   return {
     layout: preset === "flow-assistant" ? "visual-first" : "standard",
@@ -823,6 +860,8 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
       ? ["AI inside SP-Flow", "Web research · Code · Planning", "Files + up to 5 connected chats"]
       : preset === "media-converter"
         ? ["Browser-first processing", "No conversion API uploads", "Three-stage rollout"]
+        : preset === "bench-press"
+          ? ["Photo · Video · Audio", "Local enhancement + playback", "Originals kept"]
       : [
           "Ready in your browser",
           `${cats.join(" · ") || "Studio"} workspace`,
@@ -839,7 +878,7 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
     featuresHeading: chosen.featuresHeading,
     featuresSub: chosen.featuresSub,
     features: chosen.features,
-    previewEyebrow: preset === "flow-assistant" ? "Inside Flow" : preset === "media-converter" ? "Pipeline concept" : "Inside the tool",
+    previewEyebrow: preset === "flow-assistant" ? "Inside Flow" : (preset === "media-converter" || preset === "bench-press") ? "Inside Bench Press" : "Inside the tool",
     previewTitle: chosen.previewTitle,
     previewSubtitle: chosen.previewSubtitle,
     previewSessionTitle: chosen.previewSessionTitle,
@@ -847,11 +886,11 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
     workflowHeading: chosen.workflowHeading,
     workflow: chosen.workflow,
     stats: chosen.stats,
-    finalTitle: preset === "flow-assistant" ? "Have a chat with Flow." : preset === "media-converter" ? "Conversion without a conversion server." : `Ready to open ${name}?`,
+    finalTitle: preset === "flow-assistant" ? "Have a chat with Flow." : (preset === "media-converter" || preset === "bench-press") ? "Put your media through Bench Press." : `Ready to open ${name}?`,
     finalSubtitle: preset === "flow-assistant"
       ? "Bring a question, a half-formed idea or a real project task. Flow gives you one place to think, research and build."
-      : preset === "media-converter"
-        ? "The Converter roadmap keeps media processing on the device. A local download is the default, and cloud saving is separate and optional if introduced later."
+      : (preset === "media-converter" || preset === "bench-press")
+        ? "Create a project to preview, enhance, compress and export supported media locally while keeping the untouched original available."
         : `Launch ${name} inside your workspace, stage your files, and keep everything organized.`,
   };
 }
