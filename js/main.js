@@ -591,7 +591,7 @@ function renderProjectCtaSection() {
         <span class="hmpg-first-kicker">Studio Room</span>
         <h3 class="hmpg-first-title">Start your first project</h3>
         <p class="hmpg-first-sub">Plug in a sound, 3D or visual tool, upload your files locally, and bring ideas to life.</p>
-        <span class="hmpg-first-btn">Create Project <i class="fa-solid fa-arrow-right"></i></span>
+        <span class="hmpg-first-btn sp-iri-btn">Create Project <i class="fa-solid fa-arrow-right"></i></span>
       </div>
     </div>`;
   const card = container.querySelector("#hmpg-start-first-btn");

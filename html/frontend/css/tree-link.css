@@ -844,3 +844,18 @@
     transition: none !important;
   }
 }
+
+
+/* Tree Link toolbar fades into the map canvas instead of sitting in a blurred strip. */
+.pg-page[data-page="dev/tree-link"] .tl-topbar {
+  background: linear-gradient(
+    180deg,
+    rgba(2, 3, 6, 0.72) 0%,
+    rgba(2, 3, 6, 0.28) 62%,
+    transparent 100%
+  ) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
