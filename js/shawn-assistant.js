@@ -6813,7 +6813,7 @@ export const devShawnChatRoute = {
         inlineExecutionCard.append(codeCableSvg, codeViewport);
       } else {
         if (codeCableSvg && codeCableSvg.parentElement !== flowLayout) {
-          flowLayout?.insertBefore(codeCableSvg, codeViewport || artifactViewport || executionMap);
+          flowLayout?.insertBefore(codeCableSvg, artifactViewport || executionMap);
         }
         if (codeViewport.parentElement !== flowLayout) {
           flowLayout?.insertBefore(codeViewport, artifactViewport || executionMap);
@@ -8009,7 +8009,7 @@ export const devShawnChatRoute = {
       if (entryTimer) { window.clearTimeout(entryTimer); entryTimer = null; }
       log.replaceChildren();
       if (codeCableSvg && codeCableSvg.parentElement !== flowLayout) {
-        flowLayout?.insertBefore(codeCableSvg, codeViewport || artifactViewport || executionMap);
+        flowLayout?.insertBefore(codeCableSvg, artifactViewport || executionMap);
       }
       if (codeViewport && codeViewport.parentElement !== flowLayout) {
         flowLayout?.insertBefore(codeViewport, artifactViewport || executionMap);
@@ -8085,6 +8085,13 @@ export const devShawnChatRoute = {
         button.disabled = sending;
         if (active.pendingContinuation) button.title = "Resume this execution from its last saved checkpoint";
       });
+      if (active.pendingContinuation && !sending) {
+        const state = activeExecutionCard?.querySelector(".flow-execution-state");
+        const heading = activeExecutionCard?.querySelector(".flow-execution-heading strong");
+        if (state) state.textContent = "PAUSED · RESUME";
+        if (heading) heading.textContent = "Build paused · checkpoint saved";
+        if (activeExecutionCard?.classList.contains("flow-execution-card")) activeExecutionCard.dataset.state = "paused";
+      }
       if (chatTabs) {
         chatTabs.replaceChildren();
         const recent = [...conversations]
