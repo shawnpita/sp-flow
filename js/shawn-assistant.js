@@ -2935,6 +2935,7 @@ function ensureFlowPageStyles() {
     .flow-resume-btn { display:inline-flex; align-items:center; gap:7px; margin:4px 0 0; padding:6px 11px; border:1px solid rgba(56,189,248,.4); border-radius:999px; color:#7dd3fc; background:rgba(56,189,248,.10); font:700 10px "Inter",Arial,sans-serif; cursor:pointer; box-shadow:0 0 18px rgba(56,189,248,.10); transition:background .18s ease,transform .18s ease; }
     .flow-resume-btn:hover:not(:disabled) { background:rgba(56,189,248,.18); transform:translateY(-1px); }
     .flow-resume-btn[hidden] { display:none !important; }
+    .flow-chat-layout.has-artifact { grid-template-rows:minmax(0,1fr) auto; height:auto; min-height:100%; align-content:start; }
     .flow-artifact-viewport { grid-column:1 / -1; grid-row:2; justify-self:center; width:min(1280px,100%); min-width:0; min-height:360px; max-height:min(780px,78dvh); display:flex; flex-direction:column; overflow:hidden; margin:10px auto 24px; border:1px solid rgba(125,211,252,.22); border-radius:30px; color:var(--ink-primary); background:linear-gradient(145deg,rgba(255,255,255,.15),rgba(255,255,255,.065)); -webkit-backdrop-filter:blur(28px) saturate(170%); backdrop-filter:blur(28px) saturate(170%); box-shadow:0 20px 52px rgba(15,23,42,.10),inset 0 1px 0 rgba(255,255,255,.18); }
     .flow-artifact-viewport[hidden] { display:none !important; }
     .hmpg-dark-mode .flow-artifact-viewport { background:rgba(10,15,20,.72); border-color:rgba(255,255,255,.13); }
@@ -7499,6 +7500,47 @@ export const devShawnChatRoute = {
       }
       updateModeHint();
     };
+    const exportFlowHandoff = async () => {
+      const active = getActiveConversation();
+      if (!active) return;
+      try {
+        const attached = getConversationContext(active);
+        const chats = [active, ...attached];
+        const researchRecords = [];
+        const artifactRecords = [];
+        for (const chat of chats) {
+          const research = researchByConversation.get(chat.id) || await loadResearchArchive(chat.id);
+          if (research) researchRecords.push(research);
+          const files = await loadFlowArtifacts(chat.id);
+          artifactRecords.push(...files);
+        }
+        const pack = createFlowHandoffPack({
+          conversation: active,
+          attachedChats: attached,
+          research: researchRecords,
+          artifacts: artifactRecords
+        });
+        downloadFlowHandoffPack(pack, (active.title || "flow-project").replace(/[^a-z0-9_-]+/gi, "-").slice(0, 50) + ".flowpack.json");
+        if (processingStatus) {
+          processingStatus.hidden = false;
+          processingStatus.textContent = "Project handoff exported · compact chat, research and deliverable continuity.";
+        }
+        closeHistoryMenu();
+      } catch (error) {
+        if (processingStatus) {
+          processingStatus.hidden = false;
+          processingStatus.textContent = "Handoff export failed: " + String(error?.message || "Unknown error");
+        }
+      }
+    };
+    page.querySelector("#flow-menu-export-handoff")?.addEventListener("click", exportFlowHandoff);
+    page.querySelector("#flow-menu-import-handoff")?.addEventListener("click", () => {
+      closeHistoryMenu();
+      if (fileInp) {
+        fileInp.accept = ".flowpack.json,application/json";
+        fileInp.click();
+      }
+    });
     menuToggle?.addEventListener("click", () => openHistoryMenu(historyMenu?.hidden));
     chatTabs?.addEventListener("click", (event) => {
       const open = shawnClosestElement(event.target, "[data-flow-open-chat]");
