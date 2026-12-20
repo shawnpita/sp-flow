@@ -5868,10 +5868,21 @@ export const devShawnChatRoute = {
             size: Math.max(0, Number(file?.size) || 0),
             status: String(file?.status || "ready").slice(0, 24)
           })) : [],
+          handoffContext: String(item?.handoffContext || "").slice(0, 12000),
+          pendingContinuation: item?.pendingContinuation && typeof item.pendingContinuation === "object" ? {
+            prompt: String(item.pendingContinuation.prompt || "").slice(0, 8000),
+            stage: item.pendingContinuation.stage === "artifact" ? "artifact" : "reply",
+            partialText: String(item.pendingContinuation.partialText || "").slice(0, 12000),
+            artifactType: String(item.pendingContinuation.artifactType || "").slice(0, 24),
+            attachmentMessages: Array.isArray(item.pendingContinuation.attachmentMessages) ? item.pendingContinuation.attachmentMessages.slice(0, 5).map((message) => ({
+              role: "user", content: String(message?.content || "").slice(0, 4400)
+            })) : []
+          } : null,
           messages: Array.isArray(item?.messages) ? item.messages.slice(-100).map((message) => ({
             role: message?.role === "user" ? "user" : "assistant",
             content: String(message?.content || "").slice(0, MAX_PERSISTED_MESSAGE_CHARS),
-            createdAt: Number(message?.createdAt) || Date.now()
+            createdAt: Number(message?.createdAt) || Date.now(),
+            partial: message?.partial === true
           })).filter((message) => message.content) : []
         }));
         const activeId = conversations.some((item) => item.id === raw.activeId) ? raw.activeId : conversations[0]?.id;
@@ -5884,7 +5895,7 @@ export const devShawnChatRoute = {
     let activeChatId = stored.activeId;
     const createConversation = () => {
       const now = Date.now();
-      const chat = { id: makeChatId(), title: "New chat", createdAt: now, updatedAt: now, linkedChatIds: [], attachments: [], messages: [] };
+      const chat = { id: makeChatId(), title: "New chat", createdAt: now, updatedAt: now, linkedChatIds: [], attachments: [], handoffContext: "", pendingContinuation: null, messages: [] };
       conversations.unshift(chat);
       conversations = conversations.slice(0, MAX_STORED_CHATS);
       activeChatId = chat.id;
@@ -5932,10 +5943,21 @@ export const devShawnChatRoute = {
         conversations = conversations.slice(0, MAX_STORED_CHATS);
         const saved = conversations.map((chat) => ({
           ...chat,
+          handoffContext: String(chat.handoffContext || "").slice(0, 12000),
+          pendingContinuation: chat.pendingContinuation ? {
+            prompt: String(chat.pendingContinuation.prompt || "").slice(0, 8000),
+            stage: chat.pendingContinuation.stage === "artifact" ? "artifact" : "reply",
+            partialText: String(chat.pendingContinuation.partialText || "").slice(0, 12000),
+            artifactType: String(chat.pendingContinuation.artifactType || "").slice(0, 24),
+            attachmentMessages: Array.isArray(chat.pendingContinuation.attachmentMessages) ? chat.pendingContinuation.attachmentMessages.slice(0, 5).map((message) => ({
+              role: "user", content: String(message?.content || "").slice(0, 4400)
+            })) : []
+          } : null,
           messages: (Array.isArray(chat.messages) ? chat.messages : []).slice(-100).map((message) => ({
             role: message.role === "user" ? "user" : "assistant",
             content: String(message.content || "").slice(0, MAX_PERSISTED_MESSAGE_CHARS),
-            createdAt: Number(message.createdAt) || Date.now()
+            createdAt: Number(message.createdAt) || Date.now(),
+            partial: message.partial === true
           }))
         }));
         const makePayload = () => JSON.stringify({
@@ -5976,7 +5998,9 @@ export const devShawnChatRoute = {
     };
     if (!conversations.length) createConversation();
     let sending = false;
+    let activeRequestController = null;
     let flowMountDestroyed = false;
+    const artifactByConversation = new Map();
     let progressTimer = null;
     let decelerationTimer = null;
     let completionTimer = null;
