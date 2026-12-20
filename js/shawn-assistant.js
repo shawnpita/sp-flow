@@ -2411,8 +2411,16 @@ function setupShawnInteractions() {
             conversationId: "flow-guide-mini",
             onProgress: (progress) => {
               if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = progress.label || "Building deliverable";
-              if (miniCode && progress.stage !== "complete") {
-                miniCode.textContent = (progress.label || "Building") + "\n\nCompleted " + (progress.completed || 0) + " of " + (progress.total || 0) + " stages.";
+              if (miniCode) {
+                const files = Array.isArray(progress.files) ? progress.files : [];
+                if (files.length) {
+                  miniCode.textContent = files.map((file) =>
+                    "// " + file.path + " · " + String(file.status || "queued").toUpperCase() + "\n" +
+                    (file.content || (file.status === "writing" ? "// Writing source…" : "// Waiting for this file…"))
+                  ).join("\n\n");
+                } else {
+                  miniCode.textContent = (progress.label || "Building") + "\n\nCompleted " + (progress.completed || 0) + " of " + (progress.total || 0) + " stages.";
+                }
               }
             },
             signal: guideSignal
@@ -6642,6 +6650,7 @@ export const devShawnChatRoute = {
     let activeRequestController = null;
     let flowMountDestroyed = false;
     const artifactByConversation = new Map();
+    const liveCodeByConversation = new Map();
     let progressTimer = null;
     let decelerationTimer = null;
     let completionTimer = null;
@@ -6708,7 +6717,16 @@ export const devShawnChatRoute = {
     const renderCodeWorkspace = (chat) => {
       if (!codeViewport) return;
       let blocks = [];
-      for (let index = (chat?.messages || []).length - 1; index >= 0; index--) {
+      const liveState = liveCodeByConversation.get(chat?.id) || null;
+      if (Array.isArray(liveState?.files) && liveState.files.length) {
+        blocks = liveState.files.map((file) => ({
+          language: String(file.language || String(file.path || "").split(".").pop() || "text"),
+          code: String(file.content || ""),
+          path: String(file.path || "generated-file"),
+          status: String(file.status || "queued")
+        }));
+      }
+      for (let index = blocks.length ? -1 : (chat?.messages || []).length - 1; index >= 0; index--) {
         const message = chat.messages[index];
         if (message.role !== "assistant") continue;
         const parsed = parseFlowCodeBlocks(message.content);
@@ -6720,14 +6738,19 @@ export const devShawnChatRoute = {
           blocks = websiteArtifact.files.map((file) => ({
             language: String(file.language || file.path.split(".").pop() || "text"),
             code: String(file.content || ""),
-            path: String(file.path || "generated-file")
+            path: String(file.path || "generated-file"),
+            status: "ready"
           }));
         }
       }
       codeViewport.replaceChildren();
       codeViewport.hidden = blocks.length === 0;
+      codeViewport.dataset.liveConversation = liveState ? String(chat?.id || "") : "";
       flowLayout?.classList.toggle("has-code", blocks.length > 0);
-      if (!blocks.length) return;
+      if (!blocks.length) {
+        scheduleCableSync();
+        return;
+      }
 
       let activeIndex = 0;
       const header = document.createElement("div");
@@ -6740,7 +6763,7 @@ export const devShawnChatRoute = {
       const title = document.createElement("strong");
       title.textContent = "Code viewport";
       const description = document.createElement("small");
-      description.textContent = blocks.length + (blocks.length === 1 ? " generated code block" : " generated code blocks");
+      description.textContent = liveState?.label || (blocks.length + (blocks.length === 1 ? " generated code file" : " generated code files"));
       heading.append(kicker, title, description);
 
       const actions = document.createElement("div");
@@ -6809,12 +6832,15 @@ export const devShawnChatRoute = {
       const showCodeBlock = (index) => {
         activeIndex = index;
         const block = blocks[activeIndex];
-        code.textContent = block.code;
+        codeViewport.dataset.activePath = String(block.path || "");
+        code.textContent = block.code || (block.status === "writing"
+          ? "// Flow is writing " + String(block.path || "this file") + ". Source will appear here as it arrives…"
+          : "// Waiting for Flow to generate " + String(block.path || "this file") + "…");
         pre.hidden = false;
         frame.hidden = true;
         frame.removeAttribute("srcdoc");
-        const canPreview = /^(html|htm|js|javascript|mjs)$/i.test(block.language);
-        previewButton.hidden = !canPreview;
+        const canPreview = /^(html|htm|js|javascript|mjs)$/i.test(block.language) && (!block.status || block.status === "ready");
+        previewButton.hidden = !/^(html|htm|js|javascript|mjs)$/i.test(block.language);
         previewButton.disabled = !canPreview;
         previewButton.textContent = /^(js|javascript|mjs)$/i.test(block.language) ? "Run code" : "Preview";
         copyButton.textContent = "Copy code";
@@ -6827,6 +6853,7 @@ export const devShawnChatRoute = {
         tab.setAttribute("role", "tab");
         tab.setAttribute("aria-selected", index === 0 ? "true" : "false");
         tab.textContent = block.path || ((block.language || "code").toUpperCase() + " " + (index + 1));
+        tab.dataset.flowCodeTab = String(block.path || "");
         tab.addEventListener("click", () => showCodeBlock(index));
         tabs.appendChild(tab);
       });
@@ -6866,7 +6893,39 @@ export const devShawnChatRoute = {
         }
       });
 
-      showCodeBlock(0);
+      const initialIndex = liveState?.activePath
+        ? Math.max(0, blocks.findIndex((block) => block.path === liveState.activePath))
+        : 0;
+      showCodeBlock(initialIndex);
+      scheduleCableSync();
+    };
+
+    const applyMainArtifactProgress = (chat, progress = {}) => {
+      if (!chat?.id || !progress) return;
+      const files = Array.isArray(progress.files) ? progress.files : [];
+      const previous = liveCodeByConversation.get(chat.id) || {};
+      liveCodeByConversation.set(chat.id, {
+        ...previous,
+        ...progress,
+        files,
+        label: String(progress.label || previous.label || "Generating source files")
+      });
+      if (chat.id !== activeChatId) return;
+      if (progress.stage === "file-delta" && codeViewport && !codeViewport.hidden) {
+        const activePath = String(progress.activePath || "");
+        if (codeViewport.dataset.activePath !== activePath) {
+          renderCodeWorkspace(chat);
+        } else {
+          const file = files.find((item) => String(item.path) === activePath);
+          const source = codeViewport.querySelector(".flow-code-pre code");
+          const description = codeViewport.querySelector(".flow-code-heading small");
+          if (source && file) source.textContent = String(file.content || "");
+          if (description) description.textContent = String(progress.label || "Writing " + activePath);
+        }
+      } else if (files.length) {
+        renderCodeWorkspace(chat);
+      }
+      scheduleCableSync();
     };
 
     const safeResearchUrl = (value) => {
@@ -8802,11 +8861,13 @@ export const devShawnChatRoute = {
                 processingStatus.hidden = false;
                 processingStatus.textContent = (progress.label || "Continuing deliverable") + " · " + (progress.completed || 0) + "/" + (progress.total || 0);
               }
+              applyMainArtifactProgress(conversation, progress);
             },
             signal: requestSignal
           });
           await saveFlowArtifact(conversation.id, artifact);
           await deleteFlowArtifactDraft(conversation.id);
+          liveCodeByConversation.delete(conversation.id);
           artifactByConversation.set(conversation.id, artifact);
           conversation.pendingContinuation = null;
           persistChatState();
@@ -9026,11 +9087,13 @@ export const devShawnChatRoute = {
                     processingStatus.hidden = false;
                     processingStatus.textContent = (progress.label || "Building deliverable") + " · " + (progress.completed || 0) + "/" + (progress.total || 0);
                   }
+                  applyMainArtifactProgress(conversation, progress);
                 },
                 signal: requestSignal
               });
               await saveFlowArtifact(conversation.id, artifact);
               await deleteFlowArtifactDraft(conversation.id);
+              liveCodeByConversation.delete(conversation.id);
               artifactByConversation.set(conversation.id, artifact);
               conversation.pendingContinuation = null;
               persistChatState();
