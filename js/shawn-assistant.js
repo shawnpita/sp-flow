@@ -433,7 +433,7 @@ function buildProfileMascotStory() {
   const topics = [
     {
       key: "code",
-      pattern: /\b(code|coding|javascript|typescript|html|css|website|programming|developer|debug|app|frontend|backend|github)\\b/gi,
+      pattern: /\b(code|coding|javascript|typescript|html|css|website|programming|developer|debug|app|frontend|backend|github)\b/gi,
       stories: [
         "Your ideas have a habit of arriving as tiny fixes and leaving as full-blown features. Very efficient chaos.",
         "The code-minded brain: sees one small button and immediately imagines its entire design system.",
@@ -442,7 +442,7 @@ function buildProfileMascotStory() {
     },
     {
       key: "music",
-      pattern: /\b(music|song|track|guitar|vocal|voice|beat|audio|mix|remix|stem|melody|sound|album)\\b/gi,
+      pattern: /\b(music|song|track|guitar|vocal|voice|beat|audio|mix|remix|stem|melody|sound|album)\b/gi,
       stories: [
         "Your creative side keeps finding new sounds. Remember: sometimes the best production choice is leaving a little space.",
         "Your ideas have a soundtrack. Even the to-do list probably has a bridge and a final chorus.",
@@ -451,7 +451,7 @@ function buildProfileMascotStory() {
     },
     {
       key: "visual",
-      pattern: /\b(image|photo|visual|graphic|illustration|art|color|colour|creative|design|mask|background|texture)\\b/gi,
+      pattern: /\b(image|photo|visual|graphic|illustration|art|color|colour|creative|design|mask|background|texture)\b/gi,
       stories: [
         "Your visual ideas seem to have a strong opinion about the details. Somewhere, a single pixel is trying its best.",
         "You appear to believe that 'one more polish pass' is a reasonable unit of time. Designers everywhere understand.",
@@ -460,7 +460,7 @@ function buildProfileMascotStory() {
     },
     {
       key: "motion",
-      pattern: /\b(video|animation|animate|motion|film|clip|transition|timeline|3d|threejs|blender|render)\\b/gi,
+      pattern: /\b(video|animation|animate|motion|film|clip|transition|timeline|3d|threejs|blender|render)\b/gi,
       stories: [
         "Your projects like to move. Just remember that not every screen needs a dramatic entrance.",
         "You seem drawn to motion and experiments. The secret is making every movement feel like it has a reason.",
@@ -469,7 +469,7 @@ function buildProfileMascotStory() {
     },
     {
       key: "ai",
-      pattern: /\b(ai|artificial intelligence|model|prompt|automation|agent|flow|assistant|machine learning)\\b/gi,
+      pattern: /\b(ai|artificial intelligence|model|prompt|automation|agent|flow|assistant|machine learning)\b/gi,
       stories: [
         "You keep exploring ways to make ideas do more with less effort. Just don't automate the fun out of creating.",
         "Your curiosity about AI is strong. The smartest tool is still the one that knows when a human should make the call.",
@@ -478,7 +478,7 @@ function buildProfileMascotStory() {
     },
     {
       key: "research",
-      pattern: /\b(research|learn|learning|study|idea|explore|discover|reference|inspiration|resource)\\b/gi,
+      pattern: /\b(research|learn|learning|study|idea|explore|discover|reference|inspiration|resource)\b/gi,
       stories: [
         "You collect ideas like browser tabs. The trick is turning one of them into something before opening twelve more.",
         "Curiosity is a useful engine. Direction is what keeps it from becoming an impressive collection of detours.",
@@ -509,12 +509,12 @@ function buildProfileMascotStory() {
     conversations = Array.isArray(raw?.conversations) ? raw.conversations : [];
   } catch { /* Chat history is optional and stays on this device. */ }
   const userMessages = conversations
-    .slice()
-    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
     .flatMap((chat) => Array.isArray(chat?.messages) ? chat.messages : [])
     .filter((message) => message?.role === "user" && typeof message.content === "string")
-    .map((message) => message.content.slice(0, 1200))
-    .slice(-60);
+    .map((message) => ({ content: message.content.slice(0, 1200), createdAt: Number(message.createdAt) || 0 }))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 60)
+    .map((message) => message.content);
   const hasChats = userMessages.length > 0;
   const profileContext = readProfileSignals();
   const source = hasChats ? userMessages.join(" ") : profileContext.signals;
