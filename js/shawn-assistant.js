@@ -859,7 +859,7 @@ export async function requestFlowResearch(prompt, signal = undefined) {
 
 export async function requestFlowArtifact({
   prompt, artifactType, messages = [], appContext = null,
-  researchContext = "", linkedContext = "", thinkingSettings = {}, signal = undefined
+  researchContext = "", researchSources = [], linkedContext = "", thinkingSettings = {}, signal = undefined
 } = {}) {
   const client = await db();
   const activeSession = await getFlowSession(client);
@@ -875,6 +875,12 @@ export async function requestFlowArtifact({
     workWithInApp: Boolean(appContext),
     appContext,
     researchContext: String(researchContext || "").slice(0, 18000),
+    researchSources: (Array.isArray(researchSources) ? researchSources : []).slice(0, 30).map((source) => ({
+      title: String(source?.title || "Research source").slice(0, 180),
+      url: String(source?.url || "").slice(0, 1200),
+      publishedDate: String(source?.publishedDate || "").slice(0, 48),
+      snippet: String(source?.snippet || "").slice(0, 900)
+    })),
     linkedContext: String(linkedContext || "").slice(0, 12000),
     thinkingSettings: {
       deepThink: thinkingSettings.deepThink === true,
@@ -8242,6 +8248,7 @@ export const devShawnChatRoute = {
             messages: conversation.messages.slice(-12),
             appContext: (flowModes.workWithApp || shouldUseFlowAppContext(value)) ? getAssistantAppContext() : null,
             researchContext,
+            researchSources: Array.isArray(archivedResearch?.sources) ? archivedResearch.sources : [],
             linkedContext,
             thinkingSettings: {
               deepThink: flowModes.deepThink,
@@ -8478,6 +8485,7 @@ export const devShawnChatRoute = {
                 messages: requestMessages,
                 appContext: (useInAppContext || shouldUseFlowAppContext(value)) ? getAssistantAppContext() : null,
                 researchContext,
+                researchSources: Array.isArray(researchByConversation.get(conversation.id)?.sources) ? researchByConversation.get(conversation.id).sources : [],
                 linkedContext: linkedReference,
                 thinkingSettings: {
                   deepThink: flowModes.deepThink,
