@@ -7,7 +7,8 @@ import {
   validateFlowHandoffPack,
   buildFlowHandoffContext,
   planFlowArtifactParts,
-  assembleFlowArtifact
+  assembleFlowArtifact,
+  buildWebsitePreviewHtml
 } from "../js/studios/core/flow-artifacts.js";
 
 test("detectFlowArtifactIntent routes PowerPoint, website, Word and Excel tasks", () => {
@@ -58,6 +59,24 @@ test("normalizeFlowArtifact sanitizes website paths and enforces index.html", ()
   assert.match(artifact.files[0].content, /src="app\.js"/i);
   assert.throws(() => normalizeFlowArtifact({ type: "website", files: [{ path: "../index.html", content: "x" }] }), /index\.html/i);
   assert.throws(() => normalizeFlowArtifact({ type: "website", files: [{ path: "index.html", content: "x" }] }), /styles\.css/i);
+});
+
+test("website preview embeds only local CSS and JavaScript in its isolated document", () => {
+  const artifact = normalizeFlowArtifact({
+    type: "website",
+    title: "Preview isolation",
+    files: [
+      { path: "index.html", content: '<!doctype html><html><head><link rel="stylesheet" href="styles.css"></head><body><main>Preview</main><script src="app.js" defer></script></body></html>' },
+      { path: "styles.css", content: "body{color:#123}" },
+      { path: "app.js", content: "document.body.dataset.ready='yes';" }
+    ]
+  });
+  const preview = buildWebsitePreviewHtml(artifact);
+  assert.match(preview, /<style>body\{color:#123\}<\/style>/);
+  assert.match(preview, /<script>document\.body\.dataset\.ready='yes';<\/script>/);
+  assert.doesNotMatch(preview, /<link[^>]+styles\.css/i);
+  assert.doesNotMatch(preview, /<script[^>]+src=/i);
+  assert.match(preview, /connect-src \'none\'/);
 });
 
 test("normalizeFlowArtifact creates Word and Excel structures with bounded cells", () => {
