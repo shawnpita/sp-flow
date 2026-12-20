@@ -102,3 +102,18 @@ test("project handoff packs preserve goals, decisions, sources and file metadata
   assert.match(context, /index\.html/i);
   assert.throws(() => validateFlowHandoffPack({ schema: "other", version: 1 }), /not a supported/i);
 });
+
+test("spreadsheet normalization avoids duplicate headers and duplicate worksheet names", () => {
+  const workbook = normalizeFlowArtifact({
+    type: "spreadsheet",
+    title: "Operations",
+    sheets: [
+      { name: "Summary", headers: ["Month", "Total"], rows: [["Month", "Total"], ["Jan", 10]] },
+      { name: "Summary", headers: ["Month", "Total"], rows: [["Feb", 12]] }
+    ]
+  });
+  assert.equal(workbook.sheets.length, 2);
+  assert.deepEqual(workbook.sheets[0].rows, [["Month", "Total"], ["Jan", 10]]);
+  assert.notEqual(workbook.sheets[0].name.toLowerCase(), workbook.sheets[1].name.toLowerCase());
+});
+
