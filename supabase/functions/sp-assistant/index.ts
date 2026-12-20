@@ -1499,6 +1499,8 @@ function validateArtifactOutline(type: string, input: unknown) {
 function validateArtifactPart(type: string, partSpec: unknown, input: unknown) {
   const value = record(input);
   const text = (item: unknown, max = 3000) => clean(item, max);
+  const list = (item: unknown): unknown[] => Array.isArray(item) ? item : [];
+  const spec = record(partSpec);
   if (type === "website") {
     const file = record(value.file);
     const expectedPath = text(record(partSpec).path, 120);
@@ -1520,15 +1522,24 @@ function validateArtifactPart(type: string, partSpec: unknown, input: unknown) {
       return {
         layout: ["title", "section", "content", "comparison", "timeline", "metric", "quote", "closing"].includes(String(slide.layout)) ? String(slide.layout) : String(planned.layout || "content"),
         title, subtitle: text(slide.subtitle, 260), eyebrow: text(slide.eyebrow, 80),
-        bullets: (Array.isArray(slide.bullets) ? slide.bullets : []).slice(0, 7).map((item) => text(item, 320)),
-        metrics: (Array.isArray(slide.metrics) ? slide.metrics : []).slice(0, 4).map((item) => ({ value: text(record(item).value, 36), label: text(record(item).label, 90), note: text(record(item).note, 100) })),
-        columns: (Array.isArray(slide.columns) ? slide.columns : []).slice(0, 3).map((item) => ({ title: text(record(item).title, 100), body: text(record(item).body, 420), bullets: (Array.isArray(record(item).bullets) ? record(item).bullets : []).slice(0, 4).map((line) => text(line, 180)) })),
+        bullets: list(slide.bullets).slice(0, 7).map((item: unknown) => text(item, 320)),
+        metrics: list(slide.metrics).slice(0, 4).map((item: unknown) => {
+          const metric = record(item);
+          return { value: text(metric.value, 36), label: text(metric.label, 90), note: text(metric.note, 100) };
+        }),
+        columns: list(slide.columns).slice(0, 3).map((item: unknown) => {
+          const column = record(item);
+          return { title: text(column.title, 100), body: text(column.body, 420), bullets: list(column.bullets).slice(0, 4).map((line: unknown) => text(line, 180)) };
+        }),
         quote: text(slide.quote, 520), attribution: text(slide.attribution, 140),
-        chart: slide.chart && typeof slide.chart === "object" ? {
-          labels: (Array.isArray(record(slide.chart).labels) ? record(slide.chart).labels : []).slice(0, 8).map((item) => text(item, 60)),
-          values: (Array.isArray(record(slide.chart).values) ? record(slide.chart).values : []).slice(0, 8).map((item) => Math.max(-1e9, Math.min(1e9, Number(item) || 0))),
-          unit: text(record(slide.chart).unit, 30)
-        } : null,
+        chart: slide.chart && typeof slide.chart === "object" ? (() => {
+          const chart = record(slide.chart);
+          return {
+            labels: list(chart.labels).slice(0, 8).map((item: unknown) => text(item, 60)),
+            values: list(chart.values).slice(0, 8).map((item: unknown) => Math.max(-1e9, Math.min(1e9, Number(item) || 0))),
+            unit: text(chart.unit, 30)
+          };
+        })() : null,
         notes: text(slide.notes, 1400)
       };
     });
@@ -1548,7 +1559,7 @@ function validateArtifactPart(type: string, partSpec: unknown, input: unknown) {
     const rows = (Array.isArray(sheet.rows) ? sheet.rows : []).slice(0, 350).map((row) =>
       (Array.isArray(row) ? row : []).slice(0, 24).map((cell) => typeof cell === "number" && Number.isFinite(cell) ? cell : text(cell, 500))
     );
-    const expected = record(partSpec.sheet);
+    const expected = record(spec.sheet);
     const headers = (Array.isArray(sheet.headers) ? sheet.headers : Array.isArray(expected.headers) ? expected.headers : []).slice(0, 24).map((cell) => text(cell, 100));
     if (!rows.length && !headers.length) throw new Error("The worksheet generated no table data.");
     if (headers.length && rows.length && !headers.every((value, index) => String(rows[0][index] ?? "") === value)) rows.unshift(headers);
