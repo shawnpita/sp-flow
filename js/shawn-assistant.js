@@ -7790,6 +7790,9 @@ export const devShawnChatRoute = {
         for (const chat of chats) {
           const research = researchByConversation.get(chat.id) || await loadResearchArchive(chat.id);
           if (research) researchRecords.push(research);
+          if (Array.isArray(chat.handoffSources) && chat.handoffSources.length) {
+            researchRecords.push({ query: "Imported project handoff research", sources: chat.handoffSources });
+          }
           const files = await loadFlowArtifacts(chat.id);
           artifactRecords.push(...files);
         }
@@ -8489,13 +8492,8 @@ export const devShawnChatRoute = {
         if (isResume && continuation.stage === "artifact") {
           const archivedResearch = researchByConversation.get(conversation.id) || await loadResearchArchive(conversation.id);
           const researchContext = archivedResearch && !archivedResearch.error ? buildAssistantResearchContext(archivedResearch) : "";
-          const linkedContext = [
-            conversation.handoffContext || "",
-            ...getConversationContext(conversation).map((chat) =>
-              "ATTACHED PROJECT CHAT: " + chat.title + "\n" +
-              chat.messages.slice(-8).map((message) => message.role.toUpperCase() + ": " + String(message.content || "").slice(0, 1200)).join("\n")
-            )
-          ].filter(Boolean).join("\n\n").slice(0, 12000);
+          const linkedProject = await buildLinkedProjectContext(conversation);
+          const linkedContext = linkedProject.context;
           if (contextLabel) contextLabel.textContent = "Resuming deliverable generation";
           if (processingStatus) { processingStatus.hidden = false; processingStatus.textContent = "Continuing the interrupted file build"; }
           const artifact = await requestFlowArtifact({
@@ -8504,13 +8502,16 @@ export const devShawnChatRoute = {
             messages: conversation.messages.slice(-12),
             appContext: (flowModes.workWithApp || shouldUseFlowAppContext(value)) ? getAssistantAppContext() : null,
             researchContext,
-            researchSources: Array.isArray(archivedResearch?.sources) ? archivedResearch.sources : [],
+            researchSources: [
+              ...(Array.isArray(archivedResearch?.sources) ? archivedResearch.sources : []),
+              ...linkedProject.sources
+            ].slice(0, 30),
             linkedContext,
             thinkingSettings: {
               deepThink: flowModes.deepThink,
               flowState: flowModes.flowState,
               innovate: flowModes.innovate,
-              webResearch: Boolean(research?.sources?.length)
+              webResearch: Boolean(archivedResearch?.sources?.length || linkedProject.sources.length)
             },
             signal: requestSignal
           });
@@ -8567,14 +8568,8 @@ export const devShawnChatRoute = {
         const activeSession = await getFlowSession();
         if (activeSession?.access_token) {
           const useInAppContext = flowModes.workWithApp || shouldUseFlowAppContext(value);
-          const linkedReference = [
-            conversation.handoffContext || "",
-            ...getConversationContext(conversation).map((item) => {
-              const goals = item.messages.filter((message) => message.role === "user").slice(-5).map((message) => String(message.content || "").slice(0, 900));
-              const progress = item.messages.filter((message) => message.role === "assistant").slice(-5).map((message) => String(message.content || "").slice(0, 900));
-              return "ATTACHED CHAT RESOURCE — " + item.title + "\nPROJECT GOALS:\n" + goals.join("\n") + "\nDECISIONS AND PROGRESS:\n" + progress.join("\n") + "\nHANDOFF NOTES:\n" + String(item.handoffContext || "").slice(0, 2500);
-            })
-          ].filter(Boolean).join("\n\n").slice(0, 12000);
+          const linkedProject = await buildLinkedProjectContext(conversation);
+          const linkedReference = linkedProject.context;
           const historyLimit = Math.max(1, 15 - attachmentMessages.length);
 
           let savedMemories = [];
@@ -8741,7 +8736,10 @@ export const devShawnChatRoute = {
                 messages: requestMessages,
                 appContext: (useInAppContext || shouldUseFlowAppContext(value)) ? getAssistantAppContext() : null,
                 researchContext,
-                researchSources: Array.isArray(researchByConversation.get(conversation.id)?.sources) ? researchByConversation.get(conversation.id).sources : [],
+                researchSources: [
+                  ...(Array.isArray(researchByConversation.get(conversation.id)?.sources) ? researchByConversation.get(conversation.id).sources : []),
+                  ...linkedProject.sources
+                ].slice(0, 30),
                 linkedContext: linkedReference,
                 thinkingSettings: {
                   deepThink: flowModes.deepThink,
