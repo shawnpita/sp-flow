@@ -1473,8 +1473,24 @@ Deno.serve(async (request: Request) => {
       if (!prompt) return json({ ok: false, error: "The artifact prompt is empty." }, 400, corsState.headers);
       const researchContext = clean(body.researchContext, 18000);
       let researchPayload: Record<string, unknown> = {};
-      try { researchPayload = record(JSON.parse(researchContext)); } catch { /* no research context */ }
-      const knownSources = Array.isArray(researchPayload.sources) ? researchPayload.sources : [];
+      try { researchPayload = record(JSON.parse(researchContext)); } catch { /* research prose remains model context */ }
+      const incomingSources = Array.isArray(body.researchSources)
+        ? body.researchSources
+        : Array.isArray(researchPayload.sources) ? researchPayload.sources : [];
+      const knownSources = incomingSources.slice(0, 30).map((item: unknown) => {
+        const source = record(item);
+        const url = clean(source.url, 1200);
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+          return {
+            title: clean(source.title || "Research source", 180),
+            url: parsed.href,
+            publishedDate: clean(source.publishedDate, 48),
+            snippet: clean(source.snippet, 900)
+          };
+        } catch { return null; }
+      }).filter((source): source is { title: string; url: string; publishedDate: string; snippet: string } => source !== null);
       const appContext = body.workWithInApp === true ? appContextSummary(body.appContext) : null;
       const linkedContext = clean(body.linkedContext, 12000);
       const messages = cleanMessages(body.messages, 16000);
@@ -1499,6 +1515,7 @@ Deno.serve(async (request: Request) => {
         attachedChatResources: linkedContext,
         appContext,
         projectContinuity: linkedContext,
+        researchSources: knownSources,
         thinkingSettings: {
           deepThink: thinkingSettings.deepThink === true,
           flowState: thinkingSettings.flowState === true,
