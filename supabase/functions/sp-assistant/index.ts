@@ -1719,7 +1719,7 @@ Deno.serve(async (request: Request) => {
           thinking.innovate === true ? "Make distinctive, practical design choices." : "",
           thinking.webResearch === true ? "Attribute factual claims to the supplied sources and label assumptions." : "Do not imply live research was performed."
         ].filter(Boolean).join(" "),
-        messages: cleanMessages(body.messages, 9000).slice(-6)
+        messages: [{ role: "user", content: prompt }]
       };
       const outline = stage === "part" ? record(body.outline) : {};
       const partSpec = stage === "part" ? record(body.partSpec) : {};
