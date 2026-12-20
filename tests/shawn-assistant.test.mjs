@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFlowCablePath, buildLocalMemberFlowReply, buildNotchedCardOutline, buildShawnDecision, devShawnChatRoute, resolveAssistantDisplayName, shouldUseFlowAppContext, shouldUseFlowResearch } from "../js/shawn-assistant.js";
+import { buildFlowCablePath, buildLocalMemberFlowReply, buildNotchedCardOutline, buildShawnDecision, devShawnChatRoute, parseFlowCodeBlocks, prepareFlowStreamingText, resolveAssistantDisplayName, shouldUseFlowAppContext, shouldUseFlowResearch } from "../js/shawn-assistant.js";
 import { isMemberProfile } from "../js/store.js";
 
 const tools = [
@@ -8,6 +8,20 @@ const tools = [
   { id: "creative-suite", name: "Creative Suite", categories: ["IMG", "VFX", "DSN"], pageLink: "#room/create?tool=creative-suite" },
   { id: "code-workbench", name: "Code Bench", categories: ["DEV"], pageLink: "#room/create?tool=code-workbench" }
 ];
+
+test("generated code is extracted from chat prose and partial code fences stay out of chat", () => {
+  const complete = parseFlowCodeBlocks("Here is the implementation.\n\n```javascript:app.js\nconsole.log('ready');\n```\n\nThe source is in the Code viewport.");
+  assert.equal(complete.blocks.length, 1);
+  assert.equal(complete.blocks[0].filename, "app.js");
+  assert.match(complete.prose, /moved to the Code viewport/i);
+  assert.doesNotMatch(complete.prose, /console\.log/);
+
+  const partial = prepareFlowStreamingText("I am writing the file.\n```js\nconst secretSource = true;");
+  assert.match(partial.prose, /writing the file/i);
+  assert.doesNotMatch(partial.prose, /secretSource/);
+  assert.match(partial.pendingCode, /secretSource/);
+  assert.equal(partial.hasIncompleteBlock, true);
+});
 
 test("Shawn recommends a matching tool using the app catalogue", () => {
   const decision = buildShawnDecision("I want to remix an audio track", { tools, projects: [], routeName: "home" });
