@@ -2238,39 +2238,22 @@ function setupShawnInteractions() {
       }
 
       const useAppContext = shouldUseFlowAppContext(query) || Boolean(getActiveProjectId());
-      const aiResult = await requestGeneralAssistantReplyDetailed(
-        history,
-        useAppContext ? getAssistantAppContext() : null,
-        {
-          workWithInApp: useAppContext,
-          guideMode: true,
-          webResearch: ranResearch,
-          deepThink: false,
-          researchContext,
-          stream: true
-        },
-        {
-          onChunk: (_delta, accumulated) => {
-            ensureGuideStreamingPreview(accumulated);
-          },
-          signal: guideSignal
-        }
-      );
-      const reply = aiResult.reply;
-      if (firstVisibleAt === null) firstVisibleAt = performance.now();
-      typing.remove();
-      streamingNode?.remove();
-      appendMessage(reply, "assistant");
-
       const miniArtifactType = detectFlowArtifactIntent(query);
+      let aiResult;
+      let reply = "";
       if (miniArtifactType) {
         if (miniWorkspace) miniWorkspace.hidden = false;
-        if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Building " + miniArtifactType;
-        if (miniCode) miniCode.textContent = "Generating validated " + miniArtifactType + " structure…";
+        if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Planning " + miniArtifactType;
+        if (miniCode) miniCode.textContent = "Preparing the file structure. Generated source will appear here, not in chat.";
+        typing.remove();
+        reply = "I'm building the " + miniArtifactType + " in the mini workspace. Research, code and the finished file will appear in their separate panes.";
+        if (firstVisibleAt === null) firstVisibleAt = performance.now();
+        appendMessage(reply, "assistant");
+        const buildStartedAt = performance.now();
         try {
           const linkedContext = history.slice(-12).map((message) =>
             message.role.toUpperCase() + ": " + String(message.content || "").slice(0, 1100)
-          ).join("\n\n").slice(0, 10000);
+          ).join("\n\n").slice(0, 8000);
           const artifact = await requestFlowArtifact({
             prompt: query,
             artifactType: miniArtifactType,
@@ -2283,7 +2266,9 @@ function setupShawnInteractions() {
             conversationId: "flow-guide-mini",
             onProgress: (progress) => {
               if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = progress.label || "Building deliverable";
-              if (miniCode && progress.stage !== "complete") miniCode.textContent = (progress.label || "Building") + "\n\nCompleted " + (progress.completed || 0) + " of " + (progress.total || 0) + " stages.";
+              if (miniCode && progress.stage !== "complete") {
+                miniCode.textContent = (progress.label || "Building") + "\n\nCompleted " + (progress.completed || 0) + " of " + (progress.total || 0) + " stages.";
+              }
             },
             signal: guideSignal
           });
@@ -2297,15 +2282,50 @@ function setupShawnInteractions() {
             if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = message;
           });
           if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Finished · " + artifact.title;
-          appendMessage("Your " + artifact.type + " is ready in the mini file viewer below. Download the editable file from its preview.", "assistant");
+          appendMessage("Finished: " + artifact.title + ". Open the finished-file pane to preview it, then download the editable file.", "assistant");
         } catch (artifactError) {
           if (guideSignal.aborted) throw artifactError;
-          if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Build could not finish";
-          appendMessage("The research and chat response are ready, but the mini deliverable could not be completed: " + String(artifactError?.message || "Try again."), "assistant");
+          if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Build paused · saved checkpoints are available";
+          appendMessage("The mini build stopped before the file was complete: " + String(artifactError?.message || "A stage needs to be retried.") + " Send the same prompt again to continue from the saved checkpoint.", "assistant");
         }
-      } else if (miniWorkspace && ranResearch) {
-        miniWorkspace.hidden = false;
-        if (miniCode) miniCode.textContent = "No source-code deliverable was requested in this mini chat.";
+        aiResult = {
+          route: "artifact",
+          routeReason: "staged_artifact_generation",
+          model: "Workers AI · staged generation",
+          fallbackUsed: false,
+          streamed: false,
+          modelInitMs: 0,
+          modelRequestMs: Math.round(performance.now() - buildStartedAt),
+          firstTokenMs: 0
+        };
+      } else {
+        aiResult = await requestGeneralAssistantReplyDetailed(
+          history,
+          useAppContext ? getAssistantAppContext() : null,
+          {
+            workWithInApp: useAppContext,
+            guideMode: true,
+            webResearch: ranResearch,
+            deepThink: false,
+            researchContext,
+            stream: true
+          },
+          {
+            onChunk: (_delta, accumulated) => {
+              ensureGuideStreamingPreview(accumulated);
+            },
+            signal: guideSignal
+          }
+        );
+        reply = aiResult.reply;
+        if (firstVisibleAt === null) firstVisibleAt = performance.now();
+        typing.remove();
+        streamingNode?.remove();
+        appendMessage(reply, "assistant");
+        if (miniWorkspace && ranResearch) {
+          miniWorkspace.hidden = false;
+          if (miniCode) miniCode.textContent = "No source-code deliverable was requested in this mini chat.";
+        }
       }
 
       let toolExecutionMs = 0;
