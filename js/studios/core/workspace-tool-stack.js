@@ -424,6 +424,8 @@ export function mountWorkspaceToolStack({
       const playerOriginalButton = cvQ("[data-cv-player-original]");
       let playerObjectUrl = "";
       let playerItem = null;
+      let playerOriginalFile = null;
+      let playerActiveFile = null;
       let playerController = null;
       const enableFFmpegButton = cvQ("[data-cv-enable-ffmpeg]");
       const engineStatus = cvQ("[data-cv-engine-status]");
@@ -585,7 +587,118 @@ export function mountWorkspaceToolStack({
         }
         if (typeof onFilesUpdated === "function") onFilesUpdated(getProjFiles());
       });
-      queueHost.addEventListener("change", (event) => {
+      const showPlayerCodecError = () => {
+        playerStatus.textContent = "This browser cannot decode this file's media codec. Bench Press can try a local compatibility copy.";
+        playerCopyButton.hidden = false;
+      };
+      const setPlayerFile = (item, originalFile = item?.file) => {
+        if (!item?.file) return;
+        for (const media of [playerVideo, playerAudio]) {
+          media.pause();
+          media.removeAttribute("src");
+          media.load();
+          media.hidden = true;
+        }
+        playerImage.removeAttribute("src");
+        playerImage.hidden = true;
+        if (playerObjectUrl) URL.revokeObjectURL(playerObjectUrl);
+        playerObjectUrl = URL.createObjectURL(item.file);
+        playerItem = item;
+        playerOriginalFile = originalFile || item.file;
+        playerActiveFile = item.file;
+        playerTitle.textContent = item.name || item.file.name || "Media file";
+        playerOriginalButton.hidden = false;
+        playerCopyButton.hidden = true;
+        playerCopyButton.disabled = false;
+        playerCopyButton.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Make playable copy';
+        if (item.kind === "image") {
+          playerImage.hidden = false;
+          playerImage.onerror = showPlayerCodecError;
+          playerImage.onload = () => { playerStatus.textContent = "Image preview · original source retained in this project."; };
+          playerImage.src = playerObjectUrl;
+        } else if (item.kind === "video") {
+          playerVideo.hidden = false;
+          playerVideo.onerror = showPlayerCodecError;
+          playerVideo.onloadedmetadata = () => { playerStatus.textContent = "Video ready · use the native playback controls."; };
+          playerVideo.src = playerObjectUrl;
+          playerVideo.load();
+        } else if (item.kind === "audio") {
+          playerAudio.hidden = false;
+          playerAudio.onerror = showPlayerCodecError;
+          playerAudio.onloadedmetadata = () => { playerStatus.textContent = "Audio ready · use the native playback controls."; };
+          playerAudio.src = playerObjectUrl;
+          playerAudio.load();
+        }
+        if (item.kind === "image") playerStatus.textContent = "Image preview · original source retained in this project.";
+        else playerStatus.textContent = "Checking browser codec support…";
+        playerEmpty.hidden = true;
+      };
+      const downloadOriginalFile = (file) => {
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = file.name || "bench-press-original";
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+      };
+      playerOriginalButton.addEventListener("click", () => downloadOriginalFile(playerOriginalFile));
+      playerCopyButton.addEventListener("click", async () => {
+        if (!playerOriginalFile || !playerItem || playerController) return;
+        playerCopyButton.disabled = true;
+        playerCopyButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Preparing copy…';
+        playerStatus.textContent = "Preparing a local compatibility conversion…";
+        playerController = new AbortController();
+        try {
+          let targetFormat = "png";
+          if (playerItem.kind === "video" || playerItem.kind === "audio") {
+            const formats = await loadFFmpegFormats();
+            const options = playerItem.kind === "video" ? formats.video : formats.audio;
+            const preference = playerItem.kind === "video"
+              ? ["mp4", "webm", "ogv"]
+              : ["mp3", "m4a", "opus", "ogg", "flac", "wav"];
+            targetFormat = preference.find((format) => {
+              if (!options.some((option) => option.value === format)) return false;
+              if (format === "mp4") return formats.encoders.includes("aac");
+              if (format === "webm") return formats.encoders.includes("libopus") || formats.encoders.includes("libvorbis");
+              if (format === "ogv") return formats.encoders.includes("libvorbis");
+              return true;
+            }) || "";
+            if (!targetFormat) throw new Error("No compatible output encoder is available in this FFmpeg build.");
+          }
+          const result = await convertMediaFile(playerOriginalFile, {
+            format: targetFormat,
+            quality: 92,
+            maxDimension: 0,
+            scaleFactor: 1,
+            videoScaleFactor: 1,
+            maxVideoHeight: 0,
+            background: "#ffffff",
+            signal: playerController.signal,
+            onProgress: (progress) => {
+              playerStatus.textContent = progress.label || "Creating a local playback copy…";
+            },
+          });
+          const updated = await addFilesToProject(projectId, [{ file: result.file, role: "bench-press-playback-copy" }], { silent: true });
+          const meta = updated?.files?.[updated.files.length - 1];
+          if (!meta) throw new Error("The compatible copy was created but could not be saved to this project.");
+          const original = playerOriginalFile;
+          setPlayerFile({ ...playerItem, file: result.file, name: result.file.name, sourceFormat: targetFormat }, original);
+          playerStatus.textContent = "Compatible copy saved to this project. Original remains unchanged and can be downloaded.";
+          if (typeof onFilesUpdated === "function") onFilesUpdated(getProjFiles());
+        } catch (error) {
+          playerStatus.textContent = error?.name === "AbortError" ? "Playback conversion cancelled." : (error?.message || "Could not create a compatible playback copy.");
+          playerCopyButton.hidden = false;
+          playerCopyButton.disabled = false;
+          playerCopyButton.innerHTML = '<i class="fa-solid fa-rotate"></i> Retry playable copy';
+        } finally {
+          playerController = null;
+        }
+      });
+            queueHost.addEventListener("change", (event) => {
         const select = event.target.closest?.("[data-cv-format]");
         if (!select) return;
         const item = queue.find((entry) => entry.id === Number(select.dataset.cvFormat));
@@ -596,6 +709,18 @@ export function mountWorkspaceToolStack({
         }
       });
       queueHost.addEventListener("click", (event) => {
+        const previewButton = event.target.closest?.("[data-cv-preview]");
+        if (previewButton) {
+          const item = queue.find((entry) => entry.id === Number(previewButton.dataset.cvPreview));
+          if (item) setPlayerFile(item);
+          return;
+        }
+        const restoreButton = event.target.closest?.("[data-cv-restore]");
+        if (restoreButton) {
+          const item = queue.find((entry) => entry.id === Number(restoreButton.dataset.cvRestore));
+          if (item?.file) downloadOriginalFile(item.file);
+          return;
+        }
         const loadButton = event.target.closest?.("[data-cv-load-item]");
         if (loadButton) {
           loadFFmpegFormats().then(() => {
@@ -781,12 +906,20 @@ export function mountWorkspaceToolStack({
         }
       };
       runBtn.addEventListener("click", () => { processQueue(); });
+      if (playerCopyButton) playerCopyButton.hidden = true;
 
       renderQueue();
       cleanups.push(() => {
         fullscreenController.destroy();
         cancelRequested = true;
         currentController?.abort();
+        playerController?.abort();
+        for (const media of [playerVideo, playerAudio]) {
+          media.pause();
+          media.removeAttribute("src");
+          media.load();
+        }
+        if (playerObjectUrl) URL.revokeObjectURL(playerObjectUrl);
         terminateFFmpegRuntime();
         downloadUrls.forEach((url) => URL.revokeObjectURL(url));
         downloadUrls.clear();
