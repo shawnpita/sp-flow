@@ -1332,7 +1332,8 @@ function validateGeneratedArtifact(input: unknown, expectedType: string, knownSo
   const artifact = record(input);
   if (artifact.type !== expectedType) throw new Error("The generator returned the wrong artifact type.");
   const text = (value: unknown, max = 6000) => clean(value, max);
-  const sources = (Array.isArray(artifact.sources) ? artifact.sources : [])
+  const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
+  const sources = list(artifact.sources)
     .map((item) => record(item))
     .map((item) => ({ title: text(item.title || "Research source", 180), url: text(item.url, 1200), publishedDate: text(item.publishedDate, 48) }))
     .filter((item) => {
@@ -1362,13 +1363,23 @@ function validateGeneratedArtifact(input: unknown, expectedType: string, knownSo
         title: text(slide.title || "Key idea", 180), subtitle: text(slide.subtitle, 260), eyebrow: text(slide.eyebrow, 80),
         bullets: (Array.isArray(slide.bullets) ? slide.bullets : []).slice(0, 7).map((item) => text(item, 320)).filter(Boolean),
         metrics: (Array.isArray(slide.metrics) ? slide.metrics : []).slice(0, 4).map((item) => ({ value: text(record(item).value, 36), label: text(record(item).label, 90), note: text(record(item).note, 100) })),
-        columns: (Array.isArray(slide.columns) ? slide.columns : []).slice(0, 3).map((item) => ({ title: text(record(item).title, 100), body: text(record(item).body, 420), bullets: (Array.isArray(record(item).bullets) ? record(item).bullets : []).slice(0, 4).map((line) => text(line, 180)) })),
+        columns: list(slide.columns).slice(0, 3).map((item: unknown) => {
+          const column = record(item);
+          return {
+            title: text(column.title, 100),
+            body: text(column.body, 420),
+            bullets: list(column.bullets).slice(0, 4).map((line: unknown) => text(line, 180))
+          };
+        }),
         quote: text(slide.quote, 520), attribution: text(slide.attribution, 140),
-        chart: slide.chart && typeof slide.chart === "object" ? {
-          labels: (Array.isArray(record(slide.chart).labels) ? record(slide.chart).labels : []).slice(0, 8).map((item) => text(item, 60)),
-          values: (Array.isArray(record(slide.chart).values) ? record(slide.chart).values : []).slice(0, 8).map((item) => Math.max(-1e9, Math.min(1e9, Number(item) || 0))),
-          unit: text(record(slide.chart).unit, 30)
-        } : null,
+        chart: slide.chart && typeof slide.chart === "object" ? (() => {
+          const chart = record(slide.chart);
+          return {
+            labels: list(chart.labels).slice(0, 8).map((item: unknown) => text(item, 60)),
+            values: list(chart.values).slice(0, 8).map((item: unknown) => Math.max(-1e9, Math.min(1e9, Number(item) || 0))),
+            unit: text(chart.unit, 30)
+          };
+        })() : null,
         notes: text(slide.notes, 1400)
       };
     });
@@ -1376,15 +1387,15 @@ function validateGeneratedArtifact(input: unknown, expectedType: string, knownSo
     return { ...base, subtitle: text(artifact.subtitle, 280), audience: text(artifact.audience, 160), theme: record(artifact.theme), slides };
   }
   if (expectedType === "website") {
-    const files = (Array.isArray(artifact.files) ? artifact.files : []).slice(0, 18).map((value) => {
+    const files = list(artifact.files).slice(0, 18).map((value: unknown) => {
       const file = record(value);
       const path = text(file.path, 180).replace(/\\/g, "/").replace(/^\/+/, "");
       if (!path || path.split("/").some((part) => !part || part === "." || part === "..") || path.includes(":")) return null;
       return { path, language: text(file.language || path.split(".").pop(), 24), content: text(file.content, 40000) };
-    }).filter(Boolean);
+    }).filter((file): file is { path: string; language: string; content: string } => file !== null);
     if (!files.some((file) => file.path.toLowerCase() === "index.html")) throw new Error("The website output must include index.html.");
     if (files.reduce((sum, file) => sum + file.content.length, 0) > 260000) throw new Error("The website output exceeded the generation limit.");
-    return { ...base, files, validation: (Array.isArray(artifact.validation) ? artifact.validation : []).slice(0, 12).map((item) => text(item, 220)) };
+    return { ...base, files, validation: list(artifact.validation).slice(0, 12).map((item: unknown) => text(item, 220)) };
   }
   if (expectedType === "document") {
     const blocks = (Array.isArray(artifact.blocks) ? artifact.blocks : []).slice(0, 100).map((value) => {
