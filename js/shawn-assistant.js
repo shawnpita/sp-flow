@@ -2234,26 +2234,13 @@ function setupShawnInteractions() {
         streamingNode.appendChild(streamingBubble);
         messagesEl.appendChild(streamingNode);
       }
-      const source = String(text || "");
-      const fence = String.fromCharCode(96).repeat(3);
-      const firstFence = source.indexOf(fence);
-      const hasClosingFence = firstFence >= 0 && source.indexOf(fence, firstFence + fence.length) >= 0;
-      if (firstFence >= 0 && !hasClosingFence) {
-        const prose = source.slice(0, firstFence).trim();
-        streamingBubble.textContent = prose || "Generating source code in the Code viewport…";
+      const parsed = prepareFlowStreamingText(text);
+      streamingBubble.textContent = parsed.prose;
+      if (parsed.blocks.length || parsed.hasIncompleteBlock) {
         revealMiniWorkspace();
-        if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Writing source code";
-        if (miniCode) miniCode.textContent = source.slice(firstFence + fence.length, firstFence + fence.length + 220).trim() || "Source code is being generated in this pane.";
-      } else {
-        const parsed = parseFlowCodeBlocks(source);
-        streamingBubble.textContent = parsed.blocks.length
-          ? (parsed.prose || "Generated source code is available in the Code viewport.")
-          : source;
-        if (parsed.blocks.length) {
-          revealMiniWorkspace();
-          if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Code received · " + parsed.blocks.length + " block(s)";
-          if (miniCode) miniCode.textContent = parsed.blocks.map((block) => "// " + (block.filename || block.title) + "\\n" + block.code).join("\\n\\n");
-        }
+        if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = parsed.hasIncompleteBlock ? "Writing source code" : "Code received · " + parsed.blocks.length + " block(s)";
+        const completedCode = parsed.blocks.map((block) => "// " + (block.filename || block.title) + "\n" + block.code).join("\n\n");
+        if (miniCode) miniCode.textContent = [completedCode, parsed.pendingCode].filter(Boolean).join("\n\n") || "Source code is being generated in this pane.";
       }
       messagesEl.scrollTop = messagesEl.scrollHeight;
     };
@@ -5594,6 +5581,34 @@ export function parseFlowCodeBlocks(value) {
   return { prose: prose.replace(/\n{3,}/g, "\n\n").trim(), blocks };
 }
 
+export function prepareFlowStreamingText(value) {
+  const source = String(value || "");
+  const parsed = parseFlowCodeBlocks(source);
+  const fence = String.fromCharCode(96).repeat(3);
+  const positions = [];
+  let offset = 0;
+  while ((offset = parsed.prose.indexOf(fence, offset)) >= 0) {
+    positions.push(offset);
+    offset += fence.length;
+  }
+  const hasIncompleteBlock = positions.length % 2 === 1;
+  const safeProse = hasIncompleteBlock
+    ? parsed.prose.slice(0, positions[positions.length - 1]).trim()
+    : parsed.prose;
+  let pendingCode = "";
+  if (hasIncompleteBlock) {
+    const opening = parsed.prose.slice(positions[positions.length - 1] + fence.length);
+    const newline = opening.indexOf("\n");
+    pendingCode = (newline >= 0 ? opening.slice(newline + 1) : "").trim();
+  }
+  return {
+    prose: safeProse || (parsed.blocks.length || hasIncompleteBlock ? "Code is being prepared in the Code viewport…" : source),
+    blocks: parsed.blocks,
+    pendingCode,
+    hasIncompleteBlock
+  };
+}
+
 // Dedicated general-purpose AI chat in the Dev section for SP Flow members and admins.
 export const devShawnChatRoute = {
   parentTab: "dev",
@@ -8622,19 +8637,8 @@ export const devShawnChatRoute = {
           streamingNode.appendChild(streamingBubble);
           targetLog.appendChild(streamingNode);
         }
-        const source = String(text || "");
-        const fence = String.fromCharCode(96).repeat(3);
-        const firstFence = source.indexOf(fence);
-        const hasClosingFence = firstFence >= 0 && source.indexOf(fence, firstFence + fence.length) >= 0;
-        if (firstFence >= 0 && !hasClosingFence) {
-          const prose = source.slice(0, firstFence).trim();
-          streamingBubble.textContent = prose || "Generating source code in the Code viewport…";
-        } else {
-          const parsed = parseFlowCodeBlocks(source);
-          streamingBubble.textContent = parsed.blocks.length
-            ? (parsed.prose || "Generated source code is available in the Code viewport.")
-            : source;
-        }
+        const parsed = prepareFlowStreamingText(text);
+        streamingBubble.textContent = parsed.prose;
         targetLog.scrollTop = targetLog.scrollHeight;
       };
 
