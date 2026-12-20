@@ -1393,7 +1393,10 @@ function validateGeneratedArtifact(input: unknown, expectedType: string, knownSo
       if (!path || path.split("/").some((part) => !part || part === "." || part === "..") || path.includes(":")) return null;
       return { path, language: text(file.language || path.split(".").pop(), 24), content: text(file.content, 40000) };
     }).filter((file): file is { path: string; language: string; content: string } => file !== null);
-    if (!files.some((file) => file.path.toLowerCase() === "index.html")) throw new Error("The website output must include index.html.");
+    const paths = new Set(files.map((file) => file.path.toLowerCase()));
+    if (!paths.has("index.html")) throw new Error("The website output must include index.html.");
+    if (!paths.has("styles.css")) throw new Error("The website output must include styles.css.");
+    if (!paths.has("app.js")) throw new Error("The website output must include app.js.");
     if (files.reduce((sum, file) => sum + file.content.length, 0) > 260000) throw new Error("The website output exceeded the generation limit.");
     return { ...base, files, validation: list(artifact.validation).slice(0, 12).map((item: unknown) => text(item, 220)) };
   }
