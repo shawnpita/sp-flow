@@ -3057,6 +3057,13 @@ function ensureFlowPageStyles() {
     .flow-chat-layout::before { content:""; position:absolute; z-index:0; inset:-22px -16px; pointer-events:none; opacity:0; border-radius:44px; background:radial-gradient(ellipse at 54% 46%,rgba(56,189,248,.15),transparent 42%),radial-gradient(ellipse at 82% 56%,rgba(252,122,0,.09),transparent 38%); }
     .flow-chat-layout.is-pulsing::before { animation:flowLayoutPulse .82s ease-out both; }
     .flow-chat-layout.is-pulsing .flow-chat-cable { filter:drop-shadow(0 0 10px rgba(56,189,248,.9)) drop-shadow(0 0 24px rgba(252,122,0,.32)); }
+    .flow-code-cable { position:absolute; z-index:1; inset:0; display:block; width:100%; height:100%; min-width:100%; min-height:100%; overflow:visible; pointer-events:none; }
+    .flow-code-cable.is-transferring { filter:drop-shadow(0 0 9px rgba(186,230,253,.92)) drop-shadow(0 0 21px rgba(56,189,248,.68)) drop-shadow(0 0 30px rgba(167,139,250,.3)); }
+    .flow-code-cable.is-transferring .flow-cable-sheath { stroke:rgba(103,232,249,.58); stroke-width:9; }
+    .flow-code-cable.is-transferring .flow-cable-core { stroke:url(#flow-code-wire-gradient); stroke-width:3; opacity:1; }
+    .flow-code-cable.is-transferring .flow-cable-stream { stroke:#fff; stroke-width:2.8; opacity:1; animation:flowCableDataStream .52s linear infinite; }
+    .flow-code-cable.is-transferring .flow-cable-packet { opacity:1; }
+    .flow-code-cable.is-standby .flow-cable-packet { opacity:.15; }
     .flow-code-viewport { grid-column:4; grid-row:1; display:flex; flex-direction:column; height:min(580px,calc(100dvh - 335px)); min-height:320px; min-width:0; overflow:hidden; border:1px solid rgba(255,255,255,.2); border-radius:34px; color:var(--ink-primary); background:rgba(255,255,255,.14); -webkit-backdrop-filter:blur(30px) saturate(175%); backdrop-filter:blur(30px) saturate(175%); box-shadow:0 20px 50px rgba(15,23,42,.10),inset 0 1px 0 rgba(255,255,255,.18); }
     .flow-code-viewport[hidden] { display:none !important; }
     .hmpg-dark-mode .flow-code-viewport { background:rgba(10,15,20,.62); border-color:rgba(255,255,255,.13); }
@@ -3351,6 +3358,13 @@ function ensureFlowPageStyles() {
     .flow-chat-layout::before { content:""; position:absolute; z-index:0; inset:-22px -16px; pointer-events:none; opacity:0; border-radius:44px; background:radial-gradient(ellipse at 54% 46%,rgba(56,189,248,.15),transparent 42%),radial-gradient(ellipse at 82% 56%,rgba(252,122,0,.09),transparent 38%); }
     .flow-chat-layout.is-pulsing::before { animation:flowLayoutPulse .82s ease-out both; }
     .flow-chat-layout.is-pulsing .flow-chat-cable { filter:drop-shadow(0 0 10px rgba(56,189,248,.9)) drop-shadow(0 0 24px rgba(252,122,0,.32)); }
+    .flow-code-cable { position:absolute; z-index:1; inset:0; display:block; width:100%; height:100%; min-width:100%; min-height:100%; overflow:visible; pointer-events:none; }
+    .flow-code-cable.is-transferring { filter:drop-shadow(0 0 9px rgba(186,230,253,.92)) drop-shadow(0 0 21px rgba(56,189,248,.68)) drop-shadow(0 0 30px rgba(167,139,250,.3)); }
+    .flow-code-cable.is-transferring .flow-cable-sheath { stroke:rgba(103,232,249,.58); stroke-width:9; }
+    .flow-code-cable.is-transferring .flow-cable-core { stroke:url(#flow-code-wire-gradient); stroke-width:3; opacity:1; }
+    .flow-code-cable.is-transferring .flow-cable-stream { stroke:#fff; stroke-width:2.8; opacity:1; animation:flowCableDataStream .52s linear infinite; }
+    .flow-code-cable.is-transferring .flow-cable-packet { opacity:1; }
+    .flow-code-cable.is-standby .flow-cable-packet { opacity:.15; }
     .flow-code-viewport { grid-column:4; grid-row:1; display:flex; flex-direction:column; height:min(580px,calc(100dvh - 335px)); min-height:320px; min-width:0; overflow:hidden; border:1px solid rgba(255,255,255,.2); border-radius:34px; color:var(--ink-primary); background:rgba(255,255,255,.14); -webkit-backdrop-filter:blur(30px) saturate(175%); backdrop-filter:blur(30px) saturate(175%); box-shadow:0 20px 50px rgba(15,23,42,.10),inset 0 1px 0 rgba(255,255,255,.18); }
     .flow-code-viewport[hidden] { display:none !important; }
 
@@ -3678,6 +3692,8 @@ function ensureFlowPageStyles() {
     .flow-execution-kicker { color:#38bdf8; font:750 8px "Inter",Arial,sans-serif; letter-spacing:.16em; }
     .flow-execution-heading strong { color:var(--ink-primary); font:750 13px "Inter",Arial,sans-serif; }
     .flow-execution-heading small { color:var(--ink-secondary); font:450 10px/1.45 "Inter",Arial,sans-serif; overflow-wrap:anywhere; }
+    .flow-execution-controls { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; flex:0 0 auto; }
+    .flow-execution-resume { margin:0; padding:6px 10px; font-size:9px; }
     .flow-execution-state { flex:0 0 auto; padding:5px 9px; border:1px solid rgba(56,189,248,.25); border-radius:999px; color:#7dd3fc; background:rgba(56,189,248,.08); font:750 8px "Inter",Arial,sans-serif; letter-spacing:.08em; }
     .flow-execution-card[data-state="complete"] .flow-execution-state { color:#86efac; border-color:rgba(134,239,172,.22); background:rgba(34,197,94,.08); }
     .flow-execution-log { display:flex; flex-direction:column; gap:13px; min-width:0; }
@@ -5848,6 +5864,10 @@ export const devShawnChatRoute = {
               <g id="flow-research-cable-paths"></g>
             </svg>
             <aside class="flow-research-viewport" id="flow-research-viewport" aria-label="Live research workspace" hidden></aside>
+            <svg class="flow-code-cable is-standby" id="flow-code-cable" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="flow-code-wire-gradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8" stop-opacity=".5"/><stop offset=".48" stop-color="#e0f2fe" stop-opacity="1"/><stop offset="1" stop-color="#a78bfa" stop-opacity=".9"/></linearGradient></defs>
+              <g id="flow-code-cable-paths"></g>
+            </svg>
             <aside class="flow-code-viewport" id="flow-code-viewport" aria-label="Generated code viewport" hidden></aside>
             <aside class="flow-artifact-viewport" id="flow-artifact-viewport" aria-label="Generated file preview" hidden></aside>
             <div class="flow-execution-map" id="flow-execution-map" aria-label="Flow execution map"></div>
@@ -5888,6 +5908,9 @@ export const devShawnChatRoute = {
     const cableTransferGrad = page.querySelector("#flow-cable-transfer-gradient");
     const chatTabs = page.querySelector("#flow-chat-tabs");
     const codeViewport = page.querySelector("#flow-code-viewport");
+    const codeCableSvg = page.querySelector("#flow-code-cable");
+    const codeCablePaths = page.querySelector("#flow-code-cable-paths");
+    const codeCableGradient = page.querySelector("#flow-code-wire-gradient");
     const researchViewport = page.querySelector("#flow-research-viewport");
     const artifactViewport = page.querySelector("#flow-artifact-viewport");
     const resumeButton = page.querySelector("#flow-resume-btn");
@@ -7449,11 +7472,18 @@ export const devShawnChatRoute = {
         const dockRect = promptDock?.getBoundingClientRect();
         const usableTop = Math.max(areaRect.top, headerRect?.bottom || areaRect.top) + 12;
         const usableBottom = Math.min(areaRect.bottom, dockRect?.top || areaRect.bottom) - 12;
-        const usableCenter = usableTop + Math.max(0, usableBottom - usableTop) / 2;
+        const usableCenterY = usableTop + Math.max(0, usableBottom - usableTop) / 2;
+        const usableCenterX = areaRect.left + Math.max(0, areaRect.width) / 2;
         const cardRect = card.getBoundingClientRect();
-        const cardCenter = cardRect.top + Math.min(cardRect.height, flowScrollArea.clientHeight) / 2;
-        const nextTop = Math.max(0, flowScrollArea.scrollTop + cardCenter - usableCenter);
-        flowScrollArea.scrollTo({ top: nextTop, behavior: reducedMotion ? "auto" : "smooth" });
+        const cardCenterY = cardRect.top + Math.min(cardRect.height, flowScrollArea.clientHeight) / 2;
+        const cardCenterX = cardRect.left + Math.min(cardRect.width, flowScrollArea.clientWidth) / 2;
+        const nextTop = Math.max(0, flowScrollArea.scrollTop + cardCenterY - usableCenterY);
+        const nextLeft = Math.max(0, flowScrollArea.scrollLeft + cardCenterX - usableCenterX);
+        flowScrollArea.scrollTo({
+          top: nextTop,
+          left: nextLeft,
+          behavior: reducedMotion ? "auto" : "smooth"
+        });
       });
     };
 
@@ -7557,10 +7587,19 @@ export const devShawnChatRoute = {
       const summary = document.createElement("small");
       summary.textContent = String(prompt || "").replace(/\s+/g, " ").trim().slice(0, 180);
       heading.append(kicker, title, summary);
+      const controls = document.createElement("div");
+      controls.className = "flow-execution-controls";
+      const resume = document.createElement("button");
+      resume.type = "button";
+      resume.className = "flow-resume-btn flow-execution-resume";
+      resume.hidden = true;
+      resume.innerHTML = '<i class="fa-solid fa-play" aria-hidden="true"></i><span>Resume this execution</span>';
+      resume.addEventListener("click", () => void submit({ resume: true }));
       const state = document.createElement("span");
       state.className = "flow-execution-state";
       state.textContent = "PROCESSING";
-      head.append(heading, state);
+      controls.append(resume, state);
+      head.append(heading, controls);
       const turnLog = document.createElement("div");
       turnLog.className = "flow-execution-log";
       card.append(fileTab, head, turnLog);
@@ -7714,6 +7753,77 @@ export const devShawnChatRoute = {
       cableRaf = window.requestAnimationFrame(() => {
         cableRaf = 0;
         syncCableGeometry();
+        syncCodeCableGeometry();
+      });
+    };
+
+    let codeCableRaf = 0;
+    const syncCodeCableGeometry = () => {
+      if (!codeCableSvg || !codeCablePaths || !flowLayout || !codeViewport) return;
+      const visible = !codeViewport.hidden && flowLayout.classList.contains("has-code");
+      if (!visible) {
+        codeCableSvg.classList.add("is-standby");
+        codeCablePaths.replaceChildren();
+        return;
+      }
+      const bounds = flowLayout.getBoundingClientRect();
+      const source = activeExecutionCard?.isConnected ? activeExecutionCard : flowCard;
+      const sourceRect = source?.getBoundingClientRect();
+      const targetRect = codeViewport.getBoundingClientRect();
+      if (!sourceRect || bounds.width <= 0 || bounds.height <= 0 || targetRect.width <= 0) {
+        codeCablePaths.replaceChildren();
+        return;
+      }
+      const width = Math.max(1, Math.ceil(bounds.width));
+      const height = Math.max(1, Math.ceil(Math.max(bounds.height, flowLayout.scrollHeight)));
+      codeCableSvg.setAttribute("viewBox", "0 0 " + width + " " + height);
+      codeCableSvg.setAttribute("width", String(width));
+      codeCableSvg.setAttribute("height", String(height));
+      if (codeCableGradient) {
+        codeCableGradient.setAttribute("gradientUnits", "userSpaceOnUse");
+        codeCableGradient.setAttribute("x1", "0");
+        codeCableGradient.setAttribute("y1", "0");
+        codeCableGradient.setAttribute("x2", String(width));
+        codeCableGradient.setAttribute("y2", "0");
+      }
+      const startX = Math.max(0, Math.min(width, sourceRect.right - bounds.left - 2));
+      const startY = Math.max(0, Math.min(height, sourceRect.top + Math.min(86, sourceRect.height * .34) - bounds.top));
+      const endX = Math.max(0, Math.min(width, targetRect.left - bounds.left + 2));
+      const endY = Math.max(0, Math.min(height, targetRect.top + Math.min(108, targetRect.height * .24) - bounds.top));
+      const distance = endX - startX;
+      const bend = Math.max(34, Math.abs(distance) * .34);
+      const direction = distance >= 0 ? 1 : -1;
+      const path = "M " + startX.toFixed(1) + " " + startY.toFixed(1) +
+        " C " + (startX + bend * direction).toFixed(1) + " " + startY.toFixed(1) +
+        ", " + (endX - bend * direction).toFixed(1) + " " + endY.toFixed(1) +
+        ", " + endX.toFixed(1) + " " + endY.toFixed(1);
+      const make = (tag, attrs) => {
+        const element = document.createElementNS(SVG_NS, tag);
+        Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, String(value)));
+        return element;
+      };
+      const fragment = document.createDocumentFragment();
+      fragment.append(
+        make("path", { d: path, class: "flow-cable-sheath" }),
+        make("path", { d: path, class: "flow-cable-core" }),
+        make("path", { d: path, class: "flow-cable-stream" }),
+        make("circle", { cx: startX, cy: startY, r: 3.4, class: "flow-cable-node" }),
+        make("circle", { cx: endX, cy: endY, r: 4, class: "flow-cable-node" })
+      );
+      const packet = make("circle", { r: 3, class: "flow-cable-packet" });
+      packet.appendChild(make("animateMotion", { dur: "1.05s", repeatCount: "indefinite", path }));
+      fragment.appendChild(packet);
+      codeCablePaths.replaceChildren(fragment);
+      const live = liveCodeByConversation.get(activeChatId);
+      const isStreaming = sending || ["writing", "file-delta"].includes(String(live?.stage || ""));
+      codeCableSvg.classList.toggle("is-transferring", isStreaming);
+      codeCableSvg.classList.toggle("is-standby", !isStreaming);
+    };
+    const scheduleCodeCableSync = () => {
+      if (codeCableRaf) window.cancelAnimationFrame(codeCableRaf);
+      codeCableRaf = window.requestAnimationFrame(() => {
+        codeCableRaf = 0;
+        syncCodeCableGeometry();
       });
     };
 
@@ -7892,11 +8002,19 @@ export const devShawnChatRoute = {
     const renderHistorySurfaces = () => {
       const active = getActiveConversation();
       if (!active) return;
+      const activeCardIsExecution = Boolean(activeExecutionCard?.classList.contains("flow-execution-card"));
       if (resumeButton) {
-        resumeButton.hidden = !active.pendingContinuation || sending;
+        resumeButton.hidden = !active.pendingContinuation || sending || activeCardIsExecution;
         resumeButton.disabled = sending;
         if (active.pendingContinuation) resumeButton.title = "Continue the interrupted " + (active.pendingContinuation.stage === "artifact" ? "file generation" : "response");
       }
+      executionMap?.querySelectorAll(".flow-execution-resume").forEach((button) => {
+        const owner = button.closest(".flow-execution-card");
+        const isCurrentCard = owner === activeExecutionCard;
+        button.hidden = !active.pendingContinuation || sending || !isCurrentCard;
+        button.disabled = sending;
+        if (active.pendingContinuation) button.title = "Resume this execution from its last saved checkpoint";
+      });
       if (chatTabs) {
         chatTabs.replaceChildren();
         const recent = [...conversations]
@@ -8826,7 +8944,9 @@ export const devShawnChatRoute = {
         send.setAttribute("aria-label", "Stop Flow");
       }
       if (resumeButton) resumeButton.hidden = true;
+      activeExecutionCard?.querySelector(".flow-execution-resume")?.setAttribute("hidden", "");
       startBeam();
+      centerFlowExecutionCard(activeExecutionCard || flowCard);
 
       try {
         // Wait for every selected file to finish its local read or supported upload step.
