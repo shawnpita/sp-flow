@@ -1538,6 +1538,11 @@ function setupShawnInteractions() {
   const sendBtn = document.getElementById("shawn-send-btn");
   const micBtn = document.getElementById("shawn-mic-btn");
   const messagesEl = document.getElementById("shawn-chat-messages");
+  const miniWorkspace = document.getElementById("shawn-mini-workspace");
+  const miniWorkspaceStatus = document.getElementById("shawn-mini-workspace-status");
+  const miniResearch = document.getElementById("shawn-mini-research");
+  const miniCode = document.getElementById("shawn-mini-code");
+  const miniFiles = document.getElementById("shawn-mini-files");
 
   if (!widget || !head) return;
 
@@ -1839,10 +1844,16 @@ function setupShawnInteractions() {
   chatClose?.addEventListener("click", closeChat);
 
   let guideBusy = false;
+  let guideAbortController = null;
+  let guideResearchSources = [];
 
   const handleSend = () => {
+    if (guideBusy) {
+      guideAbortController?.abort();
+      return;
+    }
     const text = chatInput?.value?.trim();
-    if (!text || guideBusy) return;
+    if (!text) return;
     appendMessage(text, "user");
     chatInput.value = "";
     processShawnAIResponse(text);
@@ -1962,11 +1973,58 @@ function setupShawnInteractions() {
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
+  function renderMiniResearch(research = {}, status = "Research ready") {
+    if (!miniWorkspace || !miniResearch) return;
+    miniWorkspace.hidden = false;
+    if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = status;
+    miniResearch.replaceChildren();
+    const sources = Array.isArray(research.sources) ? research.sources.slice(0, 8) : [];
+    if (!sources.length) {
+      const note = document.createElement("p");
+      note.textContent = String(research.note || "No indexed sources were returned.");
+      miniResearch.appendChild(note);
+      return;
+    }
+    sources.forEach((source) => {
+      let url = "";
+      try {
+        const parsed = new URL(String(source.url || ""));
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") url = parsed.href;
+      } catch { /* omit invalid URLs */ }
+      if (!url) return;
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = String(source.title || "Research source");
+      miniResearch.appendChild(link);
+      if (source.publishedDate) {
+        const date = document.createElement("small");
+        date.textContent = String(source.publishedDate);
+        miniResearch.appendChild(date);
+      }
+    });
+    if (research.note) {
+      const note = document.createElement("p");
+      note.textContent = String(research.note);
+      miniResearch.appendChild(note);
+    }
+  }
+
   async function processShawnAIResponse(query) {
     if (guideBusy || !messagesEl) return;
     guideBusy = true;
+    guideAbortController = new AbortController();
+    const guideSignal = guideAbortController.signal;
+    guideResearchSources = [];
     window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: true, message: "Flow is thinking through your question…" } }));
-    if (sendBtn) sendBtn.disabled = true;
+    if (sendBtn) {
+      sendBtn.disabled = false;
+      sendBtn.innerHTML = '<i class="fa-solid fa-stop" aria-hidden="true"></i>';
+      sendBtn.setAttribute("aria-label", "Stop generation");
+      sendBtn.title = "Stop generation";
+    }
+    if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Working";
     const typing = document.createElement("div");
     typing.className = "shawn-msg assistant flow-guide-typing";
     typing.setAttribute("role", "status");
@@ -2080,14 +2138,18 @@ function setupShawnInteractions() {
         ranResearch = true;
         const researchStartedAt = performance.now();
         try {
-          const research = await requestFlowResearch(query);
+          const research = await requestFlowResearch(query, guideSignal);
+          guideResearchSources = Array.isArray(research.sources) ? research.sources : [];
           researchContext = buildAssistantResearchContext(research);
+          renderMiniResearch(research, "Research complete · " + guideResearchSources.length + " source(s)");
         } catch (researchError) {
+          if (guideSignal.aborted) throw researchError;
           researchContext = JSON.stringify({
             originalPrompt: query,
             sources: [],
             note: "Live research could not be completed: " + String(researchError?.message || "provider unavailable")
           });
+          renderMiniResearch({ sources: [], note: String(researchError?.message || "provider unavailable") }, "Research unavailable");
         } finally {
           researchDurationMs = Math.round(performance.now() - researchStartedAt);
         }
@@ -2108,7 +2170,8 @@ function setupShawnInteractions() {
         {
           onChunk: (_delta, accumulated) => {
             ensureGuideStreamingPreview(accumulated);
-          }
+          },
+          signal: guideSignal
         }
       );
       const reply = aiResult.reply;
@@ -2116,6 +2179,52 @@ function setupShawnInteractions() {
       typing.remove();
       streamingNode?.remove();
       appendMessage(reply, "assistant");
+
+      const miniArtifactType = detectFlowArtifactIntent(query);
+      if (miniArtifactType) {
+        if (miniWorkspace) miniWorkspace.hidden = false;
+        if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Building " + miniArtifactType;
+        if (miniCode) miniCode.textContent = "Generating validated " + miniArtifactType + " structure…";
+        try {
+          const linkedChats = getConversationContext({
+            id: getActiveProjectId() || "flow-guide",
+            messages: history
+          });
+          const linkedContext = linkedChats.map((chat) =>
+            "ATTACHED CHAT RESOURCE: " + chat.title + "\n" +
+            chat.messages.slice(-8).map((message) => message.role.toUpperCase() + ": " + String(message.content || "").slice(0, 900)).join("\n")
+          ).join("\n\n").slice(0, 10000);
+          const artifact = await requestFlowArtifact({
+            prompt: query,
+            artifactType: miniArtifactType,
+            messages: history,
+            appContext: useAppContext ? getAssistantAppContext() : null,
+            researchContext,
+            researchSources: guideResearchSources,
+            linkedContext,
+            thinkingSettings: { deepThink: true, webResearch: ranResearch },
+            signal: guideSignal
+          });
+          await saveFlowArtifact("flow-guide-mini", artifact);
+          if (miniCode) {
+            miniCode.textContent = artifact.type === "website"
+              ? artifact.files.map((file) => "// " + file.path + "\n" + file.content).join("\n\n")
+              : JSON.stringify(artifact, null, 2);
+          }
+          if (miniFiles) renderFlowArtifact(miniFiles, artifact, (message) => {
+            if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = message;
+          });
+          if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Finished · " + artifact.title;
+          appendMessage("Your " + artifact.type + " is ready in the mini file viewer below. Download the editable file from its preview.", "assistant");
+        } catch (artifactError) {
+          if (guideSignal.aborted) throw artifactError;
+          if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Build could not finish";
+          appendMessage("The research and chat response are ready, but the mini deliverable could not be completed: " + String(artifactError?.message || "Try again."), "assistant");
+        }
+      } else if (miniWorkspace && ranResearch) {
+        miniWorkspace.hidden = false;
+        if (miniCode) miniCode.textContent = "No source-code deliverable was requested in this mini chat.";
+      }
 
       let toolExecutionMs = 0;
       if (!actionsHandled) {
@@ -2146,8 +2255,16 @@ function setupShawnInteractions() {
     } catch (error) {
       typing.remove();
       streamingNode?.remove();
-      const detail = String(error?.message || "The shared AI service is unavailable.");
-      appendMessage("I couldn't reach Flow's shared AI engine just now. " + detail + " Your message is still here; try sending it again once the connection is back.", "assistant");
+      if (guideSignal.aborted || error?.name === "AbortError") {
+        const partial = String(streamingBubble?.textContent || "");
+        if (partial) appendMessage("Paused partial response: " + partial, "assistant");
+        if (miniWorkspace) miniWorkspace.hidden = false;
+        if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Stopped · send the same prompt to continue";
+        appendMessage("Generation stopped. Send the same prompt again to continue from the saved conversation context.", "assistant");
+      } else {
+        const detail = String(error?.message || "The shared AI service is unavailable.");
+        appendMessage("I couldn't reach Flow's shared AI engine just now. " + detail + " Your message is still here; try sending it again once the connection is back.", "assistant");
+      }
       if (!actionsHandled) {
         actionsHandled = true;
         const decision = buildShawnDecision(query, getShawnContext());
@@ -2155,8 +2272,14 @@ function setupShawnInteractions() {
       }
     } finally {
       guideBusy = false;
+      guideAbortController = null;
       window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: false } }));
-      if (sendBtn) sendBtn.disabled = false;
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane" aria-hidden="true"></i>';
+        sendBtn.setAttribute("aria-label", "Send message");
+        sendBtn.title = "Send message";
+      }
       if (chatInput) {
         try { chatInput.focus({ preventScroll: true }); } catch { chatInput.focus(); }
       }
