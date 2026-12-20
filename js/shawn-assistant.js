@@ -757,6 +757,7 @@ export async function requestGeneralAssistantReply(messages, appContext = null, 
 /** Use live search for substantive information requests while keeping greetings, simple factual lookups, and definitions fast. */
 export function shouldUseFlowResearch(prompt) {
   const value = String(prompt || "").trim();
+  if (detectFlowArtifactIntent(value)) return true;
   if (value.length < 8 && !/^@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*$/i.test(value)) return false;
   if (/^(hi|hey|hello|yo|yoo|sup|thanks|thank you|ok|okay|cool|bet|lol|lmao|haha|good morning|good night)[!.?\s]*$/i.test(value)) return false;
   if (/^(how are you|how old are you|what are you|who are you|what are you doing|what's up|how's it going|how have you been)\b/i.test(value)) return false;
@@ -5692,12 +5693,21 @@ export const devShawnChatRoute = {
           const result = await readFlowPdf(file);
           item.contextText = result.text;
           item.statusDetail = result.detail;
-        } else if (file && (file.type.startsWith("text/") || /\.(txt|md|json|js|mjs|ts|tsx|jsx|html|css|csv|xml|yaml|yml|sql|py)$/i.test(file.name))) {
+        } else if (file && (file.type.startsWith("text/") || /\.(txt|md|json|js|mjs|ts|tsx|jsx|html|css|csv|xml|yaml|yml|sql|py|flowpack\.json)$/i.test(file.name))) {
           if (file.size > 1024 * 1024) throw new Error("Text files must be 1 MB or smaller.");
           const content = (await file.text()).replace(/\u0000/g, "").trim();
           if (!content) throw new Error("This file is empty or contains no readable text.");
-          item.contextText = content.slice(0, 14000);
-          item.statusDetail = content.length > 14000 ? "Read first 14,000 characters" : "Text content read on this device";
+          if (/\.flowpack\.json$/i.test(file.name)) {
+            const pack = validateFlowHandoffPack(JSON.parse(content));
+            const chat = getActiveConversation();
+            chat.handoffContext = buildFlowHandoffContext(pack);
+            persistChatState();
+            item.contextText = "Imported SP-Flow project handoff. The compact context is attached to this conversation and will be used as project continuity reference.\n" + chat.handoffContext;
+            item.statusDetail = "Project handoff imported · continuity context saved";
+          } else {
+            item.contextText = content.slice(0, 14000);
+            item.statusDetail = content.length > 14000 ? "Read first 14,000 characters" : "Text content read on this device";
+          }
         } else if (file && file.type.startsWith("audio/")) {
           if (file.size > 4 * 1024 * 1024) throw new Error("Audio files must be 4 MB or smaller for transcription.");
           item.status = "uploading";
@@ -5836,7 +5846,7 @@ export const devShawnChatRoute = {
             }
           } else {
             if (fileInp) {
-              fileInp.accept = type === "image" ? "image/*" : type === "audio" ? "audio/*" : ".pdf,.txt,.md,.json,.js,.ts,.html,.css";
+              fileInp.accept = type === "image" ? "image/*" : type === "audio" ? "audio/*" : ".pdf,.txt,.md,.json,.js,.ts,.html,.css,.flowpack.json";
               fileInp.click();
             }
           }
