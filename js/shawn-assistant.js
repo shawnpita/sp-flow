@@ -2186,13 +2186,8 @@ function setupShawnInteractions() {
         if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Building " + miniArtifactType;
         if (miniCode) miniCode.textContent = "Generating validated " + miniArtifactType + " structure…";
         try {
-          const linkedChats = getConversationContext({
-            id: getActiveProjectId() || "flow-guide",
-            messages: history
-          });
-          const linkedContext = linkedChats.map((chat) =>
-            "ATTACHED CHAT RESOURCE: " + chat.title + "\n" +
-            chat.messages.slice(-8).map((message) => message.role.toUpperCase() + ": " + String(message.content || "").slice(0, 900)).join("\n")
+          const linkedContext = history.slice(-12).map((message) =>
+            message.role.toUpperCase() + ": " + String(message.content || "").slice(0, 1100)
           ).join("\n\n").slice(0, 10000);
           const artifact = await requestFlowArtifact({
             prompt: query,
@@ -2260,7 +2255,7 @@ function setupShawnInteractions() {
         if (partial) appendMessage("Paused partial response: " + partial, "assistant");
         if (miniWorkspace) miniWorkspace.hidden = false;
         if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Stopped · send the same prompt to continue";
-        appendMessage("Generation stopped. Send the same prompt again to continue from the saved conversation context.", "assistant");
+        appendMessage("Generation stopped. The partial reply remains in this chat; send a follow-up when you're ready.", "assistant");
       } else {
         const detail = String(error?.message || "The shared AI service is unavailable.");
         appendMessage("I couldn't reach Flow's shared AI engine just now. " + detail + " Your message is still here; try sending it again once the connection is back.", "assistant");
