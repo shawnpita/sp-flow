@@ -2066,7 +2066,7 @@ function setupShawnInteractions() {
 
   const revealMiniWorkspace = () => {
     if (!miniWorkspace) return;
-    revealMiniWorkspace();
+    miniWorkspace.hidden = false;
     chatPanel?.classList.add("shawn-chat-has-workspace");
   };
 
