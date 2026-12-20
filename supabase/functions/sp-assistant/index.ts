@@ -329,8 +329,15 @@ async function consumeModelStream(
   maxTokens: number,
   temperature: number,
   maxChars: number,
-  onDelta: (piece: string) => void
+  onDelta: (piece: string) => void,
+  externalSignal?: AbortSignal,
+  timeoutMs = 48_000
 ): Promise<string> {
+  const controller = new AbortController();
+  const abortFromCaller = () => controller.abort(externalSignal?.reason || new DOMException("Request cancelled.", "AbortError"));
+  if (externalSignal?.aborted) abortFromCaller();
+  else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
+  const timeout = setTimeout(() => controller.abort(new DOMException("AI stream timed out.", "TimeoutError")), timeoutMs);
   let response: Response;
   try {
     response = await fetch(providerUrl(model), {
@@ -344,65 +351,77 @@ async function consumeModelStream(
         max_tokens: maxTokens,
         temperature,
         stream: true
-      })
+      }),
+      signal: controller.signal
     });
-  } catch {
+  } catch (error) {
+    clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", abortFromCaller);
+    if (externalSignal?.aborted) throw externalSignal.reason || error;
+    if (controller.signal.aborted) throw new ProviderError("The AI provider stream timed out after 48 seconds.", 504);
     throw new ProviderError("The AI provider could not be reached.", 0);
   }
 
-  const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
-    const message = clean(record(payload).errors, 300) || "The AI provider request failed.";
-    throw new ProviderError(message, response.status);
-  }
-
-  if (!contentType.includes("text/event-stream") || !response.body) {
-    const payload = await response.json().catch(() => ({}));
-    if (record(payload).success === false) {
+  try {
+    const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
       const message = clean(record(payload).errors, 300) || "The AI provider request failed.";
-      throw new ProviderError(message, response.status || 502);
+      throw new ProviderError(message, response.status);
     }
-    const text = extractModelText(record(payload).result, maxChars);
-    if (!text) throw new ProviderError("The AI provider returned an empty response.", 502);
-    onDelta(text);
-    return text;
-  }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let collected = "";
+    if (!contentType.includes("text/event-stream") || !response.body) {
+      const payload = await response.json().catch(() => ({}));
+      if (record(payload).success === false) {
+        const message = clean(record(payload).errors, 300) || "The AI provider request failed.";
+        throw new ProviderError(message, response.status || 502);
+      }
+      const text = String(extractModelText(record(payload).result, maxChars) || "");
+      if (!text.trim()) throw new ProviderError("The AI provider returned an empty response.", 502);
+      onDelta(text);
+      return text;
+    }
 
-  const processLine = (line: string) => {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith(":")) return;
-    if (!trimmed.startsWith("data:")) return;
-    const parsed = extractSseTextDelta(trimmed.slice(5).trimStart());
-    if (parsed.text && collected.length < maxChars) {
-      const slice = parsed.text.slice(0, maxChars - collected.length);
-      if (slice) {
-        collected += slice;
-        onDelta(slice);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let collected = "";
+
+    const processLine = (line: string) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith(":") || !trimmed.startsWith("data:")) return;
+      const parsed = extractSseTextDelta(trimmed.slice(5).trimStart());
+      if (parsed.text && collected.length < maxChars) {
+        const slice = parsed.text.slice(0, maxChars - collected.length);
+        if (slice) {
+          collected += slice;
+          onDelta(slice);
+        }
+      }
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newlineIdx = buffer.indexOf("\n");
+      while (newlineIdx !== -1) {
+        processLine(buffer.slice(0, newlineIdx));
+        buffer = buffer.slice(newlineIdx + 1);
+        newlineIdx = buffer.indexOf("\n");
       }
     }
-  };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let newlineIdx = buffer.indexOf("\n");
-    while (newlineIdx !== -1) {
-      processLine(buffer.slice(0, newlineIdx));
-      buffer = buffer.slice(newlineIdx + 1);
-      newlineIdx = buffer.indexOf("\n");
-    }
+    if (buffer.trim()) processLine(buffer);
+    if (!collected.trim()) throw new ProviderError("The AI provider returned an empty stream.", 502);
+    return collected.slice(0, maxChars).trim();
+  } catch (error) {
+    if (externalSignal?.aborted) throw externalSignal.reason || error;
+    if (controller.signal.aborted) throw new ProviderError("The AI provider stream timed out after 48 seconds.", 504);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", abortFromCaller);
   }
-  if (buffer.trim()) processLine(buffer);
-  const cleaned = clean(collected, maxChars);
-  if (!cleaned) throw new ProviderError("The AI provider returned an empty stream.", 502);
-  return cleaned;
 }
 
 function createStreamingModelResponse(options: {
@@ -1646,7 +1665,8 @@ async function runArtifactStage(
   prompt: string,
   context: Record<string, unknown>,
   partSpec: unknown,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onTextDelta: (delta: string) => void = () => {}
 ) {
   const outlineSystem = artifactType === "website"
     ? "Act as a senior product designer and frontend architect. Create a build blueprint for a polished, fully functional, accessible responsive website. Return JSON only: {title,summary,designSystem,features:[...],files:[{path,role,requirements:[...]}]}. Include exactly the core files index.html, styles.css, app.js; optional local helper files are allowed only when essential. Plan actual page sections, responsive breakpoints, typography, spacing, color tokens, interactions, empty/error states and accessibility. Do not write the code yet. The three core files must agree on selectors, IDs, component behavior and design tokens. Make the result specific to the user's prompt rather than a generic template."
@@ -1659,7 +1679,7 @@ async function runArtifactStage(
   const stageSystem = stage === "outline"
     ? common + "\n\n" + outlineSystem + "\nOutput one complete JSON object only. Do not add Markdown fences, explanations, comments, trailing commas or text before/after the object. Follow the schema exactly and include every required array. Keep values concise enough to fit the response budget."
     : artifactType === "website"
-      ? common + "\nGenerate exactly one complete file from its specification. Return JSON only: {file:{path,language,content}}. No markdown fences, TODO markers, ellipses, placeholders or omitted sections. Use self-contained vanilla HTML/CSS/JS with no remote libraries or network calls. Implement the planned interactions fully. Keep file names, IDs, classes and event contracts consistent with the blueprint. Return the entire file content, not a patch."
+      ? common + "\nGenerate exactly one complete source file from the assigned file specification. Return the raw file contents only. Do not wrap the source in JSON, Markdown fences, explanations or labels. No TODO markers, ellipses, placeholders or omitted sections. Use self-contained vanilla HTML/CSS/JS with no remote libraries or network calls. Implement the planned interactions fully. Keep file names, IDs, classes, design tokens and event contracts consistent with the blueprint. Return the entire file content, not a patch."
       : artifactType === "presentation"
         ? common + "\nGenerate exactly the planned slides in this batch (maximum two). Return JSON only: {slides:[{layout,title,subtitle,eyebrow,bullets,metrics,columns,quote,attribution,chart,notes}]}. Make slides visually distinct, concise and evidence-led. Speaker notes should contain nuance and source citation markers where evidence supports them. Never fabricate metrics."
         : artifactType === "document"
@@ -1694,17 +1714,43 @@ async function runArtifactStage(
   for (let index = 0; index < attempts.length; index++) {
     const candidateModel = attempts[index];
     try {
-      const result = record(await callCloudflare(candidateModel, {
-        messages,
-        max_tokens: maxTokens,
-        temperature
-      }, "application/json", signal));
-      const textValue = extractModelText(result, stage === "part" && artifactType === "website" ? 52_000 : 32_000);
-      if (!textValue) throw new ProviderError("The model returned an empty artifact stage.", 502);
-      const parsed = parseArtifactJsonCandidate(textValue);
-      const output = stage === "outline"
-        ? validateArtifactOutline(artifactType, parsed)
-        : validateArtifactPart(artifactType, partSpec, parsed);
+      let textValue = "";
+      let streamedCharacters = 0;
+      const isWebsiteFile = stage === "part" && artifactType === "website";
+      if (isWebsiteFile) {
+        textValue = await consumeModelStream(
+          candidateModel,
+          messages,
+          maxTokens,
+          temperature,
+          52_000,
+          (delta) => {
+            streamedCharacters += delta.length;
+            onTextDelta(delta);
+          },
+          signal,
+          48_000
+        );
+      } else {
+        const result = record(await callCloudflare(candidateModel, {
+          messages,
+          max_tokens: maxTokens,
+          temperature
+        }, "application/json", signal));
+        textValue = extractModelText(result, 32_000);
+      }
+      if (!textValue.trim()) throw new ProviderError("The model returned an empty artifact stage.", 502);
+      const output = isWebsiteFile
+        ? validateArtifactPart(artifactType, partSpec, {
+            file: {
+              path: clean(record(partSpec).path, 120),
+              language: clean(record(partSpec).language || String(record(partSpec).path || "").split(".").pop(), 24),
+              content: textValue
+            }
+          })
+        : stage === "outline"
+          ? validateArtifactOutline(artifactType, parseArtifactJsonCandidate(textValue))
+          : validateArtifactPart(artifactType, partSpec, parseArtifactJsonCandidate(textValue));
       return {
         output,
         model: candidateModel,
@@ -1723,6 +1769,11 @@ async function runArtifactStage(
         errorName: error instanceof Error ? error.name : "UnknownError",
         message: clean(error instanceof Error ? error.message : error, 260)
       });
+      // Do not concatenate a second model's source onto a partially streamed file.
+      // The partial file stays visible; Resume retries this one unsaved stage cleanly.
+      if (stage === "part" && artifactType === "website" && typeof onTextDelta === "function") {
+        if (lastStatus === 504 || lastStatus === 502 || lastStatus === 422) throw error;
+      }
       // Authentication/configuration errors are not improved by another model.
       if (lastStatus === 401 || lastStatus === 403) throw error;
     }
@@ -1820,6 +1871,39 @@ Deno.serve(async (request: Request) => {
       };
       const outline = stage === "part" ? record(body.outline) : {};
       const partSpec = stage === "part" ? record(body.partSpec) : {};
+      if (stage === "part" && artifactType === "website" && body.stream === true) {
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream({
+          async start(controller) {
+            const send = (event: string, payload: unknown) => {
+              controller.enqueue(encoder.encode("event: " + event + "\ndata: " + JSON.stringify(payload) + "\n\n"));
+            };
+            try {
+              const result = await runArtifactStage(
+                artifactType, stage as "part", prompt, context, partSpec, request.signal,
+                (delta) => send("delta", { text: delta, path: clean(record(partSpec).path, 120) })
+              );
+              send("done", {
+                ok: true, artifactType, stage, part: result.output, model: result.model,
+                fallbackUsed: result.fallbackUsed, timings: { modelRequestMs: result.modelRequestMs }
+              });
+            } catch (error) {
+              const status = error instanceof ProviderError ? error.status : 0;
+              send("error", {
+                ok: false,
+                status,
+                error: clean(error instanceof Error ? error.message : "The file generation stage failed.", 520)
+              });
+            } finally {
+              controller.close();
+            }
+          }
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: { ...corsState.headers, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform" }
+        });
+      }
       const result = await runArtifactStage(artifactType, stage, prompt, context, partSpec, request.signal);
       return json({
         ok: true,
