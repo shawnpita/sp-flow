@@ -1581,6 +1581,24 @@ function injectShawnStyles() {
       display: none !important;
     }
     .shawn-chat-panel .shawn-mini-workspace { display:flex; flex-direction:column; gap:8px; max-height:340px; margin:0 14px 10px; padding:10px; overflow:hidden; border:1px solid rgba(125,211,252,.20); border-radius:16px; background:rgba(15,23,42,.055); }
+    .shawn-chat-panel.shawn-chat-has-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(270px,.92fr); grid-template-rows:auto minmax(0,1fr) auto auto; width:min(94vw,820px); }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-header { grid-column:1 / -1; grid-row:1; }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-messages { grid-column:1; grid-row:2; min-width:0; min-height:0; }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace { grid-column:2; grid-row:2; min-width:0; min-height:0; max-height:none; margin:12px 12px 10px 0; }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-suggestions { grid-column:1 / -1; grid-row:3; }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-input-bar { grid-column:1 / -1; grid-row:4; }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace-grid { grid-template-columns:minmax(0,1fr); align-content:start; }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-pane { max-height:calc((100% - 24px) / 3); min-height:72px; }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-code { max-height:120px; }
+    @media (max-width:680px) {
+      .shawn-chat-panel.shawn-chat-has-workspace { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(130px,.85fr) minmax(170px,1fr) auto auto; width:min(96vw,520px); }
+      .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-messages { grid-column:1; grid-row:2; min-height:130px; }
+      .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace { grid-column:1; grid-row:3; max-height:260px; margin:0 10px 8px; }
+      .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-suggestions { grid-column:1; grid-row:4; }
+      .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-input-bar { grid-column:1; grid-row:5; }
+      .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace-grid { grid-template-columns:minmax(0,1fr); }
+      .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-pane { max-height:94px; min-height:58px; }
+    }
     .shawn-chat-panel .shawn-mini-workspace[hidden] { display:none !important; }
     .shawn-mini-workspace-head { display:flex; justify-content:space-between; gap:8px; color:var(--ink-primary,#1e293b); font:800 8px Inter,Arial,sans-serif; letter-spacing:.12em; }
     .shawn-mini-workspace-head span { color:var(--ink-secondary,#64748b); font-weight:600; letter-spacing:0; }
@@ -2046,6 +2064,12 @@ function setupShawnInteractions() {
     setTimeout(() => chatInput?.focus(), 100);
   }
 
+  const revealMiniWorkspace = () => {
+    if (!miniWorkspace) return;
+    revealMiniWorkspace();
+    chatPanel?.classList.add("shawn-chat-has-workspace");
+  };
+
   function appendMessage(text, sender) {
     if (!messagesEl) return;
     const div = document.createElement("div");
@@ -2056,7 +2080,7 @@ function setupShawnInteractions() {
       : String(text || "");
     div.innerHTML = `<div class="shawn-msg-text">${escapeHtml(visibleText)}</div>`;
     if (parsed.blocks.length) {
-      if (miniWorkspace) miniWorkspace.hidden = false;
+      revealMiniWorkspace();
       if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Code ready · " + parsed.blocks.length + " block(s)";
       if (miniCode) miniCode.textContent = parsed.blocks.map((block) =>
         "// " + (block.filename || block.title) + "\\n" + block.code
@@ -2068,7 +2092,7 @@ function setupShawnInteractions() {
 
   function renderMiniResearch(research = {}, status = "Research ready") {
     if (!miniWorkspace || !miniResearch) return;
-    miniWorkspace.hidden = false;
+    revealMiniWorkspace();
     if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = status;
     miniResearch.replaceChildren();
     const sources = Array.isArray(research.sources) ? research.sources.slice(0, 8) : [];
@@ -2213,7 +2237,7 @@ function setupShawnInteractions() {
       if (firstFence >= 0 && !hasClosingFence) {
         const prose = source.slice(0, firstFence).trim();
         streamingBubble.textContent = prose || "Generating source code in the Code viewport…";
-        if (miniWorkspace) miniWorkspace.hidden = false;
+        revealMiniWorkspace();
         if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Writing source code";
         if (miniCode) miniCode.textContent = source.slice(firstFence + fence.length, firstFence + fence.length + 220).trim() || "Source code is being generated in this pane.";
       } else {
@@ -2222,7 +2246,7 @@ function setupShawnInteractions() {
           ? (parsed.prose || "Generated source code is available in the Code viewport.")
           : source;
         if (parsed.blocks.length) {
-          if (miniWorkspace) miniWorkspace.hidden = false;
+          revealMiniWorkspace();
           if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Code received · " + parsed.blocks.length + " block(s)";
           if (miniCode) miniCode.textContent = parsed.blocks.map((block) => "// " + (block.filename || block.title) + "\\n" + block.code).join("\\n\\n");
         }
@@ -2273,7 +2297,7 @@ function setupShawnInteractions() {
       let aiResult;
       let reply = "";
       if (miniArtifactType) {
-        if (miniWorkspace) miniWorkspace.hidden = false;
+        revealMiniWorkspace();
         if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Planning " + miniArtifactType;
         if (miniCode) miniCode.textContent = "Preparing the file structure. Generated source will appear here, not in chat.";
         typing.remove();
@@ -2354,7 +2378,7 @@ function setupShawnInteractions() {
         streamingNode?.remove();
         appendMessage(reply, "assistant");
         if (miniWorkspace && ranResearch) {
-          miniWorkspace.hidden = false;
+          revealMiniWorkspace();
           if (miniCode) miniCode.textContent = "No source-code deliverable was requested in this mini chat.";
         }
       }
@@ -2391,7 +2415,7 @@ function setupShawnInteractions() {
       if (guideSignal.aborted || error?.name === "AbortError") {
         const partial = String(streamingBubble?.textContent || "");
         if (partial) appendMessage("Paused partial response: " + partial, "assistant");
-        if (miniWorkspace) miniWorkspace.hidden = false;
+        revealMiniWorkspace();
         if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Stopped · send the same prompt to continue";
         appendMessage("Generation stopped. The partial reply remains in this chat; send a follow-up when you're ready.", "assistant");
       } else {
