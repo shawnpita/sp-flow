@@ -2050,7 +2050,18 @@ function setupShawnInteractions() {
     if (!messagesEl) return;
     const div = document.createElement("div");
     div.className = `shawn-msg ${sender}`;
-    div.innerHTML = `<div class="shawn-msg-text">${escapeHtml(text)}</div>`;
+    const parsed = sender === "assistant" ? parseFlowCodeBlocks(text) : { prose: String(text || ""), blocks: [] };
+    const visibleText = parsed.blocks.length
+      ? (parsed.prose || "Generated source code is available in the Code viewport.")
+      : String(text || "");
+    div.innerHTML = `<div class="shawn-msg-text">${escapeHtml(visibleText)}</div>`;
+    if (parsed.blocks.length) {
+      if (miniWorkspace) miniWorkspace.hidden = false;
+      if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Code ready · " + parsed.blocks.length + " block(s)";
+      if (miniCode) miniCode.textContent = parsed.blocks.map((block) =>
+        "// " + (block.filename || block.title) + "\\n" + block.code
+      ).join("\\n\\n");
+    }
     messagesEl.appendChild(div);
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
@@ -5530,7 +5541,7 @@ export function parseFlowCodeBlocks(value) {
       title: title,
       code: cleanCode
     });
-    return `\n<div class="flow-chat-code-mention" data-target-code="flow-code-block-${blockIndex}" role="button" tabindex="0"><div class="flow-code-mention-left"><i class="fa-solid fa-code"></i><span>Ready in Code Viewport: <b>${escapeFlowHtml(title)}</b></span></div><span class="flow-code-mention-tag"><i class="fa-solid fa-arrow-up-right-from-square"></i> View</span></div>\n`;
+    return "\n[Generated code moved to the Code viewport: " + title + "]\n";
   });
   return { prose: prose.replace(/\n{3,}/g, "\n\n").trim(), blocks };
 }
