@@ -33,9 +33,23 @@ test("Stage 2 builds a quality-controlled MP4 command and supports optional reso
 
   assert.ok(args.includes("libx264"));
   assert.ok(args.includes("-crf"));
-  assert.ok(args.includes("scale=-2:min(720\\,ih)"));
+  assert.ok(args.includes("scale=-2:min(720\\,ih):flags=lanczos"));
   assert.ok(args.includes("+faststart"));
   assert.ok(args.includes("aac"));
+});
+
+test("Bench Press adds a Lanczos 2x upscale and sharpening filter for video", () => {
+  const args = buildFFmpegArgs({
+    kind: "video",
+    inputPath: "input.mp4",
+    outputPath: "upscaled.mp4",
+    format: "mp4",
+    quality: 88,
+    videoScaleFactor: 2,
+    encoders: ["libx264", "aac"],
+  });
+  assert.ok(args.includes("-vf"));
+  assert.ok(args.includes("scale=trunc(iw*2/2)*2:trunc(ih*2/2)*2:flags=lanczos,unsharp=5:5:0.55:3:3:0.25"));
 });
 
 test("Stage 2 builds broader audio output commands and refuses unavailable codecs", () => {
