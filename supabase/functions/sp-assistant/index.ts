@@ -1378,7 +1378,7 @@ function parseArtifactJsonCandidate(value: unknown): Record<string, unknown> {
     }
     if (quoted) {
       if (escaped) escaped = false;
-      else if (char === "\\\\") escaped = true;
+      else if (char.charCodeAt(0) === 92) escaped = true;
       else if (char === '"') quoted = false;
       continue;
     }
@@ -1403,7 +1403,7 @@ function parseArtifactJsonCandidate(value: unknown): Record<string, unknown> {
       if (inString) {
         output += char;
         if (escapedChar) escapedChar = false;
-        else if (char === "\\\\") escapedChar = true;
+        else if (char.charCodeAt(0) === 92) escapedChar = true;
         else if (char === '"') inString = false;
         continue;
       }
@@ -1713,9 +1713,9 @@ async function runArtifactStage(
   let lastStatus = 422;
   for (let index = 0; index < attempts.length; index++) {
     const candidateModel = attempts[index];
+    let streamedCharacters = 0;
     try {
       let textValue = "";
-      let streamedCharacters = 0;
       const isWebsiteFile = stage === "part" && artifactType === "website";
       if (isWebsiteFile) {
         textValue = await consumeModelStream(
@@ -1771,9 +1771,7 @@ async function runArtifactStage(
       });
       // Do not concatenate a second model's source onto a partially streamed file.
       // The partial file stays visible; Resume retries this one unsaved stage cleanly.
-      if (stage === "part" && artifactType === "website" && typeof onTextDelta === "function") {
-        if (lastStatus === 504 || lastStatus === 502 || lastStatus === 422) throw error;
-      }
+      if (stage === "part" && artifactType === "website" && streamedCharacters > 0) throw error;
       // Authentication/configuration errors are not improved by another model.
       if (lastStatus === 401 || lastStatus === 403) throw error;
     }
