@@ -1005,6 +1005,14 @@ export function initShawnAssistant() {
           <div class="shawn-msg-text">I'm Flow Guide — the same assistant that powers the main Flow chat. Ask questions, research topics, find tools, understand projects, or ask me to navigate and highlight supported app features.</div>
         </div>
       </div>
+      <section id="shawn-mini-workspace" class="shawn-mini-workspace" aria-label="Flow mini workspace" hidden>
+        <div class="shawn-mini-workspace-head"><strong>FLOW WORKSPACE</strong><span id="shawn-mini-workspace-status">Ready</span></div>
+        <div class="shawn-mini-workspace-grid">
+          <section class="shawn-mini-pane"><header>RESEARCH</header><div id="shawn-mini-research" class="shawn-mini-research"></div></section>
+          <section class="shawn-mini-pane"><header>CODE / STRUCTURE</header><pre id="shawn-mini-code" class="shawn-mini-code">Generated source will appear here.</pre></section>
+          <section class="shawn-mini-pane"><header>FINISHED FILE</header><div id="shawn-mini-files" class="shawn-mini-files"></div></section>
+        </div>
+      </section>
       <div class="shawn-chat-suggestions" id="shawn-chat-suggestions"></div>
       <div class="shawn-chat-input-bar">
         <button type="button" id="shawn-mic-btn" class="shawn-mic-btn" title="Enable Microphone & Talk" aria-label="Enable Microphone"><i class="fa-solid fa-microphone"></i></button>
@@ -1490,6 +1498,31 @@ function injectShawnStyles() {
       content: none !important;
       display: none !important;
     }
+    .shawn-chat-panel .shawn-mini-workspace { display:flex; flex-direction:column; gap:8px; max-height:340px; margin:0 14px 10px; padding:10px; overflow:hidden; border:1px solid rgba(125,211,252,.20); border-radius:16px; background:rgba(15,23,42,.055); }
+    .shawn-chat-panel .shawn-mini-workspace[hidden] { display:none !important; }
+    .shawn-mini-workspace-head { display:flex; justify-content:space-between; gap:8px; color:var(--ink-primary,#1e293b); font:800 8px Inter,Arial,sans-serif; letter-spacing:.12em; }
+    .shawn-mini-workspace-head span { color:var(--ink-secondary,#64748b); font-weight:600; letter-spacing:0; }
+    .shawn-mini-workspace-grid { display:grid; grid-template-columns:1fr; gap:7px; min-height:0; overflow:auto; }
+    .shawn-mini-pane { min-width:0; max-height:116px; overflow:auto; padding:8px; border:1px solid rgba(148,163,184,.18); border-radius:11px; background:rgba(255,255,255,.58); }
+    .hmpg-dark-mode .shawn-mini-pane { background:rgba(2,6,23,.40); border-color:rgba(148,163,184,.16); }
+    .shawn-mini-pane > header { margin-bottom:6px; color:#38bdf8; font:800 7px Inter,Arial,sans-serif; letter-spacing:.14em; }
+    .shawn-mini-research { display:grid; gap:5px; color:var(--ink-secondary,#64748b); font:450 9px/1.45 Inter,Arial,sans-serif; overflow-wrap:anywhere; }
+    .shawn-mini-research a { color:#0284c7; text-decoration:none; }
+    .shawn-mini-research a:hover { text-decoration:underline; }
+    .shawn-mini-code { max-height:92px; margin:0; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--ink-primary,#1e293b); font:450 8px/1.5 ui-monospace,Consolas,monospace; }
+    .shawn-mini-files { min-height:40px; max-height:160px; overflow:auto; }
+    .shawn-mini-files .flow-artifact-head { flex-wrap:wrap; padding:5px 0; border:0; }
+    .shawn-mini-files .flow-artifact-heading strong { font-size:10px; }
+    .shawn-mini-files .flow-artifact-heading small,.shawn-mini-files .flow-artifact-kicker { font-size:7px; }
+    .shawn-mini-files .flow-artifact-stage { padding:6px 0; }
+    .shawn-mini-files .flow-ppt-slide { min-height:170px; padding:14px; border-radius:12px; }
+    .shawn-mini-files .flow-ppt-slide h3 { font-size:18px; }
+    .shawn-mini-files .flow-ppt-slide ul { gap:4px; font-size:9px; }
+    .shawn-mini-files .flow-artifact-website-preview { height:180px; }
+    .shawn-mini-files .flow-document-preview { min-height:180px; padding:14px; font-size:9px; }
+    .shawn-mini-files .flow-document-preview h1 { font-size:18px; }
+    .shawn-mini-files .flow-document-preview h2 { font-size:14px; }
+    .shawn-mini-files .flow-spreadsheet-preview td { min-width:60px; padding:4px; font-size:8px; }
 
   `;
   document.head.appendChild(style);
