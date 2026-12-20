@@ -154,7 +154,7 @@ export async function getSupportedImageOutputFormats() {
 }
 
 function runImageWorker(file, {
-  format, quality, maxDimension, background, sourceFormat, signal, onProgress,
+  format, quality, maxDimension, scaleFactor = 1, background, sourceFormat, signal, onProgress,
   workerPath = "./image-wasm.worker.js",
 }) {
   const worker = new Worker(new URL(workerPath, import.meta.url), { type: "module" });
@@ -189,6 +189,7 @@ function runImageWorker(file, {
         format,
         quality,
         maxDimension,
+        scaleFactor,
         background,
         sourceFormat,
         maxPixels: CONVERTER_LIMITS.maxImagePixels,
@@ -201,7 +202,7 @@ function runImageWorker(file, {
 }
 
 async function convertImageWithNativeFallback(file, {
-  format, mime, quality, maxDimension, background, signal, onProgress,
+  format, mime, quality, maxDimension, scaleFactor = 1, background, signal, onProgress,
 }) {
   if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
     throw new Error("This browser does not provide the native image decoder and canvas fallback.");
@@ -213,7 +214,11 @@ async function convertImageWithNativeFallback(file, {
     if (!bitmap.width || !bitmap.height || sourcePixels > 20_000_000) {
       throw new Error("The lightweight browser fallback is limited to 20 megapixels. Try the local codec engine on a supported browser.");
     }
-    const scale = maxDimension > 0 ? Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height)) : 1;
+    const factor = Math.max(1, Math.min(4, Number(scaleFactor) || 1));
+    const scale = factor > 1 ? factor : (maxDimension > 0 ? Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height)) : 1);
+    if (Math.round(bitmap.width * scale) * Math.round(bitmap.height * scale) > CONVERTER_LIMITS.maxImagePixels) {
+      throw new Error("This upscale would exceed the 40-megapixel output safety limit. Choose 2× or use a smaller source image.");
+    }
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
     const canvas = document.createElement("canvas");
@@ -249,6 +254,7 @@ export async function convertImageFile(file, {
   format = "webp",
   quality = 0.9,
   maxDimension = 0,
+  scaleFactor = 1,
   background = "#ffffff",
   sourceFormat = "",
   signal,
@@ -269,6 +275,7 @@ export async function convertImageFile(file, {
       format: target,
       quality: qualityPercent,
       maxDimension,
+      scaleFactor,
       background,
       sourceFormat,
       signal,
@@ -294,6 +301,7 @@ export async function convertImageFile(file, {
         mime: profile.mime,
         quality: qualityPercent / 100,
         maxDimension,
+        scaleFactor,
         background,
         signal,
         onProgress,
