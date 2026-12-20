@@ -702,7 +702,7 @@ async function downloadFlowArtifact(artifact) {
       const worksheet = XLSX.utils.aoa_to_sheet(sheet.rows);
       // Convert only bounded, local formulas into XLSX formulas; reject external workbook references.
       sheet.rows.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
-        if (typeof value !== "string" || value.length > 180 || !/^=[A-Z0-9:$,._\\- +"'()*/]+$/i.test(value)) return;
+        if (typeof value !== "string" || value.length > 180 || !/^=[A-Z0-9:$,._ +"'()*/-]+$/i.test(value)) return;
         const address = XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex });
         worksheet[address] = { t: "n", f: value.slice(1) };
       }));
