@@ -3,6 +3,8 @@
 export const FLOW_ARTIFACT_SCHEMA_VERSION = 1;
 const DB_NAME = "sp-flow-artifacts-v1";
 const STORE_NAME = "artifacts";
+const DRAFT_STORE_NAME = "drafts";
+const DRAFT_FALLBACK_KEY = "sp_flow_artifact_drafts_v1";
 const MAX_ARTIFACTS_PER_CHAT = 8;
 const MAX_ARTIFACT_BYTES = 1_500_000;
 
@@ -173,12 +175,15 @@ export function normalizeFlowArtifact(input) {
 function openArtifactDatabase() {
   if (typeof indexedDB === "undefined") return Promise.resolve(null);
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(DB_NAME, 2);
     request.onupgradeneeded = () => {
       const database = request.result;
       if (!database.objectStoreNames.contains(STORE_NAME)) {
         const store = database.createObjectStore(STORE_NAME, { keyPath: "id" });
         store.createIndex("conversationId", "conversationId", { unique: false });
+      }
+      if (!database.objectStoreNames.contains(DRAFT_STORE_NAME)) {
+        database.createObjectStore(DRAFT_STORE_NAME, { keyPath: "conversationId" });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -239,6 +244,144 @@ export async function saveFlowArtifact(conversationId, rawArtifact) {
   } catch {
     throw new Error("Browser storage is full or disabled. Export the file before closing this conversation.");
   }
+}
+
+export async function saveFlowArtifactDraft(conversationId, draft) {
+  const id = safeText(conversationId, 100);
+  if (!id) throw new Error("A conversation ID is required to save build progress.");
+  const record = {
+    conversationId: id,
+    updatedAt: Date.now(),
+    draft: deepClone(draft)
+  };
+  if (JSON.stringify(record).length > 600_000) {
+    throw new Error("The saved build progress exceeded its storage safety limit.");
+  }
+  try {
+    const database = await openArtifactDatabase();
+    if (database) {
+      const tx = database.transaction(DRAFT_STORE_NAME, "readwrite");
+      tx.objectStore(DRAFT_STORE_NAME).put(record);
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error || new Error("Build progress could not be saved."));
+        tx.onabort = () => reject(tx.error || new Error("Build progress save was cancelled."));
+      });
+      database.close();
+      return true;
+    }
+  } catch (error) {
+    console.warn("[Flow] Artifact draft IndexedDB save failed:", error);
+  }
+  try {
+    const current = JSON.parse(localStorage.getItem(DRAFT_FALLBACK_KEY) || "{}");
+    const next = current && typeof current === "object" ? current : {};
+    next[id] = record;
+    localStorage.setItem(DRAFT_FALLBACK_KEY, JSON.stringify(next));
+    return true;
+  } catch {
+    throw new Error("Browser storage is unavailable. Download completed parts before closing this build.");
+  }
+}
+
+export async function loadFlowArtifactDraft(conversationId) {
+  const id = safeText(conversationId, 100);
+  if (!id) return null;
+  try {
+    const database = await openArtifactDatabase();
+    if (database) {
+      const row = await requestValue(database.transaction(DRAFT_STORE_NAME, "readonly").objectStore(DRAFT_STORE_NAME).get(id));
+      database.close();
+      return row?.draft ? deepClone(row.draft) : null;
+    }
+  } catch { /* local fallback below */ }
+  try {
+    const rows = JSON.parse(localStorage.getItem(DRAFT_FALLBACK_KEY) || "{}");
+    return rows?.[id]?.draft ? deepClone(rows[id].draft) : null;
+  } catch { return null; }
+}
+
+export async function deleteFlowArtifactDraft(conversationId) {
+  const id = safeText(conversationId, 100);
+  if (!id) return;
+  try {
+    const database = await openArtifactDatabase();
+    if (database) {
+      const tx = database.transaction(DRAFT_STORE_NAME, "readwrite");
+      tx.objectStore(DRAFT_STORE_NAME).delete(id);
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error || new Error("Build progress could not be cleared."));
+        tx.onabort = () => reject(tx.error || new Error("Build progress clear was cancelled."));
+      });
+      database.close();
+      return;
+    }
+  } catch { /* local fallback below */ }
+  try {
+    const rows = JSON.parse(localStorage.getItem(DRAFT_FALLBACK_KEY) || "{}");
+    if (rows && typeof rows === "object") {
+      delete rows[id];
+      localStorage.setItem(DRAFT_FALLBACK_KEY, JSON.stringify(rows));
+    }
+  } catch { /* a missing fallback record is harmless */ }
+}
+
+export function planFlowArtifactParts(type, outline) {
+  const value = outline && typeof outline === "object" ? outline : {};
+  if (type === "website") {
+    const files = Array.isArray(value.files) ? value.files.slice(0, 12) : [];
+    const required = ["index.html", "styles.css", "app.js"];
+    const byPath = new Map(files.map((file) => [safeText(file?.path, 180).toLowerCase(), file]));
+    return required.map((path, index) => {
+      const file = byPath.get(path);
+      if (!file) throw new Error("The website plan is missing " + path + ".");
+      return { index, kind: "file", path, specification: file };
+    }).concat(files.filter((file) => !required.includes(safeText(file?.path, 180).toLowerCase()))
+      .map((file, index) => ({ index: index + required.length, kind: "file", path: safeText(file?.path, 180), specification: file })));
+  }
+  if (type === "presentation") {
+    const slides = Array.isArray(value.slides) ? value.slides.slice(0, 18) : [];
+    if (slides.length < 5) throw new Error("The presentation plan needs at least five slides.");
+    const parts = [];
+    for (let index = 0; index < slides.length; index += 2) {
+      parts.push({ index: parts.length, kind: "slides", slides: slides.slice(index, index + 2), start: index });
+    }
+    return parts;
+  }
+  if (type === "document") {
+    const sections = Array.isArray(value.sections) ? value.sections.slice(0, 24) : [];
+    if (sections.length < 3) throw new Error("The document plan needs at least three sections.");
+    const parts = [];
+    for (let index = 0; index < sections.length; index += 3) {
+      parts.push({ index: parts.length, kind: "blocks", sections: sections.slice(index, index + 3), start: index });
+    }
+    return parts;
+  }
+  if (type === "spreadsheet") {
+    const sheets = Array.isArray(value.sheets) ? value.sheets.slice(0, 10) : [];
+    if (!sheets.length) throw new Error("The workbook plan needs at least one worksheet.");
+    return sheets.map((sheet, index) => ({ index, kind: "sheet", sheet }));
+  }
+  throw new Error("Unsupported artifact build plan.");
+}
+
+export function assembleFlowArtifact(type, outline, parts, sources = []) {
+  const completed = (Array.isArray(parts) ? parts : []).slice().sort((a, b) => a.index - b.index);
+  let artifact;
+  if (type === "website") {
+    artifact = { ...outline, type, files: completed.map((part) => part.file).filter(Boolean) };
+  } else if (type === "presentation") {
+    artifact = { ...outline, type, slides: completed.flatMap((part) => Array.isArray(part.slides) ? part.slides : []) };
+  } else if (type === "document") {
+    artifact = { ...outline, type, blocks: completed.flatMap((part) => Array.isArray(part.blocks) ? part.blocks : []) };
+  } else if (type === "spreadsheet") {
+    artifact = { ...outline, type, sheets: completed.map((part) => part.sheet).filter(Boolean) };
+  } else {
+    throw new Error("Unsupported artifact type.");
+  }
+  artifact.sources = cleanSources([...(Array.isArray(sources) ? sources : []), ...(Array.isArray(outline.sources) ? outline.sources : [])]);
+  return normalizeFlowArtifact(artifact);
 }
 
 export async function loadFlowArtifacts(conversationId) {
