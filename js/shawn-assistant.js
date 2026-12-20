@@ -2280,6 +2280,11 @@ function setupShawnInteractions() {
             researchSources: guideResearchSources,
             linkedContext,
             thinkingSettings: { deepThink: true, webResearch: ranResearch },
+            conversationId: "flow-guide-mini",
+            onProgress: (progress) => {
+              if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = progress.label || "Building deliverable";
+              if (miniCode && progress.stage !== "complete") miniCode.textContent = (progress.label || "Building") + "\n\nCompleted " + (progress.completed || 0) + " of " + (progress.total || 0) + " stages.";
+            },
             signal: guideSignal
           });
           await saveFlowArtifact("flow-guide-mini", artifact);
@@ -8595,6 +8600,14 @@ export const devShawnChatRoute = {
               innovate: flowModes.innovate,
               webResearch: Boolean(archivedResearch?.sources?.length || linkedProject.sources.length)
             },
+            conversationId: conversation.id,
+            onProgress: (progress) => {
+              if (contextLabel) contextLabel.textContent = progress.label || "Continuing deliverable";
+              if (processingStatus) {
+                processingStatus.hidden = false;
+                processingStatus.textContent = (progress.label || "Continuing deliverable") + " · " + (progress.completed || 0) + "/" + (progress.total || 0);
+              }
+            },
             signal: requestSignal
           });
           await saveFlowArtifact(conversation.id, artifact);
@@ -8828,6 +8841,14 @@ export const devShawnChatRoute = {
                   flowState: flowModes.flowState,
                   innovate: flowModes.innovate,
                   webResearch: ranResearch
+                },
+                conversationId: conversation.id,
+                onProgress: (progress) => {
+                  if (contextLabel) contextLabel.textContent = progress.label || "Building deliverable";
+                  if (processingStatus) {
+                    processingStatus.hidden = false;
+                    processingStatus.textContent = (progress.label || "Building deliverable") + " · " + (progress.completed || 0) + "/" + (progress.total || 0);
+                  }
                 },
                 signal: requestSignal
               });
