@@ -1165,3 +1165,30 @@ img.hmpg-img-ready,img.hmpg-img-failed { background-image:none !important;animat
 body:has(.pg-stack > .pg-page:not(.is-cached):not(.is-leaving) .flow-ai-den-page) .ftrr-footer {
   display:none !important;
 }
+
+
+/* Touch screens should not retain the category hover halo after a tap. */
+@media (hover: none) and (pointer: coarse) {
+  .hmpg-categories-viewport::before {
+    content: none !important;
+    display: none !important;
+  }
+  .hmpg-category-item {
+    -webkit-tap-highlight-color: transparent;
+  }
+  .hmpg-category-item:hover:not(.is-active),
+  .hmpg-category-item:focus:not(:focus-visible) {
+    transform: none !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.72), 0 4px 14px rgba(15,23,42,0.06) !important;
+    border-color: var(--glass-border) !important;
+  }
+  .hmpg-dark-mode .hmpg-category-item:hover:not(.is-active),
+  .hmpg-dark-mode .hmpg-category-item:focus:not(:focus-visible) {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.1), 0 6px 16px rgba(0,0,0,0.26) !important;
+  }
+  .hmpg-category-item:hover:not(.is-active) .hmpg-cat-bg-img {
+    opacity: 0.32 !important;
+    transform: none !important;
+    filter: blur(4px) saturate(135%) !important;
+  }
+}
