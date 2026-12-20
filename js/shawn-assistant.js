@@ -8157,6 +8157,7 @@ export const devShawnChatRoute = {
       let actionsHandled = false;
       let streamingNode = null;
       let streamingBubble = null;
+      let usedAttachmentMessages = [];
 
       const ensureStreamingPreview = (text) => {
         const targetLog = activeExecutionLog || log;
@@ -8240,6 +8241,7 @@ export const devShawnChatRoute = {
         const attachmentMessages = isResume
           ? (Array.isArray(continuation.attachmentMessages) ? continuation.attachmentMessages : [])
           : getFlowAttachmentMessages(pendingAttachments);
+        usedAttachmentMessages = attachmentMessages;
         if (pendingAttachments.length) {
           conversation.attachments = [
             ...(Array.isArray(conversation.attachments) ? conversation.attachments : []),
@@ -8418,7 +8420,49 @@ export const devShawnChatRoute = {
           if (firstVisibleAt === null) firstVisibleAt = performance.now();
           streamingNode?.remove();
           streamingNode = null;
+          if (isResume && conversation.messages[conversation.messages.length - 1]?.partial === true) {
+            conversation.messages.pop();
+          }
           addMessage("assistant", reply, conversation);
+
+          if (artifactType) {
+            conversation.pendingContinuation = {
+              prompt: value,
+              stage: "artifact",
+              partialText: "",
+              artifactType,
+              attachmentMessages: []
+            };
+            persistChatState();
+            const artifactLabel = artifactType === "presentation" ? "PowerPoint" : artifactType === "website" ? "website" : artifactType === "spreadsheet" ? "Excel workbook" : "Word document";
+            if (contextLabel) contextLabel.textContent = "Building your " + artifactLabel;
+            if (processingStatus) {
+              processingStatus.hidden = false;
+              processingStatus.textContent = "Creating editable " + artifactLabel + " files and preview";
+            }
+            try {
+              const artifact = await requestFlowArtifact({
+                prompt: value,
+                artifactType,
+                messages: requestMessages,
+                appContext: useInAppContext ? getAssistantAppContext() : null,
+                researchContext,
+                linkedContext: linkedReference,
+                signal: requestSignal
+              });
+              await saveFlowArtifact(conversation.id, artifact);
+              artifactByConversation.set(conversation.id, artifact);
+              conversation.pendingContinuation = null;
+              persistChatState();
+              await renderArtifactWorkspace(conversation, artifact);
+              addMessage("assistant", "Your " + artifactLabel + " is ready below. Download it as an editable file for its matching software.", conversation);
+            } catch (artifactError) {
+              if (requestSignal.aborted) throw artifactError;
+              conversation.pendingContinuation = null;
+              persistChatState();
+              addMessage("assistant", "I finished the chat response, but the " + artifactLabel + " file could not be completed: " + String(artifactError?.message || "Please retry the file build."), conversation);
+            }
+          }
 
           if (!actionsHandled) {
             actionsHandled = true;
@@ -8507,23 +8551,66 @@ export const devShawnChatRoute = {
         }
       } catch (error) {
         streamingNode?.remove();
-        addMessage("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."), conversation);
+        const wasAborted = requestSignal.aborted || error?.name === "AbortError";
+        if (wasAborted) {
+          const partialText = String(streamingBubble?.textContent || "");
+          if (conversation.pendingContinuation?.stage !== "artifact") {
+            const existingPartial = conversation.messages[conversation.messages.length - 1];
+            const combinedPartial = [String(existingPartial?.partial ? existingPartial.content : ""), partialText].filter(Boolean).join("\n");
+            if (combinedPartial) {
+              if (existingPartial?.partial) {
+                existingPartial.content = combinedPartial.slice(0, 12000);
+                existingPartial.createdAt = Date.now();
+              } else {
+                conversation.messages.push({ role: "assistant", content: combinedPartial.slice(0, 12000), createdAt: Date.now(), partial: true });
+              }
+            }
+            conversation.pendingContinuation = {
+              prompt: value,
+              stage: "reply",
+              partialText: combinedPartial.slice(0, 12000),
+              artifactType,
+              attachmentMessages: usedAttachmentMessages.slice(0, 5).map((message) => ({ role: "user", content: String(message.content || "").slice(0, 4400) }))
+            };
+          }
+          persistChatState();
+          if (contextLabel) contextLabel.textContent = conversation.pendingContinuation?.stage === "artifact" ? "Paused · deliverable generation" : "Paused · response can resume";
+          if (processingStatus) {
+            processingStatus.hidden = false;
+            processingStatus.textContent = conversation.pendingContinuation?.stage === "artifact"
+              ? "File generation paused. Resume to continue this same deliverable."
+              : "Generation stopped. Your partial work is saved — Resume to continue.";
+          }
+        } else {
+          conversation.pendingContinuation = null;
+          addMessage("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."), conversation);
+        }
       } finally {
         window.dispatchEvent(new CustomEvent("sp:assistant-status", { detail: { active: false } }));
         streamingNode?.remove();
         sending = false;
+        activeRequestController = null;
+        if (send) {
+          send.textContent = "Push";
+          send.setAttribute("aria-label", "Push message to flow");
+        }
         (activeExecutionLog || log).querySelector(".flow-typing-indicator")?.remove();
         finishBeam();
         renderHistorySurfaces();
+        if (conversation.pendingContinuation && contextLabel) contextLabel.textContent = "Paused · Resume to continue";
         if (input) {
           try { input.focus({ preventScroll: true }); } catch { input.focus(); }
         }
         if (activeExecutionLog) activeExecutionLog.scrollTop = activeExecutionLog.scrollHeight;
-        updateContext();
+        if (!conversation.pendingContinuation) updateContext();
         syncKeyboardDock();
       }
     };
-    send?.addEventListener("click", submit);
+    send?.addEventListener("click", () => {
+      if (sending) activeRequestController?.abort();
+      else void submit();
+    });
+    resumeButton?.addEventListener("click", () => void submit({ resume: true }));
     input?.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } });
     let flowLayoutHeight = Math.max(window.innerHeight, document.documentElement.clientHeight || 0);
     const syncKeyboardDock = () => {
