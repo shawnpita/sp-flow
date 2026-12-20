@@ -94,7 +94,7 @@ async function postFlowAssistantRequest(client, body, activeSession, signal) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "Accept": body.flowOptions?.stream ? "text/event-stream, application/json" : "application/json",
+      "Accept": body.flowOptions?.stream || body.stream === true ? "text/event-stream, application/json" : "application/json",
       "Authorization": "Bearer " + token,
       "apikey": endpoint.apikey
     },
@@ -7775,7 +7775,7 @@ export const devShawnChatRoute = {
         return;
       }
       const width = Math.max(1, Math.ceil(bounds.width));
-      const height = Math.max(1, Math.ceil(Math.max(bounds.height, flowLayout.scrollHeight)));
+      const height = Math.max(1, Math.ceil(bounds.height));
       codeCableSvg.setAttribute("viewBox", "0 0 " + width + " " + height);
       codeCableSvg.setAttribute("width", String(width));
       codeCableSvg.setAttribute("height", String(height));
