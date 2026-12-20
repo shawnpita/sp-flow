@@ -982,7 +982,7 @@ export async function requestFlowArtifact({
   checkAbort();
   onProgress({ stage: "assembling", completed: partPlan.length, total: partPlan.length, label: "Checking and assembling the finished deliverable" });
   const artifact = assembleFlowArtifact(type, draft.outline, Array.from(completed.values()), researchSources);
-  await deleteFlowArtifactDraft(chatId);
+
   onProgress({ stage: "complete", completed: partPlan.length, total: partPlan.length, label: "Deliverable ready" });
   return artifact;
 }
@@ -2319,6 +2319,7 @@ function setupShawnInteractions() {
             signal: guideSignal
           });
           await saveFlowArtifact("flow-guide-mini", artifact);
+          await deleteFlowArtifactDraft("flow-guide-mini");
           if (miniCode) {
             miniCode.textContent = artifact.type === "website"
               ? artifact.files.map((file) => "// " + file.path + "\n" + file.content).join("\n\n")
@@ -8706,6 +8707,7 @@ export const devShawnChatRoute = {
             signal: requestSignal
           });
           await saveFlowArtifact(conversation.id, artifact);
+          await deleteFlowArtifactDraft(conversation.id);
           artifactByConversation.set(conversation.id, artifact);
           conversation.pendingContinuation = null;
           persistChatState();
@@ -8929,6 +8931,7 @@ export const devShawnChatRoute = {
                 signal: requestSignal
               });
               await saveFlowArtifact(conversation.id, artifact);
+              await deleteFlowArtifactDraft(conversation.id);
               artifactByConversation.set(conversation.id, artifact);
               conversation.pendingContinuation = null;
               persistChatState();
