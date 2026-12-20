@@ -1614,27 +1614,55 @@ async function runArtifactStage(
     { role: "user", content: JSON.stringify(payload) }
   ];
   const startedAt = performance.now();
-  let result: Record<string, unknown>;
-  let usedModel = model;
-  let fallbackUsed = false;
-  try {
-    result = record(await callCloudflare(model, { messages, max_tokens: maxTokens, temperature }, "application/json", signal));
-  } catch (error) {
-    const status = error instanceof ProviderError ? error.status : 0;
-    if (signal.aborted || status === 429 || (status > 0 && status < 500)) throw error;
-    result = record(await callCloudflare(alternate, { messages, max_tokens: Math.min(maxTokens, 2400), temperature }, "application/json", signal));
-    usedModel = alternate;
-    fallbackUsed = true;
+  const attempts = Array.from(new Set([model, alternate]));
+  let lastError: unknown = null;
+  let lastStatus = 422;
+  for (let index = 0; index < attempts.length; index++) {
+    const candidateModel = attempts[index];
+    try {
+      const result = record(await callCloudflare(candidateModel, {
+        messages,
+        max_tokens: maxTokens,
+        temperature
+      }, "application/json", signal));
+      const textValue = extractModelText(result, stage === "part" && artifactType === "website" ? 52_000 : 32_000);
+      if (!textValue) throw new ProviderError("The model returned an empty artifact stage.", 502);
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = record(JSON.parse(normalizeJsonCandidate(textValue)));
+      } catch {
+        throw new ProviderError("The model returned malformed JSON for this build stage.", 422);
+      }
+      const output = stage === "outline"
+        ? validateArtifactOutline(artifactType, parsed)
+        : validateArtifactPart(artifactType, partSpec, parsed);
+      return {
+        output,
+        model: candidateModel,
+        fallbackUsed: index > 0,
+        modelRequestMs: Math.round(performance.now() - startedAt)
+      };
+    } catch (error) {
+      if (signal.aborted) throw signal.reason || error;
+      lastError = error;
+      lastStatus = error instanceof ProviderError ? error.status : 0;
+      console.warn("[sp-assistant] artifact stage attempt failed:", {
+        artifactType,
+        stage,
+        model: candidateModel,
+        status: lastStatus || "application",
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        message: clean(error instanceof Error ? error.message : error, 260)
+      });
+      // Authentication/configuration errors are not improved by another model.
+      if (lastStatus === 401 || lastStatus === 403) throw error;
+    }
   }
-  const textValue = extractModelText(result, stage === "part" && artifactType === "website" ? 52_000 : 32_000);
-  if (!textValue) throw new ProviderError("The model returned an empty artifact stage.", 502);
-  let parsed: Record<string, unknown>;
-  try { parsed = record(JSON.parse(normalizeJsonCandidate(textValue))); }
-  catch (error) { throw new ProviderError("The model did not return valid JSON for this build stage. Resume to retry this stage.", 422); }
-  const output = stage === "outline"
-    ? validateArtifactOutline(artifactType, parsed)
-    : validateArtifactPart(artifactType, partSpec, parsed);
-  return { output, model: usedModel, fallbackUsed, modelRequestMs: Math.round(performance.now() - startedAt) };
+  const detail = clean(lastError instanceof Error ? lastError.message : "Both artifact stage models failed.", 320);
+  throw new ProviderError(
+    "Both available models failed this " + stage + " stage. Completed stages are saved; Resume will retry only this stage. " + detail,
+    lastStatus === 429 ? 429 : lastStatus === 504 ? 504 : 422
+  );
 }
 
 Deno.serve(async (request: Request) => {
