@@ -4908,3 +4908,63 @@ html.hmpg-dark-mode .exp-orbs-btn-learn:hover,
     overflow-y: auto;
   }
 }
+
+
+/* Theme-matched top chrome: fade into each native page rather than a boxed header. */
+.pg-page .pg-head {
+  position: relative !important;
+  isolation: isolate;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.pg-page .pg-head::before {
+  content: "";
+  display: block;
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--app-safe-top, 0px)) -100vw -24px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    var(--app-chrome-tint, var(--page-bg)) 0%,
+    color-mix(in srgb, var(--app-chrome-tint, var(--page-bg)) 64%, var(--page-bg)) 42%,
+    color-mix(in srgb, var(--page-bg) 76%, transparent) 76%,
+    transparent 100%
+  );
+}
+.pg-page .pg-head::after {
+  content: none !important;
+  display: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Profile Details stays collapsed until Edit Profile is deliberately opened. */
+.pg-page:has(.pg-profile-shell) .pg-profile-editor { display: none !important; }
+.pg-page:has(.pg-profile-shell) .pg-profile-editor.is-open { display: flex !important; }
+.pg-page:has(.pg-profile-shell) .pg-profile-edit-action {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.pg-room-new-project {
+  min-height: 38px;
+  padding: 8px 15px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.pg-tile .pg-dev-open-action {
+  min-height: 32px;
+  margin-top: 6px;
+  padding: 7px 13px;
+  font-size: 11.5px;
+}
+@media (max-width: 767px) {
+  .pg-page:has(.pg-profile-shell) .pg-profile-edit-action { min-height: 44px; }
+}
