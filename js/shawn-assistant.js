@@ -9100,6 +9100,14 @@ export const devShawnChatRoute = {
               ? "File generation paused. Resume to continue this same deliverable."
               : "Generation stopped. Your partial work is saved — Resume to continue.";
           }
+        } else if (conversation.pendingContinuation?.stage === "artifact") {
+          persistChatState();
+          if (contextLabel) contextLabel.textContent = "Build paused · saved stages preserved";
+          if (processingStatus) {
+            processingStatus.hidden = false;
+            processingStatus.textContent = "This stage could not finish: " + String(error?.message || "The model is temporarily unavailable.") + " Your completed files and sections are saved. Press Resume to retry only the unfinished stage.";
+          }
+          addMessage("assistant", "The deliverable build hit an error, but its completed stages are preserved. Press Resume to retry the unfinished stage: " + String(error?.message || "Temporary model error."), conversation);
         } else {
           conversation.pendingContinuation = null;
           addMessage("assistant", "I couldn't reach the AI service. " + (error?.message || "Please try again."), conversation);
