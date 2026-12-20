@@ -47,11 +47,15 @@ test("normalizeFlowArtifact sanitizes website paths and enforces index.html", ()
     files: [
       { path: "index.html", language: "html", content: "<main>Portfolio</main>" },
       { path: "styles.css", language: "css", content: "body{margin:0}" },
+      { path: "app.js", language: "javascript", content: "document.body.dataset.ready='true';" },
       { path: "../private.txt", language: "text", content: "must not escape" }
     ]
   });
-  assert.deepEqual(artifact.files.map((file) => file.path), ["index.html", "styles.css"]);
+  assert.deepEqual(artifact.files.map((file) => file.path), ["index.html", "styles.css", "app.js"]);
+  assert.match(artifact.files[0].content, /href="styles\.css"/i);
+  assert.match(artifact.files[0].content, /src="app\.js"/i);
   assert.throws(() => normalizeFlowArtifact({ type: "website", files: [{ path: "../index.html", content: "x" }] }), /index\.html/i);
+  assert.throws(() => normalizeFlowArtifact({ type: "website", files: [{ path: "index.html", content: "x" }] }), /styles\.css/i);
 });
 
 test("normalizeFlowArtifact creates Word and Excel structures with bounded cells", () => {
