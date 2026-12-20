@@ -429,6 +429,123 @@ function getShawnContext() {
   return { routeName, projects, activeProject, tools: Array.isArray(appData?.tools) ? appData.tools : defaultData.tools, toolUsage, profile: getProfile() };
 }
 
+function buildProfileMascotStory() {
+  const topics = [
+    {
+      key: "code",
+      pattern: /\\b(code|coding|javascript|typescript|html|css|website|programming|developer|debug|app|frontend|backend|github)\\b/gi,
+      stories: [
+        "Your ideas have a habit of arriving as tiny fixes and leaving as full-blown features. Very efficient chaos.",
+        "The code-minded brain: sees one small button and immediately imagines its entire design system.",
+        "You seem to enjoy making things work almost as much as making them look like they were always meant to work."
+      ]
+    },
+    {
+      key: "music",
+      pattern: /\\b(music|song|track|guitar|vocal|voice|beat|audio|mix|remix|stem|melody|sound|album)\\b/gi,
+      stories: [
+        "Your creative side keeps finding new sounds. Remember: sometimes the best production choice is leaving a little space.",
+        "Your ideas have a soundtrack. Even the to-do list probably has a bridge and a final chorus.",
+        "A good melody knows when to stop. A good creator eventually learns the same thing about adding plugins."
+      ]
+    },
+    {
+      key: "visual",
+      pattern: /\\b(image|photo|visual|graphic|illustration|art|color|colour|creative|design|mask|background|texture)\\b/gi,
+      stories: [
+        "Your visual ideas seem to have a strong opinion about the details. Somewhere, a single pixel is trying its best.",
+        "You appear to believe that 'one more polish pass' is a reasonable unit of time. Designers everywhere understand.",
+        "Good taste is noticing the tiny things. Great taste is knowing which tiny things to leave alone."
+      ]
+    },
+    {
+      key: "motion",
+      pattern: /\\b(video|animation|animate|motion|film|clip|transition|timeline|3d|threejs|blender|render)\\b/gi,
+      stories: [
+        "Your projects like to move. Just remember that not every screen needs a dramatic entrance.",
+        "You seem drawn to motion and experiments. The secret is making every movement feel like it has a reason.",
+        "A smooth animation is basically good manners for interfaces: it arrives, makes its point, and doesn't interrupt."
+      ]
+    },
+    {
+      key: "ai",
+      pattern: /\\b(ai|artificial intelligence|model|prompt|automation|agent|flow|assistant|machine learning)\\b/gi,
+      stories: [
+        "You keep exploring ways to make ideas do more with less effort. Just don't automate the fun out of creating.",
+        "Your curiosity about AI is strong. The smartest tool is still the one that knows when a human should make the call.",
+        "You seem to like giving technology a job and then asking it to surprise you. Fair management style."
+      ]
+    },
+    {
+      key: "research",
+      pattern: /\\b(research|learn|learning|study|idea|explore|discover|reference|inspiration|resource)\\b/gi,
+      stories: [
+        "You collect ideas like browser tabs. The trick is turning one of them into something before opening twelve more.",
+        "Curiosity is a useful engine. Direction is what keeps it from becoming an impressive collection of detours.",
+        "Your questions are doing the groundwork. The next good move is giving one of those ideas a place to land."
+      ]
+    }
+  ];
+  const readProfileSignals = () => {
+    const profile = getProfile() || {};
+    let projects = [];
+    let saved = {};
+    try { projects = getProjects(); } catch { /* optional context */ }
+    try { saved = getSavedItems() || {}; } catch { /* optional context */ }
+    const projectSignals = projects.slice(0, 12).flatMap((project) => [
+      project?.name || "", project?.notes || "", ...(Array.isArray(project?.toolIds) ? project.toolIds : [])
+    ]);
+    const savedSignals = ["tools", "interests", "categories"].flatMap((key) =>
+      Array.isArray(saved?.[key]) ? saved[key] : []
+    );
+    return {
+      name: String(profile.name || "").trim().slice(0, 48),
+      signals: [profile.bio || "", ...projectSignals, ...savedSignals].join(" ").slice(0, 10000)
+    };
+  };
+  let conversations = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem("sp_flow_conversations_v1") || "{}");
+    conversations = Array.isArray(raw?.conversations) ? raw.conversations : [];
+  } catch { /* Chat history is optional and stays on this device. */ }
+  const userMessages = conversations
+    .slice()
+    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+    .flatMap((chat) => Array.isArray(chat?.messages) ? chat.messages : [])
+    .filter((message) => message?.role === "user" && typeof message.content === "string")
+    .map((message) => message.content.slice(0, 1200))
+    .slice(-60);
+  const hasChats = userMessages.length > 0;
+  const profileContext = readProfileSignals();
+  const source = hasChats ? userMessages.join(" ") : profileContext.signals;
+  const ranked = topics
+    .map((topic) => ({ topic, score: (source.match(topic.pattern) || []).length }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score);
+  if (ranked.length) {
+    const strongest = ranked[0].topic;
+    const pool = strongest.stories;
+    const line = pool[Math.floor(Math.random() * pool.length)];
+    return hasChats
+      ? line
+      : (profileContext.name ? profileContext.name + ", " : "") + line;
+  }
+  const generalChatStories = [
+    "Your Flow chats are gathering ideas faster than a browser gathers tabs. At least these ones have a purpose.",
+    "A good question is a tiny investment in a better answer. Your curiosity seems to understand compound interest.",
+    "Your mind is clearly busy building something. Remember to let the ideas finish loading before opening seventeen more."
+  ];
+  const generalProfileStories = [
+    "A good idea is a seed, not a deadline. Give it room to grow before asking it for a business plan.",
+    "Your next big project might begin as a small experiment. Conveniently, experiments are allowed to be a little weird.",
+    "Progress is often just curiosity with a calendar invite. Keep making room for the things you want to try.",
+    "Your brain has many tabs open. The trick is letting one finish loading before opening seventeen more."
+  ];
+  const fallback = hasChats ? generalChatStories : generalProfileStories;
+  const line = fallback[Math.floor(Math.random() * fallback.length)];
+  return !hasChats && profileContext.name ? profileContext.name + ", " + line : line;
+}
+
 
 
 /** Small, privacy-conscious context summary for the private Admin AI Den. */
@@ -912,6 +1029,23 @@ function injectShawnStyles() {
       justify-content: center;
       transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.26s ease;
     }
+    .shawn-widget.is-bouncing-in {
+      animation: shawnMascotBounceIn 0.82s cubic-bezier(.2,.86,.25,1.12) both;
+    }
+    .shawn-widget.is-bouncing-out {
+      animation: shawnMascotBounceOut 0.38s cubic-bezier(.55,0,.8,.35) both;
+    }
+    @keyframes shawnMascotBounceIn {
+      0% { opacity: 0; transform: translate3d(0, 34px, 0) scale(.72); }
+      54% { opacity: 1; transform: translate3d(0, -19px, 0) scale(1.06); }
+      72% { transform: translate3d(0, 4px, 0) scale(.97); }
+      87% { transform: translate3d(0, -5px, 0) scale(1.015); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    @keyframes shawnMascotBounceOut {
+      0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+      100% { opacity: 0; transform: translate3d(0, 22px, 0) scale(.82); }
+    }
     .shawn-widget:hover {
       transform: scale(1.10) translateY(-3px);
     }
@@ -986,8 +1120,10 @@ function injectShawnStyles() {
       transform: rotate(45deg);
     }
     @keyframes shawnPopTop {
-      from { opacity: 0; transform: translateY(8px) scale(0.95); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+      0% { opacity: 0; transform: translate3d(0, 13px, 0) scale(.90); }
+      58% { opacity: 1; transform: translate3d(0, -3px, 0) scale(1.035); }
+      78% { transform: translate3d(0, 1px, 0) scale(.99); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
     }
 
     /* CHAT PANEL */
@@ -1242,6 +1378,29 @@ function injectShawnStyles() {
         pointer-events: auto;
         transform: translate3d(0, -13px, 0) scale(1);
       }
+      .shawn-widget.is-profile-presence {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translate3d(0, -13px, 0) scale(1);
+      }
+      .shawn-widget.is-bouncing-in {
+        animation-name: shawnMascotBounceInMobile;
+      }
+      @keyframes shawnMascotBounceInMobile {
+        0% { opacity: 0; transform: translate3d(0, 29px, 0) scale(.72); }
+        54% { opacity: 1; transform: translate3d(0, -31px, 0) scale(1.06); }
+        72% { transform: translate3d(0, -8px, 0) scale(.97); }
+        87% { transform: translate3d(0, -17px, 0) scale(1.015); }
+        100% { opacity: 1; transform: translate3d(0, -13px, 0) scale(1); }
+      }
+      .shawn-widget.is-bouncing-out {
+        animation-name: shawnMascotBounceOutMobile;
+      }
+      @keyframes shawnMascotBounceOutMobile {
+        0% { opacity: 1; transform: translate3d(0, -13px, 0) scale(1); }
+        100% { opacity: 0; transform: translate3d(0, 20px, 0) scale(.82); }
+      }
       body:has(.flow-ai-den-page) .shawn-widget {
         bottom: 218px;
       }
@@ -1303,8 +1462,10 @@ function setupShawnInteractions() {
   });
 
   let flowNoticeTimer = null;
+  let widgetMotionTimer = null;
   let activeHoverTarget = null;
   const isMobileAssistant = () => window.matchMedia("(max-width: 767px)").matches;
+  const isProfileRoute = () => getShawnContext().routeName === "profile";
   const isFlowRoute = () => getShawnContext().routeName === "dev/shawn-chat" || Boolean(document.querySelector(".flow-ai-den-page"));
   const alignWidgetToProfileNav = () => {
     if (!isMobileAssistant()) {
@@ -1320,7 +1481,7 @@ function setupShawnInteractions() {
       const left = Math.max(6, Math.min(window.innerWidth - 68, rect.left + rect.width / 2 - 31));
       widget.style.left = left + "px";
       widget.style.right = "auto";
-      widget.style.top = Math.max(4, rect.top - 27) + "px";
+      widget.style.top = Math.max(4, rect.top - 58) + "px";
       widget.style.bottom = "auto";
     } else {
       widget.style.left = "auto";
@@ -1329,18 +1490,34 @@ function setupShawnInteractions() {
       widget.style.bottom = isFlowRoute() ? "218px" : "72px";
     }
   };
+  const clearWidgetMotionTimer = () => {
+    if (widgetMotionTimer) { window.clearTimeout(widgetMotionTimer); widgetMotionTimer = null; }
+  };
   const hideFlowNotice = () => {
     if (flowNoticeTimer) { window.clearTimeout(flowNoticeTimer); flowNoticeTimer = null; }
+    if (!widget.classList.contains("is-flow-notice")) {
+      if (speechBubble) speechBubble.style.display = "none";
+      syncFlowWidgetVisibility();
+      return;
+    }
+    clearWidgetMotionTimer();
+    widget.classList.remove("is-bouncing-in");
+    widget.classList.add("is-bouncing-out");
     if (speechBubble) speechBubble.style.display = "none";
-    widget.classList.remove("is-flow-notice");
-    syncFlowWidgetVisibility();
+    widgetMotionTimer = window.setTimeout(() => {
+      widget.classList.remove("is-bouncing-out", "is-flow-notice");
+      widgetMotionTimer = null;
+      syncFlowWidgetVisibility();
+    }, 390);
   };
   const syncFlowWidgetVisibility = () => {
     const onFlow = isFlowRoute();
+    const onProfile = isProfileRoute();
     if (onFlow && !flowNoticeTimer && speechBubble) {
       speechBubble.style.display = "none";
       widget.classList.remove("is-flow-notice");
     }
+    widget.classList.toggle("is-profile-presence", onProfile);
     alignWidgetToProfileNav();
     const showingNotice = widget.classList.contains("is-flow-notice");
     widget.classList.toggle("is-flow-idle", onFlow && !showingNotice);
@@ -1351,19 +1528,29 @@ function setupShawnInteractions() {
   const showFlowNotice = (text, duration = 4000) => {
     if (!speechBubble || !text) return;
     if (flowNoticeTimer) { window.clearTimeout(flowNoticeTimer); flowNoticeTimer = null; }
+    clearWidgetMotionTimer();
+    widget.classList.remove("is-bouncing-out", "is-bouncing-in");
     alignWidgetToProfileNav();
     speechBubble.textContent = text;
     speechBubble.style.display = "block";
     widget.classList.add("is-flow-notice");
     widget.classList.remove("is-flow-idle");
+    void widget.offsetWidth;
+    widget.classList.add("is-bouncing-in");
+    widgetMotionTimer = window.setTimeout(() => {
+      widget.classList.remove("is-bouncing-in");
+      widgetMotionTimer = null;
+    }, 850);
     if (duration > 0) {
       flowNoticeTimer = window.setTimeout(() => {
         flowNoticeTimer = null;
-        speechBubble.style.display = "none";
-        widget.classList.remove("is-flow-notice");
-        syncFlowWidgetVisibility();
+        hideFlowNotice();
       }, duration);
     }
+  };
+  const showProfileStory = () => {
+    if (!isProfileRoute() || document.hidden || chatPanel?.classList.contains("shawn-chat-open")) return;
+    showFlowNotice(buildProfileMascotStory(), 7200);
   };
   window.addEventListener("shawn:flow-notice", (event) => {
     const detail = event?.detail || {};
@@ -1379,7 +1566,11 @@ function setupShawnInteractions() {
   window.addEventListener("sp:route-changed", (event) => {
     const route = String(event?.detail?.name || getShawnContext().routeName || "");
     syncFlowWidgetVisibility();
-    if (!route || ["home", "explore", "profile"].includes(route)) return;
+    if (route === "profile") {
+      showProfileStory();
+      return;
+    }
+    if (!route || ["home", "explore"].includes(route)) return;
     let seen = [];
     try { seen = JSON.parse(localStorage.getItem(seenRouteKey) || "[]"); } catch { seen = []; }
     if (!Array.isArray(seen)) seen = [];
@@ -1399,13 +1590,17 @@ function setupShawnInteractions() {
   let greetingIndex = 0;
   window.setInterval(() => {
     const route = String(getShawnContext().routeName || "");
-    const onMainTab = ["home", "explore", "profile"].includes(route);
+    const onMainTab = ["home", "explore"].includes(route);
     if (!onMainTab || document.hidden || chatPanel?.classList.contains("shawn-chat-open") || flowNoticeTimer) return;
     showFlowNotice(greetings[greetingIndex % greetings.length], 4000);
     greetingIndex += 1;
   }, 180000);
 
   window.addEventListener("resize", alignWidgetToProfileNav, { passive: true });
+  window.setInterval(() => {
+    if (!isProfileRoute() || document.hidden || chatPanel?.classList.contains("shawn-chat-open") || flowNoticeTimer) return;
+    showProfileStory();
+  }, 90000);
 
   // Hover guidance with glowing top container across all pages
   let hoverHideTimer = null;
@@ -1603,6 +1798,7 @@ function setupShawnInteractions() {
   window.addEventListener("sp:data-changed", updateContextLabel);
   window.addEventListener("shawn:flow-state", updateContextLabel);
   syncFlowWidgetVisibility();
+  if (isProfileRoute()) window.setTimeout(showProfileStory, 420);
 
   let voiceRecognition = null;
   micBtn?.setAttribute("aria-label", "Start voice input");
