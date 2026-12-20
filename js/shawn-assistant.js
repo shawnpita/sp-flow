@@ -859,7 +859,7 @@ export async function requestFlowResearch(prompt, signal = undefined) {
 
 export async function requestFlowArtifact({
   prompt, artifactType, messages = [], appContext = null,
-  researchContext = "", linkedContext = "", signal = undefined
+  researchContext = "", linkedContext = "", thinkingSettings = {}, signal = undefined
 } = {}) {
   const client = await db();
   const activeSession = await getFlowSession(client);
@@ -875,7 +875,13 @@ export async function requestFlowArtifact({
     workWithInApp: Boolean(appContext),
     appContext,
     researchContext: String(researchContext || "").slice(0, 18000),
-    linkedContext: String(linkedContext || "").slice(0, 12000)
+    linkedContext: String(linkedContext || "").slice(0, 12000),
+    thinkingSettings: {
+      deepThink: thinkingSettings.deepThink === true,
+      flowState: thinkingSettings.flowState === true,
+      innovate: thinkingSettings.innovate === true,
+      webResearch: thinkingSettings.webResearch === true
+    }
   };
   const { response } = await postFlowAssistantRequest(client, body, activeSession, signal);
   if (!response.ok) {
@@ -8234,9 +8240,15 @@ export const devShawnChatRoute = {
             prompt: value,
             artifactType: continuation.artifactType || artifactType,
             messages: conversation.messages.slice(-12),
-            appContext: flowModes.workWithApp ? getAssistantAppContext() : null,
+            appContext: (flowModes.workWithApp || shouldUseFlowAppContext(value)) ? getAssistantAppContext() : null,
             researchContext,
             linkedContext,
+            thinkingSettings: {
+              deepThink: flowModes.deepThink,
+              flowState: flowModes.flowState,
+              innovate: flowModes.innovate,
+              webResearch: Boolean(research?.sources?.length)
+            },
             signal: requestSignal
           });
           await saveFlowArtifact(conversation.id, artifact);
@@ -8467,6 +8479,12 @@ export const devShawnChatRoute = {
                 appContext: (useInAppContext || shouldUseFlowAppContext(value)) ? getAssistantAppContext() : null,
                 researchContext,
                 linkedContext: linkedReference,
+                thinkingSettings: {
+                  deepThink: flowModes.deepThink,
+                  flowState: flowModes.flowState,
+                  innovate: flowModes.innovate,
+                  webResearch: ranResearch
+                },
                 signal: requestSignal
               });
               await saveFlowArtifact(conversation.id, artifact);
