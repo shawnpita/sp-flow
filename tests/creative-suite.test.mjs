@@ -218,7 +218,7 @@ test("Converter offers responsive full-screen workbench and hides downloaded FFm
   assert.match(stack, /data-cv-fullscreen/);
   assert.match(stack, /createWorkspaceFullscreen\(cvWorkbench/);
   assert.match(stack, /\.cv-workbench\.is-fullscreen\{position:fixed!important;inset:0!important/);
-  assert.match(stack, /grid-template-areas:"intro intro" "overview overview" "import queue" "engine queue" "settings queue" "note note"/);
+  assert.match(stack, /grid-template-areas:"intro intro" "overview overview" "player queue" "import queue" "engine queue" "settings queue" "note note"/);
   assert.match(stack, /sp-flow-converter-ffmpeg-assets-v1/);
   assert.match(stack, /enableFFmpegButton\.hidden = true/);
   assert.match(stack, /@media\(max-width:700px\)\{\.cv-workbench\.is-fullscreen/);
