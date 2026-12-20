@@ -14,6 +14,17 @@ import {
   loadAllResearchArchives,
   pruneResearchArchives
 } from "./studios/core/research-archive.js";
+import {
+  detectFlowArtifactIntent,
+  normalizeFlowArtifact,
+  saveFlowArtifact,
+  loadFlowArtifacts,
+  createFlowHandoffPack,
+  validateFlowHandoffPack,
+  buildFlowHandoffContext,
+  downloadFlowHandoffPack,
+  renderFlowArtifact
+} from "./studios/core/flow-artifacts.js";
 
 let resolvedFlowRole = "";
 let resolvedFlowRoleAt = 0;
@@ -816,7 +827,7 @@ export function buildAssistantResearchContext(research) {
   }).slice(0, 18_000);
 }
 
-export async function requestFlowResearch(prompt) {
+export async function requestFlowResearch(prompt, signal = undefined) {
   const client = await db();
   const activeSession = await getFlowSession(client);
   if (!activeSession?.access_token) {
@@ -827,7 +838,7 @@ export async function requestFlowResearch(prompt) {
     action: "research",
     messages: [{ role: "user", content: String(prompt || "").slice(0, 500) }]
   };
-  const { response } = await postFlowAssistantRequest(client, body, activeSession);
+  const { response } = await postFlowAssistantRequest(client, body, activeSession, signal);
   if (!response.ok) {
     let detail = "Live research could not be completed (HTTP " + response.status + ").";
     try {
@@ -841,7 +852,43 @@ export async function requestFlowResearch(prompt) {
   }
   const data = await response.json().catch(() => ({}));
   if (!data?.ok || !data?.research) throw new Error(data?.error || "The research service returned no results.");
+
   return data.research;
+}
+
+export async function requestFlowArtifact({
+  prompt, artifactType, messages = [], appContext = null,
+  researchContext = "", linkedContext = "", signal = undefined
+} = {}) {
+  const client = await db();
+  const activeSession = await getFlowSession(client);
+  if (!activeSession?.access_token) {
+    throw new Error("Sign in to your member account to generate editable files and websites.");
+  }
+  const body = {
+    mode: await resolveFlowAIMode(),
+    action: "generate_artifact",
+    artifactType: String(artifactType || "").slice(0, 24),
+    prompt: String(prompt || "").slice(0, 8000),
+    messages: Array.isArray(messages) ? messages.slice(-10) : [],
+    workWithInApp: Boolean(appContext),
+    appContext,
+    researchContext: String(researchContext || "").slice(0, 18000),
+    linkedContext: String(linkedContext || "").slice(0, 12000)
+  };
+  const { response } = await postFlowAssistantRequest(client, body, activeSession, signal);
+  if (!response.ok) {
+    let detail = "The deliverable could not be generated (HTTP " + response.status + ").";
+    try {
+      const payload = await response.json();
+      detail = String(payload?.error || payload?.message || detail);
+    } catch { /* retain HTTP status */ }
+    if (response.status === 401) detail = "Your member session expired. Sign in again to create deliverables.";
+    throw new Error(detail);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!data?.ok || !data?.artifact) throw new Error(data?.error || "The artifact generator returned no deliverable.");
+  return normalizeFlowArtifact(data.artifact);
 }
 
 /** Honest local-only guidance shown when a member has no authenticated cloud session. */
