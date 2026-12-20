@@ -86,8 +86,22 @@ function normalizeWebsite(input) {
     if (!path || path.split("/").some((part) => !part || part === "." || part === "..") || path.includes(":")) return null;
     return { path, language: safeText(file?.language || path.split(".").pop() || "text", 24), content: safeText(file?.content, 120_000) };
   }).filter(Boolean);
+  const byPath = new Map(files.map((file) => [file.path.toLowerCase(), file]));
+  const index = byPath.get("index.html");
+  if (!index) throw new Error("Website output is missing its index.html entry point.");
+  if (!byPath.has("styles.css")) throw new Error("Website output is missing styles.css.");
+  if (!byPath.has("app.js")) throw new Error("Website output is missing app.js.");
+  let html = index.content;
+  if (!/href\s*=\s*["'][^"']*styles\.css(?:[?#][^"']*)?["']/i.test(html)) {
+    const link = '<link rel="stylesheet" href="styles.css">';
+    html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, link + "</head>") : link + html;
+  }
+  if (!/src\s*=\s*["'][^"']*app\.js(?:[?#][^"']*)?["']/i.test(html)) {
+    const script = '<script src="app.js" defer></script>';
+    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, script + "</body>") : html + script;
+  }
+  index.content = html;
   const total = files.reduce((sum, file) => sum + file.content.length, 0);
-  if (!files.some((file) => file.path.toLowerCase() === "index.html")) throw new Error("Website output is missing its index.html entry point.");
   if (total > 360_000) throw new Error("Website output is larger than the safe browser workspace limit.");
   return {
     type: "website",
