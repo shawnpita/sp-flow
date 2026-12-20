@@ -1584,7 +1584,9 @@ function injectShawnStyles() {
     .shawn-chat-panel.shawn-chat-has-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(270px,.92fr); grid-template-rows:auto minmax(0,1fr) auto auto; width:min(94vw,820px); }
     .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-header { grid-column:1 / -1; grid-row:1; }
     .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-messages { grid-column:1; grid-row:2; min-width:0; min-height:0; }
-    .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace { grid-column:2; grid-row:2; min-width:0; min-height:0; max-height:none; margin:12px 12px 10px 0; }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace { grid-column:2; grid-row:2; min-width:0; min-height:0; height:100%; max-height:none; margin:12px 12px 10px 0; }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace-grid { flex:1 1 auto; grid-template-rows:repeat(3,minmax(0,1fr)); align-content:stretch; }
+    .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-pane { min-height:0; max-height:none; }
     .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-suggestions { grid-column:1 / -1; grid-row:3; }
     .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-input-bar { grid-column:1 / -1; grid-row:4; }
     .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace-grid { grid-template-columns:minmax(0,1fr); align-content:start; }
@@ -1593,7 +1595,9 @@ function injectShawnStyles() {
     @media (max-width:680px) {
       .shawn-chat-panel.shawn-chat-has-workspace { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(130px,.85fr) minmax(170px,1fr) auto auto; width:min(96vw,520px); }
       .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-messages { grid-column:1; grid-row:2; min-height:130px; }
-      .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace { grid-column:1; grid-row:3; max-height:260px; margin:0 10px 8px; }
+      .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace { grid-column:1; grid-row:3; height:100%; max-height:260px; margin:0 10px 8px; }
+      .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace-grid { grid-template-rows:repeat(3,minmax(0,1fr)); align-content:stretch; }
+      .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-chat-suggestions { grid-column:1; }
       .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-suggestions { grid-column:1; grid-row:4; }
       .shawn-chat-panel.shawn-chat-has-workspace .shawn-chat-input-bar { grid-column:1; grid-row:5; }
       .shawn-chat-panel.shawn-chat-has-workspace .shawn-mini-workspace-grid { grid-template-columns:minmax(0,1fr); }
@@ -2083,8 +2087,8 @@ function setupShawnInteractions() {
       revealMiniWorkspace();
       if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Code ready · " + parsed.blocks.length + " block(s)";
       if (miniCode) miniCode.textContent = parsed.blocks.map((block) =>
-        "// " + (block.filename || block.title) + "\\n" + block.code
-      ).join("\\n\\n");
+        "// " + (block.filename || block.title) + "\n" + block.code
+      ).join("\n\n");
     }
     messagesEl.appendChild(div);
     messagesEl.scrollTop = messagesEl.scrollHeight;
