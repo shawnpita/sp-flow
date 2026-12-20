@@ -39,6 +39,7 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const CF_ACCOUNT = Deno.env.get("CLOUDFLARE_ACCOUNT_ID") || "";
 const CF_TOKEN = Deno.env.get("CLOUDFLARE_API_TOKEN") || "";
 const MODEL = Deno.env.get("SP_FLOW_AI_MODEL") || "@cf/google/gemma-4-26b-a4b-it";
+const FALLBACK_MODEL = Deno.env.get("SP_FLOW_FALLBACK_MODEL") || "@cf/qwen/qwen3.8-27b";
 const ADMIN_EMAILS = (Deno.env.get("SP_FLOW_ADMIN_EMAILS") || "")
   .split(",").map((value: string) => value.trim().toLowerCase()).filter(Boolean);
 const counts = new Map<string, { started: number; count: number }>();
@@ -127,24 +128,28 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, ms = 12_000
   }
 }
 
-async function askModel(messages: Message[]): Promise<string> {
+async function askModel(messages: Message[], model = MODEL): Promise<string> {
   if (!/^[a-f0-9]{32}$/i.test(CF_ACCOUNT) || !CF_TOKEN) {
     throw new Error("Cloudflare AI is not configured for Flow Agent.");
   }
-  const url = "https://api.cloudflare.com/client/v4/accounts/" + CF_ACCOUNT + "/ai/run/" + MODEL;
-  const response = await fetch(url, {
+  const url = "https://api.cloudflare.com/client/v4/accounts/" + CF_ACCOUNT + "/ai/run/" + model;
+  const response = await fetchWithTimeout(url, {
     method: "POST",
     headers: { Authorization: "Bearer " + CF_TOKEN, "Content-Type": "application/json" },
     body: JSON.stringify({ messages, max_tokens: 2200, temperature: 0.15 })
-  });
+  }, 35_000);
   const data = obj(await response.json().catch(() => ({})));
-  if (!response.ok || data.success === false) throw new Error("The Flow Agent planner could not reach its AI model.");
+  if (!response.ok || data.success === false) {
+    const errors = list(data.errors).map((item) => clean(obj(item).message || obj(item).code, 180)).filter(Boolean).join("; ");
+    throw new Error("Flow Agent model " + model + " returned HTTP " + response.status + (errors ? ": " + errors : "."));
+  }
   const result = obj(data.result);
   const choices = list(result.choices);
   const message = obj(obj(choices[0]).message);
-  return clean(result.response || message.content || "", 14_000);
+  const text = clean(result.response || message.content || "", 14_000);
+  if (!text) throw new Error("Flow Agent model " + model + " returned an empty plan.");
+  return text;
 }
-
 function parsePlan(text: string): Row {
   const fence = String.fromCharCode(96).repeat(3);
   let value = text.trim();
@@ -154,6 +159,27 @@ function parsePlan(text: string): Row {
   const last = value.lastIndexOf("}");
   if (first >= 0 && last > first) value = value.slice(first, last + 1);
   return obj(JSON.parse(value));
+}
+
+async function askPlan(messages: Message[]): Promise<{ plan: Row; model: string; fallbackUsed: boolean }> {
+  let lastError: unknown = null;
+  const models = Array.from(new Set([MODEL, FALLBACK_MODEL]));
+  for (let index = 0; index < models.length; index++) {
+    const model = models[index];
+    try {
+      const parsed = parsePlan(await askModel(messages, model));
+      if (!Array.isArray(parsed.steps)) throw new Error("The model plan did not include a steps array.");
+      return { plan: parsed, model, fallbackUsed: index > 0 };
+    } catch (error) {
+      lastError = error;
+      console.warn("[sp-flow-agent] planner attempt failed:", {
+        model,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        message: clean(error instanceof Error ? error.message : error, 300)
+      });
+    }
+  }
+  throw new Error("Flow Agent could not produce a valid action plan. " + clean(lastError instanceof Error ? lastError.message : "Both planner models failed.", 260));
 }
 
 function summarizeContext(input: unknown): AppContextSummary {
@@ -530,11 +556,11 @@ Deno.serve(async (req: Request) => {
         "Use memory.save only when user explicitly asks Flow to remember something. Never store credentials, tokens, financial identifiers or sensitive health details.",
         "Use browser.read only for a complete public HTTPS URL that appears verbatim in the user's prompt. Use api.get only with fixed registered public APIs. Explain each step."
       ].join("\n\n");
-      const planned = await askModel([
+      const planned = await askPlan([
         { role: "system", content: system },
         { role: "user", content: prompt }
       ]);
-      const parsed = parsePlan(planned);
+      const parsed = planned.plan;
       const steps = validateSteps(parsed.steps, context, userAdmin, allowedMemoryIds, prompt);
       return reply({
         ok: true,
@@ -542,6 +568,8 @@ Deno.serve(async (req: Request) => {
           title: clean(parsed.title, 120) || "Flow action plan",
           goal: clean(parsed.goal, 280),
           steps,
+          model: planned.model,
+          fallbackUsed: planned.fallbackUsed,
           createdAt: new Date().toISOString()
         }
       }, 200, corsState.headers);
@@ -556,6 +584,13 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: false, error: "Unknown Flow Agent action." }, 400, corsState.headers);
   } catch (error) {
     const message = clean(error instanceof Error ? error.message : "Flow Agent failed.", 600);
-    return reply({ ok: false, error: message }, 502, corsState.headers);
+    const status = /rate.?limit|quota exhausted/i.test(message) ? 429 : /timed? out|timeout/i.test(message) ? 504 : 502;
+    console.error("[sp-flow-agent] request failed:", {
+      action: clean(body.action, 40),
+      status,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      message: message.slice(0, 360)
+    });
+    return reply({ ok: false, error: message, retryable: status === 429 || status === 504 || status >= 500 }, status, corsState.headers);
   }
 });
