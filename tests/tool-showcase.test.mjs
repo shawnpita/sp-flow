@@ -179,47 +179,51 @@ test("resolveAsset repairs stale origin/subpath /images/ URLs while preserving S
   assert.equal(fixedBareRelative, "https://shawnpita.github.io/sp-flow/images/th.png");
 });
 
-test("Converter gets a dedicated local-first showcase with the three agreed implementation stages", () => {
-  const converterTool = {
-    id: "sp-converter",
+test("Bench Press gets a dedicated media enhancement, playback and restoration showcase", () => {
+  const benchTool = {
+    id: "code-workbench",
     registryId: "sp-converter",
-    name: "Converter",
+    name: "Bench Press",
     categories: ["IMG", "VID", "AUD"],
     acceptedFiles: ".png,.jpg,.webp,.wav,.mp3,.mp4,.mov",
-    description: "Local-first image, audio and video conversion without media uploads to SP-Flow servers or third-party conversion APIs.",
+    description: "Bench Press supports local media upscaling, compression, playback and original restoration.",
   };
-  const cfg = suggestToolPageConfig(converterTool, defaultData.taxonomy);
+  const cfg = suggestToolPageConfig(benchTool, defaultData.taxonomy);
 
-  assert.ok(PREVIEW_PRESETS.some((preset) => preset.id === "media-converter"));
-  assert.equal(cfg.previewPreset, "media-converter");
+  assert.ok(PREVIEW_PRESETS.some((preset) => preset.id === "bench-press"));
+  assert.equal(cfg.previewPreset, "bench-press");
   assert.equal(cfg.heroStripType, "spectrum");
   assert.equal(cfg.ctaLabel, "Create Project");
   assert.equal(cfg.workflow.length, 4);
   assert.equal(cfg.stats.length, 4);
-  assert.ok(cfg.features.some((feature) => /Stage 1/.test(feature.title)));
-  assert.ok(cfg.features.some((feature) => /Stage 2/.test(feature.title) && feature.badge === "ACTIVE"));
-  assert.ok(cfg.features.some((feature) => /Stage 3/.test(feature.title)));
-  assert.ok(cfg.features.some((feature) => /No Conversion-Service Uploads/.test(feature.title)));
-  assert.match(cfg.lede, /without media uploads/i);
-  assert.ok(cfg.metaBadges.some((badge) => /No conversion API uploads/i.test(badge)));
+  assert.ok(cfg.features.some((feature) => /Photo Upscaling/.test(feature.title)));
+  assert.ok(cfg.features.some((feature) => /Video Enhancement/.test(feature.title)));
+  assert.ok(cfg.features.some((feature) => /Media Desk/.test(feature.title)));
+  assert.ok(cfg.features.some((feature) => /Originals Stay Recoverable/.test(feature.title)));
 });
 
-test("Converter is injected into the client-side tool catalogue and opens through project creation", () => {
-  const normalized = normalizeAppData({
-    ...defaultData,
-    tools: defaultData.tools.filter((tool) => tool.id !== "sp-converter" && tool.registryId !== "sp-converter"),
-  });
-  const converter = normalized.tools.find((tool) => tool.id === "sp-converter");
+test("Bench Press replaces Code Bench while preserving the old project ID and remains available if remote tools omit it", () => {
+  const normalizedDefault = normalizeAppData(defaultData);
+  const bench = normalizedDefault.tools.find((tool) => tool.id === "code-workbench");
 
-  assert.ok(converter, "Converter is added even when the remote tool list omits it");
-  assert.equal(converter.registryId, "sp-converter");
-  assert.equal(converter.name, "Converter");
-  assert.deepEqual(converter.categories, ["IMG", "VID", "AUD"]);
-  assert.equal(converter.pageLink, "#room/create?tool=sp-converter");
-  assert.match(converter.description, /Canvas API.*FFmpeg\.wasm/i);
-  assert.equal(converter.pageConfig.previewPreset, "media-converter");
-  assert.ok(converter.pageConfig.features.some((feature) => /Stage 3/.test(feature.title)));
-  assert.deepEqual(resolveToolLaunchTarget(converter), {
+  assert.ok(bench, "The former Code Bench ID remains available for saved projects");
+  assert.equal(bench.registryId, "sp-converter");
+  assert.equal(bench.name, "Bench Press");
+  assert.deepEqual(bench.categories, ["IMG", "VID", "AUD"]);
+  assert.equal(bench.pageLink, "#room/create?tool=code-workbench");
+  assert.equal(bench.pageConfig.previewPreset, "bench-press");
+  assert.ok(bench.description.includes("upscaling"));
+
+  const withoutOldCard = normalizeAppData({
+    ...defaultData,
+    tools: defaultData.tools.filter((tool) => tool.id !== "code-workbench" && tool.registryId !== "sp-converter"),
+  });
+  const injected = withoutOldCard.tools.find((tool) => tool.registryId === "sp-converter");
+  assert.ok(injected, "Bench Press is injected even when the remote tool list omits the old card");
+  assert.equal(injected.name, "Bench Press");
+  assert.deepEqual(injected.categories, ["IMG", "VID", "AUD"]);
+  assert.equal(injected.pageConfig.previewPreset, "bench-press");
+  assert.deepEqual(resolveToolLaunchTarget(injected), {
     mode: "route",
     route: "room/create",
     params: { tool: "sp-converter" },
