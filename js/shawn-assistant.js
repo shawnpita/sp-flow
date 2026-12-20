@@ -8265,7 +8265,7 @@ export const devShawnChatRoute = {
           renderAttachments();
         }
 
-        const quickReply = pendingAttachments.length ? null : getFlowQuickReply(value);
+        const quickReply = pendingAttachments.length || artifactType ? null : getFlowQuickReply(value);
         if (quickReply) {
           firstVisibleAt = performance.now();
           addMessage("assistant", quickReply, conversation);
@@ -8360,7 +8360,7 @@ export const devShawnChatRoute = {
               researchState.emptyMessage = "Flow is searching public sources. Verified links will appear here as they arrive.";
               if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
               const research = await requestFlowResearch(value, requestSignal);
-              applyResearchPayloadToState(researchState, research, typedValue);
+              applyResearchPayloadToState(researchState, research, value);
               const sources = Array.isArray(research.sources) ? research.sources : [];
               addResearchSources(
                 conversation,
@@ -8385,7 +8385,15 @@ export const devShawnChatRoute = {
               await persistConversationResearch(conversation.id, researchState);
               researchContext = buildAssistantResearchContext(research);
             } catch (researchError) {
-              if (requestSignal.aborted) throw researchError;
+              if (requestSignal.aborted) {
+                researchState.busy = false;
+                researchState.status = "Research paused";
+                researchState.error = false;
+                researchState.note = "The search was stopped. Resume the same Flow request to continue.";
+                if (conversation.id === activeChatId) renderResearchWorkspace(researchState);
+                await persistConversationResearch(conversation.id, researchState);
+                throw researchError;
+              }
               researchState.busy = false;
               researchState.error = true;
               researchState.status = "Live research could not be completed";
@@ -8456,7 +8464,7 @@ export const devShawnChatRoute = {
                 prompt: value,
                 artifactType,
                 messages: requestMessages,
-                appContext: useInAppContext ? getAssistantAppContext() : null,
+                appContext: (useInAppContext || shouldUseFlowAppContext(value)) ? getAssistantAppContext() : null,
                 researchContext,
                 linkedContext: linkedReference,
                 signal: requestSignal
@@ -8534,6 +8542,9 @@ export const devShawnChatRoute = {
           const decision = buildShawnDecision(value, context);
           const linkedChats = getConversationContext(conversation);
           let reply = buildLocalMemberFlowReply(value, context, decision, linkedChats);
+          if (artifactType) {
+            reply += "\n\nFull " + (artifactType === "presentation" ? "PowerPoint" : artifactType === "website" ? "website" : artifactType === "spreadsheet" ? "Excel workbook" : "Word document") + " generation needs a signed-in Flow AI session. Your prompt and local project context are still saved.";
+          }
           if (pendingAttachments.length) {
             reply += "\n\nI could read the selected files, but full file-aware AI analysis requires a signed-in SP-Flow session.";
           }
