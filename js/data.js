@@ -599,11 +599,13 @@ export const defaultData = {
     },
     {
       id: "code-workbench",
-      name: "Code Bench",
-      src: "/images/Coding Icon Wallpaper for Android and iPhone.jpg",
-      categories: ["DEV"],
+      registryId: "sp-converter",
+      name: "Bench Press",
+      src: "/images/Adobe_Premiere_Pro_CC_icon.svg.png",
+      categories: ["IMG", "VID", "AUD"],
       pageLink: "#room/create?tool=code-workbench",
-      acceptedFiles: ".js,.ts,.html,.css,.json,.zip",
+      acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.heic,.heif,.psd,.psb,.jxl,.qoi,.ico,.tga,.dds,.exr,.hdr,.dng,.cr2,.cr3,.nef,.nrw,.arw,.orf,.raf,.rw2,.pef,.srw,.3fr,.iiq,.wav,.mp3,.m4a,.m4b,.aac,.ogg,.opus,.flac,.wma,.aif,.aiff,.alac,.ac3,.amr,.ape,.mka,.caf,.au,.wv,.mp4,.mov,.webm,.mkv,.avi,.m4v,.ogv,.3gp,.flv,.wmv,.mpg,.mpeg,.m2v,.ts,.mts,.m2ts,.mxf",
+      description: "Bench Press is SP-Flow's local-first media workbench for photo and video upscaling, visual enhancement, video compression, format conversion and local media playback. The original is kept in this project for exact restoration. Image and video enlargement use high-quality resampling and sharpening; browser playback and FFmpeg codec support are detected at runtime. Media processing stays on this device.",
       createdAt: Date.now() - 1 * 86400000,
       hideNewBadge: false
     }
@@ -910,10 +912,13 @@ export function normalizeAppData(raw) {
       description: "Mix songs, set tempo and pitch independently, and export a WAV."
     }, tools.length, taxonomy));
   }
-  // Keep one built-in Converter card in the client-side catalogue. Existing
-  // admin-created cards named Converter are upgraded in place to avoid duplicates.
-  // This only changes in-memory catalogue metadata; it does not contact the server.
-  const converterIndex = tools.findIndex((t) =>
+  // Upgrade the former Code Bench card into Bench Press while preserving its ID,
+  // so existing project links and saved tool references continue to resolve.
+  // If an earlier Converter card exists, fold it into this single catalogue entry.
+  const codeBenchIndex = tools.findIndex((t) =>
+    t.id === "code-workbench" || String(t.name || "").trim().toLowerCase() === "code bench"
+  );
+  const converterIndex = codeBenchIndex >= 0 ? codeBenchIndex : tools.findIndex((t) =>
     t.id === "sp-converter" || t.registryId === "sp-converter" ||
     String(t.name || "").trim().toLowerCase() === "converter"
   );
@@ -923,17 +928,24 @@ export function normalizeAppData(raw) {
     ...(existingConverter || {}),
     id: converterId,
     registryId: "sp-converter",
-    name: "Converter",
+    name: "Bench Press",
     src: existingConverter?.src || "/images/icon.jpeg",
     categories: ["IMG", "VID", "AUD"],
     pageLink: `#room/create?tool=${encodeURIComponent(converterId)}`,
     acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.wav,.mp3,.m4a,.m4b,.aac,.ogg,.opus,.flac,.wma,.aif,.aiff,.alac,.ac3,.amr,.ape,.mka,.caf,.au,.wv,.mp4,.mov,.webm,.mkv,.avi,.m4v,.ogv,.3gp,.flv,.wmv,.mpg,.mpeg,.m2v,.ts,.mts,.m2ts,.mxf",
-    description: "A local-first image, audio and video converter in SP-Flow. Image conversion uses the Canvas API and browser Workers. Stage 2 adds a lazily loaded single-thread FFmpeg.wasm Worker for video and broader audio codec conversion; available formats are detected from the active codec build. The FFmpeg core is downloaded only when requested. Original and output media stay in local project storage; no conversion API or media upload to SP-Flow servers is used.",
+    description: "Bench Press is SP-Flow's local-first media workbench for photo and video upscaling, visual enhancement, video compression, format conversion and local playback. It keeps original media in the local project for exact restoration, uses high-quality image resampling and FFmpeg video scaling, and exposes only formats supported by the active browser or local codec engine.",
     pageConfig: null,
   };
   const normalizedConverter = inferTool(converterConfig, converterIndex >= 0 ? converterIndex : tools.length, taxonomy);
   if (converterIndex >= 0) tools[converterIndex] = normalizedConverter;
   else tools.push(normalizedConverter);
+  for (let i = tools.length - 1; i >= 0; i--) {
+    if (i === converterIndex) continue;
+    const legacyName = String(tools[i]?.name || "").trim().toLowerCase();
+    if (tools[i]?.registryId === "sp-converter" || legacyName === "converter" || legacyName === "code bench") {
+      tools.splice(i, 1);
+    }
+  }
 
   const pinnedImage = resolveAsset(
     base.pinnedImage || defaultData.pinnedImage || "/images/DESIGN _.jpg"
