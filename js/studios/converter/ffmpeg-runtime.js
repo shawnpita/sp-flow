@@ -222,7 +222,7 @@ export async function getSupportedFFmpegFormats({ signal, onProgress } = {}) {
   return sharedFormatsPromise;
 }
 
-export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality = 90, maxVideoHeight = 0, encoders = [] }) {
+export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality = 90, maxVideoHeight = 0, videoScaleFactor = 1, videoSharpen = true, encoders = [] }) {
   const available = new Set(encoders);
   const q = Math.max(10, Math.min(100, Number(quality) || 90));
   const audioBitrate = Math.round(96 + q * 1.6) + "k";
@@ -241,7 +241,16 @@ export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality =
   if (!profile || (format === "webm" ? !available.has("libvpx") && !available.has("libvpx-vp9") : !available.has(profile.encoder))) throw new Error("That video output format is not available in this FFmpeg build.");
   const args = ["-i", inputPath, "-map", "0:v:0", "-map", "0:a?"];
   const maxHeight = Number(maxVideoHeight) || 0;
-  if (maxHeight > 0) args.push("-vf", "scale=-2:min(" + maxHeight + "\\,ih)");
+  const upscale = Math.max(1, Math.min(2, Number(videoScaleFactor) || 1));
+  if (upscale > 1) {
+    const filters = [
+      "scale=trunc(iw*" + upscale + "/2)*2:trunc(ih*" + upscale + "/2)*2:flags=lanczos",
+    ];
+    if (videoSharpen) filters.push("unsharp=5:5:0.55:3:3:0.25");
+    args.push("-vf", filters.join(","));
+  } else if (maxHeight > 0) {
+    args.push("-vf", "scale=-2:min(" + maxHeight + "\\,ih):flags=lanczos");
+  }
   if (format === "mp4") {
     args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(Math.round(40 - q * 0.22)), "-pix_fmt", "yuv420p");
     if (available.has("aac")) args.push("-c:a", "aac", "-b:a", audioBitrate); else args.push("-an");
@@ -274,6 +283,7 @@ export async function convertWithFFmpeg(file, {
   format,
   quality = 90,
   maxVideoHeight = 0,
+  videoScaleFactor = 1,
   signal,
   onProgress = () => {},
 } = {}) {
@@ -308,7 +318,7 @@ export async function convertWithFFmpeg(file, {
       ? Math.round(Number(quality) * 100)
       : Number(quality);
     const args = buildFFmpegArgs({
-      kind, inputPath, outputPath, format: selected.value, quality: qualityPercent, maxVideoHeight, encoders,
+      kind, inputPath, outputPath, format: selected.value, quality: qualityPercent, maxVideoHeight, videoScaleFactor, encoders,
     });
     onProgress({ phase: "transcode", progress: 25, label: "Transcoding locally · estimated progress" });
     const code = await client.exec(args, {
