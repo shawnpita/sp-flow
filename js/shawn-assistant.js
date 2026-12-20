@@ -6971,10 +6971,10 @@ export const devShawnChatRoute = {
       targetLog.appendChild(message);
       targetLog.scrollTop = targetLog.scrollHeight;
     };
-    const addMessage = (role, text, chat = getActiveConversation()) => {
+    const addMessage = (role, text, chat = getActiveConversation(), meta = {}) => {
       if (!chat) return;
       const content = String(text || "");
-      chat.messages.push({ role: role === "user" ? "user" : "assistant", content, createdAt: Date.now() });
+      chat.messages.push({ role: role === "user" ? "user" : "assistant", content, createdAt: Date.now(), partial: meta.partial === true });
       chat.messages = chat.messages.slice(-100);
       chat.updatedAt = Date.now();
       if (role === "user" && (chat.title === "New chat" || !chat.title)) chat.title = cleanChatTitle(content.length > 48 ? content.slice(0, 45) + "…" : content);
@@ -8130,13 +8130,23 @@ export const devShawnChatRoute = {
       }
     };
 
-    const submit = async () => {
-      const typedValue = input?.value?.trim() || "";
-      const pendingAttachments = flowAttachments.slice();
-      const value = typedValue || (pendingAttachments.length ? "Please read and analyze the attached files." : "");
-      if (!value || !log || sending) return;
+    const submit = async (options = {}) => {
       const conversation = getActiveConversation();
-      if (!conversation) return;
+      if (!conversation || !log) return;
+      if (sending) {
+        activeRequestController?.abort();
+        return;
+      }
+      const isResume = options?.resume === true;
+      const continuation = isResume ? conversation.pendingContinuation : null;
+      if (isResume && !continuation) return;
+      const typedValue = input?.value?.trim() || "";
+      const pendingAttachments = isResume ? [] : flowAttachments.slice();
+      const value = isResume
+        ? String(continuation.prompt || "").trim()
+        : (typedValue || (pendingAttachments.length ? "Please read and analyze the attached files." : ""));
+      if (!value) return;
+      const artifactType = continuation?.artifactType || detectFlowArtifactIntent(value);
 
       const pushAt = performance.now();
       let firstVisibleAt = null;
@@ -8168,6 +8178,9 @@ export const devShawnChatRoute = {
       };
 
       sending = true;
+      activeRequestController = new AbortController();
+      const requestSignal = activeRequestController.signal;
+      if (!isResume) conversation.pendingContinuation = null;
       window.dispatchEvent(new CustomEvent("sp:assistant-status", {
         detail: { active: true, message: pendingAttachments.length ? "Reading your attached files…" : "Flow is working on your message…" }
       }));
@@ -8176,12 +8189,19 @@ export const devShawnChatRoute = {
         flowLayout?.classList.add("is-pushing");
         animateFlowEntry();
       }
-      input.value = "";
-      const attachmentNames = pendingAttachments.length
-        ? "\n\nAttached files:\n" + pendingAttachments.map((item) => "• " + item.name).join("\n")
-        : "";
-      addMessage("user", value + attachmentNames, conversation);
+      if (!isResume) {
+        input.value = "";
+        const attachmentNames = pendingAttachments.length
+          ? "\n\nAttached files:\n" + pendingAttachments.map((item) => "• " + item.name).join("\n")
+          : "";
+        addMessage("user", value + attachmentNames, conversation);
+      }
       addTypingIndicator();
+      if (send) {
+        send.textContent = "Stop";
+        send.setAttribute("aria-label", "Stop Flow");
+      }
+      if (resumeButton) resumeButton.hidden = true;
       startBeam();
 
       try {
