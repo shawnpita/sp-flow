@@ -8777,39 +8777,20 @@ export const devShawnChatRoute = {
             if (conversation.id === activeChatId) renderResearchWorkspace(retainedResearch);
           }
 
-          const aiResult = await requestGeneralAssistantReplyDetailed(
-            requestMessages,
-            useInAppContext ? getAssistantAppContext() : null,
-            {
-              workWithInApp: useInAppContext,
-              webResearch: ranResearch,
-              deepThink: flowModes.deepThink,
-              forceDeepThink: deepThinkExplicit,
-              flowState: flowModes.flowState,
-              innovate: flowModes.innovate,
-              researchContext,
-              stream: true
-            },
-            {
-              onChunk: (_delta, accumulated) => {
-                if (conversation.id === activeChatId) {
-                  ensureStreamingPreview(accumulated);
-                }
-              },
-              signal: requestSignal
-            }
-          );
-
-          const reply = aiResult.reply;
-          if (firstVisibleAt === null) firstVisibleAt = performance.now();
-          streamingNode?.remove();
-          streamingNode = null;
-          if (isResume && conversation.messages[conversation.messages.length - 1]?.partial === true) {
-            conversation.messages.pop();
-          }
-          addMessage("assistant", reply, conversation);
-
+          let aiResult;
+          let reply = "";
           if (artifactType) {
+            streamingNode?.remove();
+            streamingNode = null;
+            if (isResume && conversation.messages[conversation.messages.length - 1]?.partial === true) {
+              conversation.messages.pop();
+            }
+            const artifactLabel = artifactType === "presentation" ? "PowerPoint presentation"
+              : artifactType === "website" ? "website"
+              : artifactType === "spreadsheet" ? "Excel workbook" : "Word document";
+            reply = "I'm building your " + artifactLabel + " in the dedicated workspaces. Research, source code and the finished file are kept out of this chat.";
+            if (firstVisibleAt === null) firstVisibleAt = performance.now();
+            addMessage("assistant", reply, conversation);
             conversation.pendingContinuation = {
               prompt: value,
               stage: "artifact",
@@ -8818,12 +8799,12 @@ export const devShawnChatRoute = {
               attachmentMessages: []
             };
             persistChatState();
-            const artifactLabel = artifactType === "presentation" ? "PowerPoint" : artifactType === "website" ? "website" : artifactType === "spreadsheet" ? "Excel workbook" : "Word document";
-            if (contextLabel) contextLabel.textContent = "Building your " + artifactLabel;
+            if (contextLabel) contextLabel.textContent = "Building " + artifactLabel;
             if (processingStatus) {
               processingStatus.hidden = false;
-              processingStatus.textContent = "Creating editable " + artifactLabel + " files and preview";
+              processingStatus.textContent = "Planning and generating " + artifactLabel;
             }
+            const buildStartedAt = performance.now();
             try {
               const artifact = await requestFlowArtifact({
                 prompt: value,
@@ -8857,16 +8838,54 @@ export const devShawnChatRoute = {
               conversation.pendingContinuation = null;
               persistChatState();
               await renderArtifactWorkspace(conversation, artifact);
-              addMessage("assistant", "Your " + artifactLabel + " is ready below. Download it as an editable file for its matching software.", conversation);
+              addMessage("assistant", "Finished: " + artifactLabel + ". Review it in the right-side viewer and download the editable file when ready.", conversation);
             } catch (artifactError) {
               if (requestSignal.aborted) throw artifactError;
-              conversation.pendingContinuation = null;
               persistChatState();
-              addMessage("assistant", "I finished the chat response, but the " + artifactLabel + " file could not be completed: " + String(artifactError?.message || "Please retry the file build."), conversation);
+              addMessage("assistant", "The build paused at its last saved checkpoint: " + String(artifactError?.message || "A generation stage needs to be retried.") + " Press Resume to continue from the unfinished stage.", conversation);
             }
+            aiResult = {
+              route: "artifact",
+              routeReason: "staged_artifact_generation",
+              model: "Workers AI · staged generation",
+              fallbackUsed: false,
+              streamed: false,
+              modelInitMs: 0,
+              modelRequestMs: Math.round(performance.now() - buildStartedAt),
+              firstTokenMs: 0
+            };
+          } else {
+            aiResult = await requestGeneralAssistantReplyDetailed(
+              requestMessages,
+              useInAppContext ? getAssistantAppContext() : null,
+              {
+                workWithInApp: useInAppContext,
+                webResearch: ranResearch,
+                deepThink: flowModes.deepThink,
+                forceDeepThink: deepThinkExplicit,
+                flowState: flowModes.flowState,
+                innovate: flowModes.innovate,
+                researchContext,
+                stream: true
+              },
+              {
+                onChunk: (_delta, accumulated) => {
+                  if (conversation.id === activeChatId) ensureStreamingPreview(accumulated);
+                },
+                signal: requestSignal
+              }
+            );
+            reply = aiResult.reply;
+            if (firstVisibleAt === null) firstVisibleAt = performance.now();
+            streamingNode?.remove();
+            streamingNode = null;
+            if (isResume && conversation.messages[conversation.messages.length - 1]?.partial === true) {
+              conversation.messages.pop();
+            }
+            addMessage("assistant", reply, conversation);
           }
 
-          if (!actionsHandled) {
+          if (!artifactType && !actionsHandled) {
             actionsHandled = true;
             const toolStartedAt = performance.now();
             const decision = buildShawnDecision(value, getShawnContext());
