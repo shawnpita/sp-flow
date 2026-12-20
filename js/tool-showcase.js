@@ -443,7 +443,7 @@ function detectPresetForTool(tool = {}) {
   const name = String(tool.name || "").toLowerCase();
   const id = String(tool.id || tool.registryId || "").toLowerCase();
   if (id === "sp-flow-ai" || /\bflow\s*ai\b/.test(name)) return "flow-assistant";
-  if (id === "code-workbench" || id === "sp-converter" || /bench\\s*press/.test(name) || /(converter|transcod|format)/.test(name)) return "bench-press";
+  if (id === "code-workbench" || id === "sp-converter" || /bench\s*press/.test(name) || /(converter|transcod|format)/.test(name)) return "bench-press";
   const cats = (Array.isArray(tool.categories) ? tool.categories : []).map((c) => String(c).toUpperCase());
   const acc = String(tool.acceptedFiles || "").toLowerCase();
 
