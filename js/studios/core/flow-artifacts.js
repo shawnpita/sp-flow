@@ -623,8 +623,6 @@ async function downloadFlowArtifact(artifact) {
       }
       slide.addText(String(index + 1).padStart(2, "0") + "  /  " + String(artifact.slides.length).padStart(2, "0"), { x: 10.9, y: 5.08, w: 1.1, h: 0.2, fontSize: 8, color: "94A3B8", align: "right", margin: 0 });
       if (item.notes) slide.addNotes(item.notes);
-      // PptxGenJS builds editable OOXML objects; this transition property is honored by builds that expose slide transitions.
-      try { slide.transition = { type: "fade", speed: "med" }; } catch { /* export remains valid without transition metadata */ }
     });
     if (artifact.sources.length) {
       const slide = pptx.addSlide();
@@ -632,18 +630,45 @@ async function downloadFlowArtifact(artifact) {
       slide.addText("Sources & further reading", { x: 0.8, y: 0.65, w: 11.4, h: 0.7, fontSize: 27, bold: true, color: textColor, margin: 0 });
       slide.addText(artifact.sources.map((source, i) => (i + 1) + ". " + source.title + "\n" + source.url + (source.publishedDate ? " · " + source.publishedDate : "")).join("\n\n"), { x: 0.85, y: 1.55, w: 11.3, h: 3.65, fontSize: 11, color: "CBD5E1", breakLine: false, margin: 0.05, fit: "shrink", valign: "top", hyperlink: undefined });
     }
-    await pptx.writeFile({ fileName: base + ".pptx" });
+    const pptxBlob = await pptx.write({ outputType: "blob", compression: true });
+    const zipModule = await import("https://esm.sh/jszip@3.10.1");
+    const JSZip = zipModule.default || zipModule;
+    const archive = await JSZip.loadAsync(pptxBlob);
+    const slideFiles = Object.keys(archive.files)
+      .filter((path) => /^ppt\/slides\/slide\d+\.xml$/i.test(path))
+      .sort((a, b) => Number(a.match(/slide(\d+)\.xml/i)?.[1] || 0) - Number(b.match(/slide(\d+)\.xml/i)?.[1] || 0));
+    const transitions = ["fade", "wipe", "push"];
+    for (let index = 0; index < slideFiles.length; index++) {
+      const file = archive.file(slideFiles[index]);
+      if (!file) continue;
+      let xml = await file.async("string");
+      if (/<p:transition[\s>]/i.test(xml)) continue;
+      const type = transitions[index % transitions.length];
+      const transition = type === "fade"
+        ? '<p:transition spd="med"><p:fade/></p:transition>'
+        : type === "wipe"
+          ? '<p:transition spd="med"><p:wipe dir="r"/></p:transition>'
+          : '<p:transition spd="med"><p:push dir="l"/></p:transition>';
+      if (xml.includes("</p:clrMapOvr>")) {
+        xml = xml.replace("</p:clrMapOvr>", "</p:clrMapOvr>" + transition);
+      } else if (xml.includes("</p:cSld>")) {
+        xml = xml.replace("</p:cSld>", "</p:cSld>" + transition);
+      }
+      archive.file(slideFiles[index], xml);
+    }
+    const animatedPresentation = await archive.generateAsync({ type: "blob", compression: "DEFLATE" });
+    triggerDownload(animatedPresentation, base + ".pptx");
     return;
   }
   if (artifact.type === "document") {
     const docx = await import("https://esm.sh/docx@9.5.1");
-    const children = artifact.blocks.map((block) => {
+    const children = artifact.blocks.map((block, index) => {
       if (block.kind === "title") return new docx.Paragraph({ text: block.text, heading: docx.HeadingLevel.TITLE, spacing: { after: 260 } });
       if (block.kind === "heading1") return new docx.Paragraph({ text: block.text, heading: docx.HeadingLevel.HEADING_1, spacing: { before: 260, after: 120 } });
       if (block.kind === "heading2") return new docx.Paragraph({ text: block.text, heading: docx.HeadingLevel.HEADING_2, spacing: { before: 220, after: 90 } });
       if (block.kind === "subtitle") return new docx.Paragraph({ text: block.text, style: "Subtitle" });
       if (block.kind === "bullet") return new docx.Paragraph({ text: block.text, bullet: { indent: 420 }, spacing: { after: 70 } });
-      if (block.kind === "number") return new docx.Paragraph({ text: block.text, numbering: { reference: "flow-numbering", level: 0 }, spacing: { after: 70 } });
+      if (block.kind === "number") return new docx.Paragraph({ text: (index + 1) + ". " + block.text, spacing: { after: 70 } });
       if (block.kind === "quote") return new docx.Paragraph({ children: [new docx.TextRun({ text: block.text, italics: true, color: "475569" })], indent: { left: 500 }, spacing: { before: 120, after: 120 } });
       return new docx.Paragraph({ text: block.text, spacing: { after: 120 } });
     });
