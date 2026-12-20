@@ -25,7 +25,7 @@ function inferWorkbenchKind(tool) {
   const toolId = String(tool?.id || "").trim().toLowerCase().replace(/[_\s]+/g, "-");
   const registryId = String(tool?.registryId || "").trim().toLowerCase();
   const toolName = String(tool?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
-  if (toolId === "sp-converter" || registryId === "sp-converter") return "media-converter";
+  if (toolId === "sp-converter" || toolId === "code-workbench" || registryId === "sp-converter" || toolName === "bench press") return "media-converter";
   if (toolId === "sp-audio-remix" || registryId === "sp-audio-remix") return "audio-studio";
   // Match built-in ID, registry alias, or display name to avoid the generic IMG/VFX canvas.
   if (
