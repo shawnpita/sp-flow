@@ -8206,8 +8206,40 @@ export const devShawnChatRoute = {
 
       try {
         // Wait for every selected file to finish its local read or supported upload step.
+        if (isResume && continuation.stage === "artifact") {
+          const archivedResearch = researchByConversation.get(conversation.id) || await loadResearchArchive(conversation.id);
+          const researchContext = archivedResearch && !archivedResearch.error ? buildAssistantResearchContext(archivedResearch) : "";
+          const linkedContext = [
+            conversation.handoffContext || "",
+            ...getConversationContext(conversation).map((chat) =>
+              "ATTACHED PROJECT CHAT: " + chat.title + "\n" +
+              chat.messages.slice(-8).map((message) => message.role.toUpperCase() + ": " + String(message.content || "").slice(0, 1200)).join("\n")
+            )
+          ].filter(Boolean).join("\n\n").slice(0, 12000);
+          if (contextLabel) contextLabel.textContent = "Resuming deliverable generation";
+          if (processingStatus) { processingStatus.hidden = false; processingStatus.textContent = "Continuing the interrupted file build"; }
+          const artifact = await requestFlowArtifact({
+            prompt: value,
+            artifactType: continuation.artifactType || artifactType,
+            messages: conversation.messages.slice(-12),
+            appContext: flowModes.workWithApp ? getAssistantAppContext() : null,
+            researchContext,
+            linkedContext,
+            signal: requestSignal
+          });
+          await saveFlowArtifact(conversation.id, artifact);
+          artifactByConversation.set(conversation.id, artifact);
+          conversation.pendingContinuation = null;
+          persistChatState();
+          await renderArtifactWorkspace(conversation, artifact);
+          addMessage("assistant", "The " + artifact.type + " deliverable is ready in the file viewer below the chat.", conversation);
+          return;
+        }
+
         await Promise.all(pendingAttachments.map((item) => item.processPromise || Promise.resolve(item)));
-        const attachmentMessages = getFlowAttachmentMessages(pendingAttachments);
+        const attachmentMessages = isResume
+          ? (Array.isArray(continuation.attachmentMessages) ? continuation.attachmentMessages : [])
+          : getFlowAttachmentMessages(pendingAttachments);
         if (pendingAttachments.length) {
           conversation.attachments = [
             ...(Array.isArray(conversation.attachments) ? conversation.attachments : []),
