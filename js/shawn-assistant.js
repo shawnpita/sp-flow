@@ -5496,6 +5496,7 @@ export const devShawnChatRoute = {
       }
       artifactByConversation.set(chat.id, artifact);
       flowLayout?.classList.add("has-artifact");
+      renderCodeWorkspace(chat);
       renderFlowArtifact(artifactViewport, artifact, (message) => {
         if (processingStatus) {
           processingStatus.hidden = false;
@@ -6164,6 +6165,16 @@ export const devShawnChatRoute = {
         const parsed = parseFlowCodeBlocks(message.content);
         if (parsed.blocks.length) { blocks = parsed.blocks; break; }
       }
+      if (!blocks.length) {
+        const websiteArtifact = artifactByConversation.get(chat?.id);
+        if (websiteArtifact?.type === "website") {
+          blocks = websiteArtifact.files.map((file) => ({
+            language: String(file.language || file.path.split(".").pop() || "text"),
+            code: String(file.content || ""),
+            path: String(file.path || "generated-file")
+          }));
+        }
+      }
       codeViewport.replaceChildren();
       codeViewport.hidden = blocks.length === 0;
       flowLayout?.classList.toggle("has-code", blocks.length > 0);
@@ -6266,7 +6277,7 @@ export const devShawnChatRoute = {
         tab.className = "flow-code-tab";
         tab.setAttribute("role", "tab");
         tab.setAttribute("aria-selected", index === 0 ? "true" : "false");
-        tab.textContent = (block.language || "code").toUpperCase() + " " + (index + 1);
+        tab.textContent = block.path || ((block.language || "code").toUpperCase() + " " + (index + 1));
         tab.addEventListener("click", () => showCodeBlock(index));
         tabs.appendChild(tab);
       });
