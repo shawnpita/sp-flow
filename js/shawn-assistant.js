@@ -864,7 +864,8 @@ export async function requestFlowResearch(prompt, signal = undefined) {
 
 async function requestFlowArtifactStage({
   client, activeSession, artifactType, artifactStage, prompt, messages, appContext,
-  researchContext, researchSources, linkedContext, thinkingSettings, outline, partSpec, signal
+  researchContext, researchSources, linkedContext, thinkingSettings, outline, partSpec, signal,
+  onTextDelta = () => {}
 }) {
   const body = {
     mode: await resolveFlowAIMode(),
@@ -890,7 +891,8 @@ async function requestFlowArtifactStage({
       webResearch: thinkingSettings.webResearch === true
     },
     ...(outline ? { outline } : {}),
-    ...(partSpec ? { partSpec } : {})
+    ...(partSpec ? { partSpec } : {}),
+    ...(artifactStage === "part" && artifactType === "website" ? { stream: true } : {})
   };
   const { response } = await postFlowAssistantRequest(client, body, activeSession, signal);
   if (!response.ok) {
@@ -902,7 +904,57 @@ async function requestFlowArtifactStage({
     if (response.status === 401) detail = "Your member session expired. Sign in again to continue the file build.";
     throw new Error(detail);
   }
-  const data = await response.json().catch(() => ({}));
+  let data = {};
+  const contentType = String(response.headers.get("Content-Type") || "").toLowerCase();
+  if (contentType.includes("text/event-stream") && response.body) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let eventName = "message";
+    let dataLines = [];
+    let finalPayload = null;
+    const dispatchEvent = () => {
+      if (!dataLines.length) { eventName = "message"; return; }
+      const raw = dataLines.join("\n");
+      dataLines = [];
+      let payload = {};
+      try { payload = JSON.parse(raw); } catch { throw new Error("The streamed file response was not valid event data."); }
+      if (eventName === "delta") {
+        onTextDelta(String(payload?.text || ""), String(payload?.path || ""));
+      } else if (eventName === "done") {
+        finalPayload = payload;
+      } else if (eventName === "error") {
+        throw new Error(String(payload?.error || "The streamed file build failed."));
+      }
+      eventName = "message";
+    };
+    const processLine = (line) => {
+      if (!line) { dispatchEvent(); return; }
+      if (line.startsWith("event:")) eventName = line.slice(6).trim() || "message";
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
+    };
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newline = buffer.indexOf("\n");
+        while (newline >= 0) {
+          processLine(buffer.slice(0, newline).replace(/\r$/, ""));
+          buffer = buffer.slice(newline + 1);
+          newline = buffer.indexOf("\n");
+        }
+      }
+      if (buffer) processLine(buffer.replace(/\r$/, ""));
+      dispatchEvent();
+    } catch (streamError) {
+      try { await reader.cancel(); } catch { /* stream already closed */ }
+      throw streamError;
+    }
+    data = finalPayload || {};
+  } else {
+    data = await response.json().catch(() => ({}));
+  }
   if (!data?.ok) throw new Error(data?.error || "The artifact stage returned no result.");
   if (artifactStage === "outline" && !data.outline) throw new Error("The artifact planner returned no project blueprint.");
   if (artifactStage === "part" && !data.part) throw new Error("The artifact builder returned no completed part.");
@@ -941,12 +993,31 @@ export async function requestFlowArtifact({
     await saveFlowArtifactDraft(chatId, draft);
   }
 
+  const emitProgress = (progress) => {
+    try { onProgress({ ...progress, artifactType: type, conversationId: chatId }); }
+    catch { /* Workspace rendering must never interrupt a saved build. */ }
+  };
   const checkAbort = () => {
     if (signal?.aborted) throw signal.reason || new DOMException("Artifact build stopped.", "AbortError");
   };
+  const toWebsiteFiles = (partPlan, activePath = "", activeContent = "") => {
+    if (type !== "website") return [];
+    const saved = new Map((Array.isArray(draft.parts) ? draft.parts : []).map((part) => [Number(part.index), part]));
+    return partPlan.map((spec) => {
+      const completedPart = saved.get(Number(spec.index));
+      const isActive = spec.path === activePath && !completedPart;
+      const file = completedPart?.file || null;
+      return {
+        path: spec.path,
+        language: file?.language || String(spec.path).split(".").pop() || "text",
+        content: file?.content || (isActive ? activeContent : ""),
+        status: file ? "ready" : isActive ? "writing" : "queued"
+      };
+    });
+  };
   checkAbort();
   if (!draft.outline) {
-    onProgress({ stage: "planning", completed: 0, total: 1, label: "Planning the " + type + " structure" });
+    emitProgress({ stage: "planning", completed: 0, total: 1, label: "Planning the " + type + " structure", files: [] });
     const plan = await requestFlowArtifactStage({
       client, activeSession, artifactType: type, artifactStage: "outline", prompt: task,
       ...shared, signal
@@ -959,31 +1030,59 @@ export async function requestFlowArtifact({
 
   const partPlan = planFlowArtifactParts(type, draft.outline);
   const completed = new Map((Array.isArray(draft.parts) ? draft.parts : []).map((part) => [Number(part.index), part]));
+  if (type === "website") {
+    emitProgress({
+      stage: "outline-ready", completed: completed.size, total: partPlan.length,
+      label: "Blueprint saved · " + partPlan.length + " source files planned",
+      outline: draft.outline, files: toWebsiteFiles(partPlan)
+    });
+  }
   for (const partSpec of partPlan) {
     checkAbort();
     if (completed.has(partSpec.index)) continue;
-    const label = type === "website" ? "Building " + partSpec.path
+    const label = type === "website" ? "Writing " + partSpec.path
       : type === "presentation" ? "Designing slides " + (partSpec.start + 1) + "–" + (partSpec.start + partSpec.slides.length)
       : type === "document" ? "Writing " + partSpec.sections.map((section) => section.title).join(", ")
       : "Building worksheet " + partSpec.sheet.name;
-    onProgress({ stage: "building", completed: completed.size, total: partPlan.length, label });
+    let activeContent = "";
+    const liveFiles = () => toWebsiteFiles(partPlan, type === "website" ? partSpec.path : "", activeContent);
+    emitProgress({
+      stage: type === "website" ? "writing" : "building",
+      completed: completed.size, total: partPlan.length, label,
+      activePath: type === "website" ? partSpec.path : "",
+      files: liveFiles()
+    });
     const result = await requestFlowArtifactStage({
       client, activeSession, artifactType: type, artifactStage: "part", prompt: task,
-      ...shared, outline: draft.outline, partSpec, signal
+      ...shared, outline: draft.outline, partSpec, signal,
+      onTextDelta: (delta, path) => {
+        if (type !== "website" || path !== partSpec.path || !delta) return;
+        activeContent += delta;
+        emitProgress({
+          stage: "file-delta", completed: completed.size, total: partPlan.length,
+          label: "Writing " + partSpec.path, activePath: partSpec.path,
+          files: liveFiles()
+        });
+      }
     });
     const part = { index: partSpec.index, ...result.part };
     completed.set(partSpec.index, part);
     draft.parts = Array.from(completed.values()).sort((a, b) => a.index - b.index);
     draft.updatedAt = Date.now();
     await saveFlowArtifactDraft(chatId, draft);
-    onProgress({ stage: "building", completed: completed.size, total: partPlan.length, label: "Saved " + label });
+    emitProgress({
+      stage: type === "website" ? "part-ready" : "building",
+      completed: completed.size, total: partPlan.length, label: "Saved " + label,
+      activePath: type === "website" ? partSpec.path : "",
+      files: toWebsiteFiles(partPlan)
+    });
   }
 
   checkAbort();
-  onProgress({ stage: "assembling", completed: partPlan.length, total: partPlan.length, label: "Checking and assembling the finished deliverable" });
+  emitProgress({ stage: "assembling", completed: partPlan.length, total: partPlan.length, label: "Checking and assembling the finished deliverable", files: type === "website" ? toWebsiteFiles(partPlan) : [] });
   const artifact = assembleFlowArtifact(type, draft.outline, Array.from(completed.values()), researchSources);
 
-  onProgress({ stage: "complete", completed: partPlan.length, total: partPlan.length, label: "Deliverable ready" });
+  emitProgress({ stage: "complete", completed: partPlan.length, total: partPlan.length, label: "Deliverable ready", files: type === "website" ? toWebsiteFiles(partPlan) : [] });
   return artifact;
 }
 /** Honest local-only guidance shown when a member has no authenticated cloud session. */
