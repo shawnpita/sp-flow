@@ -3674,7 +3674,7 @@ function ensureFlowPageStyles() {
     .flow-execution-map {
       grid-column:1 / -1; grid-row:2; justify-self:center; align-self:start;
       display:flex; flex-direction:column; gap:18px;
-      width:min(760px,calc(100vw - 72px)); min-width:0; margin:28px 0 180px;
+      width:min(1260px,calc(100vw - 72px)); min-width:0; margin:28px 0 180px;
     }
     .flow-execution-card {
       position:relative; display:flex; flex-direction:column; gap:12px;
@@ -3695,7 +3695,39 @@ function ensureFlowPageStyles() {
     .flow-execution-controls { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; flex:0 0 auto; }
     .flow-execution-resume { margin:0; padding:6px 10px; font-size:9px; }
     .flow-execution-state { flex:0 0 auto; padding:5px 9px; border:1px solid rgba(56,189,248,.25); border-radius:999px; color:#7dd3fc; background:rgba(56,189,248,.08); font:750 8px "Inter",Arial,sans-serif; letter-spacing:.08em; }
-    .flow-execution-card[data-state="complete"] .flow-execution-state { color:#86efac; border-color:rgba(134,239,172,.22); background:rgba(34,197,94,.08); }
+    .flow-execution-card[data-state="complete"] .flow-execution-state { color:#86efac; border-color:rgba(134,239,172,.22); background:rgba(34,197,94,.08); } 
+    .flow-execution-card.has-live-code {
+      display:grid; grid-template-columns:minmax(0,1fr) minmax(400px,520px);
+      grid-template-rows:auto minmax(300px,1fr); align-items:start; gap:14px;
+    }
+    .flow-execution-card.has-live-code .flow-execution-head { grid-column:1 / -1; grid-row:1; }
+    .flow-execution-card.has-live-code .flow-execution-log {
+      grid-column:1; grid-row:2; min-width:0; min-height:320px;
+      max-height:min(520px,calc(100dvh - 360px)); overflow-y:auto; overscroll-behavior:contain;
+    }
+    .flow-execution-card.has-live-code .flow-code-viewport {
+      position:relative; grid-column:2; grid-row:2; width:100%;
+      height:min(520px,calc(100dvh - 360px)); min-height:300px;
+    }
+    .flow-execution-card.has-live-code .flow-code-cable { z-index:3; }
+    @media (max-width:900px) {
+      .flow-execution-map { width:min(620px,calc(100vw - 48px)); }
+      .flow-execution-card.has-live-code {
+        grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(240px,auto) auto;
+      }
+      .flow-execution-card.has-live-code .flow-execution-head { grid-column:1; grid-row:1; }
+      .flow-execution-card.has-live-code .flow-execution-log {
+        grid-column:1; grid-row:2; min-height:240px; max-height:none; overflow:visible;
+      }
+      .flow-execution-card.has-live-code .flow-code-viewport {
+        grid-column:1; grid-row:3; height:clamp(300px,58dvh,520px); min-height:300px;
+      }
+    }
+    @media (max-width:640px) {
+      .flow-execution-map { width:100%; }
+      .flow-execution-card.has-live-code { padding:14px; gap:10px; }
+      .flow-execution-card.has-live-code .flow-code-viewport { height:clamp(280px,56dvh,420px); min-height:280px; }
+    }
     .flow-execution-log { display:flex; flex-direction:column; gap:13px; min-width:0; }
     .flow-execution-log .shawn-msg { max-width:100%; }
     .flow-execution-log .shawn-msg-text { max-width:min(100%,720px); overflow-wrap:anywhere; }
@@ -6767,10 +6799,27 @@ export const devShawnChatRoute = {
         }
       }
       codeViewport.replaceChildren();
-      codeViewport.hidden = blocks.length === 0;
       codeViewport.dataset.liveConversation = liveState ? String(chat?.id || "") : "";
-      flowLayout?.classList.toggle("has-code", blocks.length > 0);
-      if (!blocks.length) {
+      const executionCards = executionMap?.querySelectorAll(".flow-execution-card.has-live-code") || [];
+      executionCards.forEach((card) => card.classList.remove("has-live-code"));
+      const inlineExecutionCard = activeExecutionCard?.classList.contains("flow-execution-card")
+        ? activeExecutionCard
+        : null;
+      const showCode = blocks.length > 0;
+      codeViewport.hidden = !showCode;
+      flowLayout?.classList.toggle("has-code", showCode && !inlineExecutionCard);
+      if (inlineExecutionCard && showCode) {
+        inlineExecutionCard.classList.add("has-live-code");
+        inlineExecutionCard.append(codeCableSvg, codeViewport);
+      } else {
+        if (codeCableSvg && codeCableSvg.parentElement !== flowLayout) {
+          flowLayout?.insertBefore(codeCableSvg, codeViewport || artifactViewport || executionMap);
+        }
+        if (codeViewport.parentElement !== flowLayout) {
+          flowLayout?.insertBefore(codeViewport, artifactViewport || executionMap);
+        }
+      }
+      if (!showCode) {
         scheduleCableSync();
         return;
       }
@@ -7760,14 +7809,19 @@ export const devShawnChatRoute = {
     let codeCableRaf = 0;
     const syncCodeCableGeometry = () => {
       if (!codeCableSvg || !codeCablePaths || !flowLayout || !codeViewport) return;
-      const visible = !codeViewport.hidden && flowLayout.classList.contains("has-code");
+      const inlineCard = activeExecutionCard?.classList.contains("flow-execution-card") &&
+        codeViewport.parentElement === activeExecutionCard
+        ? activeExecutionCard
+        : null;
+      const visible = !codeViewport.hidden && (inlineCard || flowLayout.classList.contains("has-code"));
       if (!visible) {
         codeCableSvg.classList.add("is-standby");
         codeCablePaths.replaceChildren();
         return;
       }
-      const bounds = flowLayout.getBoundingClientRect();
-      const source = activeExecutionCard?.isConnected ? activeExecutionCard : flowCard;
+      const boundsElement = inlineCard || flowLayout;
+      const bounds = boundsElement.getBoundingClientRect();
+      const source = inlineCard ? activeExecutionLog : flowCard;
       const sourceRect = source?.getBoundingClientRect();
       const targetRect = codeViewport.getBoundingClientRect();
       if (!sourceRect || bounds.width <= 0 || bounds.height <= 0 || targetRect.width <= 0) {
@@ -7786,17 +7840,27 @@ export const devShawnChatRoute = {
         codeCableGradient.setAttribute("x2", String(width));
         codeCableGradient.setAttribute("y2", "0");
       }
-      const startX = Math.max(0, Math.min(width, sourceRect.right - bounds.left - 2));
-      const startY = Math.max(0, Math.min(height, sourceRect.top + Math.min(86, sourceRect.height * .34) - bounds.top));
-      const endX = Math.max(0, Math.min(width, targetRect.left - bounds.left + 2));
-      const endY = Math.max(0, Math.min(height, targetRect.top + Math.min(108, targetRect.height * .24) - bounds.top));
-      const distance = endX - startX;
-      const bend = Math.max(34, Math.abs(distance) * .34);
-      const direction = distance >= 0 ? 1 : -1;
-      const path = "M " + startX.toFixed(1) + " " + startY.toFixed(1) +
-        " C " + (startX + bend * direction).toFixed(1) + " " + startY.toFixed(1) +
-        ", " + (endX - bend * direction).toFixed(1) + " " + endY.toFixed(1) +
-        ", " + endX.toFixed(1) + " " + endY.toFixed(1);
+      const vertical = Boolean(inlineCard && window.matchMedia("(max-width:900px)").matches);
+      let startX;
+      let startY;
+      let endX;
+      let endY;
+      if (vertical) {
+        startX = sourceRect.left + sourceRect.width * .5 - bounds.left;
+        startY = sourceRect.bottom - bounds.top - 1;
+        endX = targetRect.left + targetRect.width * .5 - bounds.left;
+        endY = targetRect.top - bounds.top + 1;
+      } else {
+        startX = sourceRect.right - bounds.left - 2;
+        startY = sourceRect.top + Math.min(86, sourceRect.height * .34) - bounds.top;
+        endX = targetRect.left - bounds.left + 2;
+        endY = targetRect.top + Math.min(108, targetRect.height * .24) - bounds.top;
+      }
+      startX = Math.max(1, Math.min(width - 1, startX));
+      endX = Math.max(1, Math.min(width - 1, endX));
+      startY = Math.max(1, Math.min(height - 1, startY));
+      endY = Math.max(1, Math.min(height - 1, endY));
+      const path = buildFlowCablePath({ startX, startY, endX, endY, vertical });
       const make = (tag, attrs) => {
         const element = document.createElementNS(SVG_NS, tag);
         Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, String(value)));
@@ -7944,6 +8008,12 @@ export const devShawnChatRoute = {
       }
       if (entryTimer) { window.clearTimeout(entryTimer); entryTimer = null; }
       log.replaceChildren();
+      if (codeCableSvg && codeCableSvg.parentElement !== flowLayout) {
+        flowLayout?.insertBefore(codeCableSvg, codeViewport || artifactViewport || executionMap);
+      }
+      if (codeViewport && codeViewport.parentElement !== flowLayout) {
+        flowLayout?.insertBefore(codeViewport, artifactViewport || executionMap);
+      }
       executionMap?.replaceChildren();
       activeExecutionLog = log;
       activeExecutionCard = flowCard;
