@@ -485,13 +485,18 @@ function triggerDownload(blob, filename) {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-function websitePreviewHtml(artifact) {
+export function buildWebsitePreviewHtml(artifact) {
   const files = new Map(artifact.files.map((file) => [file.path.toLowerCase(), file.content]));
   let html = files.get("index.html") || "";
   const css = artifact.files.filter((f) => /\.css$/i.test(f.path)).map((f) => f.content).join("\n");
   const js = artifact.files.filter((f) => /\.(?:js|mjs)$/i.test(f.path)).map((f) => f.content).join("\n;\n");
   const style = css ? "<style>" + css.replace(/<\/style/gi, "<\\/style") + "</style>" : "";
   const script = js ? "<script>" + js.replace(/<\/script/gi, "<\\/script") + "</script>" : "";
+  // CSS and JavaScript are injected into this sandboxed document. Prevent generated
+  // project-local paths from resolving against the live SP-Flow site.
+  html = html
+    .replace(/<link\b(?=[^>]*href\s*=\s*["'][^"']*styles\.css(?:[?#][^"']*)?["'])[^>]*>/gi, "")
+    .replace(/<script\b(?=[^>]*src\s*=\s*["'][^"']*app\.js(?:[?#][^"']*)?["'])[^>]*>[\s\S]*?<\/script>/gi, "");
   const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data: blob:; connect-src \'none\'; form-action \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'">';
   if (/<head[\s>]/i.test(html)) html = html.replace(/<head([^>]*)>/i, "<head$1>" + policy + style);
   else html = "<!doctype html><html><head><meta charset=\"utf-8\">" + policy + style + "</head><body>" + html + "</body></html>";
@@ -678,7 +683,7 @@ export function renderFlowArtifact(container, rawArtifact, onStatus = () => {}) 
     frame.title = "Sandboxed website preview";
     frame.setAttribute("sandbox", "allow-scripts");
     frame.setAttribute("referrerpolicy", "no-referrer");
-    frame.srcdoc = websitePreviewHtml(artifact);
+    frame.srcdoc = buildWebsitePreviewHtml(artifact);
     stage.appendChild(frame);
   } else if (artifact.type === "document") {
     const paper = document.createElement("article");
