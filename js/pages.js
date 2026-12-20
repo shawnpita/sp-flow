@@ -181,7 +181,7 @@ const roomRoute = {
   parentTab: "room",
   render: () => {
     const data = getAppData(), suggested = getSuggestedRoomTools(data.tools), projects = getProjects(), hasHist = projects.length > 0;
-    return head("Room", { rightHtml: `<button type="button" class="pg-pill-btn" data-go="room/create"><i class="fa-solid fa-plus"></i><span>New Project</span></button>` }) + `
+    return head("Room", { rightHtml: `<button type="button" class="pg-primary-btn sp-iri-btn pg-room-new-project" data-go="room/create"><i class="fa-solid fa-plus"></i><span>New Project</span></button>` }) + `
       <section class="pg-section">
         <div class="pg-sec-head">
           <div><h2 class="pg-h2">${hasHist ? "Suggested Tools" : "Featured Tools"}</h2><p class="pg-sub">${hasHist ? "Based on tools you have worked with" : "Picked for you — the 6th card highlights our newest release"}</p></div>
@@ -207,7 +207,7 @@ const roomRoute = {
               <div class="pg-project-files-wrap"><span class="pg-file-count"><i class="fa-solid fa-folder-open"></i> ${fc} file${fc === 1 ? "" : "s"}</span>${userFiles.slice(0, 3).map((f) => `<span class="pg-file-mini"><i class="fa-regular fa-file"></i> ${esc(f.name)}</span>`).join("")}</div>
               <span class="pg-open-arrow">Open <i class="fa-solid fa-arrow-right"></i></span>
             </div></div>`;
-        }).join("")}</div>` : `<div class="pg-card pg-empty-state"><div class="pg-empty-ico"><i class="fa-solid fa-cubes"></i></div><h3>No projects yet</h3><p>Pick any tool above or tap New Project to create your workspace and store files locally.</p><button type="button" class="pg-primary-btn" data-go="room/create"><i class="fa-solid fa-plus"></i> Create First Project</button></div>`}
+        }).join("")}</div>` : `<div class="pg-card pg-empty-state"><div class="pg-empty-ico"><i class="fa-solid fa-cubes"></i></div><h3>No projects yet</h3><p>Pick any tool above or tap New Project to create your workspace and store files locally.</p><button type="button" class="pg-primary-btn sp-iri-btn" data-go="room/create"><i class="fa-solid fa-plus"></i> Create First Project</button></div>`}
       </section>`;
   },
   mount: (page, { navigate, rerender }) => {
@@ -709,7 +709,7 @@ const getDevTools = () => [
 const devRoute = {
   parentTab: "dev",
   cacheable: false,
-  render: () => head("Dev") + `<h2 class="pg-h2">Resources</h2><div class="pg-card pg-list">${resources.map((t) => `<a class="pg-row" href="${esc(t.href)}" target="_blank" rel="noopener"><span class="pg-ico"><i class="${esc(t.icon)}"></i></span><span class="pg-grow"><b>${esc(t.name)}</b><small>${esc(t.note)}</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></a>`).join("")}</div><h2 class="pg-h2" style="margin-top:18px">Tools & Assistant</h2><div class="pg-grid">${getDevTools().map((t) => `<button type="button" class="pg-card pg-tile" ${t.route ? `data-go="${t.route}"` : ""}><span class="pg-ico"><i class="${esc(t.icon)}"></i></span><strong>${esc(t.name)}</strong><small>${esc(t.note)}</small>${t.route ? `<em class="pg-chip" style="background:#fc7a00;color:#fff;">Open</em>` : `<em class="pg-chip">Soon</em>`}</button>`).join("")}</div>`,
+  render: () => head("Dev") + `<h2 class="pg-h2">Resources</h2><div class="pg-card pg-list">${resources.map((t) => `<a class="pg-row" href="${esc(t.href)}" target="_blank" rel="noopener"><span class="pg-ico"><i class="${esc(t.icon)}"></i></span><span class="pg-grow"><b>${esc(t.name)}</b><small>${esc(t.note)}</small></span><i class="fa-solid fa-chevron-right pg-chev"></i></a>`).join("")}</div><h2 class="pg-h2" style="margin-top:18px">Tools & Assistant</h2><div class="pg-grid">${getDevTools().map((t) => `<button type="button" class="pg-card pg-tile" ${t.route ? `data-go="${t.route}"` : ""}><span class="pg-ico"><i class="${esc(t.icon)}"></i></span><strong>${esc(t.name)}</strong><small>${esc(t.note)}</small>${t.route ? `<span class="pg-primary-btn sp-iri-btn pg-dev-open-action">Open</span>` : `<em class="pg-chip">Soon</em>`}</button>`).join("")}</div>`,
 };
 
 // 5. PROFILE PAGE
@@ -795,7 +795,7 @@ const profileRoute = {
           </div>
           <span class="pg-profile-topbar-handle">${esc(shortHandle)}</span>
           <div class="pg-head-right">
-            <button type="button" class="pg-profile-edit-pill" id="pg-toggle-edit" aria-expanded="false" aria-controls="pg-profile-editor">Edit Profile</button>
+            <button type="button" class="pg-primary-btn sp-iri-btn pg-profile-edit-action" id="pg-toggle-edit" aria-expanded="false" aria-controls="pg-profile-editor">Edit Profile</button>
           </div>
         </header>
 
@@ -1135,11 +1135,6 @@ const profileRoute = {
     toggleBtn?.addEventListener("click", () => {
       if (profileSettings && !profileSettings.hidden) showProfileSettings(false);
       const next = !editor?.classList.contains("is-open");
-      if (window.innerWidth >= 960) {
-        editor?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        page.querySelector("#pg-edit-name")?.focus({ preventScroll: true });
-        return;
-      }
       setEditorOpen(next);
     });
     closeBtn?.addEventListener("click", () => setEditorOpen(false));
