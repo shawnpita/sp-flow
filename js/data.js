@@ -940,7 +940,7 @@ export function normalizeAppData(raw) {
   if (converterIndex >= 0) tools[converterIndex] = normalizedConverter;
   else tools.push(normalizedConverter);
   for (let i = tools.length - 1; i >= 0; i--) {
-    if (i === converterIndex) continue;
+    if (tools[i] === normalizedConverter) continue;
     const legacyName = String(tools[i]?.name || "").trim().toLowerCase();
     if (tools[i]?.registryId === "sp-converter" || legacyName === "converter" || legacyName === "code bench") {
       tools.splice(i, 1);
