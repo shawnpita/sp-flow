@@ -174,7 +174,7 @@ export function mountWorkspaceToolStack({
               <img src="${esc(tool.src)}" alt="" onerror="this.style.display='none'"/>
               <div>
                 <strong>${esc(tool.name)}</strong>
-                <small>${esc((tool.categories || []).join(" · ") || "Studio")} · ${kind === "media-converter" ? "Local Media Converter" : kind === "audio-studio" ? "Multitrack Stem Studio" : kind === "audio-fx" ? "Audio Mastering Chain" : kind === "creative-suite" ? "Photoshop-style Image Editor" : kind === "visual-canvas" ? "Visual & Cover VFX Studio" : kind === "spatial-3d" ? "3D Stage Previewer" : "Code & Manifest Bench"}</small>
+                <small>${esc((tool.categories || []).join(" · ") || "Studio")} · ${kind === "media-converter" ? "Bench Press · Media Studio" : kind === "audio-studio" ? "Multitrack Stem Studio" : kind === "audio-fx" ? "Audio Mastering Chain" : kind === "creative-suite" ? "Photoshop-style Image Editor" : kind === "visual-canvas" ? "Visual & Cover VFX Studio" : kind === "spatial-3d" ? "3D Stage Previewer" : "Code & Manifest Bench"}</small>
               </div>
             </div>
             <div class="pg-ws-stack-actions">
@@ -595,10 +595,14 @@ export function mountWorkspaceToolStack({
         if (!item?.file) return;
         for (const media of [playerVideo, playerAudio]) {
           media.pause();
+          media.onerror = null;
+          media.onloadedmetadata = null;
           media.removeAttribute("src");
           media.load();
           media.hidden = true;
         }
+        playerImage.onerror = null;
+        playerImage.onload = null;
         playerImage.removeAttribute("src");
         playerImage.hidden = true;
         if (playerObjectUrl) URL.revokeObjectURL(playerObjectUrl);
