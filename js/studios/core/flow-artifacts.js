@@ -34,7 +34,12 @@ function cleanSources(input) {
       const parsed = new URL(url);
       if (["http:", "https:"].includes(parsed.protocol)) validUrl = parsed.href;
     } catch { /* invalid source links are omitted */ }
-    return { title: safeText(item?.title || "Source", 200), url: validUrl, publishedDate: safeText(item?.publishedDate, 48) };
+    return {
+      title: safeText(item?.title || "Source", 200),
+      url: validUrl,
+      publishedDate: safeText(item?.publishedDate, 48),
+      snippet: safeText(item?.snippet || item?.fullText || "", 1000)
+    };
   }).filter((item) => item.url);
 }
 
