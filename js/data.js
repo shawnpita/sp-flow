@@ -932,7 +932,7 @@ export function normalizeAppData(raw) {
     src: existingConverter?.src || "/images/icon.jpeg",
     categories: ["IMG", "VID", "AUD"],
     pageLink: `#room/create?tool=${encodeURIComponent(converterId)}`,
-    acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.wav,.mp3,.m4a,.m4b,.aac,.ogg,.opus,.flac,.wma,.aif,.aiff,.alac,.ac3,.amr,.ape,.mka,.caf,.au,.wv,.mp4,.mov,.webm,.mkv,.avi,.m4v,.ogv,.3gp,.flv,.wmv,.mpg,.mpeg,.m2v,.ts,.mts,.m2ts,.mxf",
+    acceptedFiles: ".png,.jpg,.jpeg,.webp,.avif,.gif,.bmp,.tif,.tiff,.heic,.heif,.psd,.psb,.jxl,.qoi,.ico,.tga,.dds,.exr,.hdr,.dng,.cr2,.cr3,.nef,.nrw,.arw,.orf,.raf,.rw2,.pef,.srw,.3fr,.iiq,.wav,.mp3,.m4a,.m4b,.aac,.ogg,.opus,.flac,.wma,.aif,.aiff,.alac,.ac3,.amr,.ape,.mka,.caf,.au,.wv,.mp4,.mov,.webm,.mkv,.avi,.m4v,.ogv,.3gp,.flv,.wmv,.mpg,.mpeg,.m2v,.ts,.mts,.m2ts,.mxf",
     description: "Bench Press is SP-Flow's local-first media workbench for photo and video upscaling, visual enhancement, video compression, format conversion and local playback. It keeps original media in the local project for exact restoration, uses high-quality image resampling and FFmpeg video scaling, and exposes only formats supported by the active browser or local codec engine.",
     pageConfig: null,
   };
