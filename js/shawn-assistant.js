@@ -5242,6 +5242,8 @@ export const devShawnChatRoute = {
           </div>
           <button type="button" class="flow-history-menu-new" id="flow-menu-new-chat"><i class="fa-solid fa-plus" aria-hidden="true"></i> Start a new flow</button>
           <button type="button" class="flow-history-menu-new" id="flow-menu-vault" style="background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.4);color:#e0f2fe;"><i class="fa-solid fa-vault" aria-hidden="true"></i> View Uploaded Data Vault</button>
+          <button type="button" class="flow-history-menu-new" id="flow-menu-export-handoff"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Export project handoff</button>
+          <button type="button" class="flow-history-menu-new" id="flow-menu-import-handoff"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Import project handoff</button>
           <div class="flow-history-list" id="flow-history-list"><p class="flow-history-empty">Your conversations will appear here.</p></div>
         </div>
         <section class="pg-section flow-chat-section">
@@ -5282,6 +5284,7 @@ export const devShawnChatRoute = {
                   <div class="flow-heading-copy">
                     <h2 id="flow-title">flow</h2>
                     <p id="flow-process-label" class="flow-process-label" aria-live="polite">Ready for your next idea</p>
+                    <button type="button" class="flow-resume-btn" id="flow-resume-btn" hidden><i class="fa-solid fa-play" aria-hidden="true"></i><span>Resume</span></button>
                   </div>
                   <span class="flow-presence"><i aria-hidden="true"></i> Active</span>
                 </div>
@@ -5300,7 +5303,7 @@ export const devShawnChatRoute = {
                   </div>
                   <div class="flow-input-row">
                     <button type="button" id="flow-attach-btn" class="flow-attach-btn" title="Add files, images, audio or link" aria-label="Add attachment"><i class="fa-solid fa-paperclip"></i></button>
-                    <input type="file" id="flow-file-input" multiple accept="image/*,audio/*,.pdf,.txt,.md,.json,.js,.ts,.html,.css" hidden />
+                    <input type="file" id="flow-file-input" multiple accept="image/*,audio/*,.pdf,.txt,.md,.json,.js,.ts,.html,.css,.flowpack.json" hidden />
                     <input type="text" id="dev-shawn-input" class="flow-input" aria-label="Ask flow" placeholder="Ask flow anything — coding, learning, ideas, SP-Flow..." autocomplete="off" />
                     <span class="flow-push-stream-wrap">
                       <svg class="flow-push-streams" viewBox="0 0 280 112" preserveAspectRatio="none" aria-hidden="true">
@@ -5339,6 +5342,7 @@ export const devShawnChatRoute = {
             </svg>
             <aside class="flow-research-viewport" id="flow-research-viewport" aria-label="Live research workspace" hidden></aside>
             <aside class="flow-code-viewport" id="flow-code-viewport" aria-label="Generated code viewport" hidden></aside>
+            <aside class="flow-artifact-viewport" id="flow-artifact-viewport" aria-label="Generated file preview" hidden></aside>
             <div class="flow-execution-map" id="flow-execution-map" aria-label="Flow execution map"></div>
           </div>
         </section>
