@@ -19,6 +19,11 @@ import {
   normalizeFlowArtifact,
   saveFlowArtifact,
   loadFlowArtifacts,
+  saveFlowArtifactDraft,
+  loadFlowArtifactDraft,
+  deleteFlowArtifactDraft,
+  planFlowArtifactParts,
+  assembleFlowArtifact,
   createFlowHandoffPack,
   validateFlowHandoffPack,
   buildFlowHandoffContext,
@@ -857,53 +862,130 @@ export async function requestFlowResearch(prompt, signal = undefined) {
   return data.research;
 }
 
+async function requestFlowArtifactStage({
+  client, activeSession, artifactType, artifactStage, prompt, messages, appContext,
+  researchContext, researchSources, linkedContext, thinkingSettings, outline, partSpec, signal
+}) {
+  const body = {
+    mode: await resolveFlowAIMode(),
+    action: "generate_artifact",
+    artifactType,
+    artifactStage,
+    prompt: String(prompt || "").slice(0, 8000),
+    messages: Array.isArray(messages) ? messages.slice(-6) : [],
+    workWithInApp: Boolean(appContext),
+    appContext,
+    researchContext: String(researchContext || "").slice(0, 10000),
+    researchSources: (Array.isArray(researchSources) ? researchSources : []).slice(0, 20).map((source) => ({
+      title: String(source?.title || "Research source").slice(0, 180),
+      url: String(source?.url || "").slice(0, 1200),
+      publishedDate: String(source?.publishedDate || "").slice(0, 48),
+      snippet: String(source?.snippet || "").slice(0, 700)
+    })),
+    linkedContext: String(linkedContext || "").slice(0, 8000),
+    thinkingSettings: {
+      deepThink: thinkingSettings.deepThink === true,
+      flowState: thinkingSettings.flowState === true,
+      innovate: thinkingSettings.innovate === true,
+      webResearch: thinkingSettings.webResearch === true
+    },
+    ...(outline ? { outline } : {}),
+    ...(partSpec ? { partSpec } : {})
+  };
+  const { response } = await postFlowAssistantRequest(client, body, activeSession, signal);
+  if (!response.ok) {
+    let detail = "Artifact " + artifactStage + " failed (HTTP " + response.status + ").";
+    try {
+      const payload = await response.json();
+      detail = String(payload?.error || payload?.message || detail);
+    } catch { /* keep status message */ }
+    if (response.status === 401) detail = "Your member session expired. Sign in again to continue the file build.";
+    throw new Error(detail);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!data?.ok) throw new Error(data?.error || "The artifact stage returned no result.");
+  if (artifactStage === "outline" && !data.outline) throw new Error("The artifact planner returned no project blueprint.");
+  if (artifactStage === "part" && !data.part) throw new Error("The artifact builder returned no completed part.");
+  return data;
+}
+
 export async function requestFlowArtifact({
   prompt, artifactType, messages = [], appContext = null,
-  researchContext = "", researchSources = [], linkedContext = "", thinkingSettings = {}, signal = undefined
+  researchContext = "", researchSources = [], linkedContext = "", thinkingSettings = {},
+  conversationId = "", onProgress = () => {}, signal = undefined
 } = {}) {
   const client = await db();
   const activeSession = await getFlowSession(client);
   if (!activeSession?.access_token) {
     throw new Error("Sign in to your member account to generate editable files and websites.");
   }
-  const body = {
-    mode: await resolveFlowAIMode(),
-    action: "generate_artifact",
-    artifactType: String(artifactType || "").slice(0, 24),
-    prompt: String(prompt || "").slice(0, 8000),
-    messages: Array.isArray(messages) ? messages.slice(-10) : [],
-    workWithInApp: Boolean(appContext),
+  const type = String(artifactType || "").slice(0, 24);
+  const task = String(prompt || "").slice(0, 8000);
+  const chatId = String(conversationId || "flow-artifact-" + task.slice(0, 48).replace(/[^a-z0-9]+/gi, "-")).slice(0, 100);
+  if (!task || !type) throw new Error("A prompt and deliverable type are required.");
+  const safeMessages = Array.isArray(messages) ? messages.slice(-6).map((message) => ({
+    role: message?.role === "user" ? "user" : "assistant",
+    content: String(message?.content || "").slice(0, 2200)
+  })).filter((message) => message.content) : [];
+  const shared = {
+    messages: safeMessages,
     appContext,
-    researchContext: String(researchContext || "").slice(0, 18000),
-    researchSources: (Array.isArray(researchSources) ? researchSources : []).slice(0, 30).map((source) => ({
-      title: String(source?.title || "Research source").slice(0, 180),
-      url: String(source?.url || "").slice(0, 1200),
-      publishedDate: String(source?.publishedDate || "").slice(0, 48),
-      snippet: String(source?.snippet || "").slice(0, 900)
-    })),
-    linkedContext: String(linkedContext || "").slice(0, 12000),
-    thinkingSettings: {
-      deepThink: thinkingSettings.deepThink === true,
-      flowState: thinkingSettings.flowState === true,
-      innovate: thinkingSettings.innovate === true,
-      webResearch: thinkingSettings.webResearch === true
-    }
+    researchContext,
+    researchSources,
+    linkedContext,
+    thinkingSettings
   };
-  const { response } = await postFlowAssistantRequest(client, body, activeSession, signal);
-  if (!response.ok) {
-    let detail = "The deliverable could not be generated (HTTP " + response.status + ").";
-    try {
-      const payload = await response.json();
-      detail = String(payload?.error || payload?.message || detail);
-    } catch { /* retain HTTP status */ }
-    if (response.status === 401) detail = "Your member session expired. Sign in again to create deliverables.";
-    throw new Error(detail);
+  let draft = await loadFlowArtifactDraft(chatId);
+  if (!draft || draft.prompt !== task || draft.artifactType !== type) {
+    draft = { version: 1, conversationId: chatId, prompt: task, artifactType: type, outline: null, parts: [], createdAt: Date.now() };
+    await saveFlowArtifactDraft(chatId, draft);
   }
-  const data = await response.json().catch(() => ({}));
-  if (!data?.ok || !data?.artifact) throw new Error(data?.error || "The artifact generator returned no deliverable.");
-  return normalizeFlowArtifact(data.artifact);
-}
 
+  const checkAbort = () => {
+    if (signal?.aborted) throw signal.reason || new DOMException("Artifact build stopped.", "AbortError");
+  };
+  checkAbort();
+  if (!draft.outline) {
+    onProgress({ stage: "planning", completed: 0, total: 1, label: "Planning the " + type + " structure" });
+    const plan = await requestFlowArtifactStage({
+      client, activeSession, artifactType: type, artifactStage: "outline", prompt: task,
+      ...shared, signal
+    });
+    draft.outline = plan.outline;
+    draft.parts = [];
+    draft.updatedAt = Date.now();
+    await saveFlowArtifactDraft(chatId, draft);
+  }
+
+  const partPlan = planFlowArtifactParts(type, draft.outline);
+  const completed = new Map((Array.isArray(draft.parts) ? draft.parts : []).map((part) => [Number(part.index), part]));
+  for (const partSpec of partPlan) {
+    checkAbort();
+    if (completed.has(partSpec.index)) continue;
+    const label = type === "website" ? "Building " + partSpec.path
+      : type === "presentation" ? "Designing slides " + (partSpec.start + 1) + "–" + (partSpec.start + partSpec.slides.length)
+      : type === "document" ? "Writing " + partSpec.sections.map((section) => section.title).join(", ")
+      : "Building worksheet " + partSpec.sheet.name;
+    onProgress({ stage: "building", completed: completed.size, total: partPlan.length, label });
+    const result = await requestFlowArtifactStage({
+      client, activeSession, artifactType: type, artifactStage: "part", prompt: task,
+      ...shared, outline: draft.outline, partSpec, signal
+    });
+    const part = { index: partSpec.index, ...result.part };
+    completed.set(partSpec.index, part);
+    draft.parts = Array.from(completed.values()).sort((a, b) => a.index - b.index);
+    draft.updatedAt = Date.now();
+    await saveFlowArtifactDraft(chatId, draft);
+    onProgress({ stage: "building", completed: completed.size, total: partPlan.length, label: "Saved " + label });
+  }
+
+  checkAbort();
+  onProgress({ stage: "assembling", completed: partPlan.length, total: partPlan.length, label: "Checking and assembling the finished deliverable" });
+  const artifact = assembleFlowArtifact(type, draft.outline, Array.from(completed.values()), researchSources);
+  await deleteFlowArtifactDraft(chatId);
+  onProgress({ stage: "complete", completed: partPlan.length, total: partPlan.length, label: "Deliverable ready" });
+  return artifact;
+}
 /** Honest local-only guidance shown when a member has no authenticated cloud session. */
 export function buildLocalMemberFlowReply(query, context = {}, decision = null, attachedChats = []) {
   const resolved = decision || buildShawnDecision(query, context);
