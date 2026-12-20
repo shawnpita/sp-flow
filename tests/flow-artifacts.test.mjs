@@ -5,7 +5,9 @@ import {
   normalizeFlowArtifact,
   createFlowHandoffPack,
   validateFlowHandoffPack,
-  buildFlowHandoffContext
+  buildFlowHandoffContext,
+  planFlowArtifactParts,
+  assembleFlowArtifact
 } from "../js/studios/core/flow-artifacts.js";
 
 test("detectFlowArtifactIntent routes PowerPoint, website, Word and Excel tasks", () => {
@@ -121,3 +123,70 @@ test("spreadsheet normalization avoids duplicate headers and duplicate worksheet
   assert.notEqual(workbook.sheets[0].name.toLowerCase(), workbook.sheets[1].name.toLowerCase());
 });
 
+test("staged artifact plans assemble websites, slide batches, Word sections and worksheets", () => {
+  const websiteOutline = {
+    type: "website",
+    title: "Studio portfolio",
+    summary: "A responsive studio portfolio",
+    designSystem: "Editorial dark layout",
+    files: [
+      { path: "styles.css", role: "Design tokens and responsive layouts", requirements: ["Mobile navigation"] },
+      { path: "index.html", role: "Semantic application structure", requirements: ["Accessible navigation"] },
+      { path: "app.js", role: "Interactive behavior", requirements: ["Working menu", "Contact form validation"] }
+    ]
+  };
+  const websitePlan = planFlowArtifactParts("website", websiteOutline);
+  assert.deepEqual(websitePlan.map((part) => part.path), ["index.html", "styles.css", "app.js"]);
+  const website = assembleFlowArtifact("website", websiteOutline, websitePlan.map((part) => ({
+    index: part.index,
+    file: { path: part.path, language: part.path.split(".").pop(), content: part.path === "index.html" ? "<main>Studio</main>" : part.path === "styles.css" ? "body{margin:0}" : "document.body.dataset.ready='true';" }
+  })), []);
+  assert.equal(website.files.length, 3);
+  assert.match(website.files[0].content, /styles\.css/);
+
+  const presentationOutline = {
+    type: "presentation",
+    title: "Market entry",
+    slides: Array.from({ length: 6 }, (_, index) => ({
+      title: "Slide " + (index + 1),
+      purpose: "Explain point " + (index + 1),
+      layout: index === 0 ? "title" : "content"
+    }))
+  };
+  const slidePlan = planFlowArtifactParts("presentation", presentationOutline);
+  assert.equal(slidePlan.length, 3);
+  assert.ok(slidePlan.every((part) => part.slides.length <= 2));
+  const presentation = assembleFlowArtifact("presentation", presentationOutline, slidePlan.map((part) => ({
+    index: part.index,
+    slides: part.slides.map((slide) => ({ layout: slide.layout, title: slide.title, bullets: ["Evidence"], notes: "Speaker notes" }))
+  })), []);
+  assert.equal(presentation.slides.length, 6);
+
+  const documentOutline = {
+    type: "document",
+    title: "Implementation plan",
+    sections: Array.from({ length: 6 }, (_, index) => ({ title: "Section " + (index + 1), purpose: "Purpose " + (index + 1), kind: "heading1" }))
+  };
+  const documentPlan = planFlowArtifactParts("document", documentOutline);
+  assert.equal(documentPlan.length, 2);
+  const document = assembleFlowArtifact("document", documentOutline, documentPlan.map((part) => ({
+    index: part.index,
+    blocks: part.sections.flatMap((section) => [{ kind: "heading1", text: section.title }, { kind: "paragraph", text: section.purpose + " with useful implementation detail." }])
+  })), []);
+  assert.equal(document.blocks.filter((block) => block.kind === "heading1").length, 6);
+
+  const spreadsheetOutline = {
+    type: "spreadsheet",
+    title: "Operations model",
+    sheets: [
+      { name: "Inputs", headers: ["Assumption", "Value"], description: "Editable inputs" },
+      { name: "Summary", headers: ["Metric", "Value"], description: "Calculated outputs" }
+    ]
+  };
+  const workbookPlan = planFlowArtifactParts("spreadsheet", spreadsheetOutline);
+  const workbook = assembleFlowArtifact("spreadsheet", spreadsheetOutline, workbookPlan.map((part) => ({
+    index: part.index,
+    sheet: { name: part.sheet.name, description: part.sheet.description, rows: [part.sheet.headers, ["Example", 42]] }
+  })), []);
+  assert.equal(workbook.sheets.length, 2);
+});
