@@ -2206,7 +2206,27 @@ function setupShawnInteractions() {
         streamingNode.appendChild(streamingBubble);
         messagesEl.appendChild(streamingNode);
       }
-      streamingBubble.textContent = String(text || "");
+      const source = String(text || "");
+      const fence = String.fromCharCode(96).repeat(3);
+      const firstFence = source.indexOf(fence);
+      const hasClosingFence = firstFence >= 0 && source.indexOf(fence, firstFence + fence.length) >= 0;
+      if (firstFence >= 0 && !hasClosingFence) {
+        const prose = source.slice(0, firstFence).trim();
+        streamingBubble.textContent = prose || "Generating source code in the Code viewport…";
+        if (miniWorkspace) miniWorkspace.hidden = false;
+        if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Writing source code";
+        if (miniCode) miniCode.textContent = source.slice(firstFence + fence.length, firstFence + fence.length + 220).trim() || "Source code is being generated in this pane.";
+      } else {
+        const parsed = parseFlowCodeBlocks(source);
+        streamingBubble.textContent = parsed.blocks.length
+          ? (parsed.prose || "Generated source code is available in the Code viewport.")
+          : source;
+        if (parsed.blocks.length) {
+          if (miniWorkspace) miniWorkspace.hidden = false;
+          if (miniWorkspaceStatus) miniWorkspaceStatus.textContent = "Code received · " + parsed.blocks.length + " block(s)";
+          if (miniCode) miniCode.textContent = parsed.blocks.map((block) => "// " + (block.filename || block.title) + "\\n" + block.code).join("\\n\\n");
+        }
+      }
       messagesEl.scrollTop = messagesEl.scrollHeight;
     };
 
@@ -8574,7 +8594,19 @@ export const devShawnChatRoute = {
           streamingNode.appendChild(streamingBubble);
           targetLog.appendChild(streamingNode);
         }
-        streamingBubble.textContent = String(text || "");
+        const source = String(text || "");
+        const fence = String.fromCharCode(96).repeat(3);
+        const firstFence = source.indexOf(fence);
+        const hasClosingFence = firstFence >= 0 && source.indexOf(fence, firstFence + fence.length) >= 0;
+        if (firstFence >= 0 && !hasClosingFence) {
+          const prose = source.slice(0, firstFence).trim();
+          streamingBubble.textContent = prose || "Generating source code in the Code viewport…";
+        } else {
+          const parsed = parseFlowCodeBlocks(source);
+          streamingBubble.textContent = parsed.blocks.length
+            ? (parsed.prose || "Generated source code is available in the Code viewport.")
+            : source;
+        }
         targetLog.scrollTop = targetLog.scrollHeight;
       };
 
