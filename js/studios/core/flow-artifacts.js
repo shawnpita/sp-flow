@@ -110,6 +110,7 @@ function normalizeDocument(input) {
 }
 
 function normalizeSpreadsheet(input) {
+  const usedNames = new Set();
   const sheets = (Array.isArray(input.sheets) ? input.sheets : []).slice(0, 12).map((sheet, index) => {
     const rows = (Array.isArray(sheet?.rows) ? sheet.rows : []).slice(0, 600).map((row) =>
       (Array.isArray(row) ? row : []).slice(0, 24).map((cell) =>
@@ -117,8 +118,19 @@ function normalizeSpreadsheet(input) {
       )
     );
     const headers = (Array.isArray(sheet?.headers) ? sheet.headers : []).slice(0, 24).map((v) => safeText(v, 120));
-    if (headers.length && rows.length) rows.unshift(headers);
-    return { name: safeText(sheet?.name || "Sheet " + (index + 1), 31).replace(/[\\/?*[\]:]/g, " ").slice(0, 31), description: safeText(sheet?.description, 240), rows };
+    if (headers.length && rows.length && !headers.every((value, column) => String(rows[0][column] ?? "") === value)) {
+      rows.unshift(headers);
+    }
+    const baseName = safeText(sheet?.name || "Sheet " + (index + 1), 31)
+      .replace(/[\\/?*[\]:]/g, " ").trim().slice(0, 31) || "Sheet " + (index + 1);
+    let name = baseName;
+    let suffix = 2;
+    while (usedNames.has(name.toLowerCase())) {
+      const tail = " " + suffix++;
+      name = baseName.slice(0, 31 - tail.length) + tail;
+    }
+    usedNames.add(name.toLowerCase());
+    return { name, description: safeText(sheet?.description, 240), rows };
   }).filter((sheet) => sheet.rows.length);
   if (!sheets.length) throw new Error("The workbook has no table data.");
   return { type: "spreadsheet", title: safeText(input.title || "Flow workbook", 180), sheets, sources: cleanSources(input.sources) };
@@ -194,9 +206,10 @@ export async function saveFlowArtifact(conversationId, rawArtifact) {
   try {
     const key = "sp_flow_artifacts_fallback_v1";
     const prior = JSON.parse(localStorage.getItem(key) || "[]");
-    const rows = Array.isArray(prior) ? prior.filter((item) => item?.conversationId !== id || item?.id !== record.id) : [];
-    rows.unshift(record);
-    const compact = rows.slice(0, 3);
+    const rows = Array.isArray(prior) ? prior.filter((item) => item?.id !== record.id) : [];
+    const sameChat = [record, ...rows.filter((item) => item?.conversationId === id)].slice(0, 3);
+    const otherChats = rows.filter((item) => item?.conversationId !== id);
+    const compact = [...sameChat, ...otherChats].slice(0, 24);
     localStorage.setItem(key, JSON.stringify(compact));
     return { id: record.id, backend: "localstorage", createdAt: record.createdAt };
   } catch {
@@ -588,8 +601,8 @@ async function downloadFlowArtifact(artifact) {
       slide.addText(item.eyebrow || artifact.title, { x: 0.82, y: 0.48, w: 11.5, h: 0.28, fontFace: "Aptos", fontSize: 9, bold: true, charSpacing: 1.4, color: secondary, margin: 0 });
       slide.addText(item.title || artifact.title, { x: 0.82, y: 0.94, w: 11.3, h: 0.82, fontFace: "Aptos Display", fontSize: index === 0 ? 32 : 27, bold: true, color: textColor, breakLine: false, margin: 0.02, fit: "shrink" });
       if (item.subtitle) slide.addText(item.subtitle, { x: 0.86, y: 1.82, w: 10.8, h: 0.55, fontFace: "Aptos", fontSize: 14, color: "CBD5E1", margin: 0, fit: "shrink" });
-      if (item.quote) slide.addText(item.quote, { x: 1.05, y: 2.25, w: 10.6, h: 1.5, fontFace: "Aptos Display", fontSize: 25, bold: true, italic: true, align: "center", color: textColor, margin: 0.12, fit: "shrink" });
-      if (item.metrics.length) {
+      if (item.quote && item.layout === "quote") slide.addText(item.quote, { x: 1.05, y: 2.25, w: 10.6, h: 1.5, fontFace: "Aptos Display", fontSize: 25, bold: true, italic: true, align: "center", color: textColor, margin: 0.12, fit: "shrink" });
+      else if (item.metrics.length) {
         const width = 10.8 / item.metrics.length;
         item.metrics.forEach((metric, metricIndex) => {
           const x = 0.9 + metricIndex * width;
@@ -598,7 +611,7 @@ async function downloadFlowArtifact(artifact) {
           slide.addText(metric.label, { x: x + 0.14, y: 3.35, w: width - 0.42, h: 0.3, fontFace: "Aptos", fontSize: 10, color: "CBD5E1", margin: 0, fit: "shrink" });
         });
       }
-      if (item.columns.length) {
+      else if (item.columns.length) {
         const width = 10.8 / item.columns.length;
         item.columns.forEach((column, columnIndex) => {
           const x = 0.9 + columnIndex * width;
@@ -607,7 +620,7 @@ async function downloadFlowArtifact(artifact) {
           slide.addText([column.body, ...column.bullets].filter(Boolean).join("\n"), { x: x + 0.16, y: 3.2, w: width - 0.5, h: 1.2, fontSize: 10, color: "CBD5E1", breakLine: false, margin: 0.02, fit: "shrink", valign: "top" });
         });
       }
-      if (item.chart?.labels?.length) {
+      else if (item.chart?.labels?.length) {
         const max = Math.max(1, ...item.chart.values.map((v) => Math.abs(v)));
         item.chart.labels.forEach((label, row) => {
           const y = 2.5 + row * Math.min(0.42, 2.1 / item.chart.labels.length);
@@ -616,7 +629,7 @@ async function downloadFlowArtifact(artifact) {
           slide.addText(String(item.chart.values[row] || 0) + (item.chart.unit ? " " + item.chart.unit : ""), { x: 9.9, y, w: 1.4, h: 0.24, fontSize: 10, color: "CBD5E1", margin: 0 });
         });
       }
-      if (item.bullets.length) {
+      else if (item.bullets.length) {
         slide.addText(item.bullets.map((line) => ({ text: line, options: { bullet: { indent: 14 }, hanging: 4, breakLine: true } })), {
           x: 1.0, y: 2.5, w: 10.1, h: 2.55, fontFace: "Aptos", fontSize: 17, color: textColor, margin: 0.08, paraSpaceAfterPt: 11, breakLine: false, fit: "shrink", valign: "mid"
         });
@@ -624,11 +637,12 @@ async function downloadFlowArtifact(artifact) {
       slide.addText(String(index + 1).padStart(2, "0") + "  /  " + String(artifact.slides.length).padStart(2, "0"), { x: 10.9, y: 5.08, w: 1.1, h: 0.2, fontSize: 8, color: "94A3B8", align: "right", margin: 0 });
       if (item.notes) slide.addNotes(item.notes);
     });
-    if (artifact.sources.length) {
+    for (let offset = 0; offset < artifact.sources.length; offset += 8) {
       const slide = pptx.addSlide();
       slide.background = { color: background };
-      slide.addText("Sources & further reading", { x: 0.8, y: 0.65, w: 11.4, h: 0.7, fontSize: 27, bold: true, color: textColor, margin: 0 });
-      slide.addText(artifact.sources.map((source, i) => (i + 1) + ". " + source.title + "\n" + source.url + (source.publishedDate ? " · " + source.publishedDate : "")).join("\n\n"), { x: 0.85, y: 1.55, w: 11.3, h: 3.65, fontSize: 11, color: "CBD5E1", breakLine: false, margin: 0.05, fit: "shrink", valign: "top", hyperlink: undefined });
+      const sourcePage = artifact.sources.slice(offset, offset + 8);
+      slide.addText("Sources & further reading" + (artifact.sources.length > 8 ? " · " + (Math.floor(offset / 8) + 1) : ""), { x: 0.8, y: 0.65, w: 11.4, h: 0.7, fontSize: 27, bold: true, color: textColor, margin: 0 });
+      slide.addText(sourcePage.map((source, i) => (offset + i + 1) + ". " + source.title + "\n" + source.url + (source.publishedDate ? " · " + source.publishedDate : "")).join("\n\n"), { x: 0.85, y: 1.55, w: 11.3, h: 3.65, fontSize: 11, color: "CBD5E1", breakLine: false, margin: 0.05, fit: "shrink", valign: "top", hyperlink: undefined });
     }
     const pptxBlob = await pptx.write({ outputType: "blob", compression: true });
     const zipModule = await import("https://esm.sh/jszip@3.10.1");
@@ -686,6 +700,12 @@ async function downloadFlowArtifact(artifact) {
     const workbook = XLSX.utils.book_new();
     artifact.sheets.forEach((sheet) => {
       const worksheet = XLSX.utils.aoa_to_sheet(sheet.rows);
+      // Convert only bounded, local formulas into XLSX formulas; reject external workbook references.
+      sheet.rows.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
+        if (typeof value !== "string" || value.length > 180 || !/^=[A-Z0-9:$,._\\- +"'()*/]+$/i.test(value)) return;
+        const address = XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex });
+        worksheet[address] = { t: "n", f: value.slice(1) };
+      }));
       worksheet["!cols"] = Array.from({ length: Math.max(1, ...sheet.rows.map((row) => row.length)) }, (_, column) => ({
         wch: Math.min(36, Math.max(12, ...sheet.rows.slice(0, 60).map((row) => String(row[column] ?? "").length + 2)))
       }));
