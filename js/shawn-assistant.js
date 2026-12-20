@@ -2931,6 +2931,59 @@ function ensureFlowPageStyles() {
 
     .flow-research-viewport { grid-row:1; display:flex; flex-direction:column; width:100%; height:min(580px,calc(100dvh - 335px)); min-height:320px; min-width:0; overflow:hidden; border:1px solid rgba(125,211,252,.22); border-radius:30px; color:var(--ink-primary); background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.08)); -webkit-backdrop-filter:blur(30px) saturate(175%); backdrop-filter:blur(30px) saturate(175%); box-shadow:0 20px 50px rgba(15,23,42,.10),inset 0 1px 0 rgba(255,255,255,.18); }
     .flow-research-viewport[hidden],.flow-research-cable[hidden] { display:none !important; }
+    .flow-resume-btn { display:inline-flex; align-items:center; gap:7px; margin:4px 0 0; padding:6px 11px; border:1px solid rgba(56,189,248,.4); border-radius:999px; color:#7dd3fc; background:rgba(56,189,248,.10); font:700 10px "Inter",Arial,sans-serif; cursor:pointer; box-shadow:0 0 18px rgba(56,189,248,.10); transition:background .18s ease,transform .18s ease; }
+    .flow-resume-btn:hover:not(:disabled) { background:rgba(56,189,248,.18); transform:translateY(-1px); }
+    .flow-resume-btn[hidden] { display:none !important; }
+    .flow-artifact-viewport { grid-column:1 / -1; grid-row:2; justify-self:center; width:min(1280px,100%); min-width:0; min-height:360px; max-height:min(780px,78dvh); display:flex; flex-direction:column; overflow:hidden; margin:10px auto 24px; border:1px solid rgba(125,211,252,.22); border-radius:30px; color:var(--ink-primary); background:linear-gradient(145deg,rgba(255,255,255,.15),rgba(255,255,255,.065)); -webkit-backdrop-filter:blur(28px) saturate(170%); backdrop-filter:blur(28px) saturate(170%); box-shadow:0 20px 52px rgba(15,23,42,.10),inset 0 1px 0 rgba(255,255,255,.18); }
+    .flow-artifact-viewport[hidden] { display:none !important; }
+    .hmpg-dark-mode .flow-artifact-viewport { background:rgba(10,15,20,.72); border-color:rgba(255,255,255,.13); }
+    .flow-artifact-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 19px 13px; border-bottom:1px solid rgba(148,163,184,.16); }
+    .flow-artifact-heading { display:flex; flex-direction:column; gap:4px; min-width:0; }
+    .flow-artifact-kicker { color:#38bdf8; font:800 8px "Inter",Arial,sans-serif; letter-spacing:.16em; }
+    .flow-artifact-heading strong { color:var(--ink-primary); font:750 14px "Inter",Arial,sans-serif; overflow-wrap:anywhere; }
+    .flow-artifact-heading small { color:var(--ink-secondary); font:450 10px "Inter",Arial,sans-serif; }
+    .flow-artifact-actions { display:flex; flex-wrap:wrap; gap:7px; justify-content:flex-end; }
+    .flow-artifact-action { min-height:32px; padding:0 12px; border:1px solid rgba(148,163,184,.25); border-radius:999px; color:var(--ink-primary); background:rgba(255,255,255,.075); font:650 9px "Inter",Arial,sans-serif; cursor:pointer; }
+    .flow-artifact-action.primary { color:#e0f2fe; border-color:rgba(56,189,248,.36); background:rgba(14,165,233,.20); }
+    .flow-artifact-action:disabled { opacity:.45; cursor:wait; }
+    .flow-artifact-stage { min-height:0; flex:1 1 auto; overflow:auto; padding:18px; }
+    .flow-ppt-slide { position:relative; display:flex; flex-direction:column; justify-content:center; gap:15px; width:min(100%,1050px); min-height:390px; margin:0 auto; padding:clamp(24px,5vw,58px); overflow:hidden; border:1px solid rgba(125,211,252,.20); border-radius:24px; color:#f8fafc; background:radial-gradient(ellipse at 82% 18%,rgba(14,165,233,.22),transparent 32%),radial-gradient(ellipse at 10% 88%,rgba(99,102,241,.19),transparent 35%),#0b1020; box-shadow:0 20px 55px rgba(2,6,23,.20); }
+    .flow-ppt-slide.is-entering { animation:flowArtifactSlideIn .52s cubic-bezier(.2,.8,.2,1) both; }
+    @keyframes flowArtifactSlideIn { from { opacity:.25; transform:translateY(14px) scale(.985); filter:blur(5px); } to { opacity:1; transform:translateY(0) scale(1); filter:blur(0); } }
+    .flow-ppt-eyebrow { color:#7dd3fc; font:800 9px "Inter",Arial,sans-serif; letter-spacing:.18em; text-transform:uppercase; }
+    .flow-ppt-slide h3 { max-width:900px; margin:0; font:800 clamp(25px,4.5vw,52px)/1.05 "Inter",Arial,sans-serif; letter-spacing:-.045em; }
+    .flow-ppt-subtitle { max-width:800px; margin:0; color:#cbd5e1; font:450 clamp(12px,1.6vw,17px)/1.65 "Inter",Arial,sans-serif; }
+    .flow-ppt-slide ul { display:grid; gap:12px; margin:12px 0 0; padding-left:20px; color:#e2e8f0; font:500 clamp(12px,1.3vw,16px)/1.55 "Inter",Arial,sans-serif; }
+    .flow-ppt-slide blockquote { max-width:900px; margin:16px auto 0; color:#f8fafc; font:700 clamp(19px,3.2vw,36px)/1.3 "Inter",Arial,sans-serif; text-align:center; }
+    .flow-ppt-slide > small { color:#94a3b8; text-align:center; }
+    .flow-ppt-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-top:14px; }
+    .flow-ppt-metric { display:flex; flex-direction:column; gap:7px; padding:17px; border:1px solid rgba(125,211,252,.20); border-radius:16px; background:rgba(255,255,255,.055); }
+    .flow-ppt-metric strong { color:#7dd3fc; font:800 clamp(22px,3vw,36px) "Inter",Arial,sans-serif; }
+    .flow-ppt-metric span { color:#e2e8f0; font:650 12px "Inter",Arial,sans-serif; }
+    .flow-ppt-metric small { color:#94a3b8; font:450 10px/1.4 "Inter",Arial,sans-serif; }
+    .flow-ppt-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-top:12px; }
+    .flow-ppt-columns article { padding:17px; border:1px solid rgba(148,163,184,.18); border-radius:15px; background:rgba(255,255,255,.05); }
+    .flow-ppt-columns article strong { display:block; margin-bottom:8px; color:#f8fafc; font:750 13px "Inter",Arial,sans-serif; }
+    .flow-ppt-columns article p,.flow-ppt-columns article small { display:block; margin:0 0 7px; color:#cbd5e1; font:450 10px/1.55 "Inter",Arial,sans-serif; }
+    .flow-ppt-chart { display:grid; gap:10px; max-width:850px; margin:12px auto 0; width:100%; }
+    .flow-ppt-chart > div { display:grid; grid-template-columns:minmax(80px,1fr) minmax(70px,3fr) auto; align-items:center; gap:12px; color:#cbd5e1; font:600 10px "Inter",Arial,sans-serif; }
+    .flow-ppt-chart i { display:block; height:10px; min-width:2px; border-radius:99px; background:linear-gradient(90deg,#38bdf8,#818cf8); box-shadow:0 0 15px rgba(56,189,248,.28); }
+    .flow-ppt-nav { display:flex; align-items:center; justify-content:center; gap:14px; width:min(100%,1050px); margin:12px auto 0; color:var(--ink-secondary); font:700 10px "Inter",Arial,sans-serif; }
+    .flow-ppt-nav button { min-height:32px; padding:0 14px; border:1px solid rgba(148,163,184,.25); border-radius:999px; color:var(--ink-primary); background:rgba(148,163,184,.08); cursor:pointer; }
+    .flow-ppt-nav button:disabled { opacity:.38; cursor:not-allowed; }
+    .flow-artifact-website-preview { display:block; width:100%; height:560px; border:1px solid rgba(148,163,184,.18); border-radius:18px; background:#fff; }
+    .flow-document-preview { width:min(100%,850px); min-height:560px; margin:0 auto; padding:clamp(24px,5vw,58px); color:#172033; background:#fff; border-radius:8px; box-shadow:0 15px 50px rgba(15,23,42,.14); font:450 13px/1.7 "Inter",Arial,sans-serif; }
+    .flow-document-preview h1 { font-size:30px; line-height:1.15; }
+    .flow-document-preview h2 { margin-top:28px; font-size:20px; }
+    .flow-document-preview h3 { margin-top:20px; font-size:15px; }
+    .flow-document-preview blockquote { margin:18px 0; padding-left:18px; border-left:3px solid #38bdf8; color:#475569; }
+    .flow-spreadsheet-preview { display:grid; gap:16px; overflow:auto; }
+    .flow-spreadsheet-preview > strong { color:var(--ink-primary); font:750 12px "Inter",Arial,sans-serif; }
+    .flow-spreadsheet-preview table { border-collapse:collapse; min-width:100%; color:var(--ink-primary); font:450 10px "Inter",Arial,sans-serif; }
+    .flow-spreadsheet-preview td { min-width:90px; max-width:260px; padding:8px 10px; border:1px solid rgba(148,163,184,.25); overflow-wrap:anywhere; }
+    .flow-spreadsheet-preview tr:first-child { background:rgba(56,189,248,.12); font-weight:750; }
+    @media (max-width:900px) { .flow-artifact-viewport { grid-row:auto; width:100%; } }
+    @media (max-width:640px) { .flow-artifact-viewport { flex:0 0 auto; width:100%; max-height:none; min-height:320px; margin:0 0 18px; } .flow-artifact-head { align-items:flex-start; flex-direction:column; } .flow-artifact-actions { justify-content:flex-start; } .flow-ppt-slide { min-height:420px; } .flow-artifact-website-preview { height:480px; } }
     .hmpg-dark-mode .flow-research-viewport { background:rgba(10,15,20,.68); border-color:rgba(255,255,255,.13); }
     .flow-research-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:17px 18px 13px; border-bottom:1px solid rgba(148,163,184,.18); }
     .flow-research-title { display:grid; gap:4px; min-width:0; }
@@ -5382,6 +5435,8 @@ export const devShawnChatRoute = {
     const chatTabs = page.querySelector("#flow-chat-tabs");
     const codeViewport = page.querySelector("#flow-code-viewport");
     const researchViewport = page.querySelector("#flow-research-viewport");
+    const artifactViewport = page.querySelector("#flow-artifact-viewport");
+    const resumeButton = page.querySelector("#flow-resume-btn");
     const researchCable = page.querySelector("#flow-research-cable");
     const researchCablePaths = page.querySelector("#flow-research-cable-paths");
     const researchCableGrad = page.querySelector("#flow-research-wire-gradient");
@@ -5423,6 +5478,31 @@ export const devShawnChatRoute = {
     const modeHint = page.querySelector("#flow-mode-hint");
     const processingStatus = page.querySelector("#flow-processing-status");
     const historyMenu = page.querySelector("#flow-history-menu");
+    const renderArtifactWorkspace = async (chat, suppliedArtifact = null) => {
+      if (!artifactViewport || !chat?.id) return;
+      let artifact = suppliedArtifact || artifactByConversation.get(chat.id) || null;
+      if (!artifact) {
+        const saved = await loadFlowArtifacts(chat.id);
+        artifact = saved[0] || null;
+      }
+      if (flowMountDestroyed || chat.id !== activeChatId) return;
+      if (!artifact) {
+        artifactViewport.hidden = true;
+        artifactViewport.replaceChildren();
+        flowLayout?.classList.remove("has-artifact");
+        return;
+      }
+      artifactByConversation.set(chat.id, artifact);
+      flowLayout?.classList.add("has-artifact");
+      renderFlowArtifact(artifactViewport, artifact, (message) => {
+        if (processingStatus) {
+          processingStatus.hidden = false;
+          processingStatus.textContent = message;
+        }
+      });
+      artifactViewport.hidden = false;
+      scheduleCableSync();
+    };
     const menuToggle = page.querySelector("#flow-menu-toggle");
     const historyList = page.querySelector("#flow-history-list");
     const linkedList = page.querySelector("#flow-linked-list");
@@ -7162,6 +7242,7 @@ export const devShawnChatRoute = {
       }
       log.scrollTop = log.scrollHeight;
       renderCodeWorkspace(chat);
+      void renderArtifactWorkspace(chat);
       const cachedResearch = researchByConversation.get(chat.id) || null;
       renderResearchWorkspace(cachedResearch);
       if (!cachedResearch) {
@@ -7181,6 +7262,11 @@ export const devShawnChatRoute = {
     const renderHistorySurfaces = () => {
       const active = getActiveConversation();
       if (!active) return;
+      if (resumeButton) {
+        resumeButton.hidden = !active.pendingContinuation || sending;
+        resumeButton.disabled = sending;
+        if (active.pendingContinuation) resumeButton.title = "Continue the interrupted " + (active.pendingContinuation.stage === "artifact" ? "file generation" : "response");
+      }
       if (chatTabs) {
         chatTabs.replaceChildren();
         const recent = [...conversations]
