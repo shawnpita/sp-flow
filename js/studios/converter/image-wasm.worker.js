@@ -136,9 +136,12 @@ async function decodeImage(file, sourceFormat) {
   }
 }
 
-function resizeImageData(source, maxDimension) {
-  if (!maxDimension || Math.max(source.width, source.height) <= maxDimension) return source;
-  const scale = maxDimension / Math.max(source.width, source.height);
+function resizeImageData(source, maxDimension, scaleFactor = 1) {
+  const factor = Math.max(1, Math.min(4, Number(scaleFactor) || 1));
+  const scale = factor > 1
+    ? factor
+    : (maxDimension > 0 ? Math.min(1, maxDimension / Math.max(source.width, source.height)) : 1);
+  if (scale === 1) return source;
   const width = Math.max(1, Math.round(source.width * scale));
   const height = Math.max(1, Math.round(source.height * scale));
   if (typeof OffscreenCanvas !== "undefined") {
@@ -271,7 +274,7 @@ async function encodeImage(imageData, format, quality, background) {
 
 self.onmessage = async (event) => {
   const {
-    file, format, quality = 90, maxDimension = 0, background = "#ffffff",
+    file, format, quality = 90, maxDimension = 0, scaleFactor = 1, background = "#ffffff",
     sourceFormat = "", maxPixels = 40_000_000, maxBytes = 512 * 1024 * 1024,
   } = event.data || {};
   try {
@@ -286,7 +289,10 @@ self.onmessage = async (event) => {
       throw new Error("This image exceeds the safe local limit of " + maxPixels.toLocaleString() + " pixels.");
     }
     progress(38, "resize", "Preparing " + sourceWidth + " × " + sourceHeight);
-    const outputData = resizeImageData(source, Number(maxDimension) || 0);
+    const outputData = resizeImageData(source, Number(maxDimension) || 0, scaleFactor);
+    if (outputData.width * outputData.height > maxPixels) {
+      throw new Error("This upscale would exceed the 40-megapixel output safety limit. Choose 2× or use a smaller source image.");
+    }
     progress(62, "encode", "Encoding " + format.toUpperCase() + " with local codecs");
     const bytes = await encodeImage(outputData, format, Math.max(1, Math.min(100, Number(quality) || 90)), background);
     if (!bytes?.byteLength) throw new Error("The image encoder returned an empty output.");
@@ -300,7 +306,9 @@ self.onmessage = async (event) => {
       height: outputData.height,
       sourceWidth,
       sourceHeight,
-      note: /.(gif|webp|avif)$/i.test(file.name || "") ? "The source is exported as a still frame; animation metadata is not preserved." : "Image pixels were converted locally. Original EXIF and embedded metadata are not copied.",
+      note: Number(scaleFactor) > 1
+        ? "Upscaled locally with high-quality browser resampling. This increases pixel dimensions but cannot recreate detail absent from the source; original EXIF and embedded metadata are not copied."
+        : (/.(gif|webp|avif)$/i.test(file.name || "") ? "The source is exported as a still frame; animation metadata is not preserved." : "Image pixels were converted locally. Original EXIF and embedded metadata are not copied."),
     });
   } catch (error) {
     self.postMessage({ type: "error", error: String(error?.message || error) });
