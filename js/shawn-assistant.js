@@ -5866,6 +5866,14 @@ export const devShawnChatRoute = {
             const pack = validateFlowHandoffPack(JSON.parse(content));
             const chat = getActiveConversation();
             chat.handoffContext = buildFlowHandoffContext(pack);
+            chat.handoffSources = (Array.isArray(pack.research) ? pack.research : [])
+              .flatMap((record) => Array.isArray(record?.sources) ? record.sources : [])
+              .slice(0, 30).map((source) => ({
+                title: String(source?.title || "Research source").slice(0, 180),
+                url: String(source?.url || "").slice(0, 1200),
+                publishedDate: String(source?.publishedDate || "").slice(0, 48),
+                snippet: String(source?.snippet || "").slice(0, 900)
+              }));
             persistChatState();
             item.contextText = "Imported SP-Flow project handoff. The compact context is attached to this conversation and will be used as project continuity reference.\n" + chat.handoffContext;
             item.statusDetail = "Project handoff imported · continuity context saved";
@@ -6124,6 +6132,12 @@ export const devShawnChatRoute = {
             status: String(file?.status || "ready").slice(0, 24)
           })) : [],
           handoffContext: String(item?.handoffContext || "").slice(0, 12000),
+          handoffSources: Array.isArray(item?.handoffSources) ? item.handoffSources.slice(0, 30).map((source) => ({
+            title: String(source?.title || "Research source").slice(0, 180),
+            url: String(source?.url || "").slice(0, 1200),
+            publishedDate: String(source?.publishedDate || "").slice(0, 48),
+            snippet: String(source?.snippet || "").slice(0, 900)
+          })) : [],
           pendingContinuation: item?.pendingContinuation && typeof item.pendingContinuation === "object" ? {
             prompt: String(item.pendingContinuation.prompt || "").slice(0, 8000),
             stage: item.pendingContinuation.stage === "artifact" ? "artifact" : "reply",
@@ -6150,7 +6164,7 @@ export const devShawnChatRoute = {
     let activeChatId = stored.activeId;
     const createConversation = () => {
       const now = Date.now();
-      const chat = { id: makeChatId(), title: "New chat", createdAt: now, updatedAt: now, linkedChatIds: [], attachments: [], handoffContext: "", pendingContinuation: null, messages: [] };
+      const chat = { id: makeChatId(), title: "New chat", createdAt: now, updatedAt: now, linkedChatIds: [], attachments: [], handoffContext: "", handoffSources: [], pendingContinuation: null, messages: [] };
       conversations.unshift(chat);
       conversations = conversations.slice(0, MAX_STORED_CHATS);
       activeChatId = chat.id;
@@ -6191,6 +6205,91 @@ export const devShawnChatRoute = {
         .filter(Boolean)
         .slice(0, MAX_LINKED_CHATS + 3);
     };
+
+    const buildLinkedProjectContext = async (chat = getActiveConversation()) => {
+      if (!chat) return { context: "", sources: [] };
+      const attached = getConversationContext(chat).slice(0, 5);
+      const sourceRows = [
+        ...(Array.isArray(chat.handoffSources) ? chat.handoffSources : [])
+      ];
+      const sections = [String(chat.handoffContext || "")];
+      for (const item of attached) {
+        const [archive, artifacts] = await Promise.all([
+          researchByConversation.get(item.id) || loadResearchArchive(item.id),
+          loadFlowArtifacts(item.id)
+        ]);
+        const goals = item.messages.filter((message) => message.role === "user").slice(-6)
+          .map((message) => String(message.content || "").slice(0, 800));
+        const decisions = item.messages.filter((message) => message.role === "assistant").slice(-6)
+          .map((message) => String(message.content || "").slice(0, 800));
+        const research = archive && typeof archive === "object" ? {
+          query: String(archive.originalPrompt || archive.query || "").slice(0, 240),
+          confidence: String(archive.confidenceSummary || archive.note || "").slice(0, 600),
+          sources: (Array.isArray(archive.sources) ? archive.sources : []).slice(0, 5).map((source) => ({
+            title: String(source.title || "Research source").slice(0, 160),
+            url: String(source.url || "").slice(0, 1000),
+            publishedDate: String(source.publishedDate || "").slice(0, 48),
+            snippet: String(source.snippet || source.fullText || "").slice(0, 900)
+          }))
+        } : null;
+        if (research?.sources?.length) sourceRows.push(...research.sources);
+        const priorOutputs = (Array.isArray(artifacts) ? artifacts : []).slice(0, 3).map((artifact) => {
+          if (artifact.type === "website") {
+            return {
+              type: artifact.type,
+              title: artifact.title,
+              summary: artifact.summary,
+              files: (Array.isArray(artifact.files) ? artifact.files : []).slice(0, 5).map((file) => ({
+                path: file.path,
+                excerpt: String(file.content || "").slice(0, 1100)
+              }))
+            };
+          }
+          if (artifact.type === "presentation") {
+            return {
+              type: artifact.type,
+              title: artifact.title,
+              slides: (Array.isArray(artifact.slides) ? artifact.slides : []).slice(0, 12).map((slide) => ({
+                title: slide.title, bullets: (slide.bullets || []).slice(0, 4), notes: String(slide.notes || "").slice(0, 350)
+              }))
+            };
+          }
+          if (artifact.type === "document") {
+            return { type: artifact.type, title: artifact.title, blocks: (artifact.blocks || []).slice(0, 18) };
+          }
+          if (artifact.type === "spreadsheet") {
+            return { type: artifact.type, title: artifact.title, sheets: (artifact.sheets || []).slice(0, 6).map((sheet) => ({
+              name: sheet.name, rows: (sheet.rows || []).slice(0, 6)
+            })) };
+          }
+          return { type: artifact.type, title: artifact.title, summary: artifact.summary };
+        });
+        sections.push([
+          "ATTACHED PROJECT CHAT — " + String(item.title || "Untitled chat").slice(0, 100),
+          "PROJECT GOALS:\n" + goals.join("\n"),
+          "DECISIONS AND PROGRESS:\n" + decisions.join("\n"),
+          "PRESERVED RESEARCH:\n" + JSON.stringify(research || {}),
+          "PREVIOUS DELIVERABLE STRUCTURES AND SOURCE EXCERPTS:\n" + JSON.stringify(priorOutputs),
+          "HANDOFF NOTES:\n" + String(item.handoffContext || "").slice(0, 1800)
+        ].join("\n\n"));
+        if (item.handoffSources?.length) sourceRows.push(...item.handoffSources);
+      }
+      const unique = new Map();
+      for (const source of sourceRows) {
+        const url = String(source?.url || "").trim();
+        if (!/^https?:\/\//i.test(url) || unique.has(url)) continue;
+        unique.set(url, {
+          title: String(source.title || "Research source").slice(0, 180),
+          url: url.slice(0, 1200),
+          publishedDate: String(source.publishedDate || "").slice(0, 48),
+          snippet: String(source.snippet || source.fullText || "").slice(0, 900)
+        });
+      }
+      return {
+        context: sections.filter(Boolean).join("\n\n").slice(0, 18000),
+        sources: Array.from(unique.values()).slice(0, 30)
+      };
+    };
     refreshNavigationDeck(stored.navigationAnchorId || activeChatId);
     const persistChatState = () => {
       try {
@@ -6199,6 +6298,12 @@ export const devShawnChatRoute = {
         const saved = conversations.map((chat) => ({
           ...chat,
           handoffContext: String(chat.handoffContext || "").slice(0, 12000),
+          handoffSources: Array.isArray(chat.handoffSources) ? chat.handoffSources.slice(0, 30).map((source) => ({
+            title: String(source?.title || "Research source").slice(0, 180),
+            url: String(source?.url || "").slice(0, 1200),
+            publishedDate: String(source?.publishedDate || "").slice(0, 48),
+            snippet: String(source?.snippet || "").slice(0, 900)
+          })) : [],
           pendingContinuation: chat.pendingContinuation ? {
             prompt: String(chat.pendingContinuation.prompt || "").slice(0, 8000),
             stage: chat.pendingContinuation.stage === "artifact" ? "artifact" : "reply",
