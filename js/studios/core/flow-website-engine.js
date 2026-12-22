@@ -55,7 +55,6 @@ export function inspectWebsiteArtifact(artifact) {
       }
     }
     }
-  }
 
   if (modern) {
     let packageJson = {};
