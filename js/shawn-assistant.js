@@ -842,7 +842,7 @@ export async function requestGeneralAssistantReply(messages, appContext = null, 
 export function shouldUseFlowResearch(prompt) {
   const value = String(prompt || "").trim();
   if (detectFlowArtifactIntent(value)) {
-    return /\b(research (?:this|the topic|the subject|the market)|use (?:live )?(?:web|online) research|search the web|find and cite sources|include citations|current (?:facts|statistics|pricing|news)|latest (?:facts|pricing|news|developments)|verify facts|fact.?check)\b/i.test(value);
+    return /\b(research\b|use (?:live )?(?:web|online) research|search the web|find and cite sources|include citations|with citations|current (?:facts|statistics|pricing|news)|latest (?:facts|pricing|news|developments)|verify facts|fact.?check)\b/i.test(value);
   }
   if (value.length < 8 && !/^@?[a-z][a-z0-9._-]{4,}\d[a-z0-9._-]*$/i.test(value)) return false;
   if (/^(hi|hey|hello|yo|yoo|sup|thanks|thank you|ok|okay|cool|bet|lol|lmao|haha|good morning|good night)[!.?\s]*$/i.test(value)) return false;
