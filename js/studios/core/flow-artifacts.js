@@ -2,6 +2,7 @@
 // Heavy export libraries are loaded on demand so normal chat never pays their download cost.
 import {
   buildWebsiteSmokeBridge,
+  ensureFlowWebsiteStyles,
   getSandpackPreviewDiagnostics,
   inspectWebsiteArtifact,
   isSandpackWebsiteArtifact,
@@ -553,6 +554,7 @@ export function buildWebsitePreviewHtml(artifact) {
 
 export function renderFlowArtifact(container, rawArtifact, onStatus = () => {}, onRepair = null) {
   const artifact = normalizeFlowArtifact(rawArtifact);
+  ensureFlowWebsiteStyles();
   container.replaceChildren();
   container.hidden = false;
   container.classList.add("has-artifact-content");
