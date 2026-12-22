@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseFFmpegEncoders, buildFFmpegArgs } from "../js/studios/converter/ffmpeg-runtime.js";
+import { parseFFmpegEncoders, buildFFmpegArgs, validateMediaOutput } from "../js/studios/converter/ffmpeg-runtime.js";
 import { getAlternativeOutputFormats, getSupportedImageOutputFormats } from "../js/studios/converter/converter-engine.js";
 
 test("Stage 2 detects only the encoders reported by the active FFmpeg build", () => {
@@ -14,7 +14,7 @@ test("Stage 2 detects only the encoders reported by the active FFmpeg build", ()
     " A..... pcm_s16le PCM signed 16-bit little-endian",
   ].join("\n"));
 
-  assert.deepEqual(detected.video.map((entry) => entry.value), ["mp4", "webm", "gif"]);
+  assert.deepEqual(detected.video.map((entry) => entry.value), ["mp4", "mov", "mkv", "webm", "gif"]);
   assert.deepEqual(detected.audio.map((entry) => entry.value), ["wav", "m4a", "opus", "flac"]);
   assert.ok(!detected.encoders.includes("libmp3lame"));
   assert.ok(!detected.audio.some((entry) => entry.value === "mp3"));
@@ -130,4 +130,51 @@ test("Image source aliases preserve RAW and HEIF format identity", async () => {
   const makeFile = (bytes, name, type) => new File([bytes], name, { type });
   assert.deepEqual(await sniffMediaFormat(makeFile(rawTiffHeader, "camera.dng", "image/x-adobe-dng")), { kind: "image", format: "dng" });
   assert.deepEqual(await sniffMediaFormat(makeFile(heicHeader, "photo.heic", "image/heic")), { kind: "image", format: "heic" });
+});
+
+
+test("Bench Press offers balanced, compact and fast H.264 rate-control profiles", () => {
+  const options = { kind: "video", inputPath: "in.mp4", outputPath: "out.mp4", format: "mp4", quality: 90, encoders: ["libx264", "aac"] };
+  const balanced = buildFFmpegArgs({ ...options, encodePreset: "balanced" });
+  const compact = buildFFmpegArgs({ ...options, encodePreset: "compact" });
+  const fast = buildFFmpegArgs({ ...options, encodePreset: "fast" });
+  assert.ok(balanced.includes("medium"));
+  assert.ok(compact.includes("slow"));
+  assert.ok(fast.includes("veryfast"));
+  assert.ok(balanced.includes("-crf"));
+  assert.ok(balanced.includes("0:0") === false);
+  assert.ok(balanced.includes("-map_metadata"));
+  assert.ok(balanced.includes("-map_chapters"));
+});
+
+test("Bench Press exposes MOV and MKV H.264 container exports", () => {
+  const detected = parseFFmpegEncoders(" V..... libx264 H.264 / AVC\n A..... aac AAC");
+  assert.deepEqual(detected.video.map((entry) => entry.value), ["mp4", "mov", "mkv"]);
+  for (const format of ["mov", "mkv"]) {
+    const args = buildFFmpegArgs({
+      kind: "video", inputPath: "in.mp4", outputPath: "out." + format, format,
+      quality: 88, encodePreset: "compact", encoders: ["libx264", "aac"],
+    });
+    assert.ok(args.includes("libx264"));
+    assert.ok(args.includes("slow"));
+    assert.ok(args.includes("out." + format));
+  }
+});
+
+test("FFmpeg output validation rejects mismatched and truncated containers", async () => {
+  const mp4 = new File([new Uint8Array([0,0,0,24,0x66,0x74,0x79,0x70,...new Array(32).fill(0)])], "video.mp4");
+  const wav = new File([new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x41,0x56,0x45,...new Array(32).fill(0)])], "audio.wav");
+  const bad = new File([new Uint8Array(32)], "fake.mp4");
+  assert.equal(await validateMediaOutput(mp4, "video", "mp4"), true);
+  assert.equal(await validateMediaOutput(wav, "audio", "wav"), true);
+  await assert.rejects(() => validateMediaOutput(bad, "video", "mp4"), /do not match/i);
+  await assert.rejects(() => validateMediaOutput(new File([new Uint8Array(8)], "short.mp4"), "video", "mp4"), /empty or truncated/i);
+});
+
+test("Ogg video containers are identified separately from Ogg audio", async () => {
+  const { sniffMediaFormat } = await import("../js/studios/converter/converter-engine.js");
+  const bytes = new Uint8Array([0x4f,0x67,0x67,0x53,...new Array(28).fill(0)]);
+  const make = (name) => new File([bytes], name, { type: "application/ogg" });
+  assert.deepEqual(await sniffMediaFormat(make("sample.ogv")), { kind: "video", format: "ogv" });
+  assert.deepEqual(await sniffMediaFormat(make("sample.ogg")), { kind: "audio", format: "ogg" });
 });

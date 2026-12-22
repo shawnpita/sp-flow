@@ -12,9 +12,9 @@ const IMAGE_OUTPUT_PROFILES = Object.freeze({
   qoi: { mime: "image/qoi", label: "QOI" },
   ico: { mime: "image/x-icon", label: "ICO · PNG-backed" },
 });
-const AUDIO_EXTENSIONS = new Set(["wav", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "flac", "weba", "wma", "aif", "aiff", "alac", "ac3", "amr", "ape", "mka", "caf", "au", "wv"]);
-const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "heic", "heif", "jxl", "gif", "bmp", "tif", "tiff", "qoi", "ico", "svg", "psd", "psb", "tga", "dds", "exr", "hdr", "jp2", "j2k", "pcx", "sgi", "dng", "cr2", "cr3", "nef", "nrw", "arw", "orf", "raf", "rw2", "pef", "srw", "3fr", "iiq"]);
-const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "ogv", "3gp", "flv", "wmv", "mpg", "mpeg", "m2v", "ts", "mts", "m2ts", "mxf"]);
+const AUDIO_EXTENSIONS = new Set(["wav", "mp3", "m4a", "m4b", "m4p", "aac", "ogg", "oga", "opus", "flac", "weba", "wma", "aif", "aiff", "aifc", "alac", "ac3", "amr", "ape", "mka", "caf", "au", "wv", "3ga", "ra", "ram", "voc", "mpc", "tak"]);
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "jfif", "jif", "webp", "avif", "heic", "heif", "jxl", "gif", "bmp", "tif", "tiff", "qoi", "ico", "icns", "svg", "psd", "psb", "tga", "targa", "dds", "exr", "hdr", "jp2", "j2k", "j2c", "pcx", "sgi", "ppm", "pgm", "pbm", "pnm", "pam", "xcf", "dng", "cr2", "cr3", "nef", "nrw", "arw", "orf", "raf", "rw2", "pef", "srw", "3fr", "iiq"]);
+const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "ogv", "ogm", "3gp", "3g2", "flv", "f4v", "wmv", "asf", "rm", "rmvb", "vob", "mpg", "mpeg", "mpe", "m1v", "m2v", "m2p", "m2t", "ts", "mts", "m2ts", "mxf", "dv", "nut"]);
 
 export const CONVERTER_LIMITS = Object.freeze({
   maxInputBytes: 120 * 1024 * 1024,
@@ -71,7 +71,11 @@ export async function sniffMediaFormat(file) {
   if (matchesBytes(head, 0, [0xff, 0x0a])) return { kind: "image", format: "jxl" };
 
   if (String.fromCharCode(...head.slice(0, 4)) === "fLaC") return { kind: "audio", format: "flac" };
-  if (String.fromCharCode(...head.slice(0, 4)) === "OggS") { const extHint = getFileExtension(file.name); return { kind: "audio", format: extHint === "opus" ? "opus" : "ogg" }; }
+  if (String.fromCharCode(...head.slice(0, 4)) === "OggS") {
+    const extHint = getFileExtension(file.name);
+    if (extHint === "ogv") return { kind: "video", format: "ogv" };
+    return { kind: "audio", format: extHint === "opus" ? "opus" : "ogg" };
+  }
   if (String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WAVE") return { kind: "audio", format: "wav" };
   if (head[0] === 0xff && (head[1] === 0xf1 || head[1] === 0xf9)) return { kind: "audio", format: "aac" };
   if (String.fromCharCode(...head.slice(0, 3)) === "ID3" || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) return { kind: "audio", format: "mp3" };
@@ -154,7 +158,7 @@ export async function getSupportedImageOutputFormats() {
 }
 
 function runImageWorker(file, {
-  format, quality, maxDimension, scaleFactor = 1, background, sourceFormat, signal, onProgress,
+  format, quality, maxDimension, scaleFactor = 1, background, upscaleMode = "resample", sourceFormat, signal, onProgress,
   workerPath = "./image-wasm.worker.js",
 }) {
   const worker = new Worker(new URL(workerPath, import.meta.url), { type: "module" });
@@ -191,6 +195,7 @@ function runImageWorker(file, {
         maxDimension,
         scaleFactor,
         background,
+        upscaleMode,
         sourceFormat,
         maxPixels: CONVERTER_LIMITS.maxImagePixels,
         maxBytes: CONVERTER_LIMITS.maxOutputBytes,
@@ -255,6 +260,7 @@ export async function convertImageFile(file, {
   quality = 0.9,
   maxDimension = 0,
   scaleFactor = 1,
+  upscaleMode = "resample",
   background = "#ffffff",
   sourceFormat = "",
   signal,
@@ -277,6 +283,7 @@ export async function convertImageFile(file, {
       maxDimension,
       scaleFactor,
       background,
+      upscaleMode,
       sourceFormat,
       signal,
       onProgress,

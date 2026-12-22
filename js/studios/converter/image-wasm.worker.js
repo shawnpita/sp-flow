@@ -173,6 +173,149 @@ function resizeImageData(source, maxDimension, scaleFactor = 1) {
   return new ImageData(pixels, width, height);
 }
 
+
+// Optional on-device Real-ESRGAN inference. The model is fetched only when AI upscale is selected.
+let realEsrganSessionPromise = null;
+const REAL_ESRGAN_MODEL_URL = "https://huggingface.co/thisismert/real-esrgan-onnx/resolve/main/onnx/realesr-general-x4v3.onnx";
+
+async function getRealEsrganSession() {
+  if (!realEsrganSessionPromise) {
+    realEsrganSessionPromise = (async () => {
+      progress(12, "ai-model", "Loading ONNX Runtime Web for local AI upscaling");
+      const ort = await import("https://esm.sh/onnxruntime-web@1.31.1?bundle");
+      ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+      ort.env.wasm.numThreads = 1;
+      const options = { graphOptimizationLevel: "all", executionMode: "sequential" };
+      if (typeof navigator !== "undefined" && navigator.gpu) {
+        try {
+          progress(22, "ai-model", "Preparing the WebGPU AI provider");
+          const session = await ort.InferenceSession.create(REAL_ESRGAN_MODEL_URL, {
+            ...options, executionProviders: ["webgpu"],
+          });
+          return { ort, session, provider: "WebGPU" };
+        } catch (error) {
+          progress(24, "ai-model", "WebGPU unavailable · switching to the WebAssembly provider");
+        }
+      }
+      const session = await ort.InferenceSession.create(REAL_ESRGAN_MODEL_URL, {
+        ...options, executionProviders: ["wasm"],
+      });
+      return { ort, session, provider: "WebAssembly" };
+    })().catch((error) => {
+      realEsrganSessionPromise = null;
+      throw new Error("AI upscaling could not initialize: " + (error?.message || error));
+    });
+  }
+  return realEsrganSessionPromise;
+}
+
+async function resizeImageDataTo(source, width, height) {
+  if (typeof OffscreenCanvas === "undefined") throw new Error("AI upscale resizing requires OffscreenCanvas support in this browser.");
+  const input = new OffscreenCanvas(source.width, source.height);
+  const inputContext = input.getContext("2d");
+  if (!inputContext) throw new Error("Could not prepare the AI result for resizing.");
+  inputContext.putImageData(source, 0, 0);
+  const output = new OffscreenCanvas(width, height);
+  const context = output.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("Could not create the final AI output surface.");
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(input, 0, 0, width, height);
+  return context.getImageData(0, 0, width, height);
+}
+
+async function upscaleImageWithAI(source, scaleFactor, maxPixels) {
+  if (typeof OffscreenCanvas === "undefined") throw new Error("AI upscaling requires OffscreenCanvas support in this browser.");
+  const scale = Math.max(2, Math.min(4, Number(scaleFactor) || 4));
+  const targetWidth = Math.round(source.width * scale);
+  const targetHeight = Math.round(source.height * scale);
+  if (targetWidth * targetHeight > maxPixels) {
+    throw new Error("The AI upscale would exceed the 40-megapixel output safety limit. Choose 2× or use a smaller source.");
+  }
+
+  const { ort, session, provider } = await getRealEsrganSession();
+  const modelWidth = source.width * 4;
+  const modelHeight = source.height * 4;
+  if (modelWidth * modelHeight > maxPixels * 4) {
+    throw new Error("This source is too large for tiled AI inference on this device. Try a smaller image or standard resampling.");
+  }
+  const outputCanvas = new OffscreenCanvas(targetWidth, targetHeight);
+  const outputContext = outputCanvas.getContext("2d", { alpha: true, willReadFrequently: true });
+  if (!outputContext) throw new Error("Could not allocate the AI upscaling output surface.");
+  outputContext.imageSmoothingEnabled = true;
+  outputContext.imageSmoothingQuality = "high";
+  const tileSize = 96;
+  const overlap = 12;
+  const inputName = session.inputNames[0] || "input";
+  const outputName = session.outputNames[0] || "output";
+  const totalTiles = Math.ceil(source.width / tileSize) * Math.ceil(source.height / tileSize);
+  let completed = 0;
+
+  for (let coreY = 0; coreY < source.height; coreY += tileSize) {
+    for (let coreX = 0; coreX < source.width; coreX += tileSize) {
+      const coreRight = Math.min(source.width, coreX + tileSize);
+      const coreBottom = Math.min(source.height, coreY + tileSize);
+      const left = Math.max(0, coreX - overlap);
+      const top = Math.max(0, coreY - overlap);
+      const right = Math.min(source.width, coreRight + overlap);
+      const bottom = Math.min(source.height, coreBottom + overlap);
+      const width = right - left;
+      const height = bottom - top;
+      const tensorData = new Float32Array(3 * width * height);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const sourceIndex = ((top + y) * source.width + left + x) * 4;
+          const index = y * width + x;
+          tensorData[index] = source.data[sourceIndex] / 255;
+          tensorData[width * height + index] = source.data[sourceIndex + 1] / 255;
+          tensorData[2 * width * height + index] = source.data[sourceIndex + 2] / 255;
+        }
+      }
+      const tensor = new ort.Tensor("float32", tensorData, [1, 3, height, width]);
+      const result = await session.run({ [inputName]: tensor });
+      const output = result[outputName];
+      if (!output?.data || output.dims?.length !== 4) throw new Error("The Real-ESRGAN model returned an invalid tensor.");
+      const outHeight = output.dims[2], outWidth = output.dims[3];
+      if (outWidth !== width * 4 || outHeight !== height * 4) throw new Error("The AI model returned an unexpected scale.");
+      const plane = outWidth * outHeight;
+      const cropLeft = (coreX - left) * 4;
+      const cropTop = (coreY - top) * 4;
+      const tilePixels = new Uint8ClampedArray(outWidth * outHeight * 4);
+      for (let y = 0; y < outHeight; y++) {
+        for (let x = 0; x < outWidth; x++) {
+          const sourcePixel = y * outWidth + x;
+          const localSourceX = Math.min(source.width - 1, left + Math.floor(x / 4));
+          const localSourceY = Math.min(source.height - 1, top + Math.floor(y / 4));
+          const alphaSource = (localSourceY * source.width + localSourceX) * 4 + 3;
+          const targetPixel = sourcePixel * 4;
+          tilePixels[targetPixel] = Math.round(Math.max(0, Math.min(1, output.data[sourcePixel])) * 255);
+          tilePixels[targetPixel + 1] = Math.round(Math.max(0, Math.min(1, output.data[plane + sourcePixel])) * 255);
+          tilePixels[targetPixel + 2] = Math.round(Math.max(0, Math.min(1, output.data[plane * 2 + sourcePixel])) * 255);
+          tilePixels[targetPixel + 3] = source.data[alphaSource];
+        }
+      }
+      const tileCanvas = new OffscreenCanvas(outWidth, outHeight);
+      const tileContext = tileCanvas.getContext("2d");
+      if (!tileContext) throw new Error("Could not prepare an AI upscaling tile.");
+      tileContext.putImageData(new ImageData(tilePixels, outWidth, outHeight), 0, 0);
+      const coreWidth = (coreRight - coreX) * 4;
+      const coreHeight = (coreBottom - coreY) * 4;
+      outputContext.drawImage(
+        tileCanvas,
+        cropLeft, cropTop, coreWidth, coreHeight,
+        coreX * scale, coreY * scale,
+        (coreRight - coreX) * scale, (coreBottom - coreY) * scale,
+      );
+      completed++;
+      progress(28 + Math.round(completed / totalTiles * 50), "ai-upscale", "Real-ESRGAN " + provider + " · tile " + completed + "/" + totalTiles);
+      tensor.dispose?.();
+      output.dispose?.();
+    }
+  }
+
+  return { imageData: outputContext.getImageData(0, 0, targetWidth, targetHeight), provider };
+}
+
 function flattenAlpha(imageData, background) {
   const data = new Uint8ClampedArray(imageData.data);
   const hex = /^#([0-9a-f]{6})$/i.exec(String(background || ""));
@@ -272,10 +415,28 @@ async function encodeImage(imageData, format, quality, background) {
   return result instanceof Uint8Array ? result : new Uint8Array(result);
 }
 
+function validateEncodedImage(bytes, format) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 16) return false;
+  const ascii = (start, end) => String.fromCharCode(...bytes.slice(start, end));
+  switch (format) {
+    case "jpg": return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case "png": return ascii(0, 8) === "\x89PNG\r\n\x1a\n";
+    case "webp": return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
+    case "avif": return ascii(4, 8) === "ftyp" && /avif|avis|mif1/.test(ascii(8, 16));
+    case "jxl": return (bytes[0] === 0xff && bytes[1] === 0x0a) || ascii(0, 12) === "\x00\x00\x00\x0cJXL \x0d\x0a\x87\x0a";
+    case "tiff": return (ascii(0, 4) === "II*\x00") || (ascii(0, 4) === "MM\x00*");
+    case "bmp": return ascii(0, 2) === "BM";
+    case "gif": return ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a";
+    case "qoi": return ascii(0, 4) === "qoif";
+    case "ico": return bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0;
+    default: return false;
+  }
+}
+
 self.onmessage = async (event) => {
   const {
     file, format, quality = 90, maxDimension = 0, scaleFactor = 1, background = "#ffffff",
-    sourceFormat = "", maxPixels = 40_000_000, maxBytes = 512 * 1024 * 1024,
+    upscaleMode = "resample", sourceFormat = "", maxPixels = 40_000_000, maxBytes = 512 * 1024 * 1024,
   } = event.data || {};
   try {
     if (!file || !["jpg","png","webp","avif","jxl","tiff","bmp","gif","qoi","ico"].includes(format)) {
@@ -289,13 +450,23 @@ self.onmessage = async (event) => {
       throw new Error("This image exceeds the safe local limit of " + maxPixels.toLocaleString() + " pixels.");
     }
     progress(38, "resize", "Preparing " + sourceWidth + " × " + sourceHeight);
-    const outputData = resizeImageData(source, Number(maxDimension) || 0, scaleFactor);
+    let outputData;
+    let upscaleNote = "";
+    if (upscaleMode === "ai" && Number(scaleFactor) > 1) {
+      const result = await upscaleImageWithAI(source, Number(scaleFactor), maxPixels);
+      outputData = result.imageData;
+      upscaleNote = " AI detail reconstruction used Real-ESRGAN on " + result.provider + "; generated textures and edges are estimates, not recovered original pixels.";
+    } else {
+      outputData = resizeImageData(source, Number(maxDimension) || 0, scaleFactor);
+      if (Number(scaleFactor) > 1) upscaleNote = " Upscaled with high-quality Lanczos-style browser resampling; this changes dimensions but does not invent source detail.";
+    }
     if (outputData.width * outputData.height > maxPixels) {
       throw new Error("This upscale would exceed the 40-megapixel output safety limit. Choose 2× or use a smaller source image.");
     }
     progress(62, "encode", "Encoding " + format.toUpperCase() + " with local codecs");
     const bytes = await encodeImage(outputData, format, Math.max(1, Math.min(100, Number(quality) || 90)), background);
     if (!bytes?.byteLength) throw new Error("The image encoder returned an empty output.");
+    if (!validateEncodedImage(bytes, format)) throw new Error("The " + format.toUpperCase() + " encoder returned bytes that do not match the selected image format.");
     if (bytes.byteLength > maxBytes) throw new Error("The converted image exceeds the 512 MB browser output limit.");
     const blob = new Blob([bytes], { type: MIME[format] });
     if (blob.size < 16) throw new Error("The encoded image is too small to be a valid output.");
@@ -306,9 +477,7 @@ self.onmessage = async (event) => {
       height: outputData.height,
       sourceWidth,
       sourceHeight,
-      note: Number(scaleFactor) > 1
-        ? "Upscaled locally with high-quality browser resampling. This increases pixel dimensions but cannot recreate detail absent from the source; original EXIF and embedded metadata are not copied."
-        : (/.(gif|webp|avif)$/i.test(file.name || "") ? "The source is exported as a still frame; animation metadata is not preserved." : "Image pixels were converted locally. Original EXIF and embedded metadata are not copied."),
+      note: (upscaleNote || (/.(gif|webp|avif)$/i.test(file.name || "") ? "The source is exported as a still frame; animation metadata is not preserved." : "Image pixels were converted locally.")) + " Original EXIF and embedded metadata are not copied.",
     });
   } catch (error) {
     self.postMessage({ type: "error", error: String(error?.message || error) });

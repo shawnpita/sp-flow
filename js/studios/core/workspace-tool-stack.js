@@ -289,7 +289,13 @@ export function mountWorkspaceToolStack({
             .cv-workbench [data-cv-overview]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
             .cv-workbench [data-cv-overview]>.pg-card{min-width:0;border-radius:14px;background:var(--glass-card,rgba(255,255,255,.7));}
             .cv-workbench [data-cv-import-card],.cv-workbench [data-cv-engine-card],.cv-workbench [data-cv-settings-card],.cv-workbench [data-cv-queue-card],.cv-workbench [data-cv-player-card]{min-width:0;border-radius:16px;background:var(--glass-card,rgba(255,255,255,.72));}
-            .cv-workbench .cv-player-stage{min-height:220px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line-soft,rgba(148,163,184,.2));border-radius:14px;background:radial-gradient(circle at 50% 0%,rgba(56,189,248,.12),transparent 60%),#080d17;color:#cbd5e1}
+            .cv-workbench .cv-player-stage{position:relative;min-height:220px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line-soft,rgba(148,163,184,.2));border-radius:14px;background:radial-gradient(circle at 50% 0%,rgba(56,189,248,.12),transparent 60%),#080d17;color:#cbd5e1;outline:none;transition:border-color .18s ease,box-shadow .18s ease}
+            .cv-workbench .cv-player-stage.is-dragover{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.22),inset 0 0 32px rgba(56,189,248,.12)}
+            .cv-workbench .cv-drop-overlay{position:absolute;inset:10px;z-index:3;display:grid;place-content:center;gap:8px;text-align:center;border:1px dashed rgba(125,211,252,.85);border-radius:12px;background:rgba(8,13,23,.92);color:#e0f2fe;pointer-events:none}
+            .cv-workbench .cv-drop-overlay[hidden]{display:none!important}
+            .cv-workbench .cv-drop-overlay i{font-size:28px;color:#7dd3fc}
+            .cv-workbench .cv-drop-overlay strong{font-size:14px}
+            .cv-workbench .cv-drop-overlay span{font-size:11px;color:#94a3b8}
             .cv-workbench .cv-player-stage [data-cv-player-image],.cv-workbench .cv-player-stage [data-cv-player-video]{width:100%;max-height:480px;object-fit:contain;background:#05080e}
             .cv-workbench .cv-player-stage [data-cv-player-audio]{width:min(720px,92%);margin:28px auto}
             .cv-workbench .cv-player-empty{text-align:center;padding:34px 20px;color:#94a3b8}
@@ -328,16 +334,17 @@ export function mountWorkspaceToolStack({
               <div><strong>Media player</strong><p class="pg-muted" data-cv-player-status style="font-size:11px;margin:3px 0 0">Select Preview on an imported file to play it here.</p></div>
               <span style="font-size:10px;border:1px solid rgba(56,189,248,.28);color:#38bdf8;border-radius:999px;padding:5px 8px">LOCAL PLAYBACK</span>
             </div>
-            <div class="cv-player-stage" data-cv-player-stage>
-              <div class="cv-player-empty" data-cv-player-empty><i class="fa-solid fa-play"></i><strong>No media selected</strong><p style="font-size:11px;margin:5px 0 0">Video, audio and image previews appear in this player.</p></div>
+            <div class="cv-player-stage" data-cv-player-stage tabindex="0" role="region" aria-label="Bench Press media player. Drop an image, audio or video file here.">
+              <div class="cv-player-empty" data-cv-player-empty><i class="fa-solid fa-cloud-arrow-up"></i><strong>Drop media to preview</strong><p style="font-size:11px;margin:5px 0 0">Drop an image, audio or video file here, or use Import files below.</p></div>
               <img data-cv-player-image alt="Bench Press image preview" hidden />
               <video data-cv-player-video controls playsinline preload="metadata" hidden></video>
               <audio data-cv-player-audio controls preload="metadata" hidden></audio>
+              <div class="cv-drop-overlay" data-cv-drop-overlay hidden><i class="fa-solid fa-cloud-arrow-down"></i><strong>Drop to add media</strong><span>Originals stay untouched in this project</span></div>
             </div>
             <div class="cv-player-controls">
               <strong data-cv-player-title style="font-size:12px;overflow-wrap:anywhere">Waiting for media</strong>
               <div style="display:flex;gap:7px;flex-wrap:wrap">
-                <button type="button" class="pg-pill-btn" data-cv-player-copy hidden><i class="fa-solid fa-wand-magic-sparkles"></i> Make playable copy</button>
+                <button type="button" class="pg-pill-btn" data-cv-player-copy hidden><i class="fa-solid fa-wand-magic-sparkles"></i> Transcode for playback</button>
                 <button type="button" class="pg-pill-btn" data-cv-player-original hidden><i class="fa-solid fa-download"></i> Download original</button>
               </div>
             </div>
@@ -371,8 +378,12 @@ export function mountWorkspaceToolStack({
               <label class="pg-ws-mini-ctrl"><span>Photo resize ceiling</span><select class="pg-input" data-cv-dimension><option value="0">Keep source dimensions</option><option value="4096">4096 px max</option><option value="2048">2048 px max</option></select></label>
             </div>
             <div class="pg-two-col">
-              <label class="pg-ws-mini-ctrl"><span>Photo upscale</span><select class="pg-input" data-cv-image-scale><option value="1">Original · 1×</option><option value="2">Upscale · 2×</option><option value="4">Upscale · 4×</option></select></label>
-              <label class="pg-ws-mini-ctrl"><span>Video upscale</span><select class="pg-input" data-cv-video-scale><option value="1">Original · 1×</option><option value="2">Enhance · 2× + sharpen</option></select></label>
+              <label class="pg-ws-mini-ctrl"><span>Photo upscale size</span><select class="pg-input" data-cv-image-scale><option value="1">Original · 1×</option><option value="2">Upscale · 2×</option><option value="4">Upscale · 4×</option></select></label>
+              <label class="pg-ws-mini-ctrl"><span>Photo upscale method</span><select class="pg-input" data-cv-upscale-mode><option value="resample">High-quality resampling</option><option value="ai">AI detail reconstruction · Real-ESRGAN</option></select></label>
+            </div>
+            <div class="pg-two-col">
+              <label class="pg-ws-mini-ctrl"><span>Video resize / enhance</span><select class="pg-input" data-cv-video-scale><option value="1">Original · 1×</option><option value="2">2× Lanczos + sharpen</option></select></label>
+              <label class="pg-ws-mini-ctrl"><span>Video compression profile</span><select class="pg-input" data-cv-encode-preset><option value="balanced">Balanced quality + speed</option><option value="compact">Smaller file · slower encode</option><option value="fast">Fast export · larger file</option></select></label>
             </div>
             <label class="pg-ws-mini-ctrl"><span>Maximum video height (when not upscaling)</span><select class="pg-input" data-cv-video-dimension><option value="0">Keep source dimensions</option><option value="1080">1080p max</option><option value="720">720p max</option><option value="480">480p max</option></select></label>
             <label class="pg-ws-mini-ctrl"><span>JPEG background</span><input type="color" value="#ffffff" data-cv-background></label>
@@ -382,7 +393,7 @@ export function mountWorkspaceToolStack({
             <div data-cv-queue><div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div></div>
             <div class="pg-muted" data-cv-status role="status" aria-live="polite" style="font-size:11px">Conversions run locally. Nothing is sent to the server.</div>
           </div>
-          <div class="pg-muted" data-cv-note style="font-size:11px;line-height:1.55">Image outputs use local WebAssembly codecs and dedicated encoders. Unsupported source images can use the larger ImageMagick decoder on demand. FFmpeg output formats are detected from the loaded codec list. FFmpeg progress is approximate; very large files can still exceed device memory. Image exports do not retain EXIF metadata, and animated image formats are exported as still frames. User media remains in the local browser project store.</div>
+          <div class="pg-muted" data-cv-note style="font-size:11px;line-height:1.55">Image outputs use local WebAssembly codecs. Optional Real-ESRGAN AI upscaling reconstructs plausible detail and can change texture; it is not pixel-faithful. Video scaling uses Lanczos and sharpening, not AI frame synthesis. FFmpeg output formats are detected from installed codecs. Browser decoding and codec coverage vary by device; unsupported files can be transcoded locally when FFmpeg supports their source codec. EXIF metadata is not copied and animated image output may be flattened. Originals remain untouched in this project.</div>
         </section>`;
 
       const cvWorkbench = body.querySelector(".cv-workbench");
@@ -411,9 +422,13 @@ export function mountWorkspaceToolStack({
       const qualityValue = cvQ("[data-cv-quality-value]");
       const dimensionInput = cvQ("[data-cv-dimension]");
       const imageScaleInput = cvQ("[data-cv-image-scale]");
+      const upscaleModeInput = cvQ("[data-cv-upscale-mode]");
       const videoScaleInput = cvQ("[data-cv-video-scale]");
+      const encodePresetInput = cvQ("[data-cv-encode-preset]");
       const backgroundInput = cvQ("[data-cv-background]");
       const videoDimensionInput = cvQ("[data-cv-video-dimension]");
+      const playerStage = cvQ("[data-cv-player-stage]");
+      const playerDropOverlay = cvQ("[data-cv-drop-overlay]");
       const playerImage = cvQ("[data-cv-player-image]");
       const playerVideo = cvQ("[data-cv-player-video]");
       const playerAudio = cvQ("[data-cv-player-audio]");
@@ -440,19 +455,15 @@ export function mountWorkspaceToolStack({
       }
       
       const getQueueFormats = (item) => {
-        if (item.kind === "image") {
-          return getAlternativeOutputFormats("image", item.sourceFormat, supportedImageFormats);
-        }
+        if (item.kind === "image") return supportedImageFormats;
         if (item.kind === "audio") {
           const audioFormats = [
             { value: "wav", label: "WAV · 16-bit PCM" },
             ...ffmpegFormats.audio.filter((entry) => entry.value !== "wav"),
           ];
-          return getAlternativeOutputFormats("audio", item.sourceFormat, audioFormats);
+          return audioFormats;
         }
-        if (item.kind === "video") {
-          return getAlternativeOutputFormats("video", item.sourceFormat, ffmpegFormats.video);
-        }
+        if (item.kind === "video") return ffmpegFormats.video;
         return [];
       };
       const pickDefaultFormat = () => ""; // Make the user choose the output destination explicitly.
@@ -482,7 +493,7 @@ export function mountWorkspaceToolStack({
           if (item.status === "queued" && item.format && !validSelection) item.format = "";
           const formats = availableFormats.length
             ? `<option value="" disabled ${!item.format ? "selected" : ""}>Choose output format…</option>` + availableFormats.map((format) => `<option value="${esc(format.value)}" ${item.format === format.value ? "selected" : ""}>${esc(format.label)}</option>`).join("")
-            : `<option value="">${item.kind === "image" ? "No image output format available" : ffmpegFormatsLoaded ? "No alternate output encoder available" : "Load advanced formats to view options"}</option>`;
+            : `<option value="">${item.kind === "image" ? "No local image encoder available" : ffmpegFormatsLoaded ? "No alternate output encoder available" : "Load advanced formats to view options"}</option>`;
           const stateText = item.status === "running" ? `${item.progress || 0}% · ${esc(item.phase || "Processing")}`
             : item.status === "done" ? "Complete"
             : item.status === "failed" ? esc(item.error || "Failed")
@@ -499,7 +510,7 @@ export function mountWorkspaceToolStack({
               : `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-convert="${item.id}" ${!item.format || running ? "disabled" : ""}><i class="fa-solid fa-play"></i> Convert</button>`
             : "";
           const formatRow = ["image", "audio", "video"].includes(item.kind) && ["queued", "failed", "cancelled"].includes(item.status)
-            ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px"><div style="display:grid;gap:5px;min-width:0"><label class="pg-mini-label" for="cv-format-${item.id}">Convert ${item.kind} to</label><select class="pg-input" style="width:100%;min-width:0" id="cv-format-${item.id}" data-cv-format="${item.id}" aria-label="Choose output format for ${esc(item.name)}" ${!availableFormats.length ? "disabled" : ""}>${formats}</select><small class="pg-muted">Current format: ${esc(String(item.sourceFormat || "unknown").toUpperCase())}. Same-format output is excluded.</small></div>${convertAction}</div>`
+            ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px"><div style="display:grid;gap:5px;min-width:0"><label class="pg-mini-label" for="cv-format-${item.id}">Convert ${item.kind} to</label><select class="pg-input" style="width:100%;min-width:0" id="cv-format-${item.id}" data-cv-format="${item.id}" aria-label="Choose output format for ${esc(item.name)}" ${!availableFormats.length ? "disabled" : ""}>${formats}</select><small class="pg-muted">Current format: ${esc(String(item.sourceFormat || "unknown").toUpperCase())}. Choose the same format to re-encode or compress.</small></div>${convertAction}</div>`
             : "";
           return `<div class="pg-card" style="padding:11px;margin-bottom:8px;display:grid;gap:8px">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="min-width:0"><b style="font-size:12px;overflow-wrap:anywhere">${esc(item.name)}</b><div class="pg-muted" style="font-size:10px;margin-top:3px">${esc(item.kind.toUpperCase())} · ${formatBytes(item.size)} · ${esc(stateText)}</div></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">${previewAction}${download}${originalAction}<button type="button" class="pg-icon-mini" data-cv-remove="${item.id}" aria-label="Remove ${esc(item.name)}" ${item.status === "running" ? "disabled" : ""}><i class="fa-solid fa-xmark"></i></button></div></div>
@@ -527,7 +538,8 @@ export function mountWorkspaceToolStack({
       };
       const addQueueItem = async (file, meta = null) => {
         const detected = await detectMediaFile(file);
-        if (queue.some((item) => item.fileId && item.fileId === meta?.id && item.status !== "failed")) return;
+        const existingItem = queue.find((item) => item.fileId && item.fileId === meta?.id && item.status !== "failed");
+        if (existingItem) return existingItem;
         if (detected.kind === "image") await imageFormatsPromise;
         const item = {
           id: ++queueId,
@@ -551,7 +563,7 @@ export function mountWorkspaceToolStack({
         const unsupportedReason = item.kind === "image" && !available.length
           ? "This browser does not expose another supported Canvas image format."
           : (item.kind === "audio" || item.kind === "video") && ffmpegFormatsLoaded && !available.length
-            ? "No alternate output format is available in this FFmpeg build."
+            ? "No supported output encoder is available in this FFmpeg build."
             : "";
         if (unsupportedReason) {
           item.status = "unsupported";
@@ -559,33 +571,43 @@ export function mountWorkspaceToolStack({
         }
         queue.push(item);
         renderQueue();
+        return item;
       };
-      cvQ("[data-cv-add-existing]").addEventListener("click", async () => {
-        const fileId = existingSelect.value;
-        if (!fileId) { onToast("Choose a project file first.", "info"); return; }
-        const record = await getProjectFileRecord(fileId);
-        if (!record?.blob) { onToast("That project file is no longer available in local storage.", "error"); return; }
-        try { const source = record.blob instanceof File ? record.blob : new File([record.blob], record.name || "project-file", { type: record.type || record.blob.type || "application/octet-stream" }); await addQueueItem(source, { id: fileId, name: record.name }); onToast("Added to the Converter queue."); }
-        catch (error) { onToast(error.message || "Could not identify this file.", "error"); }
-      });
-      cvQ("[data-cv-upload]").addEventListener("change", async (event) => {
-        const files = Array.from(event.currentTarget.files || []);
-        event.currentTarget.value = "";
-        for (const file of files) {
+      const importMediaFiles = async (files, { previewLast = false } = {}) => {
+        let lastItem = null;
+        for (const file of Array.from(files || [])) {
           try {
             await detectMediaFile(file);
             const updated = await addFilesToProject(projectId, [{ file, role: "converter-source" }], { silent: true });
             const meta = updated?.files?.[updated.files.length - 1];
             if (!meta) throw new Error("Could not add the original file to this project.");
             const record = await getProjectFileRecord(meta.id);
-            const source = record?.blob instanceof File ? record.blob : new File([record?.blob || file], meta.name || file.name, { type: meta.type || file.type || "application/octet-stream" });
-            await addQueueItem(source, meta);
+            const source = record?.blob
+              ? (record.blob instanceof File ? record.blob : new File([record.blob], meta.name || file.name, { type: meta.type || file.type || "application/octet-stream" }))
+              : file;
+            lastItem = await addQueueItem(source, meta);
             refreshExistingSelect(meta.id);
           } catch (error) {
-            onToast(`${file.name}: ${error.message || "Could not add this file."}`, "error");
+            onToast(file.name + ": " + (error?.message || "Could not add this media file."), "error");
           }
         }
+        if (previewLast && lastItem) setPlayerFile(lastItem);
         if (typeof onFilesUpdated === "function") onFilesUpdated(getProjFiles());
+        if (lastItem) statusEl.textContent = "Added " + lastItem.name + " to the Bench Press queue.";
+        return lastItem;
+      };
+      cvQ("[data-cv-add-existing]").addEventListener("click", async () => {
+        const fileId = existingSelect.value;
+        if (!fileId) { onToast("Choose a project file first.", "info"); return; }
+        const record = await getProjectFileRecord(fileId);
+        if (!record?.blob) { onToast("That project file is no longer available in local storage.", "error"); return; }
+        try { const source = record.blob instanceof File ? record.blob : new File([record.blob], record.name || "project-file", { type: record.type || record.blob.type || "application/octet-stream" }); await addQueueItem(source, { id: fileId, name: record.name }); onToast("Added to the Bench Press queue."); }
+        catch (error) { onToast(error.message || "Could not identify this file.", "error"); }
+      });
+      cvQ("[data-cv-upload]").addEventListener("change", async (event) => {
+        const files = Array.from(event.currentTarget.files || []);
+        event.currentTarget.value = "";
+        await importMediaFiles(files);
       });
       const showPlayerCodecError = () => {
         playerStatus.textContent = "This browser cannot decode this file's media codec. Bench Press can try a local compatibility copy.";
@@ -614,7 +636,7 @@ export function mountWorkspaceToolStack({
         playerOriginalButton.hidden = false;
         playerCopyButton.hidden = true;
         playerCopyButton.disabled = false;
-        playerCopyButton.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Make playable copy';
+        playerCopyButton.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Transcode for playback';
         if (item.kind === "image") {
           playerImage.hidden = false;
           playerImage.onerror = showPlayerCodecError;
@@ -637,6 +659,38 @@ export function mountWorkspaceToolStack({
         else playerStatus.textContent = "Checking browser codec support…";
         playerEmpty.hidden = true;
       };
+      let playerDragDepth = 0;
+      const hasDraggedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
+      playerStage.addEventListener("dragenter", (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        playerDragDepth++;
+        playerStage.classList.add("is-dragover");
+        playerDropOverlay.hidden = false;
+      });
+      playerStage.addEventListener("dragover", (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      });
+      playerStage.addEventListener("dragleave", (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        playerDragDepth = Math.max(0, playerDragDepth - 1);
+        if (!playerDragDepth || !playerStage.contains(event.relatedTarget)) {
+          playerDragDepth = 0;
+          playerStage.classList.remove("is-dragover");
+          playerDropOverlay.hidden = true;
+        }
+      });
+      playerStage.addEventListener("drop", async (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        playerDragDepth = 0;
+        playerStage.classList.remove("is-dragover");
+        playerDropOverlay.hidden = true;
+        await importMediaFiles(Array.from(event.dataTransfer?.files || []), { previewLast: true });
+      });
       const downloadOriginalFile = (file) => {
         if (!file) return;
         const url = URL.createObjectURL(file);
@@ -775,7 +829,7 @@ export function mountWorkspaceToolStack({
             const options = getQueueFormats(item);
             if (!options.length) {
               item.status = "unsupported";
-              item.error = "No alternate output format is available in this FFmpeg build.";
+              item.error = "No supported output encoder is available in this FFmpeg build.";
               item.format = "";
               return;
             }
@@ -851,8 +905,10 @@ export function mountWorkspaceToolStack({
                 quality: Number(qualityInput.value) / 100,
                 maxDimension: Number(dimensionInput.value),
                 scaleFactor: Number(imageScaleInput.value),
+                upscaleMode: upscaleModeInput.value,
                 videoScaleFactor: Number(videoScaleInput.value),
                 maxVideoHeight: Number(videoDimensionInput.value),
+                encodePreset: encodePresetInput.value,
                 background: backgroundInput.value,
                 signal: currentController.signal,
                 onProgress: (progress) => {
