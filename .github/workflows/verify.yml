@@ -31,6 +31,7 @@ jobs:
           node --check js/db.js
           node --check js/shawn-assistant.js
           node --check js/studios/core/flow-artifacts.js
+          node --check js/studios/core/flow-website-engine.js
           node --check js/studios/core/flow-agent-client.js
           node --check js/studios/core/flow-performance.js
           node --check js/studios/core/research-archive.js
