@@ -1179,11 +1179,11 @@ export async function repairFlowWebsite({
 
   const files = current.files.map((file) => ({ ...file }));
   const byPath = new Map(files.map((file) => [file.path.toLowerCase(), file]));
-  const sourceFiles = files.filter((file) => /\\.(?:js|mjs|jsx|ts|tsx)$/i.test(file.path));
-  const fallbackSource = sourceFiles.find((file) => /(?:app|main|index|App)\\.(?:js|mjs|jsx|ts|tsx)$/i.test(file.path)) || sourceFiles[0];
+  const sourceFiles = files.filter((file) => /\.(?:js|mjs|jsx|ts|tsx)$/i.test(file.path));
+  const fallbackSource = sourceFiles.find((file) => /(?:app|main|index|App)\.(?:js|mjs|jsx|ts|tsx)$/i.test(file.path)) || sourceFiles[0];
   const targets = new Map();
   for (const failure of failures) {
-    let path = String(failure.file || "").trim().replace(/^\\/+/, "");
+    let path = String(failure.file || "").trim().replace(/^\/+/, "");
     if (path && !byPath.has(path.toLowerCase())) {
       const basename = path.split(/[\\/]/).pop()?.toLowerCase();
       const match = files.find((file) => file.path.toLowerCase().endsWith("/" + basename) || file.path.toLowerCase() === basename);
@@ -1211,7 +1211,7 @@ export async function repairFlowWebsite({
     title: current.title,
     summary: current.summary,
     designSystem: String(current.designSystem || ""),
-    runtime: current.runtime || (files.some((file) => /\\.jsx$/i.test(file.path)) ? "react-sandpack" : "static"),
+    runtime: current.runtime || (files.some((file) => /\.jsx$/i.test(file.path)) ? "react-sandpack" : "static"),
     features: Array.isArray(current.features) ? current.features : [],
     acceptanceTests: Array.isArray(current.acceptanceTests) ? current.acceptanceTests : [],
     files: files.map((file) => ({
