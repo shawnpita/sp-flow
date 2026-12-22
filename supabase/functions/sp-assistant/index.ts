@@ -1537,7 +1537,7 @@ function validateArtifactOutline(type: string, input: unknown) {
   if (type === "website") {
     const files = (Array.isArray(value.files) ? value.files : []).slice(0, 16).map((item) => {
       const file = record(item);
-      const path = bounded(file.path, 160).replace(/\\/g, "/").replace(/^\\/+/, "");
+      const path = bounded(file.path, 160).replace(/\\/g, "/").replace(/^\/+/, "");
       if (!path || path.split("/").some((part) => !part || part === "." || part === "..") || path.includes(":")) return null;
       return { path, role: bounded(file.role, 500), requirements: (Array.isArray(file.requirements) ? file.requirements : []).slice(0, 12).map((v) => bounded(v, 260)) };
     }).filter((file) => file !== null);
