@@ -9,6 +9,65 @@ const sandpackStates = new WeakMap();
 const text = (value, max = 1200) => String(value ?? "").slice(0, max);
 const pathKey = (value) => text(value, 180).replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
 
+export function ensureFlowWebsiteStyles() {
+  if (typeof document === "undefined" || document.getElementById("flow-website-engine-styles")) return;
+  const style = document.createElement("style");
+  style.id = "flow-website-engine-styles";
+  style.textContent = `
+    .flow-artifact-head {
+      display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap;
+      gap:12px; padding:14px 16px; border:1px solid var(--line-soft, rgba(148,163,184,.18));
+      border-radius:16px; background:var(--surface-elevated, rgba(20,25,34,.72));
+    }
+    .flow-artifact-heading { display:grid; gap:4px; min-width:0; }
+    .flow-artifact-heading strong { font-size:14px; line-height:1.35; overflow-wrap:anywhere; }
+    .flow-artifact-heading small { color:var(--ink-secondary, #94a3b8); font-size:11px; line-height:1.45; }
+    .flow-artifact-kicker { color:var(--accent, #38bdf8); font-size:9px; font-weight:800; letter-spacing:.16em; }
+    .flow-artifact-actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+    .flow-artifact-action {
+      appearance:none; border:1px solid var(--line-soft, rgba(148,163,184,.25));
+      background:var(--surface, rgba(30,41,59,.72)); color:var(--ink, #e2e8f0);
+      border-radius:10px; padding:8px 11px; font:600 11px/1.2 inherit; cursor:pointer;
+      transition:transform .16s ease,border-color .16s ease,background .16s ease;
+    }
+    .flow-artifact-action:hover { transform:translateY(-1px); border-color:var(--accent, #38bdf8); }
+    .flow-artifact-action:disabled { opacity:.55; cursor:wait; transform:none; }
+    .flow-artifact-action.primary { background:var(--accent-soft, rgba(56,189,248,.14)); border-color:var(--accent, #38bdf8); }
+    .flow-artifact-stage { display:grid; gap:12px; min-width:0; width:100%; padding-top:12px; }
+    .flow-artifact-website-preview {
+      display:block; width:100%; min-height:460px; height:min(68vh,760px);
+      border:1px solid var(--line-soft, rgba(148,163,184,.24)); border-radius:14px;
+      background:#fff; color:#0f172a; overflow:hidden;
+    }
+    .flow-live-build-preview { display:grid; gap:10px; min-width:0; width:100%; }
+    .flow-live-build-preview-head {
+      display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;
+      gap:10px; padding:12px 14px; border:1px solid var(--line-soft, rgba(148,163,184,.18));
+      border-radius:14px; background:var(--surface-elevated, rgba(20,25,34,.72));
+    }
+    .flow-live-build-preview-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+    .flow-live-build-test-report, .flow-website-test-report {
+      padding:12px 14px; border:1px solid var(--line-soft, rgba(148,163,184,.2));
+      border-radius:12px; background:var(--surface, rgba(15,23,42,.55));
+      color:var(--ink, #e2e8f0); font-size:11px; line-height:1.5;
+    }
+    .flow-live-build-test-report[hidden], .flow-website-test-report[hidden] { display:none !important; }
+    .flow-live-build-test-report ul, .flow-website-test-report ul {
+      display:grid; gap:5px; margin:9px 0 0; padding-left:18px;
+    }
+    .flow-live-build-test-report li, .flow-website-test-report li { overflow-wrap:anywhere; }
+    .flow-live-build-preview .flow-artifact-website-preview { min-height:400px; height:min(62vh,680px); }
+    @media (max-width:680px) {
+      .flow-artifact-head { padding:12px; }
+      .flow-artifact-actions { width:100%; }
+      .flow-artifact-action { flex:1 1 auto; }
+      .flow-artifact-website-preview { min-height:360px; height:58vh; }
+      .flow-live-build-preview .flow-artifact-website-preview { min-height:340px; height:54vh; }
+    }
+  `;
+  document.head?.appendChild(style);
+}
+
 export function isSandpackWebsiteArtifact(artifact) {
   const files = Array.isArray(artifact?.files) ? artifact.files : [];
   const paths = new Set(files.map((file) => pathKey(file?.path)));
