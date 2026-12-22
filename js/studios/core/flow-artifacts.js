@@ -134,11 +134,11 @@ function normalizeWebsite(input) {
     } else if (!/<head[\s>]/i.test(html)) {
       html = html.replace(/<html([^>]*)>/i, '<html$1><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>');
     }
-    if (!/href\s*=\\s*["'][^"']*styles\.css(?:[?#][^"']*)?["']/i.test(html)) {
+    if (!/href\s*=\s*["'][^"']*styles\.css(?:[?#][^"']*)?["']/i.test(html)) {
       const link = '<link rel="stylesheet" href="styles.css">';
       html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, link + "</head>") : html.replace(/<head([^>]*)>/i, "<head$1>" + link);
     }
-    if (!/src\s*=\\s*["'][^"']*app\.js(?:[?#][^"']*)?["']/i.test(html)) {
+    if (!/src\s*=\s*["'][^"']*app\.js(?:[?#][^"']*)?["']/i.test(html)) {
       const script = '<script src="app.js" defer></script>';
       html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, script + "</body>") : html + script;
     }
