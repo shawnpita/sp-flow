@@ -43,7 +43,7 @@ export function inspectWebsiteArtifact(artifact) {
     for (const match of references) {
       const attribute = String(match[1] || "").toLowerCase();
       const reference = String(match[2] || "").trim();
-      if (/^(?:https?:|mailto:|tel:|data:|blob:|javascript:|\\/\\/)/i.test(reference)) continue;
+      if (/^(?:https?:|mailto:|tel:|data:|blob:|javascript:|[/]{2})/i.test(reference)) continue;
       // Ordinary in-app routes such as /about or #contact are not static files.
       // Only validate hrefs that look like assets (stylesheets, icons, documents, etc.).
       if (attribute === "href" && !/\\.[a-z0-9]{2,8}(?:[?#]|$)/i.test(reference)) continue;
