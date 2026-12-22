@@ -344,7 +344,7 @@ export function mountWorkspaceToolStack({
             <div class="cv-player-controls">
               <strong data-cv-player-title style="font-size:12px;overflow-wrap:anywhere">Waiting for media</strong>
               <div style="display:flex;gap:7px;flex-wrap:wrap">
-                <button type="button" class="pg-pill-btn" data-cv-player-copy hidden><i class="fa-solid fa-wand-magic-sparkles"></i> Make playable copy</button>
+                <button type="button" class="pg-pill-btn" data-cv-player-copy hidden><i class="fa-solid fa-wand-magic-sparkles"></i> Transcode for playback</button>
                 <button type="button" class="pg-pill-btn" data-cv-player-original hidden><i class="fa-solid fa-download"></i> Download original</button>
               </div>
             </div>
@@ -493,7 +493,7 @@ export function mountWorkspaceToolStack({
           if (item.status === "queued" && item.format && !validSelection) item.format = "";
           const formats = availableFormats.length
             ? `<option value="" disabled ${!item.format ? "selected" : ""}>Choose output format…</option>` + availableFormats.map((format) => `<option value="${esc(format.value)}" ${item.format === format.value ? "selected" : ""}>${esc(format.label)}</option>`).join("")
-            : `<option value="">${item.kind === "image" ? "No image output format available" : ffmpegFormatsLoaded ? "No alternate output encoder available" : "Load advanced formats to view options"}</option>`;
+            : `<option value="">${item.kind === "image" ? "No local image encoder available" : ffmpegFormatsLoaded ? "No alternate output encoder available" : "Load advanced formats to view options"}</option>`;
           const stateText = item.status === "running" ? `${item.progress || 0}% · ${esc(item.phase || "Processing")}`
             : item.status === "done" ? "Complete"
             : item.status === "failed" ? esc(item.error || "Failed")
@@ -563,7 +563,7 @@ export function mountWorkspaceToolStack({
         const unsupportedReason = item.kind === "image" && !available.length
           ? "This browser does not expose another supported Canvas image format."
           : (item.kind === "audio" || item.kind === "video") && ffmpegFormatsLoaded && !available.length
-            ? "No alternate output format is available in this FFmpeg build."
+            ? "No supported output encoder is available in this FFmpeg build."
             : "";
         if (unsupportedReason) {
           item.status = "unsupported";
@@ -601,7 +601,7 @@ export function mountWorkspaceToolStack({
         if (!fileId) { onToast("Choose a project file first.", "info"); return; }
         const record = await getProjectFileRecord(fileId);
         if (!record?.blob) { onToast("That project file is no longer available in local storage.", "error"); return; }
-        try { const source = record.blob instanceof File ? record.blob : new File([record.blob], record.name || "project-file", { type: record.type || record.blob.type || "application/octet-stream" }); await addQueueItem(source, { id: fileId, name: record.name }); onToast("Added to the Converter queue."); }
+        try { const source = record.blob instanceof File ? record.blob : new File([record.blob], record.name || "project-file", { type: record.type || record.blob.type || "application/octet-stream" }); await addQueueItem(source, { id: fileId, name: record.name }); onToast("Added to the Bench Press queue."); }
         catch (error) { onToast(error.message || "Could not identify this file.", "error"); }
       });
       cvQ("[data-cv-upload]").addEventListener("change", async (event) => {
@@ -636,7 +636,7 @@ export function mountWorkspaceToolStack({
         playerOriginalButton.hidden = false;
         playerCopyButton.hidden = true;
         playerCopyButton.disabled = false;
-        playerCopyButton.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Make playable copy';
+        playerCopyButton.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Transcode for playback';
         if (item.kind === "image") {
           playerImage.hidden = false;
           playerImage.onerror = showPlayerCodecError;
@@ -829,7 +829,7 @@ export function mountWorkspaceToolStack({
             const options = getQueueFormats(item);
             if (!options.length) {
               item.status = "unsupported";
-              item.error = "No alternate output format is available in this FFmpeg build.";
+              item.error = "No supported output encoder is available in this FFmpeg build.";
               item.format = "";
               return;
             }
