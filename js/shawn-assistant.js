@@ -8643,7 +8643,9 @@ export const devShawnChatRoute = {
       } else if (files.length) {
         renderCodeWorkspace(chat);
       }
-      if (progress.stage === "part-ready") renderLiveWebsiteBuildPreview(chat, progress);
+      if (progress.stage === "part-ready") {
+        renderLiveWebsiteBuildPreview(chat, liveCodeByConversation.get(chat.id) || progress);
+      }
       scheduleCableSync();
     };
 
