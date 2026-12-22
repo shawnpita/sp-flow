@@ -5,6 +5,7 @@ on:
       - main
       - feat/push-notifications-admin
       - flow-agent-upgrades
+      - feature/flow-website-engine
       - feat/backend-deploy-verification-egress
   workflow_dispatch:
   pull_request:
@@ -26,11 +27,13 @@ jobs:
           node --check js/push-utils.js
           node --check js/pages.js
           node --check js/main.js
+          node --check service-worker.js
           node --check js/store.js
           node --check js/admin-login.js
           node --check js/db.js
           node --check js/shawn-assistant.js
           node --check js/studios/core/flow-artifacts.js
+          node --check js/studios/core/flow-website-engine.js
           node --check js/studios/core/flow-agent-client.js
           node --check js/studios/core/flow-performance.js
           node --check js/studios/core/research-archive.js

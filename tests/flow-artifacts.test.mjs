@@ -96,6 +96,48 @@ test("normalizeFlowArtifact creates Word and Excel structures with bounded cells
   assert.throws(() => normalizeFlowArtifact({ type: "spreadsheet", sheets: [] }), /no table data/i);
 });
 
+test("React website plans normalize into a Sandpack-compatible project", () => {
+  const outline = {
+    type: "website",
+    runtime: "react-sandpack",
+    title: "React portfolio",
+    summary: "A component-driven portfolio",
+    designSystem: "Editorial grid, responsive typography and accessible controls.",
+    features: ["Project filtering", "Contact form"],
+    acceptanceTests: ["Filtering changes visible project cards", "Contact form validates required fields"],
+    files: [
+      { path: "index.html", role: "React HTML shell", requirements: ["Root element", "Module entry"] },
+      { path: "package.json", role: "Dependencies", requirements: ["React", "React DOM"] },
+      { path: "src/main.jsx", role: "React entry", requirements: ["Mount App"] },
+      { path: "src/App.jsx", role: "Application", requirements: ["Portfolio interactions"] },
+      { path: "src/styles.css", role: "Styles", requirements: ["Responsive layout"] }
+    ]
+  };
+  const plan = planFlowArtifactParts("website", outline);
+  assert.deepEqual(plan.map((part) => part.path), [
+    "index.html", "package.json", "src/main.jsx", "src/App.jsx", "src/styles.css"
+  ]);
+  const artifact = assembleFlowArtifact("website", outline, plan.map((part) => ({
+    index: part.index,
+    file: {
+      path: part.path,
+      language: part.path.split(".").pop(),
+      content: part.path === "index.html"
+        ? '<!doctype html><html><head><title>React portfolio</title><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>'
+        : part.path === "package.json"
+          ? JSON.stringify({ main: "src/main.jsx", dependencies: { react: "latest", "react-dom": "latest" } })
+          : part.path === "src/main.jsx"
+            ? 'import React from "react"; import { createRoot } from "react-dom/client"; import App from "./App.jsx"; import "./styles.css"; createRoot(document.getElementById("root")).render(<App />);'
+            : part.path === "src/App.jsx"
+              ? "export default function App(){return <main>Portfolio</main>}"
+              : "body{margin:0}"
+    }
+  })), []);
+  assert.equal(artifact.runtime, "react-sandpack");
+  assert.equal(artifact.acceptanceTests.length, 2);
+  assert.match(artifact.designSystem, /Editorial/);
+});
+
 test("project handoff packs preserve goals, decisions, sources and file metadata independently of chat storage", () => {
   const pack = createFlowHandoffPack({
     conversation: {

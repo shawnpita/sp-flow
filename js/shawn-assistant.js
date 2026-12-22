@@ -28,8 +28,14 @@ import {
   validateFlowHandoffPack,
   buildFlowHandoffContext,
   downloadFlowHandoffPack,
-  renderFlowArtifact
+  renderFlowArtifact,
+  buildWebsitePreviewHtml
 } from "./studios/core/flow-artifacts.js";
+import {
+  ensureFlowWebsiteStyles,
+  inspectWebsiteArtifact,
+  runWebsitePreviewChecks
+} from "./studios/core/flow-website-engine.js";
 import {
   buildHighlightedCodeModel,
   buildWeatherSummaryText,
@@ -1158,6 +1164,120 @@ export async function requestFlowArtifact({
   emitProgress({ stage: "complete", completed: partPlan.length, total: partPlan.length, label: "Deliverable ready", files: type === "website" ? toWebsiteFiles(partPlan) : [] });
   return artifact;
 }
+/**
+ * Ask Flow to repair failed website checks in-place.
+ * The existing project is retained and only up to two affected source files are regenerated per repair pass.
+ */
+export async function repairFlowWebsite({
+  artifact, diagnostics, prompt = "", conversationId = "", onProgress = () => {}, signal = undefined
+} = {}) {
+  const current = normalizeFlowArtifact(artifact);
+  if (current.type !== "website") throw new Error("Only website deliverables can be repaired by this workflow.");
+  const failures = (Array.isArray(diagnostics?.checks) ? diagnostics.checks : [])
+    .filter((item) => item && item.severity === "error")
+    .slice(0, 24);
+  if (!failures.length) return current;
+  if (signal?.aborted) throw signal.reason || new DOMException("Website repair cancelled.", "AbortError");
+
+  const client = await db();
+  const activeSession = await getFlowSession(client);
+  if (!activeSession?.access_token) throw new Error("Sign in to your member account before asking Flow to repair a website.");
+
+  const files = current.files.map((file) => ({ ...file }));
+  const byPath = new Map(files.map((file) => [file.path.toLowerCase(), file]));
+  const sourceFiles = files.filter((file) => /\.(?:js|mjs|jsx|ts|tsx)$/i.test(file.path));
+  const fallbackSource = sourceFiles.find((file) => /(?:app|main|index|App)\.(?:js|mjs|jsx|ts|tsx)$/i.test(file.path)) || sourceFiles[0];
+  const targets = new Map();
+  for (const failure of failures) {
+    let path = String(failure.file || "").trim().replace(/^\/+/, "");
+    if (path && !byPath.has(path.toLowerCase())) {
+      const basename = path.split(/[\\/]/).pop()?.toLowerCase();
+      const match = files.find((file) => file.path.toLowerCase().endsWith("/" + basename) || file.path.toLowerCase() === basename);
+      path = match?.path || "";
+    }
+    if (!path && fallbackSource) path = fallbackSource.path;
+    if (!path && byPath.has("index.html")) path = "index.html";
+    if (!path || !byPath.has(path.toLowerCase())) continue;
+    const key = path.toLowerCase();
+    const bucket = targets.get(key) || { path, diagnostics: [] };
+    bucket.diagnostics.push(
+      (failure.code ? failure.code + ": " : "") +
+      (failure.file ? failure.file + " — " : "") +
+      String(failure.message || "A website verification failed.").slice(0, 500)
+    );
+    targets.set(key, bucket);
+  }
+
+  if (!targets.size) {
+    throw new Error("Flow could not map the failed checks to an existing source file. Review the diagnostic report and edit the project files directly.");
+  }
+
+  const outline = {
+    type: "website",
+    title: current.title,
+    summary: current.summary,
+    designSystem: String(current.designSystem || ""),
+    runtime: current.runtime || (files.some((file) => /\.jsx$/i.test(file.path)) ? "react-sandpack" : "static"),
+    features: Array.isArray(current.features) ? current.features : [],
+    acceptanceTests: Array.isArray(current.acceptanceTests) ? current.acceptanceTests : [],
+    files: files.map((file) => ({
+      path: file.path,
+      role: "Existing project source file; preserve its current responsibilities.",
+      requirements: []
+    }))
+  };
+  const repairPrompt = String(prompt || "Repair the generated website so its reported verification failures are resolved. Preserve the requested features and design.");
+  let repaired = 0;
+  for (const target of [...targets.values()].slice(0, 2)) {
+    if (signal?.aborted) throw signal.reason || new DOMException("Website repair cancelled.", "AbortError");
+    const file = byPath.get(target.path.toLowerCase());
+    if (!file) continue;
+    onProgress({ stage: "repairing", file: file.path, completed: repaired, total: Math.min(2, targets.size), label: "Repairing " + file.path });
+    const planFile = outline.files.find((entry) => entry.path === file.path) || {};
+    const result = await requestFlowArtifactStage({
+      client,
+      activeSession,
+      artifactType: "website",
+      artifactStage: "part",
+      prompt: repairPrompt,
+      messages: [{ role: "user", content: repairPrompt.slice(0, 2200) }],
+      appContext: null,
+      researchContext: "",
+      researchSources: current.sources || [],
+      linkedContext: "This is a targeted repair pass on an existing SP-Flow website project. Preserve the original project goals and working functionality.",
+      thinkingSettings: { deepThink: true, flowState: true, innovate: false, webResearch: false },
+      outline,
+      partSpec: {
+        path: file.path,
+        language: file.language,
+        role: planFile.role || "Existing generated source file",
+        requirements: planFile.requirements || [],
+        existingContent: file.content,
+        repairDiagnostics: target.diagnostics
+      },
+      signal,
+      onTextDelta: () => {}
+    });
+    const replacement = result?.part?.file;
+    if (!replacement?.content) throw new Error("Flow returned no repaired source for " + file.path + ".");
+    file.content = replacement.content;
+    file.language = replacement.language || file.language;
+    repaired += 1;
+  }
+
+  if (!repaired) throw new Error("No source files were repaired.");
+  const updated = normalizeFlowArtifact({
+    ...current,
+    files,
+    validation: [
+      ...(Array.isArray(current.validation) ? current.validation : []),
+      "Flow repair pass updated " + repaired + " source file(s). Run checks again to verify the result."
+    ].slice(-12)
+  });
+  onProgress({ stage: "repair-complete", completed: repaired, total: repaired, label: "Repair pass complete · run website checks again" });
+  return updated;
+}
+
 /** Honest local-only guidance shown when a member has no authenticated cloud session. */
 export function buildLocalMemberFlowReply(query, context = {}, decision = null, attachedChats = []) {
   const resolved = decision || buildShawnDecision(query, context);
@@ -7368,6 +7488,24 @@ export const devShawnChatRoute = {
           processingStatus.hidden = false;
           processingStatus.textContent = message;
         }
+      }, async (report, currentArtifact) => {
+        const lastUserPrompt = [...(Array.isArray(chat.messages) ? chat.messages : [])]
+          .reverse().find((message) => message?.role === "user")?.content || currentArtifact.title;
+        const repaired = await repairFlowWebsite({
+          artifact: currentArtifact,
+          diagnostics: report,
+          prompt: lastUserPrompt,
+          conversationId: chat.id,
+          onProgress: (progress) => {
+            if (processingStatus) {
+              processingStatus.hidden = false;
+              processingStatus.textContent = progress.label || "Repairing website";
+            }
+          }
+        });
+        await saveFlowArtifact(chat.id, repaired);
+        artifactByConversation.set(chat.id, repaired);
+        return repaired;
       });
       artifactViewport.hidden = false;
       scheduleCableSync();
@@ -8441,6 +8579,112 @@ export const devShawnChatRoute = {
       scheduleCableSync();
     };
 
+    const renderLiveWebsiteBuildPreview = (chat, progress = {}) => {
+      if (!artifactViewport || !chat?.id || progress.artifactType !== "website") return;
+      const progressFiles = Array.isArray(progress.files) ? progress.files : [];
+      if (!progressFiles.length || progressFiles.some((file) => file.status === "writing")) return;
+      const indexFile = progressFiles.find((file) => String(file.path).toLowerCase() === "index.html" && String(file.content || "").trim());
+      if (!indexFile) return;
+      const runtime = String(progress.outline?.runtime || "");
+      // React projects are mounted once the complete dependency graph is available.
+      if (runtime === "react-sandpack" || progressFiles.some((file) => /^(?:package\.json|src\/main\.(?:jsx|tsx)|src\/index\.(?:jsx|tsx))$/i.test(String(file.path || "")))) return;
+      const files = progressFiles.map((file) => ({
+        path: String(file.path || ""),
+        content: String(file.content || "")
+      }));
+      if (!files.some((file) => file.path.toLowerCase() === "styles.css")) {
+        files.push({ path: "styles.css", content: "/* Flow is still generating the stylesheet. */" });
+      }
+      if (!files.some((file) => file.path.toLowerCase() === "app.js")) {
+        files.push({ path: "app.js", content: "/* Flow is still generating the application logic. */" });
+      }
+      ensureFlowWebsiteStyles();
+      const preview = document.createElement("section");
+      preview.className = "flow-live-build-preview";
+      const header = document.createElement("div");
+      header.className = "flow-live-build-preview-head";
+      const heading = document.createElement("div");
+      heading.className = "flow-artifact-heading";
+      const kicker = document.createElement("span");
+      kicker.className = "flow-artifact-kicker";
+      kicker.textContent = "LIVE BUILD PREVIEW";
+      const title = document.createElement("strong");
+      title.textContent = "Building " + String(progress.outline?.title || "your website");
+      const status = document.createElement("small");
+      status.textContent = String(progress.label || "The preview refreshes after each completed source file.");
+      heading.append(kicker, title, status);
+
+      const tools = document.createElement("div");
+      tools.className = "flow-live-build-preview-tools";
+      const testButton = document.createElement("button");
+      testButton.type = "button";
+      testButton.className = "flow-artifact-action";
+      testButton.textContent = "Test current build";
+      const report = document.createElement("div");
+      report.className = "flow-live-build-test-report";
+      report.hidden = true;
+      report.setAttribute("role", "status");
+      report.setAttribute("aria-live", "polite");
+      tools.append(testButton);
+      header.append(heading, tools);
+
+      const frame = document.createElement("iframe");
+      frame.className = "flow-artifact-website-preview";
+      frame.title = "Live website build preview";
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.setAttribute("referrerpolicy", "no-referrer");
+      frame.srcdoc = buildWebsitePreviewHtml({ files });
+
+      testButton.addEventListener("click", async () => {
+        testButton.disabled = true;
+        testButton.textContent = "Testing…";
+        try {
+          const staticReport = inspectWebsiteArtifact({
+            type: "website",
+            title: progress.outline?.title || "Live build",
+            files,
+            acceptanceTests: progress.outline?.acceptanceTests || []
+          });
+          const runtimeReport = await runWebsitePreviewChecks(frame, 5500);
+          const checks = [...staticReport.checks, ...(runtimeReport.checks || [])];
+          const errors = checks.filter((item) => item.severity === "error");
+          const warnings = checks.filter((item) => item.severity === "warning");
+          report.replaceChildren();
+          const summary = document.createElement("strong");
+          summary.textContent = errors.length
+            ? errors.length + " issue(s) found · " + warnings.length + " warning(s)"
+            : "No blocking issues found in this build snapshot · " + warnings.length + " warning(s)";
+          report.appendChild(summary);
+          const list = document.createElement("ul");
+          checks.forEach((item) => {
+            const line = document.createElement("li");
+            line.textContent = (item.severity === "error" ? "ERROR · " : item.severity === "warning" ? "WARNING · " : "PASS · ") +
+              (item.file ? item.file + " — " : "") + item.message;
+            list.appendChild(line);
+          });
+          report.appendChild(list);
+          if (Array.isArray(progress.outline?.acceptanceTests) && progress.outline.acceptanceTests.length) {
+            const planned = document.createElement("p");
+            planned.textContent = "Planned checks (not yet fully exercised): " + progress.outline.acceptanceTests.join(" · ");
+            report.appendChild(planned);
+          }
+          report.hidden = false;
+        } catch (error) {
+          report.textContent = "Current build could not be checked: " + (error?.message || "Unknown test error.");
+          report.hidden = false;
+        } finally {
+          testButton.disabled = false;
+          testButton.textContent = "Test current build";
+        }
+      });
+
+      preview.append(header, frame, report);
+      artifactViewport.replaceChildren(preview);
+      artifactViewport.hidden = false;
+      flowLayout?.classList.add("has-artifact");
+      scheduleCableSync();
+    };
+
     const applyMainArtifactProgress = (chat, progress = {}) => {
       if (!chat?.id || !progress) return;
       const files = Array.isArray(progress.files) ? progress.files : [];
@@ -8465,6 +8709,9 @@ export const devShawnChatRoute = {
         }
       } else if (files.length) {
         renderCodeWorkspace(chat);
+      }
+      if (progress.stage === "part-ready") {
+        renderLiveWebsiteBuildPreview(chat, liveCodeByConversation.get(chat.id) || progress);
       }
       scheduleCableSync();
     };
