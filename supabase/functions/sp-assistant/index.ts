@@ -25,6 +25,9 @@ const MODEL = normalizeModelSetting("SP_FLOW_AI_MODEL", Deno.env.get("SP_FLOW_AI
 const FALLBACK_MODEL = normalizeModelSetting("SP_FLOW_FALLBACK_MODEL", Deno.env.get("SP_FLOW_FALLBACK_MODEL"), "@cf/qwen/qwen3.8-27b");
 const CODE_MODEL = normalizeModelSetting("SP_FLOW_CODE_MODEL", Deno.env.get("SP_FLOW_CODE_MODEL"), "@cf/qwen/qwen3.8-27b");
 const CODE_FALLBACK_MODEL = normalizeModelSetting("SP_FLOW_CODE_FALLBACK_MODEL", Deno.env.get("SP_FLOW_CODE_FALLBACK_MODEL"), "@cf/google/gemma-4-26b-a4b-it");
+// Keep website planning lightweight; reserve the larger code models for source files.
+const WEBSITE_OUTLINE_MODEL = normalizeModelSetting("SP_FLOW_OUTLINE_MODEL", Deno.env.get("SP_FLOW_OUTLINE_MODEL"), "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+const WEBSITE_OUTLINE_FALLBACK_MODEL = normalizeModelSetting("SP_FLOW_OUTLINE_FALLBACK_MODEL", Deno.env.get("SP_FLOW_OUTLINE_FALLBACK_MODEL"), "@cf/meta/llama-3.1-8b-instruct");
 const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY") || "";
 const GROQ_MODEL = normalizeModelSetting("SP_FLOW_GROQ_MODEL", Deno.env.get("SP_FLOW_GROQ_MODEL"), "openai/gpt-oss-120b");
 const CODE_EXTENSIONS = new Set([".js", ".mjs", ".ts", ".tsx", ".jsx", ".css", ".html", ".json", ".sql", ".py", ".sh", ".yml", ".yaml"]);
@@ -248,12 +251,18 @@ class ProviderError extends Error {
   }
 }
 
-async function callCloudflare(model: string, input: unknown, contentType = "application/json", signal?: AbortSignal) {
+async function callCloudflare(
+  model: string,
+  input: unknown,
+  contentType = "application/json",
+  signal?: AbortSignal,
+  timeoutMs = 48_000
+) {
   const controller = new AbortController();
   const forwardAbort = () => controller.abort(signal?.reason || new DOMException("Request cancelled.", "AbortError"));
   if (signal?.aborted) forwardAbort();
   else signal?.addEventListener("abort", forwardAbort, { once: true });
-  const timeout = setTimeout(() => controller.abort(new DOMException("AI model request timed out.", "TimeoutError")), 48_000);
+  const timeout = setTimeout(() => controller.abort(new DOMException("AI model request timed out.", "TimeoutError")), timeoutMs);
   try {
     const response = await fetch(providerUrl(model), {
       method: "POST",
@@ -275,7 +284,12 @@ async function callCloudflare(model: string, input: unknown, contentType = "appl
   } catch (error) {
     if (error instanceof ProviderError) throw error;
     if (signal?.aborted) throw signal.reason || error;
-    if (controller.signal.aborted) throw new ProviderError("The AI model request exceeded its 48-second stage budget. Resume to retry this stage.", 504);
+    if (controller.signal.aborted) {
+      throw new ProviderError(
+        "The AI model request exceeded its " + Math.round(timeoutMs / 1000) + "-second attempt budget. Resume to retry this stage.",
+        504
+      );
+    }
     throw new ProviderError("The AI provider could not be reached.", 0);
   } finally {
     clearTimeout(timeout);
@@ -1716,22 +1730,59 @@ async function runArtifactStage(
         : artifactType === "document"
           ? common + "\nWrite the specified document sections fully. Return JSON only: {blocks:[{kind,text}]}. Include meaningful arguments, explanations, examples and transitions as appropriate. Do not pad or repeat content."
           : common + "\nGenerate one complete worksheet. Return JSON only: {sheet:{name,description,headers:[...],rows:[[...],...]}}. Use real numeric cells for calculations and explicitly label assumptions. Include complete row data for the requested scope.";
-  const payload = {
-    prompt,
-    currentDate: new Date().toISOString().slice(0, 10),
-    projectAndAppContext: context.appContext,
-    attachedProjectResources: context.linkedContext,
-    researchEvidence: context.researchContext,
-    researchSources: context.researchSources,
-    conversationExcerpt: context.messages,
-    blueprint: context.outline || null,
-    assignedPart: stage === "part" ? partSpec : null,
-    repairMode,
-    stage
-  };
+  const isWebsiteOutline = artifactType === "website" && stage === "outline";
+  const appForOutline = record(context.appContext);
+  const activeProjectForOutline = record(appForOutline.activeProject);
+  const compactAppContext = context.appContext ? {
+    profileName: clean(appForOutline.profileName, 48),
+    currentRoute: clean(appForOutline.currentRoute, 80),
+    activeProject: activeProjectForOutline.name ? {
+      name: clean(activeProjectForOutline.name, 100),
+      notes: clean(activeProjectForOutline.notes, 500),
+      toolIds: Array.isArray(activeProjectForOutline.toolIds) ? activeProjectForOutline.toolIds.slice(0, 8).map((id) => clean(id, 100)) : []
+    } : null,
+    tools: (Array.isArray(appForOutline.tools) ? appForOutline.tools : []).slice(0, 8).map((item) => {
+      const tool = record(item);
+      return { id: clean(tool.id, 100), name: clean(tool.name, 100), description: clean(tool.description, 180) };
+    })
+  } : null;
+  const compactSources = (Array.isArray(context.researchSources) ? context.researchSources : []).slice(0, 4).map((item) => {
+    const source = record(item);
+    return { title: clean(source.title, 140), url: clean(source.url, 600), snippet: clean(source.snippet, 240) };
+  });
+  const payload = isWebsiteOutline
+    ? {
+        prompt,
+        currentDate: new Date().toISOString().slice(0, 10),
+        projectAndAppContext: compactAppContext,
+        attachedProjectResources: clean(context.linkedContext, 1200),
+        researchEvidence: clean(context.researchContext, 2400),
+        researchSources: compactSources,
+        stage
+      }
+    : {
+        prompt,
+        currentDate: new Date().toISOString().slice(0, 10),
+        projectAndAppContext: context.appContext,
+        attachedProjectResources: context.linkedContext,
+        researchEvidence: context.researchContext,
+        researchSources: context.researchSources,
+        conversationExcerpt: context.messages,
+        blueprint: context.outline || null,
+        assignedPart: stage === "part" ? partSpec : null,
+        repairMode,
+        stage
+      };
   const model = artifactType === "website" ? CODE_MODEL : MODEL;
   const alternate = artifactType === "website" ? CODE_FALLBACK_MODEL : FALLBACK_MODEL;
-  const maxTokens = stage === "outline" ? 3200 : artifactType === "website" ? 6200 : artifactType === "presentation" ? 1900 : artifactType === "document" ? 2200 : 2400;
+  const stagePrimaryModel = isWebsiteOutline ? WEBSITE_OUTLINE_MODEL : model;
+  const stageFallbackModel = isWebsiteOutline ? WEBSITE_OUTLINE_FALLBACK_MODEL : alternate;
+  const stageAttemptTimeoutMs = isWebsiteOutline ? 26_000 : 48_000;
+  const maxTokens = stage === "outline"
+    ? artifactType === "website" ? 1800 : 3200
+    : artifactType === "website" ? 6200
+    : artifactType === "presentation" ? 1900
+    : artifactType === "document" ? 2200 : 2400;
   const temperature = artifactType === "website" ? 0.16 : artifactType === "presentation" ? 0.36 : 0.22;
   const messages: Message[] = [
     { role: "system", content: stageSystem },
@@ -1740,7 +1791,7 @@ async function runArtifactStage(
   const startedAt = performance.now();
   const attempts = [
     ...( /^[a-f0-9]{32}$/i.test(CLOUDFLARE_ACCOUNT_ID) && CLOUDFLARE_API_TOKEN
-      ? [{ provider: "cloudflare", model }, { provider: "cloudflare", model: alternate }]
+      ? [{ provider: "cloudflare", model: stagePrimaryModel }, { provider: "cloudflare", model: stageFallbackModel }]
       : []),
     ...(GROQ_API_KEY ? [{ provider: "groq", model: GROQ_MODEL }] : [])
   ].filter((attempt, index, list) =>
@@ -1799,7 +1850,7 @@ async function runArtifactStage(
           ...(candidate.model.includes("qwen3.8-27b")
             ? { reasoning_effort: stage === "outline" ? "low" : "medium" }
             : {})
-        }, "application/json", signal));
+        }, "application/json", signal, stageAttemptTimeoutMs));
         textValue = extractModelText(result, 32_000);
       }
       if (!textValue.trim()) throw new ProviderError("The model returned an empty artifact stage.", 502);

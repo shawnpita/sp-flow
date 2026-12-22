@@ -136,6 +136,8 @@ test("Flow research intent detects handles and natural person lookups without re
   assert.equal(shouldUseFlowResearch("whois shawnpita from Uganda SPENA"), true);
   assert.equal(shouldUseFlowResearch("tell me what you can find about this creator"), true);
   assert.equal(shouldUseFlowResearch("search for jazz guitar techniques"), true);
+  assert.equal(shouldUseFlowResearch("Build a React website for a design studio with searchable project cards."), false);
+  assert.equal(shouldUseFlowResearch("Build a website and research current Ugandan tax requirements with citations."), true);
   assert.equal(shouldUseFlowResearch("hey bro"), false);
 });
 
