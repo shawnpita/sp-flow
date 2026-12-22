@@ -564,7 +564,9 @@ body.pg-open:not(.pg-keep-header):has(.pg-profile-shell) .hmpg-header {
   color: rgba(255, 255, 255, 0.88);
 }
 .pg-profile-hero-avatar-wrap {
+  position: relative;
   flex-shrink: 0;
+  overflow: visible;
 }
 .pg-avatar-picker {
   position: relative;
@@ -577,9 +579,21 @@ body.pg-open:not(.pg-keep-header):has(.pg-profile-shell) .hmpg-header {
   height: 68px;
   border-radius: 50%;
   object-fit: cover;
-  border: 2.5px solid rgba(255, 255, 255, 0.82);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.38);
+  border: 0;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.36);
   display: block;
+}
+.pg-avatar-y2k-sticker {
+  position: absolute;
+  right: -14px;
+  bottom: -15px;
+  width: 46px;
+  height: auto;
+  pointer-events: none;
+  z-index: 3;
+  transform: rotate(10deg);
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55)) contrast(1.08);
+  user-select: none;
 }
 .pg-avatar-placeholder {
   display: flex;
@@ -594,7 +608,8 @@ body.pg-open:not(.pg-keep-header):has(.pg-profile-shell) .hmpg-header {
 .pg-avatar-cam {
   position: absolute;
   bottom: 0;
-  right: 0;
+  left: 0;
+  right: auto;
   width: 24px;
   height: 24px;
   border-radius: 50%;
@@ -4998,3 +5013,235 @@ html.hmpg-dark-mode .exp-orbs-btn-learn:hover,
 @media (max-width: 767px) {
   .pg-page:has(.pg-profile-shell) .pg-profile-edit-action { min-height: 44px; }
 }
+
+/* AI Assistant Head Icon Picker (Profile Page) */
+.pg-assistant-head-picker {
+  --picker-accent: #4ade80;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  transition: padding 0.22s ease, gap 0.22s ease;
+}
+.pg-assistant-head-picker.is-collapsed {
+  padding: 12px 16px;
+  gap: 0;
+}
+.pg-head-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pg-head-picker-lead {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.pg-head-picker-mini {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--picker-accent, #4ade80) 14%, rgba(15, 23, 42, 0.08));
+  border: 1px solid color-mix(in srgb, var(--picker-accent, #4ade80) 46%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--picker-accent, #4ade80) 18%, transparent);
+}
+.hmpg-dark-mode .pg-head-picker-mini {
+  background: color-mix(in srgb, var(--picker-accent, #4ade80) 16%, rgba(15, 23, 42, 0.6));
+}
+.pg-head-picker-mini img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  display: block;
+}
+.pg-head-picker-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink-primary, #0f172a);
+}
+.pg-head-picker-header p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-secondary, #475569);
+}
+.pg-head-picker-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pg-head-picker-active {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--picker-accent, #16a34a) 78%, #0f172a);
+  background: color-mix(in srgb, var(--picker-accent, #16a34a) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--picker-accent, #16a34a) 42%, transparent);
+}
+.hmpg-dark-mode .pg-head-picker-active {
+  color: var(--picker-accent, #4ade80);
+  background: color-mix(in srgb, var(--picker-accent, #4ade80) 16%, transparent);
+  border-color: color-mix(in srgb, var(--picker-accent, #4ade80) 40%, transparent);
+}
+.pg-head-picker-toggle {
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: rgba(15, 23, 42, 0.05);
+  color: var(--ink-primary, #0f172a);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.hmpg-dark-mode .pg-head-picker-toggle {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f3f4f6;
+}
+.pg-head-picker-toggle:hover {
+  border-color: color-mix(in srgb, var(--picker-accent, #4ade80) 55%, transparent);
+  background: color-mix(in srgb, var(--picker-accent, #4ade80) 14%, transparent);
+}
+.pg-assistant-head-picker.is-collapsed .pg-head-picker-grid {
+  display: none;
+}
+.pg-assistant-head-picker.is-collapsed .pg-head-picker-active {
+  display: none;
+}
+.pg-head-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 10px;
+}
+.pg-head-option {
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  background: rgba(15, 23, 42, 0.03);
+  border-radius: 16px;
+  padding: 10px 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  color: var(--ink-primary, #0f172a);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.18s ease,
+              background 0.18s ease,
+              box-shadow 0.2s ease;
+}
+.hmpg-dark-mode .pg-head-option {
+  border-color: rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f3f4f6;
+}
+.pg-head-option:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--head-accent, #16a34a) 60%, rgba(15, 23, 42, 0.18));
+  background: rgba(15, 23, 42, 0.06);
+}
+.hmpg-dark-mode .pg-head-option:hover {
+  border-color: color-mix(in srgb, var(--head-accent, #4ade80) 65%, rgba(255, 255, 255, 0.2));
+  background: rgba(255, 255, 255, 0.08);
+}
+.pg-head-option:focus-visible {
+  outline: 2px solid var(--head-accent, #16a34a);
+  outline-offset: 2px;
+}
+.pg-head-option.is-selected {
+  border-color: var(--head-accent, #16a34a);
+  background: color-mix(in srgb, var(--head-accent, #16a34a) 12%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--head-accent, #16a34a) 36%, transparent), 0 8px 18px -10px color-mix(in srgb, var(--head-accent, #16a34a) 55%, transparent);
+}
+.hmpg-dark-mode .pg-head-option.is-selected {
+  border-color: var(--head-accent, #4ade80);
+  background: color-mix(in srgb, var(--head-accent, #4ade80) 15%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--head-accent, #4ade80) 40%, transparent), 0 8px 20px -10px color-mix(in srgb, var(--head-accent, #4ade80) 60%, transparent);
+}
+.pg-head-thumb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.96), rgba(226, 232, 240, 0.85));
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  overflow: visible;
+}
+.hmpg-dark-mode .pg-head-thumb {
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.12), rgba(15, 23, 42, 0.62));
+  border-color: rgba(255, 255, 255, 0.10);
+}
+.pg-head-thumb img {
+  width: 50px;
+  height: 50px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.28));
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pg-head-option:hover .pg-head-thumb img,
+.pg-head-option.is-selected .pg-head-thumb img {
+  transform: scale(1.08);
+}
+.pg-head-check {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--head-accent, #16a34a);
+  color: #0b1116;
+  font-size: 9px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pg-head-option.is-selected .pg-head-check {
+  opacity: 1;
+  transform: scale(1);
+}
+.pg-head-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+@media (max-width: 520px) {
+  .pg-assistant-head-picker { padding: 15px 14px; }
+  .pg-assistant-head-picker.is-collapsed { padding: 11px 13px; }
+  .pg-head-picker-active { display: none; }
+  .pg-head-picker-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .pg-head-option { padding: 8px 4px 7px; border-radius: 13px; }
+  .pg-head-thumb { width: 46px; height: 46px; border-radius: 12px; }
+  .pg-head-thumb img { width: 40px; height: 40px; }
+  .pg-head-label { font-size: 10.5px; }
+}
+

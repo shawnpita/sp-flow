@@ -29,6 +29,12 @@ import {
   TREE_LINK_CATEGORIES, TREE_LINK_ICON_PRESETS, DEFAULT_TREE_LINKS,
   normalizeTreeLinks, upsertTreeLink, removeTreeLink, resolveCategoryMeta
 } from "./tree-link-data.js";
+import {
+  ASSISTANT_HEAD_PRESETS, getAssistantAvatar, setAssistantAvatar
+} from "./shawn-assistant.js";
+
+const Y2K_AVATAR_STICKER_URL = new URL("../public/assets/aistudio/Y2K_Sticker_Canva_Ideas_for_Futuristic_Art___Download_Now_58ecae4c.png", import.meta.url).href;
+const ASSISTANT_PICKER_COLLAPSED_KEY = "sp:assistant-picker-collapsed";
 
 export const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const getAppData = () => readCache() || normalizeAppData(defaultData);
@@ -816,6 +822,7 @@ const profileRoute = {
                     : `<div class="pg-avatar pg-avatar-placeholder">${avatarPlaceholderSvg}</div>`}
                   <span class="pg-avatar-cam"><i class="fa-solid fa-camera"></i></span>
                 </label>
+                <img class="pg-avatar-y2k-sticker" src="${esc(Y2K_AVATAR_STICKER_URL)}" alt="" aria-hidden="true" loading="lazy" decoding="async" />
               </div>
               <h1 class="pg-profile-display-name ${displayName ? "" : "is-pending"}">
                 ${nameLines.map((line) => `<span>${esc(line)}</span>`).join("")}
@@ -950,6 +957,46 @@ const profileRoute = {
                 </div>
               </div>
             </section>
+
+            ${(() => {
+              const activePreset = ASSISTANT_HEAD_PRESETS.find((p) => p.src === getAssistantAvatar()) || ASSISTANT_HEAD_PRESETS[0];
+              let isCollapsed = false;
+              try { isCollapsed = localStorage.getItem(ASSISTANT_PICKER_COLLAPSED_KEY) === "1"; } catch {}
+              return `
+            <section class="pg-card pg-profile-panel pg-assistant-head-picker${isCollapsed ? " is-collapsed" : ""}" id="pg-assistant-head-picker" style="--picker-accent:${esc(activePreset.accent)};" aria-labelledby="pg-head-picker-title">
+              <div class="pg-head-picker-header">
+                <div class="pg-head-picker-lead">
+                  <span class="pg-head-picker-mini" aria-hidden="true"><img id="pg-head-picker-mini-img" src="${esc(activePreset.src)}" alt="" /></span>
+                  <div>
+                    <h2 id="pg-head-picker-title">AI Assistant Head</h2>
+                    <p id="pg-head-picker-desc">${isCollapsed ? `Active: ${esc(activePreset.label)} · colors &amp; chat synced` : "Pick the character that pops up on the right side across desktop and mobile."}</p>
+                  </div>
+                </div>
+                <div class="pg-head-picker-actions">
+                  <span class="pg-head-picker-active" id="pg-head-picker-active">${esc(activePreset.label)}</span>
+                  <button type="button" class="pg-head-picker-toggle" id="pg-head-picker-toggle" aria-expanded="${isCollapsed ? "false" : "true"}" aria-controls="pg-head-picker-grid">${isCollapsed ? "Change" : "Minimize"}</button>
+                </div>
+              </div>
+              <div class="pg-head-picker-grid" id="pg-head-picker-grid" role="group" aria-label="AI Assistant head options">
+                ${ASSISTANT_HEAD_PRESETS.map((preset) => {
+                  const selected = getAssistantAvatar() === preset.src;
+                  return `
+                    <button type="button"
+                      class="pg-head-option${selected ? " is-selected" : ""}"
+                      data-assistant-head="${esc(preset.id)}"
+                      style="--head-accent:${esc(preset.accent)};"
+                      aria-pressed="${selected ? "true" : "false"}"
+                      title="Use ${esc(preset.label)} as AI Assistant head">
+                      <span class="pg-head-thumb">
+                        <img src="${esc(preset.src)}" alt="${esc(preset.label)}" loading="lazy" decoding="async" />
+                        <span class="pg-head-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                      </span>
+                      <span class="pg-head-label">${esc(preset.label)}</span>
+                    </button>`;
+                }).join("")}
+              </div>
+            </section>`;
+            })()}
 
             <section class="pg-card pg-list pg-profile-panel">
               <div class="pg-row">
@@ -1169,6 +1216,60 @@ const profileRoute = {
       });
       showToast("Profile saved");
       rerender();
+    });
+
+    const headPickerCard = page.querySelector("#pg-assistant-head-picker");
+    const headPickerToggle = page.querySelector("#pg-head-picker-toggle");
+    const headPickerMiniImg = page.querySelector("#pg-head-picker-mini-img");
+    const headPickerDesc = page.querySelector("#pg-head-picker-desc");
+    const activeHeadBadge = page.querySelector("#pg-head-picker-active");
+    const setPickerCollapsed = (collapsed, labelText) => {
+      if (!headPickerCard) return;
+      headPickerCard.classList.toggle("is-collapsed", collapsed);
+      try {
+        if (collapsed) localStorage.setItem(ASSISTANT_PICKER_COLLAPSED_KEY, "1");
+        else localStorage.removeItem(ASSISTANT_PICKER_COLLAPSED_KEY);
+      } catch {}
+      if (headPickerToggle) {
+        headPickerToggle.textContent = collapsed ? "Change" : "Minimize";
+        headPickerToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      }
+      if (headPickerDesc) {
+        const currentLabel = labelText || activeHeadBadge?.textContent?.trim() || "Alien";
+        headPickerDesc.textContent = collapsed
+          ? `Active: ${currentLabel} · colors & chat synced`
+          : "Pick the character that pops up on the right side across desktop and mobile.";
+      }
+    };
+    headPickerToggle?.addEventListener("click", () => {
+      setPickerCollapsed(!headPickerCard?.classList.contains("is-collapsed"));
+    });
+    page.querySelectorAll("[data-assistant-head]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const presetId = btn.dataset.assistantHead || "";
+        const preset = ASSISTANT_HEAD_PRESETS.find((item) => item.id === presetId) || ASSISTANT_HEAD_PRESETS[0];
+        setAssistantAvatar(preset.id);
+        page.querySelectorAll("[data-assistant-head]").forEach((other) => {
+          const isMatch = other === btn;
+          other.classList.toggle("is-selected", isMatch);
+          other.setAttribute("aria-pressed", isMatch ? "true" : "false");
+        });
+        if (headPickerCard) headPickerCard.style.setProperty("--picker-accent", preset.accent);
+        if (activeHeadBadge) activeHeadBadge.textContent = preset.label;
+        if (headPickerMiniImg) headPickerMiniImg.src = preset.src;
+        setPickerCollapsed(true, preset.label);
+        showToast(`Assistant head set to ${preset.label}`);
+        window.dispatchEvent(new CustomEvent("shawn:flow-notice", {
+          detail: {
+            message: `${preset.label} is now live! Tap this bubble anytime to chat or ask who I am.`,
+            highlight: `${preset.label} is now live!`,
+            subtitle: "Theme colors updated across your chat",
+            chips: ["Who are you?", "New fact"],
+            duration: 9000,
+            isFact: true
+          }
+        }));
+      });
     });
 
     const gallery = page.querySelector("#pg-profile-gallery");

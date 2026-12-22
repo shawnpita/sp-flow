@@ -132,39 +132,93 @@ async function postFlowAssistantRequest(client, body, activeSession, signal) {
   return { response, session: currentSession };
 }
 
-// Shared Flow identity. The bundled asset is deliberately authoritative so every
-// visitor sees the same assistant avatar instead of a device-local override.
+// Shared Flow identity & selectable AI assistant head presets.
 export const DEFAULT_SHAWN_AVATAR = new URL("../images/flow-alien-avatar.webp", import.meta.url).href;
 export const SHAWN_AVATAR_FALLBACK = DEFAULT_SHAWN_AVATAR;
 export const SHAWN_AVATAR_STORAGE_KEY = "sp:assistant-avatar";
 
+const headAssetUrl = (file) => new URL(`../public/assets/aistudio/${file}`, import.meta.url).href;
+
+export const ASSISTANT_HEAD_PRESETS = Object.freeze([
+  Object.freeze({ id: "alien", label: "Alien", src: DEFAULT_SHAWN_AVATAR, accent: "#4ade80" }),
+  Object.freeze({ id: "harper", label: "Harper", src: headAssetUrl("Harper____2cf50067.png"), accent: "#f472b6" }),
+  Object.freeze({ id: "nova", label: "Nova", src: headAssetUrl("download__42__06cd6181.png"), accent: "#60a5fa" }),
+  Object.freeze({ id: "hanni", label: "Hanni", src: headAssetUrl("hanni_d28b68de.png"), accent: "#38bdf8" }),
+  Object.freeze({ id: "mbappe", label: "Mbappé", src: headAssetUrl("Mbapp__ec0d9dee.png"), accent: "#34d399" }),
+  Object.freeze({ id: "lebron", label: "LeBron", src: headAssetUrl("LeBron_James__La_biografia__4be2afc3.png"), accent: "#fbbf24" }),
+  Object.freeze({ id: "messi", label: "Messi", src: headAssetUrl("Redirect_Notice_69a2abc4.png"), accent: "#818cf8" })
+]);
+
+function normalizeAssistantAvatarUrl(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return DEFAULT_SHAWN_AVATAR;
+  const preset = ASSISTANT_HEAD_PRESETS.find((item) => item.id === value || item.src === value || item.src.endsWith(value.replace(/^\/assets\/aistudio\//, "/public/assets/aistudio/")));
+  if (preset) return preset.src;
+  const byFile = value.includes("/assets/aistudio/") ? value.split("/assets/aistudio/")[1] : "";
+  if (byFile && !byFile.includes("..")) {
+    const fileMatch = ASSISTANT_HEAD_PRESETS.find((item) => item.src.endsWith(`/${byFile}`));
+    if (fileMatch) return fileMatch.src;
+  }
+  return DEFAULT_SHAWN_AVATAR;
+}
+
+export function getAssistantHeadMeta(url = getAssistantAvatar()) {
+  const normalized = normalizeAssistantAvatarUrl(url);
+  return ASSISTANT_HEAD_PRESETS.find((item) => item.src === normalized) || ASSISTANT_HEAD_PRESETS[0];
+}
+
 export function getAssistantAvatar() {
-  // Remove legacy per-device customizations so the shared app-wide identity wins.
   try {
-    if (typeof localStorage !== "undefined") localStorage.removeItem(SHAWN_AVATAR_STORAGE_KEY);
+    if (typeof localStorage !== "undefined") {
+      const saved = localStorage.getItem(SHAWN_AVATAR_STORAGE_KEY);
+      if (saved) return normalizeAssistantAvatarUrl(saved);
+    }
   } catch { /* storage may be unavailable */ }
   return DEFAULT_SHAWN_AVATAR;
 }
 
-export function setAssistantAvatar(_url) {
-  // Retain the public helper for compatibility, but keep the assistant identity global.
+export function setAssistantAvatar(urlOrId) {
+  const nextUrl = normalizeAssistantAvatarUrl(urlOrId);
   try {
-    if (typeof localStorage !== "undefined") localStorage.removeItem(SHAWN_AVATAR_STORAGE_KEY);
+    if (typeof localStorage !== "undefined") {
+      if (nextUrl === DEFAULT_SHAWN_AVATAR) localStorage.removeItem(SHAWN_AVATAR_STORAGE_KEY);
+      else localStorage.setItem(SHAWN_AVATAR_STORAGE_KEY, nextUrl);
+    }
   } catch { /* storage may be unavailable */ }
   updateAssistantAvatarInDOM();
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("sp:assistant-avatar-changed", { detail: { avatar: getAssistantAvatar() } }));
+    window.dispatchEvent(new CustomEvent("sp:assistant-avatar-changed", {
+      detail: { avatar: nextUrl, preset: getAssistantHeadMeta(nextUrl) }
+    }));
   }
-  return getAssistantAvatar();
+  return nextUrl;
 }
 
 export function updateAssistantAvatarInDOM(root = (typeof document !== "undefined" ? document : null)) {
   if (!root) return;
   const avatarUrl = getAssistantAvatar();
+  const meta = getAssistantHeadMeta(avatarUrl);
+  const fullTitle = getAssistantFullTitle(getProfile(), meta);
   root.querySelectorAll?.("[data-shawn-avatar]")?.forEach((img) => {
     img.src = avatarUrl;
     img.dataset.fallbackApplied = "false";
   });
+  const assistantRoot = (root?.id === "shawn-assistant-root" ? root : null)
+    || root.querySelector?.("#shawn-assistant-root")
+    || (typeof document !== "undefined" ? document.getElementById("shawn-assistant-root") : null);
+  if (assistantRoot) {
+    assistantRoot.style.setProperty("--shawn-accent", meta.accent);
+  }
+  const bubbleBrandLabel = root.querySelector?.(".shawn-bubble-brand span")
+    || (typeof document !== "undefined" ? document.querySelector(".shawn-bubble-brand span") : null);
+  if (bubbleBrandLabel) {
+    bubbleBrandLabel.textContent = fullTitle;
+  }
+  const titleEl = root.querySelector?.("#shawn-chat-title")
+    || (typeof document !== "undefined" ? document.getElementById("shawn-chat-title") : null);
+  if (titleEl && getShawnContext().routeName !== "dev/shawn-chat") {
+    titleEl.textContent = fullTitle;
+  }
 }
 
 export const SHAWN_AVATAR = DEFAULT_SHAWN_AVATAR;
@@ -177,6 +231,14 @@ export function resolveAssistantDisplayName(profile = {}) {
 
 function getAssistantName() {
   return resolveAssistantDisplayName(getProfile());
+}
+
+function getAssistantFullTitle(profile = getProfile(), meta = getAssistantHeadMeta()) {
+  const baseName = resolveAssistantDisplayName(profile);
+  if (baseName && baseName !== "Assistant") {
+    return /\bassistant$/i.test(baseName) ? baseName : `${baseName} Assistant`;
+  }
+  return `${meta?.label || "Flow"} Assistant`;
 }
 
 function assistantEscapeHtml(value) {
@@ -460,121 +522,117 @@ function getShawnContext() {
   return { routeName, projects, activeProject, tools: Array.isArray(appData?.tools) ? appData.tools : defaultData.tools, toolUsage, profile: getProfile() };
 }
 
-function buildProfileMascotStory() {
-  const topics = [
-    {
-      key: "code",
-      pattern: /\b(code|coding|javascript|typescript|html|css|website|programming|developer|debug|app|frontend|backend|github)\b/gi,
-      stories: [
-        "Your ideas have a habit of arriving as tiny fixes and leaving as full-blown features. Very efficient chaos.",
-        "The code-minded brain: sees one small button and immediately imagines its entire design system.",
-        "You seem to enjoy making things work almost as much as making them look like they were always meant to work."
-      ]
-    },
-    {
-      key: "music",
-      pattern: /\b(music|song|track|guitar|vocal|voice|beat|audio|mix|remix|stem|melody|sound|album)\b/gi,
-      stories: [
-        "Your creative side keeps finding new sounds. Remember: sometimes the best production choice is leaving a little space.",
-        "Your ideas have a soundtrack. Even the to-do list probably has a bridge and a final chorus.",
-        "A good melody knows when to stop. A good creator eventually learns the same thing about adding plugins."
-      ]
-    },
-    {
-      key: "visual",
-      pattern: /\b(image|photo|visual|graphic|illustration|art|color|colour|creative|design|mask|background|texture)\b/gi,
-      stories: [
-        "Your visual ideas seem to have a strong opinion about the details. Somewhere, a single pixel is trying its best.",
-        "You appear to believe that 'one more polish pass' is a reasonable unit of time. Designers everywhere understand.",
-        "Good taste is noticing the tiny things. Great taste is knowing which tiny things to leave alone."
-      ]
-    },
-    {
-      key: "motion",
-      pattern: /\b(video|animation|animate|motion|film|clip|transition|timeline|3d|threejs|blender|render)\b/gi,
-      stories: [
-        "Your projects like to move. Just remember that not every screen needs a dramatic entrance.",
-        "You seem drawn to motion and experiments. The secret is making every movement feel like it has a reason.",
-        "A smooth animation is basically good manners for interfaces: it arrives, makes its point, and doesn't interrupt."
-      ]
-    },
-    {
-      key: "ai",
-      pattern: /\b(ai|artificial intelligence|model|prompt|automation|agent|flow|assistant|machine learning)\b/gi,
-      stories: [
-        "You keep exploring ways to make ideas do more with less effort. Just don't automate the fun out of creating.",
-        "Your curiosity about AI is strong. The smartest tool is still the one that knows when a human should make the call.",
-        "You seem to like giving technology a job and then asking it to surprise you. Fair management style."
-      ]
-    },
-    {
-      key: "research",
-      pattern: /\b(research|learn|learning|study|idea|explore|discover|reference|inspiration|resource)\b/gi,
-      stories: [
-        "You collect ideas like browser tabs. The trick is turning one of them into something before opening twelve more.",
-        "Curiosity is a useful engine. Direction is what keeps it from becoming an impressive collection of detours.",
-        "Your questions are doing the groundwork. The next good move is giving one of those ideas a place to land."
-      ]
-    }
-  ];
-  const readProfileSignals = () => {
-    const profile = getProfile() || {};
-    let projects = [];
-    let saved = {};
-    try { projects = getProjects(); } catch { /* optional context */ }
-    try { saved = getSavedItems() || {}; } catch { /* optional context */ }
-    const projectSignals = projects.slice(0, 12).flatMap((project) => [
-      project?.name || "", project?.notes || "", ...(Array.isArray(project?.toolIds) ? project.toolIds : [])
-    ]);
-    const savedSignals = ["tools", "interests", "categories"].flatMap((key) =>
-      Array.isArray(saved?.[key]) ? saved[key] : []
-    );
-    return {
-      name: String(profile.name || "").trim().slice(0, 48),
-      signals: [profile.bio || "", ...projectSignals, ...savedSignals].join(" ").slice(0, 10000)
-    };
-  };
+let lastMascotFactText = "";
+
+export function buildProfileMascotFact() {
+  const profile = getProfile() || {};
+  const firstName = String(profile.name || "").trim().split(/\s+/)[0]?.slice(0, 28) || "";
+  const handle = String(profile.username || profile.handle || "").trim().replace(/^@/, "");
+  const bio = String(profile.bio || "").trim();
+  const hour = new Date().getHours();
+  const timeVibe = hour < 5 ? "late-night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+
+  let projects = [];
+  let saved = {};
   let conversations = [];
+  try { projects = getProjects(); } catch { /* optional */ }
+  try { saved = getSavedItems() || {}; } catch { /* optional */ }
   try {
     const raw = JSON.parse(localStorage.getItem("sp_flow_conversations_v1") || "{}");
     conversations = Array.isArray(raw?.conversations) ? raw.conversations : [];
-  } catch { /* Chat history is optional and stays on this device. */ }
+  } catch { /* optional */ }
+
+  const projectCount = Array.isArray(projects) ? projects.length : 0;
+  const latestProjectName = String(projects?.[0]?.name || "").trim().slice(0, 38);
+  const savedCount = ["tools", "interests", "categories"].reduce((sum, key) => sum + (Array.isArray(saved?.[key]) ? saved[key].length : 0), 0);
+  const chatCount = conversations.length;
   const userMessages = conversations
     .flatMap((chat) => Array.isArray(chat?.messages) ? chat.messages : [])
     .filter((message) => message?.role === "user" && typeof message.content === "string")
-    .map((message) => ({ content: message.content.slice(0, 1200), createdAt: Number(message.createdAt) || 0 }))
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, 60)
-    .map((message) => message.content);
-  const hasChats = userMessages.length > 0;
-  const profileContext = readProfileSignals();
-  const source = hasChats ? userMessages.join(" ") : profileContext.signals;
-  const ranked = topics
-    .map((topic) => ({ topic, score: (source.match(topic.pattern) || []).length }))
-    .filter((item) => item.score > 0)
+    .map((message) => message.content.slice(0, 1200))
+    .slice(0, 40);
+  const source = [bio, latestProjectName, ...(projects.slice(0, 10).map((p) => p?.notes || "")), ...userMessages].join(" ");
+  const address = firstName ? `${firstName}, ` : "";
+
+  const facts = [
+    {
+      topic: "music",
+      match: /\b(music|song|track|guitar|vocal|voice|beat|audio|mix|remix|stem|melody|sound|album)\b/gi,
+      text: `${address}human brains recognize a song's tempo in under 0.2 seconds — right in your audio lane!`,
+      highlight: "0.2 seconds",
+      explanation: `I spotted music and audio signals in your ${latestProjectName ? `project "${latestProjectName}"` : "SP-Flow workspace"}. Psychologists found that humans lock onto rhythm and tempo almost instantaneously — which is why opening strong in the first two bars makes such a huge difference when you mix or remix tracks here.`,
+      followUps: ["Explain this", "Audio tips", "New fact"]
+    },
+    {
+      topic: "code",
+      match: /\b(code|coding|javascript|typescript|html|css|website|programming|developer|debug|app|frontend|backend)\b/gi,
+      text: `${address}over 70% of creative breakthroughs happen when you simplify one tiny piece of code.`,
+      highlight: "70%",
+      explanation: `Since you've been exploring apps, UI, or code in SP-Flow, I dropped a quick builder fact. Tightening one interaction or removing extra clutter usually makes a project feel way faster and sharper than adding ten new features at once.`,
+      followUps: ["Explain this", "Next idea", "New fact"]
+    },
+    {
+      topic: "visual",
+      match: /\b(image|photo|visual|graphic|illustration|art|color|colour|creative|design|background|texture)\b/gi,
+      text: `${address}the human eye processes color contrast 60,000× faster than plain text.`,
+      highlight: "60,000× faster",
+      explanation: `Your creative style leans strongly visual${latestProjectName ? ` (like in "${latestProjectName}")` : ""}. Strong contrast and clean spacing do more heavy lifting than extra borders or labels ever could.`,
+      followUps: ["Explain this", "Color tip", "New fact"]
+    },
+    {
+      topic: "time",
+      match: null,
+      text: `${address}${timeVibe} sessions boost divergent thinking — your brain connects wild ideas faster right now.`,
+      highlight: `${timeVibe} sessions`,
+      explanation: `I noticed you're checking your profile during the ${timeVibe}. Research on creative cycles shows that relaxed check-ins outside strict deadlines are when the brain links unrelated ideas into original concepts — a great moment to start a small experiment.`,
+      followUps: ["Explain this", "Spark an idea", "New fact"]
+    },
+    {
+      topic: "projects",
+      match: null,
+      text: projectCount > 0
+        ? `${address}you have ${projectCount} active studio project${projectCount === 1 ? "" : "s"} — creators who revisit ideas weekly finish 3× more.`
+        : `${address}creators who capture even one rough draft finish 3× more ideas than perfectionists.`,
+      highlight: "3× more",
+      explanation: projectCount > 0
+        ? `I checked your local SP-Flow workspace and saw ${projectCount} project${projectCount === 1 ? "" : "s"}${latestProjectName ? `, most recently "${latestProjectName}"` : ""}. Momentum beats marathon sessions — even a 10-minute tweak keeps a project alive.`
+        : `You haven't stocked up a ton of projects yet, which is actually a blank canvas! Starting a tiny rough draft removes the friction of staring at an empty screen.`,
+      followUps: ["Explain this", "Open Room", "New fact"]
+    },
+    {
+      topic: "curiosity",
+      match: null,
+      text: `${address}${chatCount > 0 ? `your ${chatCount} Flow chat${chatCount === 1 ? "" : "s"} prove` : "your profile vibe proves"} curiosity fuels a 25% stronger memory boost.`,
+      highlight: "25% stronger",
+      explanation: `${handle ? `@${handle}, ` : ""}neuroscience shows that when you follow a genuine question (rather than passively scrolling), dopamine primes your hippocampus so you actually remember what you discover much better.${savedCount > 0 ? ` You also have ${savedCount} saved item${savedCount === 1 ? "" : "s"} ready to revisit.` : ""}`,
+      followUps: ["Explain this", "Tell me more", "New fact"]
+    },
+    {
+      topic: "flow-state",
+      match: null,
+      text: `${address}it takes about 15 minutes to enter deep flow — one focused tab doubles creative output.`,
+      highlight: "15 minutes",
+      explanation: `Every time you jump between unrelated tabs or tools, your brain pays a small attention tax. Locking onto one studio goal for just 15 uninterrupted minutes is usually enough to feel effortless momentum kick in.`,
+      followUps: ["Explain this", "Focus tip", "New fact"]
+    }
+  ];
+
+  const scored = facts
+    .map((item) => ({ item, score: item.match ? (source.match(item.match) || []).length : 0.4 }))
     .sort((a, b) => b.score - a.score);
-  if (ranked.length) {
-    const strongest = ranked[0].topic;
-    const pool = strongest.stories;
-    const line = pool[Math.floor(Math.random() * pool.length)];
-    return hasChats
-      ? line
-      : (profileContext.name ? profileContext.name + ", " : "") + line;
-  }
-  const generalChatStories = [
-    "Your Flow chats are gathering ideas faster than a browser gathers tabs. At least these ones have a purpose.",
-    "A good question is a tiny investment in a better answer. Your curiosity seems to understand compound interest.",
-    "Your mind is clearly busy building something. Remember to let the ideas finish loading before opening seventeen more."
-  ];
-  const generalProfileStories = [
-    "A good idea is a seed, not a deadline. Give it room to grow before asking it for a business plan.",
-    "Your next big project might begin as a small experiment. Conveniently, experiments are allowed to be a little weird.",
-    "Progress is often just curiosity with a calendar invite. Keep making room for the things you want to try.",
-    "Your brain has many tabs open. The trick is letting one finish loading before opening seventeen more."
-  ];
-  const fallback = hasChats ? generalChatStories : generalProfileStories;
-  const line = fallback[Math.floor(Math.random() * fallback.length)];
-  return !hasChats && profileContext.name ? profileContext.name + ", " + line : line;
+  const pool = scored.filter((entry) => entry.item.text !== lastMascotFactText);
+  const pickPool = pool.length ? pool : scored;
+  const topSlice = pickPool.slice(0, Math.min(4, pickPool.length));
+  const chosen = topSlice[Math.floor(Math.random() * topSlice.length)].item;
+  lastMascotFactText = chosen.text;
+  return {
+    ...chosen,
+    subtitle: "Tap this bubble to explain it in side chat"
+  };
+}
+
+function buildProfileMascotStory() {
+  return buildProfileMascotFact().text;
 }
 
 
@@ -1175,19 +1233,20 @@ export function initShawnAssistant() {
 
   const root = document.createElement("div");
   root.id = "shawn-assistant-root";
+  root.style.setProperty("--shawn-accent", getAssistantHeadMeta().accent);
   root.innerHTML = `
     <div id="shawn-widget" class="shawn-widget" aria-label="Open AI Assistant" aria-haspopup="dialog" aria-controls="shawn-chat-panel" aria-expanded="false" role="button" tabindex="0">
       <div id="shawn-head" class="shawn-head-3d">
-        <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Assistant 3D Avatar" class="shawn-avatar-3d-img" decoding="async" />
+        <img src="${getAssistantAvatar()}" data-shawn-avatar alt="Assistant 3D Avatar" class="shawn-avatar-3d-img" decoding="async" />
       </div>
-      <div id="shawn-speech-bubble" class="shawn-speech-bubble-top" style="display:none;" aria-live="polite"></div>
+      <div id="shawn-speech-bubble" class="shawn-speech-bubble-top" style="display:none;" aria-live="polite" role="button" tabindex="0"></div>
     </div>
 
     <div id="shawn-chat-panel" class="shawn-chat-panel" role="dialog" aria-modal="false" aria-labelledby="shawn-chat-title" aria-hidden="true" inert>
       <div class="shawn-chat-header">
         <div class="shawn-chat-title-wrap">
           <div class="shawn-avatar-mini-3d">
-            <img src="${SHAWN_AVATAR}" data-shawn-avatar alt="Assistant" decoding="async" />
+            <img src="${getAssistantAvatar()}" data-shawn-avatar alt="Assistant" decoding="async" />
           </div>
           <div>
             <h3 id="shawn-chat-title">AI Guide</h3>
@@ -1256,16 +1315,23 @@ function getFlowSetupSummary() {
 }
 
 function updateAssistantLabels(root = document) {
+  const meta = getAssistantHeadMeta();
   const name = getAssistantName();
+  const fullTitle = getAssistantFullTitle(getProfile(), meta);
   const isFlow = getShawnContext().routeName === "dev/shawn-chat";
   const widget = root.querySelector?.("#shawn-widget");
   const title = root.querySelector?.("#shawn-chat-title");
   const input = root.querySelector?.("#shawn-chat-input");
-  if (widget) widget.setAttribute("aria-label", isFlow ? "Open Flow Guide" : "Open " + name + " Assistant");
-  if (title) title.textContent = isFlow ? "Flow Guide" : name + " Assistant";
-  if (input) input.placeholder = isFlow ? "Ask about Flow, attached chats, or modes..." : "Ask " + name + " where to go next...";
+  const assistantRoot = (root?.id === "shawn-assistant-root" ? root : null)
+    || document.getElementById("shawn-assistant-root");
+  if (assistantRoot) assistantRoot.style.setProperty("--shawn-accent", meta.accent);
+  if (widget) widget.setAttribute("aria-label", isFlow ? "Open Flow Guide" : "Open " + fullTitle);
+  if (title) title.textContent = isFlow ? "Flow Guide" : fullTitle;
+  if (input) input.placeholder = isFlow ? "Ask about Flow, attached chats, or modes..." : "Ask " + fullTitle + " where to go next...";
+  const bubbleBrandLabel = root.querySelector?.(".shawn-bubble-brand span") || document.querySelector(".shawn-bubble-brand span");
+  if (bubbleBrandLabel) bubbleBrandLabel.textContent = fullTitle;
   root.querySelectorAll?.("[data-shawn-avatar]").forEach((image) => {
-    image.alt = name + " avatar";
+    image.alt = fullTitle + " avatar";
   });
 }
 
@@ -1275,6 +1341,7 @@ function injectShawnStyles() {
   style.id = "shawn-assistant-styles";
   style.textContent = `
     #shawn-assistant-root {
+      --shawn-accent: #4ade80;
       position: fixed;
       z-index: 2500;
       pointer-events: none;
@@ -1347,46 +1414,185 @@ function injectShawnStyles() {
     .shawn-widget:hover .shawn-head-3d {
       filter: drop-shadow(0 0 22px rgba(56, 189, 248, 0.70)) drop-shadow(0 0 38px rgba(252, 122, 0, 0.45));
     }
-    /* GLOWING SPEECH CONTAINER ON TOP OF THE AI HEAD */
+    /* GLASSISH ASSISTANT SPEECH CONTAINER THEMED BY ACTIVE HEAD ACCENT */
     .shawn-speech-bubble-top {
       position: absolute;
-      bottom: calc(100% + 14px);
-      right: 0;
+      bottom: calc(100% + 16px);
+      right: -2px;
       left: auto;
       top: auto;
-      width: max-content;
-      max-width: min(290px, calc(100vw - 32px));
-      padding: 11px 15px;
-      background: linear-gradient(135deg, rgba(15, 23, 42, 0.90), rgba(24, 34, 56, 0.84));
-      backdrop-filter: blur(22px) saturate(185%);
-      -webkit-backdrop-filter: blur(22px) saturate(185%);
-      color: #f8fafc;
-      font-size: 12.5px;
-      font-weight: 600;
-      line-height: 1.42;
-      border-radius: 18px;
-      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.34), 0 0 22px rgba(56, 189, 248, 0.42), 0 0 40px rgba(252, 122, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-      border: 1px solid rgba(125, 211, 252, 0.52);
+      width: min(312px, calc(100vw - 28px));
+      max-width: min(312px, calc(100vw - 28px));
+      padding: 0;
+      overflow: visible;
+      background: color-mix(in srgb, var(--shawn-accent, #4ade80) 8%, rgba(16, 20, 26, 0.68));
+      backdrop-filter: blur(22px) saturate(165%);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      color: #f4f6f8;
+      border-radius: 20px;
+      border: 1px solid color-mix(in srgb, var(--shawn-accent, #4ade80) 26%, rgba(255, 255, 255, 0.16));
+      box-shadow:
+        0 20px 44px rgba(0, 0, 0, 0.42),
+        0 2px 10px rgba(0, 0, 0, 0.24),
+        0 0 0 1px color-mix(in srgb, var(--shawn-accent, #4ade80) 14%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.16);
       z-index: 2502;
-      pointer-events: none;
-      animation: shawnPopTop 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+      pointer-events: auto;
+      cursor: pointer;
+      transform-origin: bottom right;
+      animation: shawnPopTop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.42s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease, background 0.24s ease;
+    }
+    .shawn-speech-bubble-top:hover {
+      border-color: color-mix(in srgb, var(--shawn-accent, #4ade80) 58%, rgba(255, 255, 255, 0.22));
+      box-shadow:
+        0 22px 48px rgba(0, 0, 0, 0.48),
+        0 0 24px color-mix(in srgb, var(--shawn-accent, #4ade80) 28%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.20);
+    }
+    .shawn-speech-bubble-top.is-fading-out {
+      opacity: 0 !important;
+      transform: translate3d(0, 10px, 0) scale(0.95) !important;
+      pointer-events: none !important;
     }
     .shawn-speech-bubble-top::after {
       content: "";
       position: absolute;
       bottom: -6px;
       right: 26px;
-      width: 10px;
-      height: 10px;
-      background: rgba(20, 30, 50, 0.90);
-      border-right: 1px solid rgba(125, 211, 252, 0.48);
-      border-bottom: 1px solid rgba(125, 211, 252, 0.48);
+      width: 12px;
+      height: 12px;
+      background: color-mix(in srgb, var(--shawn-accent, #4ade80) 8%, rgba(16, 20, 26, 0.72));
+      backdrop-filter: blur(22px) saturate(165%);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      border-right: 1px solid color-mix(in srgb, var(--shawn-accent, #4ade80) 26%, rgba(255, 255, 255, 0.16));
+      border-bottom: 1px solid color-mix(in srgb, var(--shawn-accent, #4ade80) 26%, rgba(255, 255, 255, 0.16));
       transform: rotate(45deg);
+      pointer-events: none;
+    }
+    .shawn-bubble-clip {
+      position: relative;
+      overflow: hidden;
+      border-radius: 19px;
+      padding: 13px 15px 14px;
+    }
+    .shawn-bubble-progress {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .shawn-bubble-progress-bar {
+      display: block;
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, color-mix(in srgb, var(--shawn-accent, #4ade80) 72%, #000) 0%, var(--shawn-accent, #4ade80) 65%, color-mix(in srgb, var(--shawn-accent, #4ade80) 45%, #fff) 100%);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--shawn-accent, #4ade80) 80%, transparent);
+      transform-origin: left center;
+      transform: scaleX(1);
+    }
+    .shawn-bubble-progress-bar.is-running {
+      animation: shawnBubbleCountdown var(--bubble-duration, 60000ms) linear forwards;
+    }
+    @keyframes shawnBubbleCountdown {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0); }
+    }
+    .shawn-bubble-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .shawn-bubble-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font: 700 12px/1.1 "Inter", Arial, sans-serif;
+      color: var(--shawn-accent, #4ade80);
+      letter-spacing: 0.01em;
+      text-shadow: 0 0 12px color-mix(in srgb, var(--shawn-accent, #4ade80) 35%, transparent);
+    }
+    .shawn-bubble-brand svg {
+      width: 13px;
+      height: 13px;
+      flex: 0 0 auto;
+      display: block;
+    }
+    .shawn-bubble-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: rgba(226, 232, 240, 0.62);
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .shawn-bubble-close:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+    }
+    .shawn-bubble-msg {
+      margin: 0;
+      font: 600 13.5px/1.44 "Inter", Arial, sans-serif;
+      color: #f8fafc;
+    }
+    .shawn-bubble-hl {
+      color: var(--shawn-accent, #4ade80);
+      font-weight: 700;
+    }
+    .shawn-bubble-sub {
+      margin: 5px 0 0;
+      font: 500 11.5px/1.35 "Inter", Arial, sans-serif;
+      color: rgba(226, 232, 240, 0.72);
+    }
+    .shawn-bubble-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 11px;
+    }
+    .shawn-bubble-chip {
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 6px 11px;
+      background: rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #f1f5f9;
+      font: 600 11.5px/1.15 "Inter", Arial, sans-serif;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+    }
+    .shawn-bubble-chip:hover {
+      background: color-mix(in srgb, var(--shawn-accent, #4ade80) 20%, rgba(255, 255, 255, 0.12));
+      border-color: color-mix(in srgb, var(--shawn-accent, #4ade80) 58%, transparent);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    html:not(.hmpg-dark-mode) .shawn-speech-bubble-top {
+      background: color-mix(in srgb, var(--shawn-accent, #4ade80) 7%, rgba(18, 22, 28, 0.70));
+      color: #f8fafc;
+      border-color: color-mix(in srgb, var(--shawn-accent, #4ade80) 30%, rgba(255, 255, 255, 0.22));
+      box-shadow: 0 22px 48px rgba(15, 23, 42, 0.26), 0 0 0 1px color-mix(in srgb, var(--shawn-accent, #4ade80) 18%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    html:not(.hmpg-dark-mode) .shawn-speech-bubble-top::after {
+      background: color-mix(in srgb, var(--shawn-accent, #4ade80) 7%, rgba(18, 22, 28, 0.74));
+      border-right-color: color-mix(in srgb, var(--shawn-accent, #4ade80) 30%, rgba(255, 255, 255, 0.22));
+      border-bottom-color: color-mix(in srgb, var(--shawn-accent, #4ade80) 30%, rgba(255, 255, 255, 0.22));
     }
     @keyframes shawnPopTop {
-      0% { opacity: 0; transform: translate3d(0, 13px, 0) scale(.90); }
-      58% { opacity: 1; transform: translate3d(0, -3px, 0) scale(1.035); }
-      78% { transform: translate3d(0, 1px, 0) scale(.99); }
+      0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.90); }
+      60% { opacity: 1; transform: translate3d(0, -3px, 0) scale(1.025); }
       100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
     }
 
@@ -1402,8 +1608,8 @@ function injectShawnStyles() {
       background: var(--glass-surface, rgba(255,255,255,0.9));
       backdrop-filter: blur(36px) saturate(190%);
       -webkit-backdrop-filter: blur(36px) saturate(190%);
-      border: 1px solid var(--glass-border, rgba(255,255,255,0.72));
-      box-shadow: var(--glass-shadow, 0 20px 50px rgba(15,23,42,0.25));
+      border: 1px solid color-mix(in srgb, var(--shawn-accent, #4ade80) 26%, var(--glass-border, rgba(255,255,255,0.72)));
+      box-shadow: var(--glass-shadow, 0 20px 50px rgba(15,23,42,0.25)), 0 0 32px -12px color-mix(in srgb, var(--shawn-accent, #4ade80) 32%, transparent);
       border-radius: 28px;
       z-index: 2600;
       display: flex;
@@ -1421,7 +1627,8 @@ function injectShawnStyles() {
     }
     .shawn-chat-header {
       padding: 18px 20px;
-      border-bottom: 1px solid rgba(148,163,184,0.2);
+      border-bottom: 1px solid color-mix(in srgb, var(--shawn-accent, #4ade80) 20%, rgba(148,163,184,0.18));
+      background: linear-gradient(135deg, color-mix(in srgb, var(--shawn-accent, #4ade80) 10%, transparent), transparent 62%);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1442,7 +1649,7 @@ function injectShawnStyles() {
       display: flex;
       align-items: center;
       justify-content: center;
-      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.40)) drop-shadow(0 0 18px rgba(252, 122, 0, 0.25));
+      filter: drop-shadow(0 0 12px color-mix(in srgb, var(--shawn-accent, #4ade80) 58%, transparent));
     }
     .shawn-avatar-mini-3d img {
       width: 100%;
@@ -1512,12 +1719,13 @@ function injectShawnStyles() {
       color: #f8fafc;
     }
     .shawn-msg.user .shawn-msg-text {
-      border-color: rgba(101,216,239,.27);
-      background: linear-gradient(135deg,rgba(101,216,239,.12),rgba(161,139,255,.11));
+      border-color: color-mix(in srgb, var(--shawn-accent, #4ade80) 36%, transparent);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--shawn-accent, #4ade80) 18%, transparent), color-mix(in srgb, var(--shawn-accent, #4ade80) 8%, rgba(15, 23, 42, 0.04)));
       color: var(--ink-primary, #0f172a);
       border-top-right-radius: 5px;
     }
     .hmpg-dark-mode .shawn-msg.user .shawn-msg-text {
+      background: linear-gradient(135deg, color-mix(in srgb, var(--shawn-accent, #4ade80) 24%, transparent), color-mix(in srgb, var(--shawn-accent, #4ade80) 10%, rgba(255, 255, 255, 0.04)));
       color: #f8fafc;
     }
     .shawn-chat-suggestions {
@@ -1529,8 +1737,8 @@ function injectShawnStyles() {
     }
     .shawn-chat-suggestions::-webkit-scrollbar { display: none; }
     .shawn-chip {
-      background: rgba(59,130,246,0.12);
-      border: 1px solid rgba(59,130,246,0.25);
+      background: color-mix(in srgb, var(--shawn-accent, #4ade80) 13%, transparent);
+      border: 1px solid color-mix(in srgb, var(--shawn-accent, #4ade80) 32%, transparent);
       color: var(--ink-primary, #0f172a);
       padding: 6px 12px;
       border-radius: 999px;
@@ -1538,20 +1746,20 @@ function injectShawnStyles() {
       font-weight: 600;
       white-space: nowrap;
       cursor: pointer;
-      transition: background 0.2s ease, transform 0.2s ease;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
     }
     .hmpg-dark-mode .shawn-chip {
       color: #f8fafc;
-      background: rgba(56,189,248,0.12);
-      border-color: rgba(56,189,248,0.28);
+      background: color-mix(in srgb, var(--shawn-accent, #4ade80) 16%, transparent);
+      border-color: color-mix(in srgb, var(--shawn-accent, #4ade80) 36%, transparent);
     }
     .shawn-chip:hover {
-      background: rgba(59,130,246,0.22);
+      background: color-mix(in srgb, var(--shawn-accent, #4ade80) 26%, transparent);
       transform: translateY(-1px);
     }
     .shawn-chat-input-bar {
       padding: 14px 16px;
-      border-top: 1px solid rgba(148,163,184,0.2);
+      border-top: 1px solid color-mix(in srgb, var(--shawn-accent, #4ade80) 16%, rgba(148,163,184,0.2));
       display: flex;
       align-items: center;
       gap: 8px;
@@ -1594,6 +1802,11 @@ function injectShawnStyles() {
       line-height: 1.3;
       touch-action: manipulation;
       outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .shawn-chat-input-bar input:focus {
+      border-color: color-mix(in srgb, var(--shawn-accent, #4ade80) 65%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--shawn-accent, #4ade80) 18%, transparent);
     }
     .hmpg-dark-mode .shawn-chat-input-bar input { background: rgba(255,255,255,0.08); }
     .shawn-send-btn {
@@ -1601,15 +1814,15 @@ function injectShawnStyles() {
       height: 40px;
       border-radius: 50%;
       border: none;
-      background: #fc7a00;
-      color: #fff;
+      background: linear-gradient(135deg, var(--shawn-accent, #4ade80), color-mix(in srgb, var(--shawn-accent, #4ade80) 70%, #0f172a));
+      color: #0b1116;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      box-shadow: 0 4px 12px rgba(252,122,0,0.3);
+      box-shadow: 0 4px 14px color-mix(in srgb, var(--shawn-accent, #4ade80) 42%, transparent);
       flex-shrink: 0;
-      transition: transform 0.2s ease;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
     .shawn-send-btn:hover { transform: scale(1.06); }
 
@@ -1809,28 +2022,90 @@ function setupShawnInteractions() {
   const clearWidgetMotionTimer = () => {
     if (widgetMotionTimer) { window.clearTimeout(widgetMotionTimer); widgetMotionTimer = null; }
   };
-  const hideFlowNotice = () => {
+  let profileCooldownTimer = null;
+  let bubbleFadeTimer = null;
+  let activeMascotFact = null;
+  let activeHoverExplainText = "";
+
+  const PROFILE_DISPLAY_MS = 60000;   // 1 minute display
+  const PROFILE_WAIT_MS = 90000;      // 1.5 minutes wait after fade
+
+  const clearProfileCooldown = () => {
+    if (profileCooldownTimer) { window.clearTimeout(profileCooldownTimer); profileCooldownTimer = null; }
+  };
+  const scheduleNextProfileFact = () => {
+    clearProfileCooldown();
+    if (!isProfileRoute()) return;
+    profileCooldownTimer = window.setTimeout(() => {
+      profileCooldownTimer = null;
+      if (isProfileRoute() && !document.hidden && !chatPanel?.classList.contains("shawn-chat-open")) {
+        showProfileStory();
+      }
+    }, PROFILE_WAIT_MS);
+  };
+
+  const renderBubbleContent = ({ text = "", highlight = "", subtitle = "", chips = [], duration = 0, showChips = false, isFact = false } = {}) => {
+    if (!speechBubble) return;
+    speechBubble.classList.remove("is-fading-out");
+    const safeText = assistantEscapeHtml(text);
+    const formattedMsg = highlight
+      ? safeText.replace(assistantEscapeHtml(highlight), `<span class="shawn-bubble-hl">${assistantEscapeHtml(highlight)}</span>`)
+      : safeText;
+    const headMeta = getAssistantHeadMeta();
+    const chipHtml = showChips && Array.isArray(chips) && chips.length
+      ? `<div class="shawn-bubble-chips">${chips.map((label) =>
+          `<button type="button" class="shawn-bubble-chip" data-bubble-chip="${assistantEscapeHtml(label)}">${assistantEscapeHtml(label)}</button>`
+        ).join("")}</div>`
+      : "";
+    speechBubble.innerHTML = `
+      <div class="shawn-bubble-clip">
+        <div class="shawn-bubble-progress" aria-hidden="true">
+          <span class="shawn-bubble-progress-bar${duration > 0 ? " is-running" : ""}" style="--bubble-duration:${Math.max(400, duration)}ms;"></span>
+        </div>
+        <div class="shawn-bubble-head">
+          <span class="shawn-bubble-brand"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9L12 2z"/><path d="M19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15z" opacity="0.85"/></svg><span>${assistantEscapeHtml(getAssistantFullTitle(getProfile(), headMeta))}</span></span>
+          <button type="button" class="shawn-bubble-close" data-bubble-close aria-label="Dismiss tip"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        <p class="shawn-bubble-msg">${formattedMsg}</p>
+        ${subtitle ? `<p class="shawn-bubble-sub">${assistantEscapeHtml(subtitle)}</p>` : ""}
+        ${chipHtml}
+      </div>
+    `;
+    speechBubble.dataset.isFact = isFact ? "true" : "false";
+    // Re-trigger progress bar animation cleanly
+    const bar = speechBubble.querySelector(".shawn-bubble-progress-bar");
+    if (bar && duration > 0) {
+      bar.classList.remove("is-running");
+      void bar.offsetWidth;
+      bar.classList.add("is-running");
+    }
+  };
+
+  const hideFlowNotice = ({ scheduleNext = false } = {}) => {
     if (flowNoticeTimer) { window.clearTimeout(flowNoticeTimer); flowNoticeTimer = null; }
+    if (bubbleFadeTimer) { window.clearTimeout(bubbleFadeTimer); bubbleFadeTimer = null; }
     if (!widget.classList.contains("is-flow-notice")) {
       if (speechBubble) speechBubble.style.display = "none";
       syncFlowWidgetVisibility();
+      if (scheduleNext) scheduleNextProfileFact();
       return;
     }
     clearWidgetMotionTimer();
-    if (isProfileRoute() || !isMobileAssistant()) {
-      if (speechBubble) speechBubble.style.display = "none";
-      widget.classList.remove("is-bouncing-in", "is-bouncing-out", "is-flow-notice");
-      syncFlowWidgetVisibility();
+    if (speechBubble) {
+      speechBubble.classList.add("is-fading-out");
+      bubbleFadeTimer = window.setTimeout(() => {
+        bubbleFadeTimer = null;
+        speechBubble.style.display = "none";
+        speechBubble.classList.remove("is-fading-out");
+        widget.classList.remove("is-bouncing-in", "is-bouncing-out", "is-flow-notice");
+        syncFlowWidgetVisibility();
+        if (scheduleNext) scheduleNextProfileFact();
+      }, 420);
       return;
     }
-    widget.classList.remove("is-bouncing-in");
-    widget.classList.add("is-bouncing-out");
-    if (speechBubble) speechBubble.style.display = "none";
-    widgetMotionTimer = window.setTimeout(() => {
-      widget.classList.remove("is-bouncing-out", "is-flow-notice");
-      widgetMotionTimer = null;
-      syncFlowWidgetVisibility();
-    }, 390);
+    widget.classList.remove("is-bouncing-in", "is-bouncing-out", "is-flow-notice");
+    syncFlowWidgetVisibility();
+    if (scheduleNext) scheduleNextProfileFact();
   };
   const syncFlowWidgetVisibility = () => {
     const onFlow = isFlowRoute();
@@ -1847,13 +2122,22 @@ function setupShawnInteractions() {
     renderSuggestions();
     updateContextLabel();
   };
-  const showFlowNotice = (text, duration = 4000) => {
+  const showFlowNotice = (text, duration = 4000, options = {}) => {
     if (!speechBubble || !text) return;
     if (flowNoticeTimer) { window.clearTimeout(flowNoticeTimer); flowNoticeTimer = null; }
+    if (bubbleFadeTimer) { window.clearTimeout(bubbleFadeTimer); bubbleFadeTimer = null; }
     clearWidgetMotionTimer();
     widget.classList.remove("is-bouncing-out", "is-bouncing-in");
     alignWidgetToProfileNav();
-    speechBubble.textContent = text;
+    renderBubbleContent({
+      text,
+      highlight: options.highlight || "",
+      subtitle: options.subtitle || "Tap to open side chat",
+      chips: options.chips || [],
+      showChips: Boolean(options.chips?.length),
+      duration,
+      isFact: Boolean(options.isFact)
+    });
     speechBubble.style.display = "block";
     widget.classList.add("is-flow-notice");
     widget.classList.remove("is-flow-idle");
@@ -1866,13 +2150,22 @@ function setupShawnInteractions() {
     if (duration > 0) {
       flowNoticeTimer = window.setTimeout(() => {
         flowNoticeTimer = null;
-        hideFlowNotice();
+        hideFlowNotice({ scheduleNext: Boolean(options.isProfileFact) });
       }, duration);
     }
   };
   const showProfileStory = () => {
     if (!isProfileRoute() || document.hidden || chatPanel?.classList.contains("shawn-chat-open")) return;
-    showFlowNotice(buildProfileMascotStory(), 7200);
+    clearProfileCooldown();
+    activeMascotFact = buildProfileMascotFact();
+    activeHoverExplainText = "";
+    showFlowNotice(activeMascotFact.text, PROFILE_DISPLAY_MS, {
+      highlight: activeMascotFact.highlight,
+      subtitle: activeMascotFact.subtitle,
+      chips: activeMascotFact.followUps,
+      isFact: true,
+      isProfileFact: true
+    });
   };
   window.addEventListener("shawn:flow-notice", (event) => {
     const detail = event?.detail || {};
@@ -1888,8 +2181,9 @@ function setupShawnInteractions() {
   window.addEventListener("sp:route-changed", (event) => {
     const route = String(event?.detail?.name || getShawnContext().routeName || "");
     syncFlowWidgetVisibility();
+    clearProfileCooldown();
     if (route === "profile") {
-      showProfileStory();
+      window.setTimeout(showProfileStory, 350);
       return;
     }
     if (!route || ["home", "explore"].includes(route)) return;
@@ -1899,7 +2193,7 @@ function setupShawnInteractions() {
     if (seen.includes(route)) return;
     seen.push(route);
     try { localStorage.setItem(seenRouteKey, JSON.stringify(seen.slice(-80))); } catch { /* optional */ }
-    showFlowNotice("Ohh, new page! Let's see what's going on here.", 4000);
+    showFlowNotice("Ohh, new page! Let's see what's going on here.", 4800, { highlight: "new page!" });
   });
 
   const greetings = [
@@ -1914,15 +2208,14 @@ function setupShawnInteractions() {
     const route = String(getShawnContext().routeName || "");
     const onMainTab = ["home", "explore"].includes(route);
     if (!onMainTab || document.hidden || chatPanel?.classList.contains("shawn-chat-open") || flowNoticeTimer) return;
-    showFlowNotice(greetings[greetingIndex % greetings.length], 4000);
+    showFlowNotice(greetings[greetingIndex % greetings.length], 6000, {
+      chips: ["Tell me more", "New fact"],
+      subtitle: "Click to chat instantly"
+    });
     greetingIndex += 1;
   }, 180000);
 
   window.addEventListener("resize", alignWidgetToProfileNav, { passive: true });
-  window.setInterval(() => {
-    if (!isProfileRoute() || document.hidden || chatPanel?.classList.contains("shawn-chat-open") || flowNoticeTimer) return;
-    showProfileStory();
-  }, 90000);
 
   // Hover guidance with glowing top container across all pages
   let hoverHideTimer = null;
@@ -2006,8 +2299,15 @@ function setupShawnInteractions() {
     const useText = getButtonUseDescription(target);
     if (useText && speechBubble) {
       activeHoverTarget = target;
+      activeHoverExplainText = useText;
       cancelHoverHide();
-      speechBubble.textContent = useText;
+      renderBubbleContent({
+        text: useText,
+        subtitle: "Click to open assistant & ask more",
+        duration: 0,
+        showChips: false,
+        isFact: false
+      });
       speechBubble.style.display = "block";
       if (isFlowRoute()) {
         widget.classList.add("is-flow-notice");
@@ -2050,8 +2350,67 @@ function setupShawnInteractions() {
     chatPanel.setAttribute("aria-hidden", "true");
     widget.setAttribute("aria-expanded", "false");
     widget.focus({ preventScroll: true });
+    if (isProfileRoute()) scheduleNextProfileFact();
   };
-  widget.addEventListener("click", openChat);
+
+  const openAndExplainBubble = (chipLabel = "") => {
+    if (chipLabel === "New fact") {
+      showProfileStory();
+      return;
+    }
+    if (chipLabel === "Open Room") {
+      hideFlowNotice({ scheduleNext: true });
+      if (window.spRouter?.navigate) window.spRouter.navigate("room");
+      else location.hash = "room";
+      return;
+    }
+    const fact = activeMascotFact;
+    const hoverTip = activeHoverExplainText;
+    hideFlowNotice({ scheduleNext: false });
+    openChat();
+    if (fact && (speechBubble?.dataset.isFact === "true" || !hoverTip)) {
+      const promptText = chipLabel || "What did you mean by that?";
+      appendMessage(promptText, "user");
+      appendMessage(
+        `I said: "${fact.text}"\n\n${fact.explanation}`,
+        "assistant"
+      );
+      if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+      return;
+    }
+    if (hoverTip) {
+      appendMessage(chipLabel || "Explain this button", "user");
+      appendMessage(`Here's what I spotted: ${hoverTip}\n\nLet me know if you want me to help you use it or jump somewhere else in SP-Flow.`, "assistant");
+      if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+  };
+
+  speechBubble?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const closeBtn = event.target.closest?.("[data-bubble-close]");
+    if (closeBtn) {
+      hideFlowNotice({ scheduleNext: isProfileRoute() });
+      return;
+    }
+    const chip = event.target.closest?.("[data-bubble-chip]");
+    if (chip) {
+      openAndExplainBubble(String(chip.getAttribute("data-bubble-chip") || ""));
+      return;
+    }
+    openAndExplainBubble();
+  });
+  speechBubble?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      openAndExplainBubble();
+    }
+  });
+
+  widget.addEventListener("click", (event) => {
+    if (event.target.closest?.("#shawn-speech-bubble")) return;
+    openChat();
+  });
   widget.addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openChat(); }
   });
@@ -2248,6 +2607,44 @@ function setupShawnInteractions() {
 
   async function processShawnAIResponse(query) {
     if (guideBusy || !messagesEl) return;
+
+    // Fast-path instant responder for random chat, greetings, and "what did you mean" follow-ups
+    const cleanQ = String(query || "").trim();
+    const isExplainAsk = /\b(what did you mean|explain (that|this|it)|why did you say|tell me more|what do you mean|elaborate)\b/i.test(cleanQ);
+    const isNewFactAsk = /\b(another fact|random fact|new fact|fun fact|tell me a fact)\b/i.test(cleanQ);
+    const isQuickChat = /^(hey|hi|yo|sup|hello|what'?s up|how are you|thanks|thank you|cool|nice|lol|haha|okay|ok|bet|fire|nice one)[!.?\s]*$/i.test(cleanQ);
+    const isNameAsk = /\b(what(?:'s| is) your name|who are you|tell me your name|what are you called|your name|what should i call you|introduce yourself)\b/i.test(cleanQ);
+    if (isNameAsk) {
+      const headMeta = getAssistantHeadMeta();
+      const fullTitle = getAssistantFullTitle(getProfile(), headMeta);
+      appendMessage(`I'm ${fullTitle}! Right now I'm wearing the ${headMeta.label} look. You can change my look anytime from your Profile page or update my name by editing your profile.`, "assistant");
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return;
+    }
+    if (isExplainAsk && activeMascotFact) {
+      appendMessage(`I meant: "${activeMascotFact.text}"\n\n${activeMascotFact.explanation}`, "assistant");
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return;
+    }
+    if (isNewFactAsk) {
+      activeMascotFact = buildProfileMascotFact();
+      appendMessage(`${activeMascotFact.text}\n\n${activeMascotFact.explanation}`, "assistant");
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return;
+    }
+    if (isQuickChat) {
+      const name = String(getProfile()?.name || "").trim().split(/\s+/)[0] || "";
+      const fullTitle = getAssistantFullTitle(getProfile(), getAssistantHeadMeta());
+      const quickReplies = [
+        `Hey${name ? " " + name : ""}! ${fullTitle} here — want a quick random fact, a spark for your next project, or help navigating SP-Flow?`,
+        `Yo${name ? " " + name : ""}! Always on. Ask me anything about your workspace or hit me up for a fresh idea.`,
+        `Anytime${name ? ", " + name : ""}! Just tap whenever you want to explore a tool, remix something, or bounce ideas around.`
+      ];
+      appendMessage(quickReplies[Math.floor(Math.random() * quickReplies.length)], "assistant");
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return;
+    }
+
     guideBusy = true;
     guideAbortController = new AbortController();
     const guideSignal = guideAbortController.signal;
@@ -5587,9 +5984,10 @@ function ensureFlowPageStyles() {
       align-items: center;
       justify-content: center;
       gap: 18px;
-      padding: 20px 20px 18vh;
+      padding: 6vh 28px 4vh;
       text-align: center;
       pointer-events: none;
+      overflow: visible;
     }
     .flow-empty-wordmark.is-misty {
       position: relative;
@@ -5597,22 +5995,23 @@ function ensureFlowPageStyles() {
       align-items: center;
       justify-content: center;
       margin: 0;
-      padding: 18px 34px;
+      padding: 22px 54px 26px 40px;
+      overflow: visible !important;
       background: none !important;
       background-image: none !important;
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: clamp(82px, 12.2vw, 152px);
       font-weight: 900;
       font-style: italic;
-      line-height: 0.92;
-      letter-spacing: 0.01em;
+      line-height: 0.96;
+      letter-spacing: 0.015em;
       text-transform: lowercase;
       isolation: isolate;
       animation: flowMistyFloat 5.6s ease-in-out infinite;
     }
     .flow-misty-backdrop {
       position: absolute;
-      inset: -28% -22%;
+      inset: -28% -24%;
       z-index: 0;
       border-radius: 50%;
       background:
@@ -5631,12 +6030,15 @@ function ensureFlowPageStyles() {
       z-index: 1;
       display: inline-grid;
       place-items: center;
+      overflow: visible !important;
+      padding: 0.08em 0.22em 0.12em 0.12em;
       transform: perspective(640px) rotateX(6deg) skewX(-6deg);
     }
     .flow-misty-layer {
       grid-area: 1 / 1;
       display: inline-flex;
       align-items: baseline;
+      overflow: visible !important;
       user-select: none;
       white-space: nowrap;
       pointer-events: none;
@@ -5644,12 +6046,15 @@ function ensureFlowPageStyles() {
     }
     .flow-misty-ch {
       display: inline-block;
+      padding: 0.06em 0.12em 0.08em 0.04em;
+      margin-right: -0.09em;
+      overflow: visible !important;
       transform-origin: center 70%;
     }
-    .flow-misty-ch:nth-child(1) { --ch-y: 3px; --ch-r: -1.4deg; --ch-d: 0s; margin-right: 0.055em; }
-    .flow-misty-ch:nth-child(2) { --ch-y: -3px; --ch-r: -0.6deg; --ch-d: -0.9s; margin-right: 0.015em; }
-    .flow-misty-ch:nth-child(3) { --ch-y: 4px; --ch-r: 0.8deg; --ch-d: -1.8s; margin-right: 0.01em; }
-    .flow-misty-ch:nth-child(4) { --ch-y: -3px; --ch-r: 1.8deg; --ch-d: -2.7s; }
+    .flow-misty-ch:nth-child(1) { --ch-y: 3px; --ch-r: -1.4deg; --ch-d: 0s; margin-right: -0.03em; }
+    .flow-misty-ch:nth-child(2) { --ch-y: -3px; --ch-r: -0.6deg; --ch-d: -0.9s; margin-right: -0.07em; }
+    .flow-misty-ch:nth-child(3) { --ch-y: 4px; --ch-r: 0.8deg; --ch-d: -1.8s; margin-right: -0.075em; }
+    .flow-misty-ch:nth-child(4) { --ch-y: -3px; --ch-r: 1.8deg; --ch-d: -2.7s; padding-right: 0.24em; margin-right: 0; }
 
     /* Chromatic blurred ghost layers mimicking optical RGB/CMY dispersion */
     .flow-misty-layer.is-magenta {
@@ -5828,8 +6233,8 @@ function ensureFlowPageStyles() {
     }
     html:not(.hmpg-dark-mode) .flow-empty-rotator,
     html:not(.hmpg-dark-mode) .flow-empty-rotator span {
-      color: rgba(248, 250, 252, 0.94) !important;
-      text-shadow: 0 2px 14px rgba(15, 23, 42, 0.78) !important;
+      color: rgba(30, 16, 48, 0.84) !important;
+      text-shadow: 0 1px 10px rgba(255, 255, 255, 0.9) !important;
     }
     @media (max-width: 640px) {
       .flow-empty-state {
