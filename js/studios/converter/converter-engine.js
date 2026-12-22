@@ -71,7 +71,11 @@ export async function sniffMediaFormat(file) {
   if (matchesBytes(head, 0, [0xff, 0x0a])) return { kind: "image", format: "jxl" };
 
   if (String.fromCharCode(...head.slice(0, 4)) === "fLaC") return { kind: "audio", format: "flac" };
-  if (String.fromCharCode(...head.slice(0, 4)) === "OggS") { const extHint = getFileExtension(file.name); return { kind: "audio", format: extHint === "opus" ? "opus" : "ogg" }; }
+  if (String.fromCharCode(...head.slice(0, 4)) === "OggS") {
+    const extHint = getFileExtension(file.name);
+    if (extHint === "ogv") return { kind: "video", format: "ogv" };
+    return { kind: "audio", format: extHint === "opus" ? "opus" : "ogg" };
+  }
   if (String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WAVE") return { kind: "audio", format: "wav" };
   if (head[0] === 0xff && (head[1] === 0xf1 || head[1] === 0xf9)) return { kind: "audio", format: "aac" };
   if (String.fromCharCode(...head.slice(0, 3)) === "ID3" || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) return { kind: "audio", format: "mp3" };
@@ -154,7 +158,7 @@ export async function getSupportedImageOutputFormats() {
 }
 
 function runImageWorker(file, {
-  format, quality, maxDimension, scaleFactor = 1, background, sourceFormat, signal, onProgress,
+  format, quality, maxDimension, scaleFactor = 1, background, upscaleMode = "resample", sourceFormat, signal, onProgress,
   workerPath = "./image-wasm.worker.js",
 }) {
   const worker = new Worker(new URL(workerPath, import.meta.url), { type: "module" });
@@ -191,6 +195,7 @@ function runImageWorker(file, {
         maxDimension,
         scaleFactor,
         background,
+        upscaleMode,
         sourceFormat,
         maxPixels: CONVERTER_LIMITS.maxImagePixels,
         maxBytes: CONVERTER_LIMITS.maxOutputBytes,
@@ -255,6 +260,7 @@ export async function convertImageFile(file, {
   quality = 0.9,
   maxDimension = 0,
   scaleFactor = 1,
+  upscaleMode = "resample",
   background = "#ffffff",
   sourceFormat = "",
   signal,
@@ -277,6 +283,7 @@ export async function convertImageFile(file, {
       maxDimension,
       scaleFactor,
       background,
+      upscaleMode,
       sourceFormat,
       signal,
       onProgress,
