@@ -422,9 +422,13 @@ export function mountWorkspaceToolStack({
       const qualityValue = cvQ("[data-cv-quality-value]");
       const dimensionInput = cvQ("[data-cv-dimension]");
       const imageScaleInput = cvQ("[data-cv-image-scale]");
+      const upscaleModeInput = cvQ("[data-cv-upscale-mode]");
       const videoScaleInput = cvQ("[data-cv-video-scale]");
+      const encodePresetInput = cvQ("[data-cv-encode-preset]");
       const backgroundInput = cvQ("[data-cv-background]");
       const videoDimensionInput = cvQ("[data-cv-video-dimension]");
+      const playerStage = cvQ("[data-cv-player-stage]");
+      const playerDropOverlay = cvQ("[data-cv-drop-overlay]");
       const playerImage = cvQ("[data-cv-player-image]");
       const playerVideo = cvQ("[data-cv-player-video]");
       const playerAudio = cvQ("[data-cv-player-audio]");
@@ -451,19 +455,15 @@ export function mountWorkspaceToolStack({
       }
       
       const getQueueFormats = (item) => {
-        if (item.kind === "image") {
-          return getAlternativeOutputFormats("image", item.sourceFormat, supportedImageFormats);
-        }
+        if (item.kind === "image") return supportedImageFormats;
         if (item.kind === "audio") {
           const audioFormats = [
             { value: "wav", label: "WAV · 16-bit PCM" },
             ...ffmpegFormats.audio.filter((entry) => entry.value !== "wav"),
           ];
-          return getAlternativeOutputFormats("audio", item.sourceFormat, audioFormats);
+          return audioFormats;
         }
-        if (item.kind === "video") {
-          return getAlternativeOutputFormats("video", item.sourceFormat, ffmpegFormats.video);
-        }
+        if (item.kind === "video") return ffmpegFormats.video;
         return [];
       };
       const pickDefaultFormat = () => ""; // Make the user choose the output destination explicitly.
@@ -510,7 +510,7 @@ export function mountWorkspaceToolStack({
               : `<button type="button" class="pg-pill-btn cv-import-glow" data-cv-convert="${item.id}" ${!item.format || running ? "disabled" : ""}><i class="fa-solid fa-play"></i> Convert</button>`
             : "";
           const formatRow = ["image", "audio", "video"].includes(item.kind) && ["queued", "failed", "cancelled"].includes(item.status)
-            ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px"><div style="display:grid;gap:5px;min-width:0"><label class="pg-mini-label" for="cv-format-${item.id}">Convert ${item.kind} to</label><select class="pg-input" style="width:100%;min-width:0" id="cv-format-${item.id}" data-cv-format="${item.id}" aria-label="Choose output format for ${esc(item.name)}" ${!availableFormats.length ? "disabled" : ""}>${formats}</select><small class="pg-muted">Current format: ${esc(String(item.sourceFormat || "unknown").toUpperCase())}. Same-format output is excluded.</small></div>${convertAction}</div>`
+            ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px"><div style="display:grid;gap:5px;min-width:0"><label class="pg-mini-label" for="cv-format-${item.id}">Convert ${item.kind} to</label><select class="pg-input" style="width:100%;min-width:0" id="cv-format-${item.id}" data-cv-format="${item.id}" aria-label="Choose output format for ${esc(item.name)}" ${!availableFormats.length ? "disabled" : ""}>${formats}</select><small class="pg-muted">Current format: ${esc(String(item.sourceFormat || "unknown").toUpperCase())}. Choose the same format to re-encode or compress.</small></div>${convertAction}</div>`
             : "";
           return `<div class="pg-card" style="padding:11px;margin-bottom:8px;display:grid;gap:8px">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="min-width:0"><b style="font-size:12px;overflow-wrap:anywhere">${esc(item.name)}</b><div class="pg-muted" style="font-size:10px;margin-top:3px">${esc(item.kind.toUpperCase())} · ${formatBytes(item.size)} · ${esc(stateText)}</div></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">${previewAction}${download}${originalAction}<button type="button" class="pg-icon-mini" data-cv-remove="${item.id}" aria-label="Remove ${esc(item.name)}" ${item.status === "running" ? "disabled" : ""}><i class="fa-solid fa-xmark"></i></button></div></div>
@@ -538,7 +538,8 @@ export function mountWorkspaceToolStack({
       };
       const addQueueItem = async (file, meta = null) => {
         const detected = await detectMediaFile(file);
-        if (queue.some((item) => item.fileId && item.fileId === meta?.id && item.status !== "failed")) return;
+        const existingItem = queue.find((item) => item.fileId && item.fileId === meta?.id && item.status !== "failed");
+        if (existingItem) return existingItem;
         if (detected.kind === "image") await imageFormatsPromise;
         const item = {
           id: ++queueId,
@@ -570,6 +571,30 @@ export function mountWorkspaceToolStack({
         }
         queue.push(item);
         renderQueue();
+        return item;
+      };
+      const importMediaFiles = async (files, { previewLast = false } = {}) => {
+        let lastItem = null;
+        for (const file of Array.from(files || [])) {
+          try {
+            await detectMediaFile(file);
+            const updated = await addFilesToProject(projectId, [{ file, role: "converter-source" }], { silent: true });
+            const meta = updated?.files?.[updated.files.length - 1];
+            if (!meta) throw new Error("Could not add the original file to this project.");
+            const record = await getProjectFileRecord(meta.id);
+            const source = record?.blob
+              ? (record.blob instanceof File ? record.blob : new File([record.blob], meta.name || file.name, { type: meta.type || file.type || "application/octet-stream" }))
+              : file;
+            lastItem = await addQueueItem(source, meta);
+            refreshExistingSelect(meta.id);
+          } catch (error) {
+            onToast(file.name + ": " + (error?.message || "Could not add this media file."), "error");
+          }
+        }
+        if (previewLast && lastItem) setPlayerFile(lastItem);
+        if (typeof onFilesUpdated === "function") onFilesUpdated(getProjFiles());
+        if (lastItem) statusEl.textContent = "Added " + lastItem.name + " to the Bench Press queue.";
+        return lastItem;
       };
       cvQ("[data-cv-add-existing]").addEventListener("click", async () => {
         const fileId = existingSelect.value;
@@ -582,21 +607,7 @@ export function mountWorkspaceToolStack({
       cvQ("[data-cv-upload]").addEventListener("change", async (event) => {
         const files = Array.from(event.currentTarget.files || []);
         event.currentTarget.value = "";
-        for (const file of files) {
-          try {
-            await detectMediaFile(file);
-            const updated = await addFilesToProject(projectId, [{ file, role: "converter-source" }], { silent: true });
-            const meta = updated?.files?.[updated.files.length - 1];
-            if (!meta) throw new Error("Could not add the original file to this project.");
-            const record = await getProjectFileRecord(meta.id);
-            const source = record?.blob instanceof File ? record.blob : new File([record?.blob || file], meta.name || file.name, { type: meta.type || file.type || "application/octet-stream" });
-            await addQueueItem(source, meta);
-            refreshExistingSelect(meta.id);
-          } catch (error) {
-            onToast(`${file.name}: ${error.message || "Could not add this file."}`, "error");
-          }
-        }
-        if (typeof onFilesUpdated === "function") onFilesUpdated(getProjFiles());
+        await importMediaFiles(files);
       });
       const showPlayerCodecError = () => {
         playerStatus.textContent = "This browser cannot decode this file's media codec. Bench Press can try a local compatibility copy.";
@@ -648,6 +659,38 @@ export function mountWorkspaceToolStack({
         else playerStatus.textContent = "Checking browser codec support…";
         playerEmpty.hidden = true;
       };
+      let playerDragDepth = 0;
+      const hasDraggedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
+      playerStage.addEventListener("dragenter", (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        playerDragDepth++;
+        playerStage.classList.add("is-dragover");
+        playerDropOverlay.hidden = false;
+      });
+      playerStage.addEventListener("dragover", (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      });
+      playerStage.addEventListener("dragleave", (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        playerDragDepth = Math.max(0, playerDragDepth - 1);
+        if (!playerDragDepth || !playerStage.contains(event.relatedTarget)) {
+          playerDragDepth = 0;
+          playerStage.classList.remove("is-dragover");
+          playerDropOverlay.hidden = true;
+        }
+      });
+      playerStage.addEventListener("drop", async (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        playerDragDepth = 0;
+        playerStage.classList.remove("is-dragover");
+        playerDropOverlay.hidden = true;
+        await importMediaFiles(Array.from(event.dataTransfer?.files || []), { previewLast: true });
+      });
       const downloadOriginalFile = (file) => {
         if (!file) return;
         const url = URL.createObjectURL(file);
@@ -862,8 +905,10 @@ export function mountWorkspaceToolStack({
                 quality: Number(qualityInput.value) / 100,
                 maxDimension: Number(dimensionInput.value),
                 scaleFactor: Number(imageScaleInput.value),
+                upscaleMode: upscaleModeInput.value,
                 videoScaleFactor: Number(videoScaleInput.value),
                 maxVideoHeight: Number(videoDimensionInput.value),
+                encodePreset: encodePresetInput.value,
                 background: backgroundInput.value,
                 signal: currentController.signal,
                 onProgress: (progress) => {
