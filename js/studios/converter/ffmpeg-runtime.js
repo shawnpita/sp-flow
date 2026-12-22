@@ -248,14 +248,12 @@ export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality =
   const args = ["-i", inputPath, "-map", "0:v:0", "-map", "0:a?", "-map_metadata", "0", "-map_chapters", "0"];
   const maxHeight = Number(maxVideoHeight) || 0;
   const upscale = Math.max(1, Math.min(2, Number(videoScaleFactor) || 1));
+  const filters = [];
   if (upscale > 1) {
-    const filters = [
-      "scale=trunc(iw*" + upscale + "/2)*2:trunc(ih*" + upscale + "/2)*2:flags=lanczos",
-    ];
+    filters.push("scale=trunc(iw*" + upscale + "/2)*2:trunc(ih*" + upscale + "/2)*2:flags=lanczos");
     if (videoSharpen) filters.push("unsharp=5:5:0.55:3:3:0.25");
-    args.push("-vf", filters.join(","));
   } else if (maxHeight > 0) {
-    args.push("-vf", "scale=-2:min(" + maxHeight + "\\,ih):flags=lanczos");
+    filters.push("scale=-2:min(" + maxHeight + "\\,ih):flags=lanczos");
   }
   if (["mp4", "mov", "mkv"].includes(format)) {
     args.push("-c:v", "libx264", "-preset", x264Preset, "-crf", crf, "-pix_fmt", "yuv420p");
@@ -279,8 +277,11 @@ export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality =
   } else if (format === "gif") {
     const fps = Math.max(8, Math.min(24, Math.round(8 + q * 0.16)));
     const width = maxHeight > 0 ? Math.min(1280, maxHeight * 2) : 960;
-    args.push("-an", "-vf", "fps=" + fps + ",scale=" + width + ":-1:flags=lanczos", "-loop", "0");
+    args.push("-an");
+    filters.push("fps=" + fps, "scale=" + width + ":-1:flags=lanczos");
+    args.push("-loop", "0");
   }
+  if (filters.length) args.push("-vf", filters.join(","));
   args.push(outputPath);
   return args;
 }
