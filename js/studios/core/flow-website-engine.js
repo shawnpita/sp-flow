@@ -27,7 +27,7 @@ export function ensureFlowWebsiteStyles() {
     .flow-artifact-action {
       appearance:none; border:1px solid var(--line-soft, rgba(148,163,184,.25));
       background:var(--surface, rgba(30,41,59,.72)); color:var(--ink, #e2e8f0);
-      border-radius:10px; padding:8px 11px; font:600 11px/1.2 inherit; cursor:pointer;
+      border-radius:10px; padding:8px 11px; font:600 11px/1.2 system-ui,sans-serif; cursor:pointer;
       transition:transform .16s ease,border-color .16s ease,background .16s ease;
     }
     .flow-artifact-action:hover { transform:translateY(-1px); border-color:var(--accent, #38bdf8); }
