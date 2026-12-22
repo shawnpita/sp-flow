@@ -12,9 +12,9 @@ const IMAGE_OUTPUT_PROFILES = Object.freeze({
   qoi: { mime: "image/qoi", label: "QOI" },
   ico: { mime: "image/x-icon", label: "ICO · PNG-backed" },
 });
-const AUDIO_EXTENSIONS = new Set(["wav", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "flac", "weba", "wma", "aif", "aiff", "alac", "ac3", "amr", "ape", "mka", "caf", "au", "wv"]);
-const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif", "heic", "heif", "jxl", "gif", "bmp", "tif", "tiff", "qoi", "ico", "svg", "psd", "psb", "tga", "dds", "exr", "hdr", "jp2", "j2k", "pcx", "sgi", "dng", "cr2", "cr3", "nef", "nrw", "arw", "orf", "raf", "rw2", "pef", "srw", "3fr", "iiq"]);
-const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "ogv", "3gp", "flv", "wmv", "mpg", "mpeg", "m2v", "ts", "mts", "m2ts", "mxf"]);
+const AUDIO_EXTENSIONS = new Set(["wav", "mp3", "m4a", "m4b", "m4p", "aac", "ogg", "oga", "opus", "flac", "weba", "wma", "aif", "aiff", "aifc", "alac", "ac3", "amr", "ape", "mka", "caf", "au", "wv", "3ga", "ra", "ram", "voc", "mpc", "tak"]);
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "jfif", "jif", "webp", "avif", "heic", "heif", "jxl", "gif", "bmp", "tif", "tiff", "qoi", "ico", "icns", "svg", "psd", "psb", "tga", "targa", "dds", "exr", "hdr", "jp2", "j2k", "j2c", "pcx", "sgi", "ppm", "pgm", "pbm", "pnm", "pam", "xcf", "dng", "cr2", "cr3", "nef", "nrw", "arw", "orf", "raf", "rw2", "pef", "srw", "3fr", "iiq"]);
+const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "mkv", "avi", "m4v", "ogv", "ogm", "3gp", "3g2", "flv", "f4v", "wmv", "asf", "rm", "rmvb", "vob", "mpg", "mpeg", "mpe", "m1v", "m2v", "m2p", "m2t", "ts", "mts", "m2ts", "mxf", "dv", "nut"]);
 
 export const CONVERTER_LIMITS = Object.freeze({
   maxInputBytes: 120 * 1024 * 1024,
