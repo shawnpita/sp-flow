@@ -28,7 +28,8 @@ import {
   validateFlowHandoffPack,
   buildFlowHandoffContext,
   downloadFlowHandoffPack,
-  renderFlowArtifact
+  renderFlowArtifact,
+  buildWebsitePreviewHtml
 } from "./studios/core/flow-artifacts.js";
 import {
   buildHighlightedCodeModel,
@@ -8573,6 +8574,50 @@ export const devShawnChatRoute = {
       scheduleCableSync();
     };
 
+    const renderLiveWebsiteBuildPreview = (chat, progress = {}) => {
+      if (!artifactViewport || !chat?.id || progress.artifactType !== "website") return;
+      const progressFiles = Array.isArray(progress.files) ? progress.files : [];
+      if (!progressFiles.length || progressFiles.some((file) => file.status === "writing")) return;
+      const indexFile = progressFiles.find((file) => String(file.path).toLowerCase() === "index.html" && String(file.content || "").trim());
+      if (!indexFile) return;
+      const runtime = String(progress.outline?.runtime || "");
+      // React projects are mounted once the complete dependency graph is available.
+      if (runtime === "react-sandpack" || progressFiles.some((file) => /^(?:package\\.json|src\\/main\\.(?:jsx|tsx)|src\\/index\\.(?:jsx|tsx))$/i.test(String(file.path || "")))) return;
+      const files = progressFiles.map((file) => ({
+        path: String(file.path || ""),
+        content: String(file.content || "")
+      }));
+      if (!files.some((file) => file.path.toLowerCase() === "styles.css")) {
+        files.push({ path: "styles.css", content: "/* Flow is still generating the stylesheet. */" });
+      }
+      if (!files.some((file) => file.path.toLowerCase() === "app.js")) {
+        files.push({ path: "app.js", content: "/* Flow is still generating the application logic. */" });
+      }
+      const preview = document.createElement("section");
+      preview.className = "flow-live-build-preview";
+      const heading = document.createElement("div");
+      heading.className = "flow-artifact-heading";
+      const kicker = document.createElement("span");
+      kicker.className = "flow-artifact-kicker";
+      kicker.textContent = "LIVE BUILD PREVIEW";
+      const title = document.createElement("strong");
+      title.textContent = "Building " + String(progress.outline?.title || "your website");
+      const status = document.createElement("small");
+      status.textContent = String(progress.label || "The preview refreshes after each completed source file.");
+      heading.append(kicker, title, status);
+      const frame = document.createElement("iframe");
+      frame.className = "flow-artifact-website-preview";
+      frame.title = "Live website build preview";
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.setAttribute("referrerpolicy", "no-referrer");
+      frame.srcdoc = buildWebsitePreviewHtml({ files });
+      preview.append(heading, frame);
+      artifactViewport.replaceChildren(preview);
+      artifactViewport.hidden = false;
+      flowLayout?.classList.add("has-artifact");
+      scheduleCableSync();
+    };
+
     const applyMainArtifactProgress = (chat, progress = {}) => {
       if (!chat?.id || !progress) return;
       const files = Array.isArray(progress.files) ? progress.files : [];
@@ -8598,6 +8643,7 @@ export const devShawnChatRoute = {
       } else if (files.length) {
         renderCodeWorkspace(chat);
       }
+      if (progress.stage === "part-ready") renderLiveWebsiteBuildPreview(chat, progress);
       scheduleCableSync();
     };
 
