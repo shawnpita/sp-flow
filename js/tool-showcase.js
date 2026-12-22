@@ -5,7 +5,7 @@ import { isProjectRequiredRoute } from "./studios/core/session-state.js";
 export const PREVIEW_PRESETS = [
   { id: "flow-assistant", label: "Flow AI Conversation & Research Workspace", heroStripType: "nodes", summary: "Connected conversation, AI modes, research and code workspaces" },
   { id: "media-converter", label: "Local-First Media Conversion Pipeline", heroStripType: "spectrum", summary: "Browser-based image, audio and video conversion on the device" },
-  { id: "bench-press", label: "Bench Press · Media Enhancement & Playback", heroStripType: "spectrum", summary: "Photo and video upscaling, compression, compatibility playback and original recovery" },
+  { id: "bench-press", label: "Bench Press · Media Enhancement & Playback", heroStripType: "spectrum", summary: "Real-ESRGAN photo upscaling, HandBrake-style quality profiles, broad local conversion, drag-and-drop playback and original recovery" },
   { id: "audio-daw", label: "Multitrack Waveform DAW", heroStripType: "waveform", summary: "Animated multi-track audio lanes with sweeping playhead" },
   { id: "synth-keys", label: "Synth Keyboard & Step Grid", heroStripType: "waveform", summary: "Illuminated synth keys, harmonic scope, and live step pads" },
   { id: "spatial-3d", label: "3D Viewport & Mesh Gizmo", heroStripType: "mesh", summary: "Rotating 3D wireframe lattice, material orbs, and pass timeline" },
@@ -390,35 +390,35 @@ export const DEFAULT_TOOL_SHOWCASE_BY_ID = {
     accentColor: "#38bdf8",
     secondaryColor: "#a78bfa",
     headline: "Bench Press",
-    lede: "A local-first media workbench for photo and video upscaling, visual enhancement, video compression, format conversion and broad browser-first playback. Originals remain in the project for exact restoration.",
+    lede: "A local-first media workbench for Real-ESRGAN AI photo upscaling, video resampling, HandBrake-style quality-based compression, image/audio/video conversion and drag-and-drop playback. Every imported original stays untouched beside its outputs.",
     ctaLabel: "Create Project",
-    metaBadges: ["Photo · Video · Audio", "Local FFmpeg + WebAssembly", "Originals preserved"],
-    featuresHeading: "One media bench for cleanup, playback and export.",
-    featuresSub: "Work from a project-aware media queue, preview files in place and run supported processing locally without sending the source to a conversion service.",
+    metaBadges: ["Real-ESRGAN AI · WebAssembly", "FFmpeg · quality presets · codecs", "Originals preserved"],
+    featuresHeading: "One media bench for playback, enhancement and export.",
+    featuresSub: "Drop media straight onto the player, choose a codec your local engine reports, and compare the verified output against the untouched source.",
     features: [
-      { icon: "image", title: "Photo Upscaling", desc: "Enlarge supported images at 2× or 4× using high-quality resampling, with a 40-megapixel output guard and local WebAssembly codecs.", badge: "IMAGE" },
-      { icon: "film", title: "Video Enhancement", desc: "Upscale video to 2× with Lanczos scaling and a light unsharp pass, or reduce dimensions for lighter exports.", badge: "VIDEO" },
-      { icon: "sliders", title: "Video Compression", desc: "Choose formats exposed by the loaded FFmpeg build, tune quality and compare the resulting file size.", badge: "ENCODE" },
-      { icon: "play", title: "Media Player", desc: "Preview images, audio and video with native browser controls. When a codec is unsupported, try a local compatibility copy using detected encoders.", badge: "PLAYER" },
-      { icon: "rotate-ccw", title: "Original Recovery", desc: "Every imported original remains a separate project file. Download it byte-for-byte after processing; compression itself is not reversible.", badge: "RESTORE" },
-      { icon: "layers", title: "Batch Queue & Project Storage", desc: "Queue files sequentially, monitor progress, cancel supported tasks and keep outputs beside their source assets in the project.", badge: "LOCAL" }
+      { icon: "image", title: "AI Photo Upscaling", desc: "Optional Real-ESRGAN ONNX inference runs on WebGPU when available and falls back to WebAssembly. It reconstructs plausible details; source pixels remain preserved in the project.", badge: "AI IMAGE" },
+      { icon: "film", title: "Video Enhancement", desc: "Scale video with Lanczos and controlled sharpening, or reduce its resolution. This browser build does not claim AI frame reconstruction for video.", badge: "VIDEO" },
+      { icon: "sliders", title: "Quality-Based Compression", desc: "Re-encode to the same or another supported container with constant-quality H.264 profiles: balanced, compact/slower, or fast/larger.", badge: "ENCODE" },
+      { icon: "play", title: "Drag-and-Drop Media Player", desc: "Drop image, audio or video files onto the player. If the browser cannot decode a codec, create a local compatibility copy when FFmpeg supports it.", badge: "PLAYER" },
+      { icon: "rotate-ccw", title: "Original Recovery", desc: "Imported originals are kept byte-for-byte as separate project files. Lossy compression is not reversible; use the untouched source for recovery.", badge: "RESTORE" },
+      { icon: "layers", title: "Batch Queue & Verified Export", desc: "Process files sequentially, cancel supported jobs, validate output container signatures and save outputs beside their source assets.", badge: "LOCAL" }
     ],
-    previewTitle: "A media desk with player, processing controls and a file queue.",
-    previewSubtitle: "Illustrative Bench Press showcase; playback and processing options are checked against the active browser and codec runtime.",
+    previewTitle: "A drop-ready media player with compression and AI controls.",
+    previewSubtitle: "Illustrative Bench Press showcase; actual codecs and GPU acceleration depend on the active browser and FFmpeg build.",
     previewSessionTitle: "bench-press — media_desk",
-    previewItems: ["Photo · 2× / 4× upscale", "Video · Lanczos + sharpen", "Encode · quality + size comparison", "Player · browser codec fallback"],
-    workflowHeading: "From source file to an export you can inspect and recover.",
+    previewItems: ["Photo · Real-ESRGAN 2× / 4×", "Video · Lanczos + sharpen", "Encode · balanced / compact / fast", "Player · drag, drop + codec fallback"],
+    workflowHeading: "From dropped source file to a verified, recoverable export.",
     workflow: [
-      { title: "Add media to the project", desc: "Import a photo, video or audio file, or choose an asset already saved in this Room project. The original is kept separately." },
-      { title: "Preview and choose a treatment", desc: "Play the source in the media player, choose a resize factor or output format, and set the quality and resolution controls." },
-      { title: "Process locally and verify", desc: "Run image codecs or load the FFmpeg.wasm engine on demand for video and advanced audio. Output formats are limited to detected codecs." },
-      { title: "Compare, download or restore", desc: "Review output dimensions and size change, save the result to the project, download it, or download the untouched original." }
+      { title: "Drop media into the player", desc: "Drag a photo, video or audio file onto the player or import it from the device. The untouched original is saved separately in the project." },
+      { title: "Preview and choose a treatment", desc: "Choose AI or conventional photo upscaling, video resampling, output container, compression quality and encoding speed profile." },
+      { title: "Process locally and validate", desc: "Run WebAssembly image codecs or load FFmpeg on demand for supported audio and video codecs. Export is checked against its output container signature." },
+      { title: "Compare, download or restore", desc: "Review output dimensions and file-size changes, save the export to the project, or download the exact original source." }
     ],
     stats: [
-      { value: "2× / 4×", label: "Photo resampling" },
-      { value: "2×", label: "Video upscale option" },
-      { value: "Local", label: "Processing by default" },
-      { value: "Original", label: "Separate source retained" }
+      { value: "2× / 4×", label: "AI photo upscaling" },
+      { value: "3", label: "Video encode profiles" },
+      { value: "Local", label: "On-device processing" },
+      { value: "Original", label: "Source retained unchanged" }
     ],
     finalTitle: "Put your media through Bench Press.",
     finalSubtitle: "Create a project to preview, enhance, compress and export media while keeping the original source available."
@@ -818,29 +818,29 @@ export function suggestToolPageConfig(tool = {}, taxonomy = []) {
     headline: name,
     lede: baseDesc || "Enhance and convert supported photos, video and audio locally in a project-based media desk.",
     featuresHeading: "A full media desk, from first preview to final export.",
-    featuresSub: "Bench Press keeps source assets safe, exposes the encoders actually available and makes the result easy to compare.",
+    featuresSub: "Bench Press keeps originals safe, exposes detected encoders and offers quality-based re-encoding, AI photo restoration and drag-and-drop playback.",
     features: [
-      { icon: "image", title: "Photo Upscaling", desc: "Resize supported photos at 2× or 4× with high-quality resampling and a strict output pixel ceiling.", badge: "IMAGE" },
-      { icon: "film", title: "Video Enhancement", desc: "Upscale video using Lanczos scaling and sharpening, or reduce its output dimensions for smaller files.", badge: "VIDEO" },
-      { icon: "sliders", title: "Compression Controls", desc: "Tune quality, choose a supported output codec and compare source versus export size after processing.", badge: "ENCODE" },
-      { icon: "play", title: "VLC-style Media Desk", desc: "Preview images, audio and video in one workspace. Unsupported browser codecs can be converted locally when the FFmpeg build supports them.", badge: "PLAYER" },
-      { icon: "rotate-ccw", title: "Originals Stay Recoverable", desc: "The source stays untouched as a separate project file, so you can download the exact original after a lossy export.", badge: "RESTORE" },
-      { icon: "layers", title: "Queue & Batch Export", desc: "Process assets sequentially, follow job progress and keep output files in the same project.", badge: "LOCAL" }
+      { icon: "image", title: "AI Photo Upscaling", desc: "Run Real-ESRGAN ONNX locally for 2× or 4× output. AI estimates details and may alter texture; the source remains unchanged.", badge: "AI IMAGE" },
+      { icon: "film", title: "Video Enhancement", desc: "Use Lanczos scaling and sharpening for video enlargement, or resize down for smaller exports. AI video frame synthesis is not included in this browser build.", badge: "VIDEO" },
+      { icon: "sliders", title: "Compression Profiles", desc: "Re-encode in the same format or another detected output with balanced, compact and fast quality/speed trade-offs.", badge: "ENCODE" },
+      { icon: "play", title: "Drag-and-Drop Media Desk", desc: "Drop images, audio and video files into the player. Unsupported browser codecs can be transcoded locally when FFmpeg supports the source.", badge: "PLAYER" },
+      { icon: "rotate-ccw", title: "Originals Stay Recoverable", desc: "The source stays byte-for-byte untouched as a separate project file. Lossy compression itself cannot be reversed.", badge: "RESTORE" },
+      { icon: "layers", title: "Queue & Verified Export", desc: "Process assets sequentially, follow progress, cancel supported tasks and verify the output container before saving it to the project.", badge: "LOCAL" }
     ],
-    previewTitle: "A media player and processing queue in one workspace.",
-    previewSubtitle: "The showcase is illustrative; actual playback and output formats depend on detected browser and FFmpeg codec support.",
+    previewTitle: "A drop-ready player and processing queue in one workspace.",
+    previewSubtitle: "The showcase is illustrative; actual output formats depend on the detected browser and FFmpeg codec support.",
     previewSessionTitle: "bench-press — media_desk",
-    previewItems: ["Image · 2× / 4×", "Video · sharpen + resize", "Compression · compare size", "Player · codec fallback"],
+    previewItems: ["Image · AI 2× / 4×", "Video · Lanczos + sharpen", "Compression · balanced / compact / fast", "Player · drag, drop + codec fallback"],
     workflowHeading: "Four steps from source to recoverable output.",
     workflow: [
-      { title: "Import source media", desc: "Add a file from your device or select a file saved in the project. The source remains separate from generated output." },
-      { title: "Preview and configure", desc: "Preview the source, choose image or video scaling, set quality and select an output codec." },
-      { title: "Run a local job", desc: "Process images with the local image worker or load FFmpeg.wasm for supported audio and video encoders." },
-      { title: "Compare and export", desc: "Review output size and dimensions, download the output, or download the untouched original file." }
+      { title: "Drop or import source media", desc: "Drag a file onto the player, import from the device or select a project file. Originals remain separate." },
+      { title: "Preview and configure", desc: "Choose photo AI or resampling, video scaling, compression profile, quality and target format." },
+      { title: "Process and validate locally", desc: "Use the image WebAssembly codecs or load FFmpeg for detected audio/video encoders. Verify the result before saving." },
+      { title: "Compare, export or restore", desc: "Review output size and dimensions, save the result, or download the untouched original." }
     ],
     stats: [
-      { value: "2× / 4×", label: "Photo resampling" },
-      { value: "2×", label: "Video scaling" },
+      { value: "2× / 4×", label: "AI photo upscaling" },
+      { value: "3", label: "Encode speed profiles" },
       { value: "Local", label: "Media processing" },
       { value: "Original", label: "Source file retained" }
     ]
