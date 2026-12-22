@@ -8582,7 +8582,7 @@ export const devShawnChatRoute = {
       if (!indexFile) return;
       const runtime = String(progress.outline?.runtime || "");
       // React projects are mounted once the complete dependency graph is available.
-      if (runtime === "react-sandpack" || progressFiles.some((file) => /^(?:package\\.json|src\\/main\\.(?:jsx|tsx)|src\\/index\\.(?:jsx|tsx))$/i.test(String(file.path || "")))) return;
+      if (runtime === "react-sandpack" || progressFiles.some((file) => /^(?:package\.json|src\/main\.(?:jsx|tsx)|src\/index\.(?:jsx|tsx))$/i.test(String(file.path || "")))) return;
       const files = progressFiles.map((file) => ({
         path: String(file.path || ""),
         content: String(file.content || "")
