@@ -27,6 +27,7 @@ jobs:
           node --check js/push-utils.js
           node --check js/pages.js
           node --check js/main.js
+          node --check service-worker.js
           node --check js/store.js
           node --check js/admin-login.js
           node --check js/db.js
