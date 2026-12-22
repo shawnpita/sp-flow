@@ -129,18 +129,18 @@ function normalizeWebsite(input) {
     if (!byPath.has("styles.css")) throw new Error("Website output is missing styles.css.");
     if (!byPath.has("app.js")) throw new Error("Website output is missing app.js.");
     let html = index.content;
-    if (!/<html[\\s>]/i.test(html)) {
+    if (!/<html[\s>]/i.test(html)) {
       html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body>" + html + "</body></html>";
-    } else if (!/<head[\\s>]/i.test(html)) {
+    } else if (!/<head[\s>]/i.test(html)) {
       html = html.replace(/<html([^>]*)>/i, '<html$1><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>');
     }
-    if (!/href\\s*=\\s*["'][^"']*styles\\.css(?:[?#][^"']*)?["']/i.test(html)) {
+    if (!/href\s*=\\s*["'][^"']*styles\.css(?:[?#][^"']*)?["']/i.test(html)) {
       const link = '<link rel="stylesheet" href="styles.css">';
-      html = /<\\/head>/i.test(html) ? html.replace(/<\\/head>/i, link + "</head>") : html.replace(/<head([^>]*)>/i, "<head$1>" + link);
+      html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, link + "</head>") : html.replace(/<head([^>]*)>/i, "<head$1>" + link);
     }
-    if (!/src\\s*=\\s*["'][^"']*app\\.js(?:[?#][^"']*)?["']/i.test(html)) {
+    if (!/src\s*=\\s*["'][^"']*app\.js(?:[?#][^"']*)?["']/i.test(html)) {
       const script = '<script src="app.js" defer></script>';
-      html = /<\\/body>/i.test(html) ? html.replace(/<\\/body>/i, script + "</body>") : html + script;
+      html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, script + "</body>") : html + script;
     }
     index.content = html;
   }
@@ -152,6 +152,8 @@ function normalizeWebsite(input) {
     summary: safeText(input.summary, 1200),
     entrypoint: "index.html",
     runtime: modern ? "react-sandpack" : "static",
+    designSystem: safeText(input.designSystem, 2600),
+    features: (Array.isArray(input.features) ? input.features : []).slice(0, 18).map((v) => safeText(v, 260)),
     files,
     sources: cleanSources(input.sources),
     acceptanceTests: (Array.isArray(input.acceptanceTests) ? input.acceptanceTests : []).slice(0, 20).map((v) =>
@@ -366,7 +368,7 @@ export function planFlowArtifactParts(type, outline) {
   const value = outline && typeof outline === "object" ? outline : {};
   if (type === "website") {
     const files = Array.isArray(value.files) ? value.files.slice(0, 16) : [];
-    const byPath = new Map(files.map((file) => [safeText(file?.path, 180).replace(/^\\/+/, "").toLowerCase(), file]));
+    const byPath = new Map(files.map((file) => [safeText(file?.path, 180).replace(/^\/+/, "").toLowerCase(), file]));
     const reactEntry = ["src/main.jsx", "src/main.tsx", "src/index.jsx", "src/index.tsx"].find((path) => byPath.has(path));
     const modern = Boolean(reactEntry && byPath.has("package.json"));
     const required = modern ? ["index.html", "package.json", reactEntry] : ["index.html", "styles.css", "app.js"];
@@ -374,8 +376,8 @@ export function planFlowArtifactParts(type, outline) {
       const file = byPath.get(path);
       if (!file) throw new Error("The website plan is missing " + path + ".");
       return { index, kind: "file", path, specification: file };
-    }).concat(files.filter((file) => !required.includes(safeText(file?.path, 180).replace(/^\\/+/, "").toLowerCase()))
-      .map((file, index) => ({ index: index + required.length, kind: "file", path: safeText(file?.path, 180).replace(/^\\/+/, ""), specification: file })));
+    }).concat(files.filter((file) => !required.includes(safeText(file?.path, 180).replace(/^\/+/, "").toLowerCase()))
+      .map((file, index) => ({ index: index + required.length, kind: "file", path: safeText(file?.path, 180).replace(/^\/+/, ""), specification: file })));
   }
   if (type === "presentation") {
     const slides = Array.isArray(value.slides) ? value.slides.slice(0, 18) : [];
@@ -539,10 +541,10 @@ export function buildWebsitePreviewHtml(artifact) {
   else html = "<!doctype html><html><head><meta charset=\"utf-8\">" + policy + style + "</head><body>" + html + "</body></html>";
   const smokeBridge = buildWebsiteSmokeBridge();
   if (script) {
-    if (/<\\/body>/i.test(html)) html = html.replace(/<\\/body>/i, script + smokeBridge + "</body>");
+    if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, script + smokeBridge + "</body>");
     else html += script + smokeBridge;
-  } else if (/<\\/body>/i.test(html)) {
-    html = html.replace(/<\\/body>/i, smokeBridge + "</body>");
+  } else if (/<\/body>/i.test(html)) {
+    html = html.replace(/<\/body>/i, smokeBridge + "</body>");
   } else {
     html += smokeBridge;
   }
