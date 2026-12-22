@@ -197,6 +197,7 @@ export async function mountSandpackPreview(frame, artifact, onStatus = () => {})
   dependencies.react ||= "latest";
   dependencies["react-dom"] ||= "latest";
   packageJson.dependencies = dependencies;
+  packageJson.main = String(packageJson.main || "src/main.jsx");
   delete packageJson.devDependencies;
   delete packageJson.scripts;
 
