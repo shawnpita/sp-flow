@@ -239,8 +239,11 @@ async function upscaleImageWithAI(source, scaleFactor, maxPixels) {
   if (modelWidth * modelHeight > maxPixels * 4) {
     throw new Error("This source is too large for tiled AI inference on this device. Try a smaller image or standard resampling.");
   }
-  const upscaled = new ImageData(modelWidth, modelHeight);
-  const dst = upscaled.data;
+  const outputCanvas = new OffscreenCanvas(targetWidth, targetHeight);
+  const outputContext = outputCanvas.getContext("2d", { alpha: true, willReadFrequently: true });
+  if (!outputContext) throw new Error("Could not allocate the AI upscaling output surface.");
+  outputContext.imageSmoothingEnabled = true;
+  outputContext.imageSmoothingQuality = "high";
   const tileSize = 96;
   const overlap = 12;
   const inputName = session.inputNames[0] || "input";
@@ -277,21 +280,32 @@ async function upscaleImageWithAI(source, scaleFactor, maxPixels) {
       const plane = outWidth * outHeight;
       const cropLeft = (coreX - left) * 4;
       const cropTop = (coreY - top) * 4;
-      for (let y = 0; y < (coreBottom - coreY) * 4; y++) {
-        const outputY = cropTop + y;
-        for (let x = 0; x < (coreRight - coreX) * 4; x++) {
-          const outputX = cropLeft + x;
-          const sourcePixel = (outputY * outWidth + outputX);
-          const targetX = coreX * 4 + x;
-          const targetY = coreY * 4 + y;
-          const targetPixel = (targetY * modelWidth + targetX) * 4;
-          dst[targetPixel] = Math.round(Math.max(0, Math.min(1, output.data[sourcePixel])) * 255);
-          dst[targetPixel + 1] = Math.round(Math.max(0, Math.min(1, output.data[plane + sourcePixel])) * 255);
-          dst[targetPixel + 2] = Math.round(Math.max(0, Math.min(1, output.data[plane * 2 + sourcePixel])) * 255);
-          const alphaSource = ((Math.min(source.height - 1, Math.floor(targetY / 4)) * source.width + Math.min(source.width - 1, Math.floor(targetX / 4))) * 4) + 3;
-          dst[targetPixel + 3] = source.data[alphaSource];
+      const tilePixels = new Uint8ClampedArray(outWidth * outHeight * 4);
+      for (let y = 0; y < outHeight; y++) {
+        for (let x = 0; x < outWidth; x++) {
+          const sourcePixel = y * outWidth + x;
+          const localSourceX = Math.min(source.width - 1, left + Math.floor(x / 4));
+          const localSourceY = Math.min(source.height - 1, top + Math.floor(y / 4));
+          const alphaSource = (localSourceY * source.width + localSourceX) * 4 + 3;
+          const targetPixel = sourcePixel * 4;
+          tilePixels[targetPixel] = Math.round(Math.max(0, Math.min(1, output.data[sourcePixel])) * 255);
+          tilePixels[targetPixel + 1] = Math.round(Math.max(0, Math.min(1, output.data[plane + sourcePixel])) * 255);
+          tilePixels[targetPixel + 2] = Math.round(Math.max(0, Math.min(1, output.data[plane * 2 + sourcePixel])) * 255);
+          tilePixels[targetPixel + 3] = source.data[alphaSource];
         }
       }
+      const tileCanvas = new OffscreenCanvas(outWidth, outHeight);
+      const tileContext = tileCanvas.getContext("2d");
+      if (!tileContext) throw new Error("Could not prepare an AI upscaling tile.");
+      tileContext.putImageData(new ImageData(tilePixels, outWidth, outHeight), 0, 0);
+      const coreWidth = (coreRight - coreX) * 4;
+      const coreHeight = (coreBottom - coreY) * 4;
+      outputContext.drawImage(
+        tileCanvas,
+        cropLeft, cropTop, coreWidth, coreHeight,
+        coreX * scale, coreY * scale,
+        (coreRight - coreX) * scale, (coreBottom - coreY) * scale,
+      );
       completed++;
       progress(28 + Math.round(completed / totalTiles * 50), "ai-upscale", "Real-ESRGAN " + provider + " · tile " + completed + "/" + totalTiles);
       tensor.dispose?.();
@@ -299,11 +313,7 @@ async function upscaleImageWithAI(source, scaleFactor, maxPixels) {
     }
   }
 
-  if (scale === 4) return { imageData: upscaled, provider };
-  return {
-    imageData: await resizeImageDataTo(upscaled, targetWidth, targetHeight),
-    provider,
-  };
+  return { imageData: outputContext.getImageData(0, 0, targetWidth, targetHeight), provider };
 }
 
 function flattenAlpha(imageData, background) {
