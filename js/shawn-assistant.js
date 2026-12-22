@@ -32,6 +32,11 @@ import {
   buildWebsitePreviewHtml
 } from "./studios/core/flow-artifacts.js";
 import {
+  ensureFlowWebsiteStyles,
+  inspectWebsiteArtifact,
+  runWebsitePreviewChecks
+} from "./studios/core/flow-website-engine.js";
+import {
   buildHighlightedCodeModel,
   buildWeatherSummaryText,
   detectWeatherIntent,
@@ -8593,8 +8598,11 @@ export const devShawnChatRoute = {
       if (!files.some((file) => file.path.toLowerCase() === "app.js")) {
         files.push({ path: "app.js", content: "/* Flow is still generating the application logic. */" });
       }
+      ensureFlowWebsiteStyles();
       const preview = document.createElement("section");
       preview.className = "flow-live-build-preview";
+      const header = document.createElement("div");
+      header.className = "flow-live-build-preview-head";
       const heading = document.createElement("div");
       heading.className = "flow-artifact-heading";
       const kicker = document.createElement("span");
@@ -8605,13 +8613,72 @@ export const devShawnChatRoute = {
       const status = document.createElement("small");
       status.textContent = String(progress.label || "The preview refreshes after each completed source file.");
       heading.append(kicker, title, status);
+
+      const tools = document.createElement("div");
+      tools.className = "flow-live-build-preview-tools";
+      const testButton = document.createElement("button");
+      testButton.type = "button";
+      testButton.className = "flow-artifact-action";
+      testButton.textContent = "Test current build";
+      const report = document.createElement("div");
+      report.className = "flow-live-build-test-report";
+      report.hidden = true;
+      report.setAttribute("role", "status");
+      report.setAttribute("aria-live", "polite");
+      tools.append(testButton);
+      header.append(heading, tools);
+
       const frame = document.createElement("iframe");
       frame.className = "flow-artifact-website-preview";
       frame.title = "Live website build preview";
       frame.setAttribute("sandbox", "allow-scripts");
       frame.setAttribute("referrerpolicy", "no-referrer");
       frame.srcdoc = buildWebsitePreviewHtml({ files });
-      preview.append(heading, frame);
+
+      testButton.addEventListener("click", async () => {
+        testButton.disabled = true;
+        testButton.textContent = "Testing…";
+        try {
+          const staticReport = inspectWebsiteArtifact({
+            type: "website",
+            title: progress.outline?.title || "Live build",
+            files,
+            acceptanceTests: progress.outline?.acceptanceTests || []
+          });
+          const runtimeReport = await runWebsitePreviewChecks(frame, 5500);
+          const checks = [...staticReport.checks, ...(runtimeReport.checks || [])];
+          const errors = checks.filter((item) => item.severity === "error");
+          const warnings = checks.filter((item) => item.severity === "warning");
+          report.replaceChildren();
+          const summary = document.createElement("strong");
+          summary.textContent = errors.length
+            ? errors.length + " issue(s) found · " + warnings.length + " warning(s)"
+            : "No blocking issues found in this build snapshot · " + warnings.length + " warning(s)";
+          report.appendChild(summary);
+          const list = document.createElement("ul");
+          checks.forEach((item) => {
+            const line = document.createElement("li");
+            line.textContent = (item.severity === "error" ? "ERROR · " : item.severity === "warning" ? "WARNING · " : "PASS · ") +
+              (item.file ? item.file + " — " : "") + item.message;
+            list.appendChild(line);
+          });
+          report.appendChild(list);
+          if (Array.isArray(progress.outline?.acceptanceTests) && progress.outline.acceptanceTests.length) {
+            const planned = document.createElement("p");
+            planned.textContent = "Planned checks (not yet fully exercised): " + progress.outline.acceptanceTests.join(" · ");
+            report.appendChild(planned);
+          }
+          report.hidden = false;
+        } catch (error) {
+          report.textContent = "Current build could not be checked: " + (error?.message || "Unknown test error.");
+          report.hidden = false;
+        } finally {
+          testButton.disabled = false;
+          testButton.textContent = "Test current build";
+        }
+      });
+
+      preview.append(header, frame, report);
       artifactViewport.replaceChildren(preview);
       artifactViewport.hidden = false;
       flowLayout?.classList.add("has-artifact");
