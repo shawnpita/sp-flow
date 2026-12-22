@@ -39,15 +39,21 @@ export function inspectWebsiteArtifact(artifact) {
       if (seen.has(id)) check("duplicate-id", "Duplicate HTML id: " + id, "error", "index.html");
       seen.add(id);
     }
-    const references = [...html.matchAll(/(?:src|href)\s*=\s*["']([^"'#]+)["']/gi)].map((match) => match[1].trim());
-    for (const reference of references) {
-      if (/^(?:https?:|mailto:|tel:|data:|blob:|javascript:|\/\/)/i.test(reference)) continue;
+    const references = [...html.matchAll(/\\b(src|href)\\s*=\\s*["']([^"'#]+)["']/gi)];
+    for (const match of references) {
+      const attribute = String(match[1] || "").toLowerCase();
+      const reference = String(match[2] || "").trim();
+      if (/^(?:https?:|mailto:|tel:|data:|blob:|javascript:|\\/\\/)/i.test(reference)) continue;
+      // Ordinary in-app routes such as /about or #contact are not static files.
+      // Only validate hrefs that look like assets (stylesheets, icons, documents, etc.).
+      if (attribute === "href" && !/\\.[a-z0-9]{2,8}(?:[?#]|$)/i.test(reference)) continue;
       const cleanRef = reference.split(/[?#]/)[0];
       if (!cleanRef || cleanRef.startsWith("#")) continue;
-      const normalized = pathKey(cleanRef.replace(/^\.\//, ""));
+      const normalized = pathKey(cleanRef.replace(/^\\.\\//, ""));
       if (normalized && !byPath.has(normalized) && !normalized.endsWith("/")) {
         check("missing-local-asset", "Local HTML reference does not exist in the project: " + cleanRef, "error", "index.html");
       }
+    }
     }
   }
 
@@ -84,7 +90,7 @@ export function inspectWebsiteArtifact(artifact) {
     }
   }
 
-  const placeholders = files.filter((file) => /\b(?:TODO|FIXME|PLACEHOLDER|IMPLEMENT THIS)\b|\.\.\./i.test(text(file?.content, 120000)));
+  const placeholders = files.filter((file) => /\b(?:TODO|FIXME|PLACEHOLDER|IMPLEMENT THIS)\b/i.test(text(file?.content, 120000)));
   for (const file of placeholders.slice(0, 6)) {
     check("unfinished-marker", "Possible unfinished marker found; inspect before publishing.", "warning", file.path);
   }
