@@ -1,5 +1,13 @@
 // Flow artifact generation contracts, persistent artifact snapshots, previews and Office exports.
 // Heavy export libraries are loaded on demand so normal chat never pays their download cost.
+import {
+  buildWebsiteSmokeBridge,
+  getSandpackPreviewDiagnostics,
+  inspectWebsiteArtifact,
+  isSandpackWebsiteArtifact,
+  mountSandpackPreview,
+  runWebsitePreviewChecks
+} from "./flow-website-engine.js";
 export const FLOW_ARTIFACT_SCHEMA_VERSION = 1;
 const DB_NAME = "sp-flow-artifacts-v1";
 const STORE_NAME = "artifacts";
@@ -93,26 +101,49 @@ function normalizeWebsite(input) {
     if (!path || path.split("/").some((part) => !part || part === "." || part === "..") || path.includes(":")) return null;
     return { path, language: safeText(file?.language || path.split(".").pop() || "text", 24), content: safeText(file?.content, 120_000) };
   }).filter(Boolean);
-  const byPath = new Map(files.map((file) => [file.path.toLowerCase(), file]));
+  const byPath = new Map();
+  for (const file of files) {
+    const key = file.path.toLowerCase();
+    if (byPath.has(key)) throw new Error("Website output contains duplicate file path: " + file.path);
+    byPath.set(key, file);
+  }
   const index = byPath.get("index.html");
   if (!index) throw new Error("Website output is missing its index.html entry point.");
-  if (!byPath.has("styles.css")) throw new Error("Website output is missing styles.css.");
-  if (!byPath.has("app.js")) throw new Error("Website output is missing app.js.");
-  let html = index.content;
-  if (!/<html[\s>]/i.test(html)) {
-    html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body>" + html + "</body></html>";
-  } else if (!/<head[\s>]/i.test(html)) {
-    html = html.replace(/<html([^>]*)>/i, '<html$1><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>');
+  const modern = byPath.has("package.json") && (
+    byPath.has("src/main.jsx") || byPath.has("src/main.tsx") ||
+    byPath.has("src/index.jsx") || byPath.has("src/index.tsx")
+  );
+  if (modern) {
+    if (![...byPath.keys()].some((path) => path.endsWith(".css"))) {
+      throw new Error("React website output must include at least one CSS file.");
+    }
+    try {
+      const packageJson = JSON.parse(byPath.get("package.json").content);
+      if (!packageJson.dependencies?.react || !packageJson.dependencies?.["react-dom"]) {
+        throw new Error("package.json must declare react and react-dom.");
+      }
+    } catch (error) {
+      throw new Error("React website package.json is invalid: " + (error?.message || "invalid JSON"));
+    }
+  } else {
+    if (!byPath.has("styles.css")) throw new Error("Website output is missing styles.css.");
+    if (!byPath.has("app.js")) throw new Error("Website output is missing app.js.");
+    let html = index.content;
+    if (!/<html[\\s>]/i.test(html)) {
+      html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body>" + html + "</body></html>";
+    } else if (!/<head[\\s>]/i.test(html)) {
+      html = html.replace(/<html([^>]*)>/i, '<html$1><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>');
+    }
+    if (!/href\\s*=\\s*["'][^"']*styles\\.css(?:[?#][^"']*)?["']/i.test(html)) {
+      const link = '<link rel="stylesheet" href="styles.css">';
+      html = /<\\/head>/i.test(html) ? html.replace(/<\\/head>/i, link + "</head>") : html.replace(/<head([^>]*)>/i, "<head$1>" + link);
+    }
+    if (!/src\\s*=\\s*["'][^"']*app\\.js(?:[?#][^"']*)?["']/i.test(html)) {
+      const script = '<script src="app.js" defer></script>';
+      html = /<\\/body>/i.test(html) ? html.replace(/<\\/body>/i, script + "</body>") : html + script;
+    }
+    index.content = html;
   }
-  if (!/href\s*=\s*["'][^"']*styles\.css(?:[?#][^"']*)?["']/i.test(html)) {
-    const link = '<link rel="stylesheet" href="styles.css">';
-    html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, link + "</head>") : html.replace(/<head([^>]*)>/i, "<head$1>" + link);
-  }
-  if (!/src\s*=\s*["'][^"']*app\.js(?:[?#][^"']*)?["']/i.test(html)) {
-    const script = '<script src="app.js" defer></script>';
-    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, script + "</body>") : html + script;
-  }
-  index.content = html;
   const total = files.reduce((sum, file) => sum + file.content.length, 0);
   if (total > 360_000) throw new Error("Website output is larger than the safe browser workspace limit.");
   return {
@@ -120,8 +151,12 @@ function normalizeWebsite(input) {
     title: safeText(input.title || "Flow website", 180),
     summary: safeText(input.summary, 1200),
     entrypoint: "index.html",
+    runtime: modern ? "react-sandpack" : "static",
     files,
     sources: cleanSources(input.sources),
+    acceptanceTests: (Array.isArray(input.acceptanceTests) ? input.acceptanceTests : []).slice(0, 20).map((v) =>
+      safeText(typeof v === "string" ? v : (v?.description || v?.expected || ""), 240)
+    ).filter(Boolean),
     validation: (Array.isArray(input.validation) ? input.validation : []).slice(0, 12).map((v) => safeText(v, 220))
   };
 }
@@ -330,15 +365,17 @@ export async function deleteFlowArtifactDraft(conversationId) {
 export function planFlowArtifactParts(type, outline) {
   const value = outline && typeof outline === "object" ? outline : {};
   if (type === "website") {
-    const files = Array.isArray(value.files) ? value.files.slice(0, 12) : [];
-    const required = ["index.html", "styles.css", "app.js"];
-    const byPath = new Map(files.map((file) => [safeText(file?.path, 180).toLowerCase(), file]));
+    const files = Array.isArray(value.files) ? value.files.slice(0, 16) : [];
+    const byPath = new Map(files.map((file) => [safeText(file?.path, 180).replace(/^\\/+/, "").toLowerCase(), file]));
+    const reactEntry = ["src/main.jsx", "src/main.tsx", "src/index.jsx", "src/index.tsx"].find((path) => byPath.has(path));
+    const modern = Boolean(reactEntry && byPath.has("package.json"));
+    const required = modern ? ["index.html", "package.json", reactEntry] : ["index.html", "styles.css", "app.js"];
     return required.map((path, index) => {
       const file = byPath.get(path);
       if (!file) throw new Error("The website plan is missing " + path + ".");
       return { index, kind: "file", path, specification: file };
-    }).concat(files.filter((file) => !required.includes(safeText(file?.path, 180).toLowerCase()))
-      .map((file, index) => ({ index: index + required.length, kind: "file", path: safeText(file?.path, 180), specification: file })));
+    }).concat(files.filter((file) => !required.includes(safeText(file?.path, 180).replace(/^\\/+/, "").toLowerCase()))
+      .map((file, index) => ({ index: index + required.length, kind: "file", path: safeText(file?.path, 180).replace(/^\\/+/, ""), specification: file })));
   }
   if (type === "presentation") {
     const slides = Array.isArray(value.slides) ? value.slides.slice(0, 18) : [];
@@ -500,14 +537,19 @@ export function buildWebsitePreviewHtml(artifact) {
   const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data: blob:; connect-src \'none\'; form-action \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'">';
   if (/<head[\s>]/i.test(html)) html = html.replace(/<head([^>]*)>/i, "<head$1>" + policy + style);
   else html = "<!doctype html><html><head><meta charset=\"utf-8\">" + policy + style + "</head><body>" + html + "</body></html>";
+  const smokeBridge = buildWebsiteSmokeBridge();
   if (script) {
-    if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, script + "</body>");
-    else html += script;
+    if (/<\\/body>/i.test(html)) html = html.replace(/<\\/body>/i, script + smokeBridge + "</body>");
+    else html += script + smokeBridge;
+  } else if (/<\\/body>/i.test(html)) {
+    html = html.replace(/<\\/body>/i, smokeBridge + "</body>");
+  } else {
+    html += smokeBridge;
   }
   return html;
 }
 
-export function renderFlowArtifact(container, rawArtifact, onStatus = () => {}) {
+export function renderFlowArtifact(container, rawArtifact, onStatus = () => {}, onRepair = null) {
   const artifact = normalizeFlowArtifact(rawArtifact);
   container.replaceChildren();
   container.hidden = false;
@@ -539,7 +581,22 @@ export function renderFlowArtifact(container, rawArtifact, onStatus = () => {}) 
   source.type = "button";
   source.className = "flow-artifact-action";
   source.textContent = "Source JSON";
+  const verify = artifact.type === "website" ? document.createElement("button") : null;
+  if (verify) {
+    verify.type = "button";
+    verify.className = "flow-artifact-action";
+    verify.textContent = "Run checks";
+  }
+  const repair = artifact.type === "website" && typeof onRepair === "function" ? document.createElement("button") : null;
+  if (repair) {
+    repair.type = "button";
+    repair.className = "flow-artifact-action";
+    repair.textContent = "Repair with Flow";
+    repair.hidden = true;
+  }
   actions.append(download, source);
+  if (verify) actions.appendChild(verify);
+  if (repair) actions.appendChild(repair);
   head.append(heading, actions);
 
   const stage = document.createElement("div");
@@ -680,11 +737,104 @@ export function renderFlowArtifact(container, rawArtifact, onStatus = () => {}) 
   } else if (artifact.type === "website") {
     const frame = document.createElement("iframe");
     frame.className = "flow-artifact-website-preview";
-    frame.title = "Sandboxed website preview";
-    frame.setAttribute("sandbox", "allow-scripts");
+    frame.title = isSandpackWebsiteArtifact(artifact) ? "Isolated React website preview" : "Sandboxed website preview";
     frame.setAttribute("referrerpolicy", "no-referrer");
-    frame.srcdoc = buildWebsitePreviewHtml(artifact);
-    stage.appendChild(frame);
+    if (isSandpackWebsiteArtifact(artifact)) {
+      frame.setAttribute("loading", "lazy");
+      stage.appendChild(frame);
+      mountSandpackPreview(frame, artifact, onStatus).catch((error) => {
+        onStatus("Advanced preview could not start: " + (error?.message || "Sandpack is unavailable."));
+        const fallback = document.createElement("p");
+        fallback.className = "flow-artifact-preview-note";
+        fallback.textContent = "The React project is preserved. Check your connection and retry the preview; the source ZIP remains available.";
+        stage.insertBefore(fallback, frame);
+      });
+    } else {
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.srcdoc = buildWebsitePreviewHtml(artifact);
+      stage.appendChild(frame);
+    }
+
+    if (verify) {
+      const reportPanel = document.createElement("div");
+      reportPanel.className = "flow-website-test-report";
+      reportPanel.hidden = true;
+      reportPanel.setAttribute("role", "status");
+      reportPanel.setAttribute("aria-live", "polite");
+      stage.appendChild(reportPanel);
+      verify.addEventListener("click", async () => {
+        verify.disabled = true;
+        verify.textContent = "Checking…";
+        if (repair) repair.hidden = true;
+        onStatus("Running website checks…");
+        try {
+          const staticReport = inspectWebsiteArtifact(artifact);
+          let runtimeReport;
+          if (isSandpackWebsiteArtifact(artifact)) {
+            await new Promise((resolve) => window.setTimeout(resolve, 2200));
+            runtimeReport = getSandpackPreviewDiagnostics(frame) || {
+              checks: [{ code: "sandpack-starting", message: "The isolated React runtime is still starting. Run checks again in a moment.", severity: "warning" }]
+            };
+          } else {
+            runtimeReport = await runWebsitePreviewChecks(frame);
+          }
+          const checks = [...staticReport.checks, ...(runtimeReport.checks || [])];
+          const errors = checks.filter((item) => item.severity === "error");
+          const warnings = checks.filter((item) => item.severity === "warning");
+          reportPanel.replaceChildren();
+          const summaryLine = document.createElement("strong");
+          summaryLine.textContent = errors.length
+            ? errors.length + " issue(s) need attention · " + warnings.length + " warning(s)"
+            : "No blocking issues detected · " + warnings.length + " warning(s)";
+          reportPanel.appendChild(summaryLine);
+          const list = document.createElement("ul");
+          checks.forEach((item) => {
+            const li = document.createElement("li");
+            li.textContent = (item.severity === "error" ? "ERROR · " : item.severity === "warning" ? "WARNING · " : "PASS · ") +
+              (item.file ? item.file + " — " : "") + item.message;
+            list.appendChild(li);
+          });
+          reportPanel.appendChild(list);
+          if (artifact.acceptanceTests?.length) {
+            const acceptance = document.createElement("p");
+            acceptance.textContent = "Planned acceptance checks: " + artifact.acceptanceTests.join(" · ");
+            reportPanel.appendChild(acceptance);
+          }
+          reportPanel.hidden = false;
+          if (repair) repair.hidden = errors.length === 0;
+          verify.dataset.report = JSON.stringify({ checks });
+          onStatus(errors.length ? "Website checks found " + errors.length + " issue(s)." : "Website checks completed.");
+        } catch (error) {
+          reportPanel.textContent = "Checks could not complete: " + (error?.message || "Unknown browser test error.");
+          reportPanel.hidden = false;
+          onStatus("Website checks could not complete.");
+        } finally {
+          verify.disabled = false;
+          verify.textContent = "Run checks";
+        }
+      });
+      if (repair) {
+        repair.addEventListener("click", async () => {
+          let report = null;
+          try { report = JSON.parse(verify.dataset.report || "null"); } catch { /* no test report yet */ }
+          if (!report || !Array.isArray(report.checks)) {
+            onStatus("Run website checks before requesting an automatic repair.");
+            return;
+          }
+          repair.disabled = true;
+          repair.textContent = "Repairing…";
+          try {
+            const updated = await onRepair(report, artifact);
+            if (updated) renderFlowArtifact(container, updated, onStatus, onRepair);
+          } catch (error) {
+            onStatus("Repair failed: " + (error?.message || "Unknown error."));
+          } finally {
+            repair.disabled = false;
+            repair.textContent = "Repair with Flow";
+          }
+        });
+      }
+    }
   } else if (artifact.type === "document") {
     const paper = document.createElement("article");
     paper.className = "flow-document-preview";
