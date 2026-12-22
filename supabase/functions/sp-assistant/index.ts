@@ -477,7 +477,9 @@ function createStreamingModelResponse(options: {
           );
         } catch (primaryError) {
           const status = primaryError instanceof ProviderError ? primaryError.status : 0;
-          if (firstTokenAt !== null || status === 429 || (status > 0 && status < 500)) {
+          // A quota response can be recovered by a distinct provider model. Do not
+          // switch models after partial output or on authentication/configuration 4xx errors.
+          if (firstTokenAt !== null || (status > 0 && status < 500 && status !== 429)) {
             throw primaryError;
           }
           usedModel = options.secondaryModel;
