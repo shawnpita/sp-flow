@@ -13,7 +13,7 @@ const staticSite = {
   title: "Flow test site",
   acceptanceTests: ["Search returns matching products", "The mobile navigation opens and closes"],
   files: [
-    { path: "index.html", content: '<!doctype html><html><head><title>Flow test</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="styles.css"></head><body><main><h1>Ready</h1><button type="button" aria-label="Open menu">Menu</button></main><script src="app.js" defer></script></body></html>' },
+    { path: "index.html", content: '<!doctype html><html><head><title>Flow test</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="styles.css"></head><body><main><h1>Ready</h1><a href="/about">About</a><button type="button" aria-label="Open menu">Menu</button></main><script src="app.js" defer></script></body></html>' },
     { path: "styles.css", content: "body{margin:0} main{display:grid;gap:1rem}" },
     { path: "app.js", content: "document.documentElement.dataset.ready='true';" }
   ]
