@@ -23,7 +23,7 @@
   --glass-shadow: 0 16px 42px rgba(0,0,0,0.48), 0 2px 10px rgba(0,0,0,0.28);
 }
 *, *::before, *::after { box-sizing: border-box; }
-html { overflow-x: clip; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: rgba(103,232,249,.38) rgba(148,163,184,.055); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: pan-y pinch-zoom; }
+html { overflow-x: clip; scroll-behavior: smooth; scrollbar-width: none; -ms-overflow-style: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: pan-y pinch-zoom; }
 body {
   font-family: var(--apple-font); margin: 0; padding: 0; background-color: var(--page-bg);
   background-image: radial-gradient(circle at 12% 8%, rgba(99,102,241,0.075), transparent 40%), radial-gradient(circle at 88% 18%, rgba(251,146,60,0.055), transparent 38%);
@@ -31,75 +31,83 @@ body {
   touch-action: pan-y pinch-zoom;
   transition: background-color 0.35s ease, color 0.35s ease;
 }
-/* Hide scrollbars cleanly where not needed while preserving smooth scrolling */
-html, body, .pg-page, .hmpg-menu-inner, .hmpg-search-results,
-.pg-profile, .pg-profile-side, .pg-ws-stack, .pg-ws-tools-deck,
-.cs-toolbar, .cs-topbar, .cs-top-actions, .cs-inspector-launchers, .cs-grade-presets,
-.cs-suggestions, .shawn-chat-suggestions, .flow-chat-tabs {
+/* Hide scrollbars globally across regular pages and non-fullscreen tool rooms */
+*, *::before, *::after {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
-html::-webkit-scrollbar, body::-webkit-scrollbar,
-.pg-page::-webkit-scrollbar, .hmpg-menu-inner::-webkit-scrollbar, .hmpg-search-results::-webkit-scrollbar,
-.pg-profile::-webkit-scrollbar, .pg-profile-side::-webkit-scrollbar,
-.pg-ws-stack::-webkit-scrollbar, .pg-ws-tools-deck::-webkit-scrollbar,
-.cs-toolbar::-webkit-scrollbar, .cs-topbar::-webkit-scrollbar, .cs-top-actions::-webkit-scrollbar,
-.cs-inspector-launchers::-webkit-scrollbar, .cs-grade-presets::-webkit-scrollbar,
-.cs-suggestions::-webkit-scrollbar, .shawn-chat-suggestions::-webkit-scrollbar, .flow-chat-tabs::-webkit-scrollbar {
+*::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
 }
-/* Keep subtle thin luminous scrollbars only inside long content/code/log viewports */
+/* Restore clean thin scrollbars ONLY on the Flow page and inside fullscreen tool rooms */
 @media (min-width: 641px) {
   .flow-ai-den-page .flow-chat-section,
   .flow-ai-den-page .flow-chat-log,
+  .flow-ai-den-page .flow-chat-tabs,
   .flow-ai-den-page .flow-research-results,
+  .flow-ai-den-page .flow-code-tabs,
   .flow-ai-den-page .flow-code-content,
   .flow-ai-den-page .flow-code-pre,
   .flow-ai-den-page .flow-execution-log,
   .flow-ai-den-page .flow-linked-list,
   .flow-ai-den-page .flow-history-list,
-  .cs-floating-body,
-  .cs-grade-dock {
+  .is-fullscreen,
+  .is-fullscreen *,
+  :fullscreen,
+  :fullscreen * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(139, 92, 246, .42) rgba(148, 163, 184, .05);
+    scrollbar-color: rgba(103, 232, 249, .38) rgba(148, 163, 184, .055);
   }
   .flow-ai-den-page .flow-chat-section::-webkit-scrollbar,
   .flow-ai-den-page .flow-chat-log::-webkit-scrollbar,
+  .flow-ai-den-page .flow-chat-tabs::-webkit-scrollbar,
   .flow-ai-den-page .flow-research-results::-webkit-scrollbar,
+  .flow-ai-den-page .flow-code-tabs::-webkit-scrollbar,
   .flow-ai-den-page .flow-code-content::-webkit-scrollbar,
   .flow-ai-den-page .flow-code-pre::-webkit-scrollbar,
   .flow-ai-den-page .flow-execution-log::-webkit-scrollbar,
   .flow-ai-den-page .flow-linked-list::-webkit-scrollbar,
   .flow-ai-den-page .flow-history-list::-webkit-scrollbar,
-  .cs-floating-body::-webkit-scrollbar,
-  .cs-grade-dock::-webkit-scrollbar {
+  .is-fullscreen::-webkit-scrollbar,
+  .is-fullscreen *::-webkit-scrollbar,
+  :fullscreen::-webkit-scrollbar,
+  :fullscreen *::-webkit-scrollbar {
+    display: block;
     width: 6px;
     height: 6px;
     background: transparent;
   }
   .flow-ai-den-page .flow-chat-section::-webkit-scrollbar-thumb,
   .flow-ai-den-page .flow-chat-log::-webkit-scrollbar-thumb,
+  .flow-ai-den-page .flow-chat-tabs::-webkit-scrollbar-thumb,
   .flow-ai-den-page .flow-research-results::-webkit-scrollbar-thumb,
+  .flow-ai-den-page .flow-code-tabs::-webkit-scrollbar-thumb,
   .flow-ai-den-page .flow-code-content::-webkit-scrollbar-thumb,
   .flow-ai-den-page .flow-code-pre::-webkit-scrollbar-thumb,
   .flow-ai-den-page .flow-execution-log::-webkit-scrollbar-thumb,
   .flow-ai-den-page .flow-linked-list::-webkit-scrollbar-thumb,
   .flow-ai-den-page .flow-history-list::-webkit-scrollbar-thumb,
-  .cs-floating-body::-webkit-scrollbar-thumb,
-  .cs-grade-dock::-webkit-scrollbar-thumb {
+  .is-fullscreen::-webkit-scrollbar-thumb,
+  .is-fullscreen *::-webkit-scrollbar-thumb,
+  :fullscreen::-webkit-scrollbar-thumb,
+  :fullscreen *::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    background: linear-gradient(180deg, rgba(139, 92, 246, .55), rgba(103, 232, 249, .38));
+    background: linear-gradient(180deg, rgba(103, 232, 249, .52), rgba(56, 189, 248, .30) 58%, rgba(163, 230, 53, .24));
   }
-}
-@media (max-width: 640px) {
-  *::-webkit-scrollbar {
+  .is-fullscreen .cs-toolbar::-webkit-scrollbar,
+  .is-fullscreen .cs-topbar::-webkit-scrollbar,
+  .is-fullscreen .cs-inspector-launchers::-webkit-scrollbar,
+  .is-fullscreen .cs-grade-presets::-webkit-scrollbar {
+    display: none;
     width: 0;
     height: 0;
-    display: none;
   }
-  * {
+  .is-fullscreen .cs-toolbar,
+  .is-fullscreen .cs-topbar,
+  .is-fullscreen .cs-inspector-launchers,
+  .is-fullscreen .cs-grade-presets {
     scrollbar-width: none;
   }
 }

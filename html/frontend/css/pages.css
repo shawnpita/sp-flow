@@ -6,7 +6,8 @@ html.pg-open-lock, body.pg-open { overflow: hidden !important; height: 100dvh; o
 body.pg-open:not(.pg-keep-header) .hmpg-header, body.pg-open .hmpg-main { transform: scale(0.965); opacity: 0.25; filter: blur(4px); pointer-events: none; transition: transform 0.5s var(--apple-spring), opacity 0.4s ease, filter 0.4s ease; }
 body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: none; pointer-events: auto; }
 .hmpg-header, .hmpg-main { transition: transform 0.45s var(--apple-spring), opacity 0.35s ease, filter 0.35s ease; }
-.pg-page { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(103,232,249,.38) rgba(148,163,184,.055); pointer-events: auto; background-color: var(--page-bg); background-image: radial-gradient(circle at 15% 10%, rgba(56,189,248,0.14), transparent 40%), radial-gradient(circle at 85% 22%, rgba(168,85,247,0.12), transparent 38%); padding: 18px 16px 124px; }
+.pg-page { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; -ms-overflow-style: none; pointer-events: auto; background-color: var(--page-bg); background-image: radial-gradient(circle at 15% 10%, rgba(56,189,248,0.14), transparent 40%), radial-gradient(circle at 85% 22%, rgba(168,85,247,0.12), transparent 38%); padding: 18px 16px 124px; }
+.pg-page::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .pg-inner { position: relative; max-width: 980px; margin: 0 auto; }
 .pg-inner > :not(.pg-profile-bg) { position: relative; z-index: 1; }
 .pg-page.pg-page-with-header { padding: 80px 14px 108px; }
@@ -4915,8 +4916,8 @@ html.hmpg-dark-mode .exp-orbs-btn-learn:hover,
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(148,163,184,.28) transparent;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
   .pg-profile-side {
     height: 100%;
@@ -4926,16 +4927,11 @@ html.hmpg-dark-mode .exp-orbs-btn-learn:hover,
     overflow-x: hidden;
     overscroll-behavior: contain;
     padding: 2px 8px 22px 0;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(148,163,184,.32) transparent;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
   .pg-profile-side::-webkit-scrollbar,
-  .pg-profile::-webkit-scrollbar { width: 6px; }
-  .pg-profile-side::-webkit-scrollbar-thumb,
-  .pg-profile::-webkit-scrollbar-thumb {
-    background: rgba(148,163,184,.28);
-    border-radius: 999px;
-  }
+  .pg-profile::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
 @media screen and (max-width: 959px) {
   .pg-profile-settings {
