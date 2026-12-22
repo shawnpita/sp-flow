@@ -1919,6 +1919,7 @@ Deno.serve(async (request: Request) => {
         messages: [{ role: "user", content: prompt }]
       };
       const outline = stage === "part" ? record(body.outline) : {};
+      if (stage === "part") context.outline = outline;
       const rawPartSpec = stage === "part" ? record(body.partSpec) : {};
       const partSpec = artifactType === "website" && stage === "part" ? {
         ...rawPartSpec,
