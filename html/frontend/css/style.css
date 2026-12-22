@@ -23,14 +23,68 @@
   --glass-shadow: 0 16px 42px rgba(0,0,0,0.48), 0 2px 10px rgba(0,0,0,0.28);
 }
 *, *::before, *::after { box-sizing: border-box; }
-html { overflow-x: clip; scroll-behavior: smooth; scrollbar-width: none; -ms-overflow-style: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: pan-y pinch-zoom; }
-html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+html { overflow-x: clip; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: rgba(103,232,249,.38) rgba(148,163,184,.055); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: pan-y pinch-zoom; }
 body {
   font-family: var(--apple-font); margin: 0; padding: 0; background-color: var(--page-bg);
   background-image: radial-gradient(circle at 12% 8%, rgba(99,102,241,0.075), transparent 40%), radial-gradient(circle at 88% 18%, rgba(251,146,60,0.055), transparent 38%);
-  color: var(--ink-primary); min-height: 100dvh; overflow-x: clip; scrollbar-width: none; -ms-overflow-style: none; -webkit-font-smoothing: antialiased;
+  color: var(--ink-primary); min-height: 100dvh; overflow-x: clip; -webkit-font-smoothing: antialiased;
   touch-action: pan-y pinch-zoom;
   transition: background-color 0.35s ease, color 0.35s ease;
+}
+/* App-wide luminous glass scrollbar (matches Flow AI) */
+@media (min-width: 641px) {
+  html, body, .pg-page, .hmpg-search-results, .hmpg-menu-inner,
+  .flow-ai-den-page .flow-chat-section,
+  .flow-ai-den-page .flow-chat-log,
+  .flow-ai-den-page .flow-chat-tabs,
+  .flow-ai-den-page .flow-research-results,
+  .flow-ai-den-page .flow-code-tabs,
+  .flow-ai-den-page .flow-code-content,
+  .flow-ai-den-page .flow-code-pre,
+  .flow-ai-den-page .flow-execution-log,
+  .flow-ai-den-page .flow-linked-list,
+  .flow-ai-den-page .flow-history-list {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(103,232,249,.38) rgba(148,163,184,.055);
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+    background: transparent;
+  }
+  *::-webkit-scrollbar-track {
+    margin: 3px;
+    border-radius: 999px;
+    background: rgba(148,163,184,.055);
+  }
+  *::-webkit-scrollbar-thumb {
+    min-height: 28px;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(103,232,249,.52), rgba(56,189,248,.30) 58%, rgba(163,230,53,.24)) padding-box;
+    background-clip: padding-box;
+    transition: background .2s ease, opacity .2s ease;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, rgba(103,232,249,.82), rgba(56,189,248,.58) 58%, rgba(163,230,53,.48)) padding-box;
+  }
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+@media (max-width: 640px) {
+  *::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(103,232,249,.44), rgba(56,189,248,.24) 60%, rgba(163,230,53,.18));
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
 }
 .hmpg-dark-mode body { background-image: radial-gradient(circle at 14% 8%, rgba(56,189,248,0.085), transparent 44%), radial-gradient(circle at 86% 20%, rgba(168,85,247,0.07), transparent 42%); }
 input, textarea, select { font-size: max(16px, 1rem); touch-action: manipulation; }

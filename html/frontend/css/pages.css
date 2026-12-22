@@ -6,8 +6,7 @@ html.pg-open-lock, body.pg-open { overflow: hidden !important; height: 100dvh; o
 body.pg-open:not(.pg-keep-header) .hmpg-header, body.pg-open .hmpg-main { transform: scale(0.965); opacity: 0.25; filter: blur(4px); pointer-events: none; transition: transform 0.5s var(--apple-spring), opacity 0.4s ease, filter 0.4s ease; }
 body.pg-open.pg-keep-header .hmpg-header { transform: none; opacity: 1; filter: none; pointer-events: auto; }
 .hmpg-header, .hmpg-main { transition: transform 0.45s var(--apple-spring), opacity 0.35s ease, filter 0.35s ease; }
-.pg-page { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; -ms-overflow-style: none; pointer-events: auto; background-color: var(--page-bg); background-image: radial-gradient(circle at 15% 10%, rgba(56,189,248,0.14), transparent 40%), radial-gradient(circle at 85% 22%, rgba(168,85,247,0.12), transparent 38%); padding: 18px 16px 124px; }
-.pg-page::-webkit-scrollbar { display: none; }
+.pg-page { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(103,232,249,.38) rgba(148,163,184,.055); pointer-events: auto; background-color: var(--page-bg); background-image: radial-gradient(circle at 15% 10%, rgba(56,189,248,0.14), transparent 40%), radial-gradient(circle at 85% 22%, rgba(168,85,247,0.12), transparent 38%); padding: 18px 16px 124px; }
 .pg-inner { position: relative; max-width: 980px; margin: 0 auto; }
 .pg-inner > :not(.pg-profile-bg) { position: relative; z-index: 1; }
 .pg-page.pg-page-with-header { padding: 80px 14px 108px; }
@@ -4237,6 +4236,37 @@ body > .pg-stack > section.pg-page > div > div > section {
 @media (max-width:767px) {
   body > .pg-stack > section.pg-page > div > div > section {
     min-height:calc(100dvh - 98px);
+  }
+}
+
+/* Studio Room (Audio Remix Studio) outer page surface — desktop & mobile */
+body > .pg-stack > section.pg-page:has(.as-route-host) {
+  background:
+    radial-gradient(900px 420px at 14% -4%, rgba(56, 189, 248, 0.12), transparent 62%),
+    radial-gradient(840px 460px at 88% 0%, rgba(139, 92, 246, 0.11), transparent 64%),
+    linear-gradient(180deg, #dde4ef 0%, #e7edf5 48%, #dce3ee 100%);
+}
+.hmpg-dark-mode body > .pg-stack > section.pg-page:has(.as-route-host) {
+  background:
+    radial-gradient(920px 460px at 15% -5%, rgba(56, 189, 248, 0.11), transparent 60%),
+    radial-gradient(860px 460px at 86% 2%, rgba(139, 92, 246, 0.14), transparent 62%),
+    radial-gradient(760px 380px at 50% 100%, rgba(249, 115, 22, 0.08), transparent 64%),
+    linear-gradient(180deg, #090c12 0%, #0c1018 52%, #080b10 100%);
+}
+body > .pg-stack > section.pg-page:has(.as-route-host)::before {
+  opacity: 0.18;
+}
+body > .pg-stack > section.pg-page:has(.as-route-host) .pg-body {
+  padding-inline: clamp(12px, 2.2vw, 28px);
+  padding-top: clamp(10px, 1.5vw, 20px);
+  padding-bottom: clamp(88px, 10vh, 112px);
+  overflow-x: clip;
+}
+@media (max-width:767px) {
+  body > .pg-stack > section.pg-page:has(.as-route-host) .pg-body {
+    padding-inline: 8px;
+    padding-top: 8px;
+    padding-bottom: 108px;
   }
 }
 

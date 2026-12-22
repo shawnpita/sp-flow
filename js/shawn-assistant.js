@@ -30,6 +30,21 @@ import {
   downloadFlowHandoffPack,
   renderFlowArtifact
 } from "./studios/core/flow-artifacts.js";
+import {
+  buildHighlightedCodeModel,
+  buildWeatherSummaryText,
+  detectWeatherIntent,
+  escapeHtml,
+  fetchLiveWeather,
+  formatTemperature,
+  formatWindValue,
+  inferFilename,
+  normalizeCodeLanguage,
+  safeHttpUrl,
+  structureFlowTurnSections,
+  weatherIconSvg,
+  windDirectionArrow
+} from "./studios/core/flow-widgets.js";
 
 let resolvedFlowRole = "";
 let resolvedFlowRoleAt = 0;
@@ -5499,7 +5514,934 @@ function ensureFlowPageStyles() {
       .fps-flow,
       .fps-flare,
       .flow-push-chat-chip,
-      .flow-card-outline-glow { animation: none !important; }
+      .flow-card-outline-glow,
+      .flow-liquid-drip-layer { animation: none !important; }
+    }
+
+    /* ========================================================================
+       FLOW AI v2 UPGRADE:
+       - Dark capsule status pills (Success / Pending / Submitted / Failed)
+       - Dark-matter liquid "flow" wordmark (upper-center desktop, lower mobile)
+       - Preserved whitish Push button glow during attached-chat flow
+       - Left-extended attached chats rail with wider traceable SVG wire gap
+       - Non-shifting ChatGPT-style message action bar (Copy / Download / Edit)
+       - Separate right-side Code Viewport with syntax/diff/line-nums/expand
+       - Animated Timedash Weather Popup + inline trigger card
+       - Structured turn ordering: Reply -> Summary -> Extras
+       ======================================================================== */
+
+    /* 1. Status Pills (dark capsule style) */
+    .flow-status-pill,
+    .flow-execution-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      background: rgba(14, 24, 38, 0.88);
+      color: #7dd3fc;
+      font: 650 11px/1 "Inter", Arial, sans-serif;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .flow-status-pill svg,
+    .flow-status-pill i,
+    .flow-execution-state i {
+      font-size: 11px;
+      line-height: 1;
+    }
+    .flow-status-pill[data-status="success"],
+    .flow-execution-card[data-state="complete"] .flow-execution-state {
+      color: #5eead4;
+      border-color: rgba(45, 212, 191, 0.38);
+      background: rgba(6, 46, 39, 0.86);
+    }
+    .flow-status-pill[data-status="pending"],
+    .flow-execution-card[data-state="processing"] .flow-execution-state,
+    .flow-execution-card[data-state="paused"] .flow-execution-state {
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.42);
+      background: rgba(54, 34, 8, 0.86);
+    }
+    .flow-status-pill[data-status="submitted"] {
+      color: #a5b4fc;
+      border-color: rgba(129, 140, 248, 0.42);
+      background: rgba(24, 28, 72, 0.88);
+    }
+    .flow-status-pill[data-status="failed"] {
+      color: #f9a8d4;
+      border-color: rgba(244, 63, 94, 0.44);
+      background: rgba(58, 14, 32, 0.88);
+    }
+
+    /* 2. Dark-matter liquid "flow" empty-state wordmark */
+    .flow-empty-state {
+      position: absolute;
+      z-index: 5;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 20px 20px 18vh;
+      text-align: center;
+      pointer-events: none;
+    }
+    .flow-empty-wordmark.is-dark-matter {
+      position: relative;
+      margin: 0;
+      padding: 0;
+      background: none !important;
+      background-image: none !important;
+      color: transparent;
+      font-size: 0;
+      line-height: 0;
+      filter: drop-shadow(0 18px 34px rgba(2, 6, 23, 0.62)) drop-shadow(0 0 26px rgba(99, 102, 241, 0.20));
+      animation: flowWordmarkFloat 4.8s ease-in-out infinite;
+    }
+    .flow-liquid-svg {
+      display: block;
+      width: clamp(290px, 42vw, 520px);
+      height: auto;
+      overflow: visible;
+    }
+    .flow-liquid-drip-layer {
+      transform-origin: center top;
+      animation: flowDarkMatterDrip 6.2s ease-in-out infinite;
+    }
+    .flow-liquid-sheen-bar {
+      animation: flowDarkMatterSheen 5.4s linear infinite;
+    }
+    @keyframes flowDarkMatterDrip {
+      0%, 100% { transform: translateY(0px) scaleY(1); }
+      50% { transform: translateY(5px) scaleY(1.035); }
+    }
+    @keyframes flowDarkMatterSheen {
+      0% { transform: translateX(-160px); opacity: 0.18; }
+      50% { opacity: 0.48; }
+      100% { transform: translateX(480px); opacity: 0.18; }
+    }
+    .flow-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .flow-empty-rotator {
+      margin-top: -12px;
+      margin-bottom: 0;
+    }
+    @media (max-width: 640px) {
+      .flow-empty-state {
+        justify-content: flex-end;
+        padding: 16px 14px 12vh;
+      }
+      .flow-liquid-svg {
+        width: clamp(260px, 82vw, 390px);
+      }
+      .flow-empty-rotator {
+        margin-top: -8px;
+      }
+    }
+
+    /* 3. Push button keeps default whitish glowing color during attached-chat animation */
+    .flow-chat-layout.is-fresh.has-attached:not(.is-entering):not(.is-pushing) .flow-push-btn {
+      color: #0f172a !important;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.99) 0%, rgba(240, 249, 255, 0.94) 55%, rgba(255, 255, 255, 0.98) 100%) !important;
+      border-color: rgba(255, 255, 255, 0.92) !important;
+      box-shadow:
+        inset 0 1px 0 #ffffff,
+        0 0 22px rgba(255, 255, 255, 0.88),
+        0 0 42px rgba(224, 242, 254, 0.56),
+        -12px 0 24px rgba(56, 189, 248, 0.34),
+        14px 0 28px rgba(129, 140, 248, 0.32) !important;
+    }
+    .flow-chat-layout.is-fresh.has-attached:not(.is-entering):not(.is-pushing) .flow-push-btn::after {
+      opacity: 0.36;
+      mix-blend-mode: soft-light;
+      animation: flowPushPassThrough 1.45s linear infinite;
+    }
+
+    /* 4. Attached chats rail extended further LEFT with wide traceable SVG cable gap + responsive desktop fit */
+    @media (min-width: 901px) {
+      .flow-chat-layout {
+        box-sizing: border-box;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: min(1560px, calc(100vw - 28px)) !important;
+        margin: 0 auto !important;
+      }
+      .flow-chat-layout.has-attached {
+        grid-template-columns: clamp(180px, 15vw, 232px) clamp(64px, 6.5vw, 124px) minmax(0, 860px);
+        gap: 0;
+      }
+      .flow-chat-layout.has-attached .flow-linked-rail {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+      }
+      .flow-chat-layout.has-attached .flow-ai-card {
+        grid-column: 3 !important;
+        grid-row: 1 !important;
+      }
+      .flow-chat-layout:not(.has-attached) .flow-ai-card {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+      }
+      .flow-chat-layout.has-code:not(.has-attached):not(.has-research) {
+        grid-template-columns: minmax(0, 1.24fr) clamp(38px, 3.6vw, 56px) minmax(360px, 0.92fr);
+        gap: 0;
+        max-width: min(1480px, calc(100vw - 32px)) !important;
+      }
+      .flow-chat-layout:not(.has-attached).has-code:not(.has-research) .flow-code-viewport {
+        grid-column: 3 !important;
+        grid-row: 1 !important;
+      }
+      .flow-chat-layout.has-attached.has-code:not(.has-research) {
+        grid-template-columns: clamp(164px, 13vw, 206px) clamp(54px, 5vw, 96px) minmax(0, 1.32fr) clamp(34px, 3vw, 50px) minmax(340px, 0.92fr);
+        gap: 0;
+      }
+      .flow-chat-layout.has-attached.has-code:not(.has-research) .flow-code-viewport {
+        grid-column: 5 !important;
+        grid-row: 1 !important;
+      }
+      .flow-chat-layout.has-attached.has-research:not(.has-code) {
+        grid-template-columns: clamp(164px, 13vw, 206px) clamp(54px, 5vw, 96px) minmax(0, 1.32fr) clamp(34px, 3vw, 50px) minmax(340px, 0.92fr);
+        gap: 0;
+      }
+      .flow-chat-layout.has-attached.has-research:not(.has-code) .flow-research-viewport {
+        grid-column: 5 !important;
+        grid-row: 1 !important;
+      }
+      .flow-chat-layout.has-attached.has-code.has-research {
+        grid-template-columns: clamp(156px, 12vw, 196px) clamp(42px, 3.5vw, 68px) minmax(0, 1.2fr) clamp(26px, 2.2vw, 40px) minmax(260px, 0.85fr) clamp(26px, 2.2vw, 40px) minmax(280px, 0.88fr);
+        gap: 0;
+      }
+      .flow-chat-layout.has-attached.has-code.has-research .flow-research-viewport {
+        grid-column: 5 !important;
+        grid-row: 1 !important;
+      }
+      .flow-chat-layout.has-attached.has-code.has-research .flow-code-viewport {
+        grid-column: 7 !important;
+        grid-row: 1 !important;
+      }
+      .flow-chat-layout.has-code.has-research:not(.has-attached) {
+        grid-template-columns: minmax(0, 1.2fr) clamp(30px, 2.6vw, 44px) minmax(280px, 0.88fr) clamp(30px, 2.6vw, 44px) minmax(300px, 0.9fr);
+        gap: 0;
+      }
+      .flow-chat-layout.has-code.has-research:not(.has-attached) .flow-research-viewport {
+        grid-column: 3 !important;
+        grid-row: 1 !important;
+      }
+      .flow-chat-layout.has-code.has-research:not(.has-attached) .flow-code-viewport {
+        grid-column: 5 !important;
+        grid-row: 1 !important;
+      }
+      .flow-chat-layout .flow-linked-rail {
+        padding-right: 0;
+        transform: none;
+        width: 100%;
+        min-width: 0;
+      }
+      .flow-chat-layout .flow-ai-card,
+      .flow-chat-layout .flow-code-viewport,
+      .flow-chat-layout .flow-research-viewport {
+        width: 100%;
+        min-width: 0;
+      }
+    }
+
+    /* 5. Optimal non-shifting ChatGPT-style message actions bar */
+    .shawn-msg {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      position: relative;
+    }
+    .shawn-msg.user {
+      align-items: flex-end;
+    }
+    .shawn-msg.assistant {
+      align-items: flex-start;
+    }
+    .shawn-msg-actions {
+      position: static !important;
+      display: flex !important;
+      align-items: center;
+      gap: 6px;
+      min-height: 26px;
+      padding: 2px 4px 0;
+      margin: 0 !important;
+      opacity: 0.72 !important;
+      transform: none !important;
+      pointer-events: auto !important;
+      visibility: visible !important;
+      transition: opacity 0.18s ease;
+    }
+    .shawn-msg.user .shawn-msg-actions {
+      justify-content: flex-end;
+    }
+    .shawn-msg.assistant .shawn-msg-actions {
+      justify-content: flex-start;
+    }
+    .shawn-msg:hover .shawn-msg-actions,
+    .shawn-msg:focus-within .shawn-msg-actions {
+      opacity: 1 !important;
+    }
+    .shawn-msg-action-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.20);
+      background: rgba(15, 23, 42, 0.14);
+      color: var(--ink-secondary);
+      font: 600 10.5px/1 "Inter", Arial, sans-serif;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    }
+    .hmpg-dark-mode .shawn-msg-action-btn {
+      background: rgba(15, 23, 42, 0.42);
+      border-color: rgba(255, 255, 255, 0.10);
+      color: #cbd5e1;
+    }
+    .shawn-msg-action-btn:hover {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.36);
+      color: var(--ink-primary);
+    }
+
+    /* 6. Structured turn sections (Reply -> Summary -> Extras) */
+    .flow-turn-structured {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+    }
+    .flow-turn-reply {
+      white-space: pre-wrap;
+      line-height: 1.56;
+    }
+    .flow-turn-summary {
+      padding: 10px 13px;
+      border-radius: 14px;
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      background: rgba(14, 165, 233, 0.08);
+      font-size: 0.94em;
+      line-height: 1.5;
+    }
+    .flow-turn-section-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+      font: 700 10px/1 "Inter", Arial, sans-serif;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: #38bdf8;
+    }
+    .flow-turn-extra {
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.20);
+      background: rgba(15, 23, 42, 0.08);
+      font-size: 0.9em;
+      line-height: 1.5;
+    }
+    .hmpg-dark-mode .flow-turn-extra {
+      background: rgba(15, 23, 42, 0.42);
+      border-color: rgba(255, 255, 255, 0.10);
+    }
+    .flow-turn-extra-body {
+      white-space: pre-wrap;
+    }
+    .flow-code-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      padding: 10px 13px;
+      border-radius: 14px;
+      border: 1px solid rgba(129, 140, 248, 0.34);
+      background: linear-gradient(135deg, rgba(17, 20, 28, 0.94), rgba(24, 29, 44, 0.90));
+      color: #f1f5f9;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .flow-code-chip:hover {
+      transform: translateY(-1px);
+      border-color: rgba(103, 232, 249, 0.62);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.32), 0 0 18px rgba(56, 189, 248, 0.16);
+    }
+    .flow-code-chip-main {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .flow-code-chip-ico {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: rgba(56, 189, 248, 0.16);
+      color: #67e8f9;
+      flex: 0 0 auto;
+    }
+    .flow-code-chip-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .flow-code-chip-copy strong {
+      font: 700 12.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .flow-code-chip-copy small {
+      font: 500 10.5px/1.2 "Inter", Arial, sans-serif;
+      color: #94a3b8;
+    }
+
+    /* 7. Separate Right-Side Code Viewport (Code Block States reference) */
+    .flow-execution-card.has-live-code {
+      display: grid !important;
+      grid-template-columns: minmax(0, 1fr) 52px minmax(360px, 500px) !important;
+      grid-template-rows: auto minmax(280px, 1fr) !important;
+      align-items: stretch !important;
+      gap: 12px 0 !important;
+    }
+    .flow-execution-card.has-live-code .flow-execution-head {
+      grid-column: 1 / -1 !important;
+      grid-row: 1 !important;
+    }
+    .flow-execution-card.has-live-code .flow-execution-log {
+      grid-column: 1 !important;
+      grid-row: 2 !important;
+      padding-right: 6px;
+    }
+    .flow-execution-card.has-live-code .flow-code-cable {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      pointer-events: none;
+      z-index: 4 !important;
+    }
+    .flow-execution-card.has-live-code .flow-code-viewport {
+      grid-column: 3 !important;
+      grid-row: 2 !important;
+      position: relative !important;
+      width: 100% !important;
+      height: min(560px, calc(100dvh - 300px)) !important;
+      min-height: 300px !important;
+    }
+    @media (max-width: 960px) {
+      .flow-execution-card.has-live-code {
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows: auto auto 28px auto !important;
+      }
+      .flow-execution-card.has-live-code .flow-execution-log { grid-column: 1 !important; grid-row: 2 !important; padding-right: 0; }
+      .flow-execution-card.has-live-code .flow-code-viewport { grid-column: 1 !important; grid-row: 4 !important; height: auto !important; min-height: 280px !important; max-height: 62dvh !important; }
+    }
+    .flow-code-viewport {
+      background: #14171d !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      border-radius: 18px !important;
+      color: #e2e8f0 !important;
+      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+      overflow: hidden !important;
+    }
+    .flow-code-tabs-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #0d1015;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .flow-code-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      padding: 0 !important;
+      border: 0 !important;
+      background: transparent !important;
+    }
+    .flow-code-tab {
+      border: 1px solid transparent !important;
+      background: transparent !important;
+      color: #94a3b8 !important;
+      padding: 5px 10px !important;
+      border-radius: 8px !important;
+      font: 600 12px/1 "Inter", Arial, sans-serif !important;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .flow-code-tab:hover { color: #f8fafc !important; background: rgba(255, 255, 255, 0.05) !important; }
+    .flow-code-tab[aria-selected="true"] {
+      color: #67e8f9 !important;
+      background: rgba(56, 189, 248, 0.12) !important;
+      border-color: rgba(56, 189, 248, 0.24) !important;
+    }
+    .flow-code-file-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      background: #1b1f27;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .flow-code-file-meta {
+      display: flex;
+      flex: 1 1 auto;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #cbd5e1;
+    }
+    .flow-code-file-meta i { color: #94a3b8; flex: 0 0 auto; }
+    .flow-code-file-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .flow-code-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+      flex: 0 0 auto;
+    }
+    .flow-code-action {
+      display: inline-flex !important;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px !important;
+      border-radius: 8px !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      background: rgba(255, 255, 255, 0.05) !important;
+      color: #e2e8f0 !important;
+      font: 600 11.5px/1 "Inter", Arial, sans-serif !important;
+      cursor: pointer;
+    }
+    .flow-code-action.primary {
+      background: rgba(56, 189, 248, 0.18) !important;
+      border-color: rgba(56, 189, 248, 0.42) !important;
+      color: #7dd3fc !important;
+    }
+    .flow-code-action[hidden],
+    .flow-code-preview[hidden],
+    .flow-code-expand-btn[hidden] {
+      display: none !important;
+    }
+    .flow-code-action:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.12) !important;
+    }
+    .flow-code-content {
+      flex: 1 1 auto;
+      overflow: auto;
+      background: #14171d !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      border: 0 !important;
+      min-height: 160px;
+    }
+    .flow-code-pre {
+      margin: 0 !important;
+      padding: 12px 0 !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: transparent !important;
+      font: 500 12.5px/1.62 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+      color: #e2e8f0;
+      min-width: max-content;
+    }
+    .flow-code-pre.is-terminal {
+      background: #0c0e13 !important;
+      color: #d1fae5;
+      padding: 14px 16px !important;
+    }
+    .flow-code-line {
+      display: grid;
+      grid-template-columns: 44px 16px minmax(0, 1fr);
+      align-items: baseline;
+      padding-right: 16px;
+      min-height: 20px;
+    }
+    .flow-code-line:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .flow-code-line.is-diff-add {
+      background: rgba(56, 189, 248, 0.14);
+      box-shadow: inset 2px 0 0 #38bdf8;
+    }
+    .flow-code-line.is-diff-del {
+      background: rgba(245, 158, 11, 0.14);
+      box-shadow: inset 2px 0 0 #f59e0b;
+    }
+    .flow-code-ln {
+      user-select: none;
+      text-align: right;
+      padding-right: 10px;
+      color: #64748b;
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+    }
+    .flow-code-diff-mark {
+      user-select: none;
+      text-align: center;
+      font-weight: 700;
+      font-size: 11.5px;
+    }
+    .flow-code-line.is-diff-add .flow-code-diff-mark { color: #67e8f9; }
+    .flow-code-line.is-diff-del .flow-code-diff-mark { color: #fbbf24; }
+    .flow-code-src { white-space: pre; }
+    .tok-kw { color: #7dd3fc; font-weight: 600; }
+    .tok-str { color: #86efac; }
+    .tok-num { color: #fde68a; }
+    .tok-com { color: #64748b; font-style: italic; }
+    .tok-fn { color: #c4b5fd; }
+    .tok-key { color: #93c5fd; }
+    .tok-dec { color: #fbbf24; }
+    .tok-tag { color: #f472b6; }
+    .tok-url { color: #38bdf8; text-decoration: underline; text-decoration-color: rgba(56,189,248,.4); }
+    .flow-code-expand-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 9px 14px;
+      border: 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: #1b1f27;
+      color: #cbd5e1;
+      font: 600 11.5px/1 "Inter", Arial, sans-serif;
+      cursor: pointer;
+    }
+    .flow-code-expand-btn:hover { background: #232833; color: #ffffff; }
+    .flow-code-mobile-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: #101319;
+      color: #94a3b8;
+      font: 600 11.5px/1 "Inter", Arial, sans-serif;
+    }
+    .flow-code-mobile-select {
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.9);
+      color: #7dd3fc;
+      padding: 4px 8px;
+      font: 650 11.5px/1 "Inter", Arial, sans-serif;
+      max-width: 60%;
+    }
+    @media (max-width: 640px) {
+      .flow-code-tabs-bar { display: none; }
+      .flow-code-mobile-bar { display: flex; }
+      .flow-code-file-bar { padding: 8px 10px; gap: 8px; }
+      .flow-ai-den-page .flow-code-actions { flex: 0 0 auto !important; flex-wrap: nowrap !important; width: auto !important; }
+      .flow-code-action span { display: none; }
+      .flow-code-action { padding: 5px 9px !important; }
+    }
+    .flow-code-foot {
+      padding: 7px 14px !important;
+      font-size: 10px !important;
+      color: #64748b !important;
+      background: #0d1015 !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+    }
+    .flow-code-cable { filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.42)); }
+    .flow-code-cable.is-standby { opacity: 0.92 !important; }
+    .flow-code-cable .flow-cable-sheath { stroke: rgba(103, 232, 249, 0.34) !important; stroke-width: 7 !important; }
+    .flow-code-cable .flow-cable-core { stroke: url(#flow-code-wire-gradient) !important; stroke-width: 2.6 !important; opacity: 1 !important; }
+    .flow-code-cable .flow-cable-stream { stroke: #e0f2fe !important; stroke-width: 2 !important; opacity: 0.86 !important; animation: flowCableDataStream 1.15s linear infinite !important; }
+    html:not(.hmpg-dark-mode) .flow-liquid-svg .dm-word-top { fill: url(#dm-letter-fill-light); stroke: rgba(255, 255, 255, 0.72); stroke-width: 2.2; paint-order: stroke fill; }
+
+    /* 8. Inline Weather Trigger Card in Chat */
+    .flow-weather-trigger {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      width: 100%;
+      max-width: 440px;
+      margin-top: 8px;
+      padding: 12px 14px;
+      border-radius: 20px;
+      border: 4px solid #0b0d11;
+      background: linear-gradient(150deg, #b5cddb 0%, #99b6c8 100%);
+      color: #0c131a;
+      box-shadow: 0 14px 32px rgba(2, 6, 23, 0.34);
+      cursor: pointer;
+      text-align: left;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+    }
+    .flow-weather-trigger:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 18px 36px rgba(2, 6, 23, 0.42);
+    }
+    .flow-weather-trigger-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .flow-weather-trigger-temp {
+      font: 600 32px/1 "Inter", Arial, sans-serif;
+      letter-spacing: -0.04em;
+    }
+    .flow-weather-trigger-meta strong {
+      display: block;
+      font: 700 13.5px/1.2 "Inter", Arial, sans-serif;
+    }
+    .flow-weather-trigger-meta span {
+      display: block;
+      font: 500 11.5px/1.25 "Inter", Arial, sans-serif;
+      opacity: 0.78;
+    }
+    .flow-weather-trigger-cta {
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: #0f1318;
+      color: #f8fafc;
+      font: 650 11px/1 "Inter", Arial, sans-serif;
+      white-space: nowrap;
+    }
+
+    /* 9. Animated Timedash Weather Popup */
+    .flow-weather-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(5, 8, 15, 0.56);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease;
+    }
+    .flow-weather-backdrop[hidden] { display: none !important; }
+    .flow-weather-backdrop.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .flow-weather-modal {
+      width: min(440px, 100%);
+      max-height: min(90dvh, 720px);
+      overflow-y: auto;
+      padding: 10px;
+      border-radius: 30px;
+      background: #050608;
+      box-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      transform: translateY(20px) scale(0.94);
+      opacity: 0;
+      transition: transform 0.34s cubic-bezier(0.22, 1.15, 0.36, 1), opacity 0.22s ease;
+    }
+    .flow-weather-backdrop.is-open .flow-weather-modal {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+    .fw-top-card {
+      padding: 18px 20px 18px;
+      border-radius: 22px;
+      background: linear-gradient(155deg, #b8d0de 0%, #9db9ca 58%, #8eaec2 100%);
+      color: #0b1117;
+    }
+    .fw-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .fw-search-form {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 5px 8px 5px 11px;
+      border-radius: 999px;
+      background: rgba(11, 17, 23, 0.11);
+    }
+    .fw-search-form input {
+      width: 100%;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: #0b1117;
+      font: 600 12.5px/1.2 "Inter", Arial, sans-serif;
+      outline: none;
+    }
+    .fw-search-form input::placeholder { color: rgba(11, 17, 23, 0.56); }
+    .fw-icon-btn {
+      width: 30px;
+      height: 30px;
+      flex: 0 0 30px;
+      border: 0;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      background: rgba(11, 17, 23, 0.14);
+      color: #0b1117;
+      font: 700 11.5px/1 "Inter", Arial, sans-serif;
+      cursor: pointer;
+      transition: background 0.16s ease, transform 0.14s ease;
+    }
+    .fw-icon-btn:hover { background: rgba(11, 17, 23, 0.24); }
+    .fw-icon-btn:active { transform: scale(0.94); }
+    .fw-hero {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .fw-temp-big {
+      font: 500 66px/0.94 "Inter", Arial, sans-serif;
+      letter-spacing: -0.055em;
+    }
+    .fw-hero-icon {
+      display: grid;
+      place-items: center;
+      color: #090d11;
+    }
+    .fw-city-meta {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .fw-city-name {
+      font: 600 20px/1.15 "Inter", Arial, sans-serif;
+      letter-spacing: -0.02em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fw-city-sub {
+      font: 500 13.5px/1.25 "Inter", Arial, sans-serif;
+      color: rgba(11, 17, 23, 0.82);
+      white-space: nowrap;
+    }
+    .fw-hourly-row {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 6px;
+      text-align: center;
+    }
+    .fw-hour-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 2px;
+      border-radius: 12px;
+      color: #0b1117;
+      transition: background 0.16s ease;
+    }
+    .fw-hour-slot:hover { background: rgba(11, 17, 23, 0.08); }
+    .fw-hour-label { font: 600 14px/1 "Inter", Arial, sans-serif; }
+    .fw-hour-temp { font: 600 14.5px/1 "Inter", Arial, sans-serif; }
+
+    .fw-bottom-card {
+      margin-top: 8px;
+      padding: 12px 14px 12px;
+      border-radius: 22px;
+      background: #14161a;
+      color: #f8fafc;
+    }
+    .fw-day-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .fw-day-row {
+      display: grid;
+      grid-template-columns: minmax(90px, 1.3fr) 36px 56px 36px 36px;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 10px 10px;
+      border: 0;
+      border-radius: 13px;
+      background: transparent;
+      color: #f1f5f9;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.16s ease;
+    }
+    .fw-day-row:hover,
+    .fw-day-row.is-selected {
+      background: rgba(255, 255, 255, 0.07);
+    }
+    .fw-day-name { font: 500 15.5px/1.2 "Inter", Arial, sans-serif; }
+    .fw-day-icon { display: grid; place-items: center; }
+    .fw-day-wind { font: 500 13.5px/1 "Inter", Arial, sans-serif; color: #e2e8f0; text-align: right; white-space: nowrap; }
+    .fw-day-low { font: 500 14.5px/1 "Inter", Arial, sans-serif; color: #7c8798; text-align: right; font-variant-numeric: tabular-nums; }
+    .fw-day-high { font: 600 14.5px/1 "Inter", Arial, sans-serif; color: #f8fafc; text-align: right; font-variant-numeric: tabular-nums; }
+    .fw-day-detail {
+      margin: 4px 4px 6px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      font: 500 11.5px/1.3 "Inter", Arial, sans-serif;
+      color: #cbd5e1;
+      animation: flowExecutionArrive 0.2s ease both;
+    }
+    .fw-day-detail strong {
+      display: block;
+      color: #f8fafc;
+      font-size: 13px;
+      margin-top: 2px;
+    }
+    .fw-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 8px 6px 2px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font: 500 10.5px/1.3 "Inter", Arial, sans-serif;
+      color: #94a3b8;
+    }
+    .fw-footer a { color: #7dd3fc; text-decoration: none; }
+    .fw-footer a:hover { text-decoration: underline; }
+    .fw-status-msg {
+      padding: 28px 16px;
+      text-align: center;
+      color: #cbd5e1;
+      font: 500 13px/1.5 "Inter", Arial, sans-serif;
     }
 
   `;
@@ -5804,7 +6746,99 @@ export const devShawnChatRoute = {
         <section class="pg-section flow-chat-section">
           <div class="flow-chat-layout">
             <div class="flow-empty-state" id="flow-empty-state" aria-hidden="false">
-              <h2 class="flow-empty-wordmark">flow</h2>
+              <h2 class="flow-empty-wordmark is-dark-matter">
+                <span class="flow-sr-only">flow</span>
+                <svg class="flow-liquid-svg" viewBox="0 0 540 318" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <defs>
+                    <!-- Dark-mode luminous chrome fading seamlessly into dark obsidian -->
+                    <linearGradient id="dm-letter-fill" x1="270" y1="28" x2="270" y2="146" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#ffffff"/>
+                      <stop offset="46%" stop-color="#e5e7eb"/>
+                      <stop offset="72%" stop-color="#64748b"/>
+                      <stop offset="92%" stop-color="#1e1b4b"/>
+                      <stop offset="100%" stop-color="#05050a"/>
+                    </linearGradient>
+                    <!-- Light-mode sculpted obsidian liquid chrome -->
+                    <linearGradient id="dm-letter-fill-light" x1="270" y1="28" x2="270" y2="148" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#1e293b"/>
+                      <stop offset="52%" stop-color="#0f172a"/>
+                      <stop offset="82%" stop-color="#1e1b4b"/>
+                      <stop offset="100%" stop-color="#05050a"/>
+                    </linearGradient>
+                    <!-- Glossy obsidian dark-matter body -->
+                    <linearGradient id="dm-body" x1="270" y1="88" x2="270" y2="300" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#181230"/>
+                      <stop offset="22%" stop-color="#0d0920"/>
+                      <stop offset="58%" stop-color="#05050b"/>
+                      <stop offset="100%" stop-color="#010104"/>
+                    </linearGradient>
+                    <!-- Deep liquid violet-indigo internal currents -->
+                    <linearGradient id="dm-swirl-indigo" x1="110" y1="100" x2="430" y2="290" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#94a3b8" stop-opacity="0.72"/>
+                      <stop offset="22%" stop-color="#6366f1" stop-opacity="0.88"/>
+                      <stop offset="58%" stop-color="#312e81" stop-opacity="0.92"/>
+                      <stop offset="100%" stop-color="#09081a" stop-opacity="0.2"/>
+                    </linearGradient>
+                    <!-- Warm subtle iridescent deep-violet rim -->
+                    <linearGradient id="dm-swirl-violet" x1="410" y1="98" x2="150" y2="278" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#e0e7ff" stop-opacity="0.75"/>
+                      <stop offset="28%" stop-color="#7c3aed" stop-opacity="0.72"/>
+                      <stop offset="72%" stop-color="#1e1b4b" stop-opacity="0.88"/>
+                      <stop offset="100%" stop-color="#030308" stop-opacity="0.1"/>
+                    </linearGradient>
+                    <!-- Glossy mercury highlight filaments -->
+                    <linearGradient id="dm-specular" x1="270" y1="96" x2="270" y2="262" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92"/>
+                      <stop offset="28%" stop-color="#bae6fd" stop-opacity="0.58"/>
+                      <stop offset="65%" stop-color="#6366f1" stop-opacity="0.28"/>
+                      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                    </linearGradient>
+                    <filter id="dm-aura" x="-18%" y="-18%" width="136%" height="145%">
+                      <feGaussianBlur stdDeviation="8" result="blur"/>
+                      <feMerge>
+                        <feMergeNode in="blur"/>
+                        <feMergeNode in="SourceGraphic"/>
+                      </feMerge>
+                    </filter>
+                    <filter id="dm-soft-shadow" x="-20%" y="-15%" width="140%" height="145%">
+                      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#02030a" flood-opacity="0.65"/>
+                    </filter>
+                  </defs>
+
+                  <!-- Smooth glossy dark-matter liquid melting down from the exact stems of f, l, o, w -->
+                  <g class="flow-liquid-drip-layer" filter="url(#dm-soft-shadow)">
+                    <!-- Wide sweeping dark-matter silhouette (smooth Bezier curves, zero pixel noise) -->
+                    <path d="M126 112 C121 154, 108 192, 118 228 C124 249, 146 250, 152 224 C158 198, 154 166, 174 152 C192 140, 190 194, 186 238 C182 272, 210 284, 222 246 C234 210, 228 164, 248 150 C266 138, 258 206, 264 252 C270 296, 300 302, 310 258 C320 214, 316 172, 336 156 C356 140, 348 196, 356 236 C362 268, 386 270, 396 236 C406 200, 402 162, 422 144 C438 130, 444 176, 438 208 C434 232, 452 238, 458 208 C464 176, 458 128, 440 104 L414 104 C400 124, 378 124, 366 106 L342 106 C328 126, 294 128, 280 106 L248 106 C232 126, 210 124, 198 104 L178 104 C164 122, 148 122, 138 104 Z" fill="url(#dm-body)"/>
+
+                    <!-- Flowing indigo/silver liquid current ribbons inside the obsidian mass -->
+                    <path d="M128 112 C122 152, 118 194, 128 228 C134 246, 146 242, 148 218 C150 184, 144 148, 162 122 C154 114, 138 112, 128 112 Z" fill="url(#dm-swirl-indigo)" opacity="0.72"/>
+                    <path d="M194 110 C206 156, 188 206, 200 250 C206 268, 218 260, 222 232 C226 196, 212 154, 232 118 C222 112, 204 110, 194 110 Z" fill="url(#dm-swirl-indigo)" opacity="0.82"/>
+                    <path d="M266 116 C284 164, 260 218, 276 268 C282 288, 298 282, 304 248 C310 212, 290 162, 314 122 C300 116, 280 116, 266 116 Z" fill="url(#dm-swirl-violet)" opacity="0.86"/>
+                    <path d="M352 116 C366 158, 350 204, 366 242 C372 258, 386 250, 390 222 C394 188, 380 150, 400 118 C386 114, 366 116, 352 116 Z" fill="url(#dm-swirl-indigo)" opacity="0.76"/>
+                    <path d="M416 112 C426 146, 424 182, 434 212 C440 228, 450 222, 452 198 C454 168, 444 134, 434 110 Z" fill="url(#dm-swirl-violet)" opacity="0.68"/>
+
+                    <!-- Crisp glossy liquid mercury specular edges curving downward -->
+                    <path d="M134 112 C128 152, 134 186, 130 220" stroke="url(#dm-specular)" stroke-width="4.2" stroke-linecap="round"/>
+                    <path d="M202 112 C210 156, 198 202, 206 246" stroke="url(#dm-specular)" stroke-width="5.2" stroke-linecap="round"/>
+                    <path d="M280 118 C294 166, 274 216, 286 266" stroke="url(#dm-specular)" stroke-width="6" stroke-linecap="round"/>
+                    <path d="M366 118 C374 158, 364 196, 374 234" stroke="url(#dm-specular)" stroke-width="4.6" stroke-linecap="round"/>
+                    <path d="M430 114 C438 148, 434 176, 442 204" stroke="url(#dm-specular)" stroke-width="3.6" stroke-linecap="round"/>
+
+                    <!-- Detached glossy dark-matter droplets falling underneath -->
+                    <path d="M133 256 C133 256, 126 268, 126 273 C126 278, 129 282, 133 282 C137 282, 140 278, 140 273 C140 268, 133 256, 133 256 Z" fill="url(#dm-body)"/>
+                    <circle cx="131.5" cy="272.5" r="2.1" fill="#c7d2fe" opacity="0.65"/>
+                    <path d="M287 288 C287 288, 281 298, 281 303 C281 307, 283.6 310, 287 310 C290.4 310, 293 307, 293 303 C293 298, 287 288, 287 288 Z" fill="url(#dm-body)"/>
+                    <circle cx="285.5" cy="302.5" r="1.8" fill="#e0e7ff" opacity="0.72"/>
+                    <path d="M377 268 C377 268, 372 276, 372 280 C372 283.5, 374.2 286, 377 286 C379.8 286, 382 283.5, 382 280 C382 276, 377 268, 377 268 Z" fill="url(#dm-body)"/>
+                    <circle cx="375.8" cy="279.5" r="1.4" fill="#c4b5fd" opacity="0.7"/>
+                  </g>
+
+                  <!-- Soft liquid weld shadow merging the baseline into the melt -->
+                  <text x="270" y="130" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-weight="900" font-size="152" letter-spacing="-5.5" fill="#120c2c" opacity="0.92">flow</text>
+                  <!-- Crisp luminous sculpted "flow" letterforms on top -->
+                  <text class="dm-word-top" x="270" y="122" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-weight="900" font-size="152" letter-spacing="-5.5" fill="url(#dm-letter-fill)" filter="url(#dm-aura)">flow</text>
+                </svg>
+              </h2>
               <div class="flow-empty-rotator" aria-live="polite">
                 <span>I want an app</span>
                 <span>How to make a beat</span>
@@ -5905,6 +6939,9 @@ export const devShawnChatRoute = {
             <div class="flow-execution-map" id="flow-execution-map" aria-label="Flow execution map"></div>
           </div>
         </section>
+        <div class="flow-weather-backdrop" id="flow-weather-backdrop" role="dialog" aria-modal="true" aria-label="Live weather forecast widget" hidden>
+          <div class="flow-weather-modal" id="flow-weather-modal"></div>
+        </div>
       </div>
     `;
   },
@@ -6759,41 +7796,40 @@ export const devShawnChatRoute = {
       } catch { /* fallback remains safe if archive store is unavailable */ }
     };
 
-    const parseFlowCodeBlocks = (value) => {
-      const blocks = [];
-      const fence = String.fromCharCode(96).repeat(3);
-      const pattern = new RegExp("([a-zA-Z0-9_+#.-]*)[ \\t]*\\r?\\n([\s\\S]*?)" + fence, "g");
-      const prose = String(value || "").replace(new RegExp(fence + pattern.source, "g"), (_match, language, code) => {
-        blocks.push({ language: String(language || "text").toLowerCase(), code: String(code || "").replace(/\s+$/, "") });
-        return "\n[Code is available in the code viewport.]\n";
-      });
-      return { prose: prose.replace(/\n{3,}/g, "\n\n").trim(), blocks };
-    };
-    const renderCodeWorkspace = (chat) => {
+    const parseCodeBlocksSafe = parseFlowCodeBlocks;
+    const renderCodeWorkspace = (chat, preferredBlockIndex = 0) => {
       if (!codeViewport) return;
       let blocks = [];
       const liveState = liveCodeByConversation.get(chat?.id) || null;
       if (Array.isArray(liveState?.files) && liveState.files.length) {
-        blocks = liveState.files.map((file) => ({
+        blocks = liveState.files.map((file, idx) => ({
           language: String(file.language || String(file.path || "").split(".").pop() || "text"),
           code: String(file.content || ""),
-          path: String(file.path || "generated-file"),
-          status: String(file.status || "queued")
+          path: String(file.path || inferFilename(file, idx)),
+          filename: String(file.path || inferFilename(file, idx)),
+          status: String(file.status || "writing")
         }));
       }
       for (let index = blocks.length ? -1 : (chat?.messages || []).length - 1; index >= 0; index--) {
         const message = chat.messages[index];
         if (message.role !== "assistant") continue;
-        const parsed = parseFlowCodeBlocks(message.content);
-        if (parsed.blocks.length) { blocks = parsed.blocks; break; }
+        const parsed = parseCodeBlocksSafe(message.content);
+        if (parsed.blocks.length) {
+          blocks = parsed.blocks.map((b, idx) => ({
+            ...b,
+            path: b.filename || inferFilename(b, idx),
+            status: "ready"
+          }));
+          break;
+        }
       }
       if (!blocks.length) {
         const websiteArtifact = artifactByConversation.get(chat?.id);
         if (websiteArtifact?.type === "website") {
-          blocks = websiteArtifact.files.map((file) => ({
+          blocks = websiteArtifact.files.map((file, idx) => ({
             language: String(file.language || file.path.split(".").pop() || "text"),
             code: String(file.content || ""),
-            path: String(file.path || "generated-file"),
+            path: String(file.path || inferFilename(file, idx)),
             status: "ready"
           }));
         }
@@ -6824,43 +7860,56 @@ export const devShawnChatRoute = {
         return;
       }
 
-      let activeIndex = 0;
-      const header = document.createElement("div");
-      header.className = "flow-code-head";
-      const heading = document.createElement("div");
-      heading.className = "flow-code-heading";
-      const kicker = document.createElement("span");
-      kicker.className = "flow-code-kicker";
-      kicker.textContent = "FLOW OUTPUT";
-      const title = document.createElement("strong");
-      title.textContent = "Code viewport";
-      const description = document.createElement("small");
-      description.textContent = liveState?.label || (blocks.length + (blocks.length === 1 ? " generated code file" : " generated code files"));
-      heading.append(kicker, title, description);
+      let activeIndex = Math.max(0, Math.min(blocks.length - 1, preferredBlockIndex));
+      let isExpanded = false;
+      const COLLAPSE_THRESHOLD = 16;
+
+      // Top language tabs bar (desktop/tablet)
+      const tabsBar = document.createElement("div");
+      tabsBar.className = "flow-code-tabs-bar";
+      const tabs = document.createElement("div");
+      tabs.className = "flow-code-tabs";
+      tabs.setAttribute("role", "tablist");
+      tabs.setAttribute("aria-label", "Generated code files");
+      const statusBadge = document.createElement("span");
+      statusBadge.className = "flow-status-pill";
+      statusBadge.dataset.status = "success";
+      statusBadge.innerHTML = `<i class="fa-regular fa-circle-check" aria-hidden="true"></i><span>Success</span>`;
+      tabsBar.append(tabs, statusBadge);
+
+      // File bar (filename + actions)
+      const fileBar = document.createElement("div");
+      fileBar.className = "flow-code-file-bar";
+      const fileMeta = document.createElement("div");
+      fileMeta.className = "flow-code-file-meta";
+      fileMeta.innerHTML = `<i class="fa-regular fa-file-code" aria-hidden="true"></i>`;
+      const fileNameEl = document.createElement("span");
+      fileNameEl.className = "flow-code-file-name";
+      fileMeta.appendChild(fileNameEl);
 
       const actions = document.createElement("div");
       actions.className = "flow-code-actions";
       const previewButton = document.createElement("button");
       previewButton.type = "button";
       previewButton.className = "flow-code-action primary";
-      previewButton.textContent = "Preview";
+      previewButton.innerHTML = `<i class="fa-solid fa-play" aria-hidden="true"></i><span>Preview</span>`;
+      const downloadButton = document.createElement("button");
+      downloadButton.type = "button";
+      downloadButton.className = "flow-code-action";
+      downloadButton.title = "Download file";
+      downloadButton.innerHTML = `<i class="fa-solid fa-download" aria-hidden="true"></i><span>Download</span>`;
       const copyButton = document.createElement("button");
       copyButton.type = "button";
       copyButton.className = "flow-code-action";
-      copyButton.textContent = "Copy code";
-      actions.append(previewButton, copyButton);
-      header.append(heading, actions);
+      copyButton.innerHTML = `<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span>`;
+      actions.append(previewButton, downloadButton, copyButton);
+      fileBar.append(fileMeta, actions);
 
-      const tabs = document.createElement("div");
-      tabs.className = "flow-code-tabs";
-      tabs.setAttribute("role", "tablist");
-      tabs.setAttribute("aria-label", "Generated code blocks");
+      // Body (highlighted numbered lines + sandboxed preview iframe)
       const body = document.createElement("div");
       body.className = "flow-code-content";
       const pre = document.createElement("pre");
       pre.className = "flow-code-pre";
-      const code = document.createElement("code");
-      pre.appendChild(code);
       const frame = document.createElement("iframe");
       frame.className = "flow-code-preview";
       frame.title = "Isolated HTML, CSS and JavaScript preview";
@@ -6869,17 +7918,34 @@ export const devShawnChatRoute = {
       frame.loading = "lazy";
       frame.hidden = true;
       body.append(pre, frame);
+
+      // Expand / collapse bar ("See all N lines")
+      const expandBtn = document.createElement("button");
+      expandBtn.type = "button";
+      expandBtn.className = "flow-code-expand-btn";
+      expandBtn.hidden = true;
+
+      // Mobile selector bar ("Click to change" + language selector)
+      const mobileBar = document.createElement("div");
+      mobileBar.className = "flow-code-mobile-bar";
+      const mobileLabel = document.createElement("span");
+      mobileLabel.textContent = "Click to change";
+      const mobileSelect = document.createElement("select");
+      mobileSelect.className = "flow-code-mobile-select";
+      mobileSelect.setAttribute("aria-label", "Select generated code file");
+      mobileBar.append(mobileLabel, mobileSelect);
+
       const footer = document.createElement("div");
       footer.className = "flow-code-foot";
-      footer.textContent = "HTML, CSS and JavaScript run in a sandboxed browser preview. It cannot access the app session or server-side runtimes.";
-      codeViewport.append(header, tabs, body, footer);
+      footer.textContent = "Isolated Code Viewport · HTML, CSS and JS preview in a sandboxed frame.";
+      codeViewport.append(tabsBar, fileBar, body, expandBtn, mobileBar, footer);
 
       const buildPreviewDocument = (htmlBlock) => {
         const newline = String.fromCharCode(10);
         const styles = blocks.filter((item) => /^(css)$/i.test(item.language)).map((item) => item.code).join(newline + newline);
         const scripts = blocks.filter((item) => /^(js|javascript|mjs)$/i.test(item.language)).map((item) => item.code).join(newline + ";" + newline);
         const isHtmlDocument = /^(html|htm)$/i.test(String(htmlBlock?.language || ""));
-        let html = isHtmlDocument ? String(htmlBlock?.code || "") : "<!doctype html><html><head><meta charset=\"utf-8\"><title>Flow JS Sandbox</title></head><body><pre id=\"flow-run-output\">JavaScript sandbox ready. Output will appear here.</pre></body></html>";
+        let html = isHtmlDocument ? String(htmlBlock?.code || "") : "<!doctype html><html><head><meta charset=\"utf-8\"><title>Flow JS Sandbox</title></head><body style=\"margin:0;padding:16px;background:#0d1015;color:#e2e8f0;font-family:monospace;\"><pre id=\"flow-run-output\">JavaScript sandbox ready.\n</pre></body></html>";
         if (isHtmlDocument && !html.toLowerCase().includes("<html")) html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" + html + "</body></html>";
         if (styles) {
           const safeStyles = styles.replaceAll("</style", "<\\/style");
@@ -6889,7 +7955,7 @@ export const devShawnChatRoute = {
         }
         if (scripts) {
           const safeScripts = scripts.replaceAll("</script", "<\\/script");
-          const outputBridge = isHtmlDocument ? "" : "(function(){const target=document.getElementById('flow-run-output');const show=(kind,args)=>{if(!target)return;const format=value=>{try{return typeof value==='string'?value:JSON.stringify(value);}catch(_){return String(value);}};target.textContent+='\\n['+kind+'] '+args.map(format).join(' ');};console.log=(...args)=>show('log',args);console.info=(...args)=>show('info',args);console.warn=(...args)=>show('warn',args);console.error=(...args)=>show('error',args);window.addEventListener('error',event=>show('runtime error',[event.message]));})();";
+          const outputBridge = isHtmlDocument ? "" : "(function(){const target=document.getElementById('flow-run-output');const show=(kind,args)=>{if(!target)return;const format=value=>{try{return typeof value==='string'?value:JSON.stringify(value);}catch(_){return String(value);}};target.textContent+='['+kind+'] '+args.map(format).join(' ')+'\\n';};console.log=(...args)=>show('log',args);console.info=(...args)=>show('info',args);console.warn=(...args)=>show('warn',args);console.error=(...args)=>show('error',args);window.addEventListener('error',event=>show('runtime error',[event.message]));})();";
           const scriptTag = "<script>" + outputBridge + "\n" + safeScripts + "</script>";
           const bodyEnd = html.toLowerCase().indexOf("</body>");
           html = bodyEnd >= 0 ? html.slice(0, bodyEnd) + scriptTag + html.slice(bodyEnd) : html + scriptTag;
@@ -6901,47 +7967,125 @@ export const devShawnChatRoute = {
         return html;
       };
 
-      const showCodeBlock = (index) => {
-        activeIndex = index;
-        const block = blocks[activeIndex];
-        codeViewport.dataset.activePath = String(block.path || "");
-        code.textContent = block.code || (block.status === "writing"
-          ? "// Flow is writing " + String(block.path || "this file") + ". Source will appear here as it arrives…"
+      const renderCodeLines = (block) => {
+        const sourceText = block.code || (block.status === "writing"
+          ? "// Flow is writing " + String(block.path || "this file") + "…"
           : "// Waiting for Flow to generate " + String(block.path || "this file") + "…");
+        const model = buildHighlightedCodeModel(sourceText, block.language);
+        pre.classList.toggle("is-terminal", model.isTerminal);
+        const visibleLines = (!isExpanded && model.lineCount > COLLAPSE_THRESHOLD)
+          ? model.lines.slice(0, COLLAPSE_THRESHOLD)
+          : model.lines;
+
+        if (model.isTerminal) {
+          pre.innerHTML = visibleLines.map((line) =>
+            `<div class="flow-code-line" style="grid-template-columns:18px minmax(0,1fr);padding-right:12px;">` +
+              `<span class="flow-code-ln" style="text-align:left;padding-right:6px;color:#38bdf8;">$</span>` +
+              `<span class="flow-code-src">${line.html}</span>` +
+            `</div>`
+          ).join("");
+        } else {
+          pre.innerHTML = visibleLines.map((line) => {
+            const cls = line.diff === "add" ? "flow-code-line is-diff-add" : line.diff === "del" ? "flow-code-line is-diff-del" : "flow-code-line";
+            return `<div class="${cls}">` +
+              `<span class="flow-code-ln">${line.num}</span>` +
+              `<span class="flow-code-diff-mark">${line.marker}</span>` +
+              `<span class="flow-code-src">${line.html}</span>` +
+            `</div>`;
+          }).join("");
+        }
+
+        if (model.lineCount > COLLAPSE_THRESHOLD) {
+          expandBtn.hidden = false;
+          expandBtn.innerHTML = isExpanded
+            ? `<span><i class="fa-solid fa-chevron-up" aria-hidden="true"></i> Show fewer lines</span><span>${model.lineCount} lines</span>`
+            : `<span>… See all ${model.lineCount} lines</span><span>${model.hasDiff ? "Diff view" : model.language.toUpperCase()}</span>`;
+        } else {
+          expandBtn.hidden = true;
+        }
+      };
+
+      const showCodeBlock = (index) => {
+        activeIndex = Math.max(0, Math.min(blocks.length - 1, index));
+        isExpanded = false;
+        const block = blocks[activeIndex];
+        const normalizedLang = normalizeCodeLanguage(block.language, block.path);
+        const filename = block.path || inferFilename(block, activeIndex);
+        codeViewport.dataset.activePath = filename;
+        fileNameEl.textContent = filename;
+        const isPending = block.status && block.status !== "ready";
+        statusBadge.dataset.status = isPending ? "pending" : "success";
+        statusBadge.innerHTML = isPending
+          ? `<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Pending</span>`
+          : `<i class="fa-regular fa-circle-check" aria-hidden="true"></i><span>Success</span>`;
+        renderCodeLines(block);
         pre.hidden = false;
         frame.hidden = true;
         frame.removeAttribute("srcdoc");
-        const canPreview = /^(html|htm|js|javascript|mjs)$/i.test(block.language) && (!block.status || block.status === "ready");
-        previewButton.hidden = !/^(html|htm|js|javascript|mjs)$/i.test(block.language);
-        previewButton.disabled = !canPreview;
-        previewButton.textContent = /^(js|javascript|mjs)$/i.test(block.language) ? "Run code" : "Preview";
-        copyButton.textContent = "Copy code";
-        [...tabs.children].forEach((tab, tabIndex) => tab.setAttribute("aria-selected", tabIndex === index ? "true" : "false"));
+        const isRunnable = /^(html|htm|js|javascript|mjs)$/i.test(normalizedLang);
+        previewButton.hidden = !isRunnable;
+        previewButton.disabled = Boolean(isPending);
+        previewButton.innerHTML = /^(js|javascript|mjs)$/i.test(normalizedLang)
+          ? `<i class="fa-solid fa-play" aria-hidden="true"></i><span>Run</span>`
+          : `<i class="fa-regular fa-eye" aria-hidden="true"></i><span>Preview</span>`;
+        copyButton.innerHTML = `<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span>`;
+        [...tabs.children].forEach((tab, tabIndex) => tab.setAttribute("aria-selected", tabIndex === activeIndex ? "true" : "false"));
+        mobileSelect.value = String(activeIndex);
+        scheduleCableSync();
       };
+
       blocks.forEach((block, index) => {
+        const langLabel = normalizeCodeLanguage(block.language, block.path);
+        const displayName = block.path || inferFilename(block, index);
         const tab = document.createElement("button");
         tab.type = "button";
         tab.className = "flow-code-tab";
         tab.setAttribute("role", "tab");
-        tab.setAttribute("aria-selected", index === 0 ? "true" : "false");
-        tab.textContent = block.path || ((block.language || "code").toUpperCase() + " " + (index + 1));
-        tab.dataset.flowCodeTab = String(block.path || "");
+        tab.setAttribute("aria-selected", index === activeIndex ? "true" : "false");
+        tab.textContent = blocks.length > 1 && langLabel !== "text" ? langLabel : displayName;
+        tab.title = displayName;
+        tab.dataset.flowCodeTab = displayName;
         tab.addEventListener("click", () => showCodeBlock(index));
         tabs.appendChild(tab);
+
+        const opt = document.createElement("option");
+        opt.value = String(index);
+        opt.textContent = `${displayName} (${langLabel})`;
+        mobileSelect.appendChild(opt);
+      });
+
+      mobileSelect.addEventListener("change", () => showCodeBlock(Number(mobileSelect.value) || 0));
+      expandBtn.addEventListener("click", () => {
+        isExpanded = !isExpanded;
+        renderCodeLines(blocks[activeIndex]);
+        scheduleCableSync();
       });
       previewButton.addEventListener("click", () => {
         const block = blocks[activeIndex];
-        if (!/^(html|htm|js|javascript|mjs)$/i.test(block.language)) return;
+        const lang = normalizeCodeLanguage(block.language, block.path);
+        if (!/^(html|htm|js|javascript|mjs)$/i.test(lang)) return;
         const showingPreview = !frame.hidden;
         pre.hidden = !showingPreview;
+        expandBtn.hidden = !showingPreview || String(block.code || "").split("\n").length <= COLLAPSE_THRESHOLD;
         frame.hidden = showingPreview;
         if (!showingPreview) {
           frame.srcdoc = buildPreviewDocument(block);
-          previewButton.textContent = "View code";
+          previewButton.innerHTML = `<i class="fa-solid fa-code" aria-hidden="true"></i><span>Code</span>`;
         } else {
           frame.removeAttribute("srcdoc");
-          previewButton.textContent = /^(js|javascript|mjs)$/i.test(block.language) ? "Run code" : "Preview";
+          previewButton.innerHTML = /^(js|javascript|mjs)$/i.test(lang)
+            ? `<i class="fa-solid fa-play" aria-hidden="true"></i><span>Run</span>`
+            : `<i class="fa-regular fa-eye" aria-hidden="true"></i><span>Preview</span>`;
         }
+      });
+      downloadButton.addEventListener("click", () => {
+        const block = blocks[activeIndex];
+        const filename = block.path || inferFilename(block, activeIndex);
+        const blob = new Blob([block.code || ""], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       });
       copyButton.addEventListener("click", async () => {
         const block = blocks[activeIndex];
@@ -6958,17 +8102,20 @@ export const devShawnChatRoute = {
             document.execCommand("copy");
             temporary.remove();
           }
-          copyButton.textContent = "Copied";
-          window.setTimeout(() => { if (copyButton.isConnected) copyButton.textContent = "Copy code"; }, 1200);
+          copyButton.innerHTML = `<i class="fa-solid fa-check" style="color:#5eead4;" aria-hidden="true"></i><span>Copied</span>`;
+          window.setTimeout(() => {
+            if (copyButton.isConnected) copyButton.innerHTML = `<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span>`;
+          }, 1400);
         } catch {
-          copyButton.textContent = "Copy unavailable";
+          copyButton.innerHTML = `<span>Unavailable</span>`;
         }
       });
 
       const initialIndex = liveState?.activePath
         ? Math.max(0, blocks.findIndex((block) => block.path === liveState.activePath))
-        : 0;
+        : activeIndex;
       showCodeBlock(initialIndex);
+      codeViewport.dataset.focusIndex = String(initialIndex);
       scheduleCableSync();
     };
 
@@ -7411,14 +8558,295 @@ export const devShawnChatRoute = {
       scheduleResearchCableSync();
     };
 
+    // Interactive Animated Weather Popup (Timedash dual-pane design)
+    const weatherBackdrop = page.querySelector("#flow-weather-backdrop");
+    const weatherModal = page.querySelector("#flow-weather-modal");
+    const weatherByConversation = new Map();
+    let weatherUnit = "C";
+    let weatherSelectedDay = 0;
+    let activeWeatherData = null;
+
+    const closeWeatherPopup = () => {
+      if (!weatherBackdrop) return;
+      weatherBackdrop.classList.remove("is-open");
+      window.setTimeout(() => {
+        if (!weatherBackdrop.classList.contains("is-open")) weatherBackdrop.hidden = true;
+      }, 240);
+    };
+
+    const renderWeatherModal = (data, { loading = false, error = "", query = "" } = {}) => {
+      if (!weatherModal) return;
+      if (loading) {
+        weatherModal.innerHTML = `
+          <div class="fw-top-card">
+            <div class="fw-toolbar">
+              <span style="font:700 13px Inter,sans-serif;">Fetching live forecast…</span>
+              <button type="button" class="fw-icon-btn" data-fw-close aria-label="Close weather widget"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="fw-status-msg" style="color:#0b1117;">Checking Open-Meteo stations for ${escapeHtml(query || "your city")}…</div>
+          </div>
+          <div class="fw-bottom-card">
+            <div class="fw-footer">
+              <span class="flow-status-pill" data-status="pending"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>Pending</span>
+              <span>open-meteo.com</span>
+            </div>
+          </div>`;
+        weatherModal.querySelector("[data-fw-close]")?.addEventListener("click", closeWeatherPopup);
+        return;
+      }
+      if (error || !data?.location || !data?.current) {
+        weatherModal.innerHTML = `
+          <div class="fw-top-card">
+            <div class="fw-toolbar">
+              <form class="fw-search-form" data-fw-search>
+                <i class="fa-solid fa-magnifying-glass" style="font-size:11px;opacity:.65;" aria-hidden="true"></i>
+                <input type="text" name="city" placeholder="Search another city…" value="${escapeHtml(query)}" autocomplete="off" />
+              </form>
+              <button type="button" class="fw-icon-btn" data-fw-close aria-label="Close weather widget"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="fw-status-msg" style="color:#0b1117;">${escapeHtml(error || "Weather data unavailable right now.")}</div>
+          </div>
+          <div class="fw-bottom-card">
+            <div class="fw-footer">
+              <span class="flow-status-pill" data-status="failed"><i class="fa-regular fa-circle-xmark" aria-hidden="true"></i>Failed</span>
+              <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
+            </div>
+          </div>`;
+        weatherModal.querySelector("[data-fw-close]")?.addEventListener("click", closeWeatherPopup);
+        weatherModal.querySelector("[data-fw-search]")?.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const city = new FormData(e.currentTarget).get("city")?.toString().trim();
+          if (city) void openWeatherPopup(city);
+        });
+        return;
+      }
+
+      activeWeatherData = data;
+      const today = data.daily?.[0];
+      const wind = formatWindValue(data.current.windKmh, weatherUnit);
+      const windDir = windDirectionArrow(data.current.windDeg);
+      const hourlySix = (data.hourly || []).filter((_, i) => i % 2 === 0).slice(0, 6);
+      const days = (data.daily || []).slice(0, 6);
+      const safeSourceUrl = safeHttpUrl(data.sources?.[0]?.url) || "https://open-meteo.com/en/docs";
+
+      weatherModal.innerHTML = `
+        <div class="fw-top-card">
+          <div class="fw-toolbar">
+            <form class="fw-search-form" data-fw-search>
+              <i class="fa-solid fa-magnifying-glass" style="font-size:11px;opacity:.65;" aria-hidden="true"></i>
+              <input type="text" name="city" placeholder="Change city…" value="${escapeHtml(data.location.name)}" autocomplete="off" />
+            </form>
+            <button type="button" class="fw-icon-btn" data-fw-unit title="Toggle °C / °F">${weatherUnit === "C" ? "°C" : "°F"}</button>
+            <button type="button" class="fw-icon-btn" data-fw-refresh title="Refresh live weather" aria-label="Refresh live weather"><i class="fa-solid fa-rotate-right" style="font-size:11px;"></i></button>
+            <button type="button" class="fw-icon-btn" data-fw-close aria-label="Close weather widget"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div class="fw-hero">
+            <div class="fw-temp-big">${escapeHtml(formatTemperature(data.current.tempC, weatherUnit))}</div>
+            <div class="fw-hero-icon">${weatherIconSvg(data.current.iconKey, "mono", 48)}</div>
+            <div class="fw-city-meta">
+              <div class="fw-city-name">${escapeHtml(data.location.name)}</div>
+              <div class="fw-city-sub">H: ${escapeHtml(today ? formatTemperature(today.highC, weatherUnit) : "--°")} L: ${escapeHtml(today ? formatTemperature(today.lowC, weatherUnit) : "--°")} ${escapeHtml(windDir.arrow)} ${escapeHtml(wind.value)}</div>
+            </div>
+          </div>
+          <div class="fw-hourly-row">
+            ${hourlySix.map((slot) => `
+              <div class="fw-hour-slot" title="${escapeHtml(slot.label)} · ${Math.round(slot.precipProb)}% rain">
+                <span class="fw-hour-label">${escapeHtml(slot.hourLabel)}</span>
+                ${weatherIconSvg(slot.iconKey, "mono", 24)}
+                <span class="fw-hour-temp">${escapeHtml(formatTemperature(slot.tempC, weatherUnit))}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+        <div class="fw-bottom-card">
+          <div class="fw-day-list">
+            ${days.map((day, idx) => {
+              const selected = idx === weatherSelectedDay;
+              const dWind = formatWindValue(day.windKmh, weatherUnit);
+              const dDir = windDirectionArrow(day.windDeg);
+              return `
+                <button type="button" class="fw-day-row ${selected ? "is-selected" : ""}" data-fw-day="${idx}">
+                  <span class="fw-day-name">${escapeHtml(day.dayName)}</span>
+                  <span class="fw-day-icon">${weatherIconSvg(day.iconKey, "color", 24)}</span>
+                  <span class="fw-day-wind">${escapeHtml(dDir.arrow)} ${escapeHtml(dWind.value)}</span>
+                  <span class="fw-day-low">${escapeHtml(formatTemperature(day.lowC, weatherUnit))}</span>
+                  <span class="fw-day-high">${escapeHtml(formatTemperature(day.highC, weatherUnit))}</span>
+                </button>
+                ${selected ? `
+                  <div class="fw-day-detail">
+                    <div>Rain chance<strong>${Math.round(day.precipProb || 0)}%</strong></div>
+                    <div>Condition<strong>${escapeHtml(day.label)}</strong></div>
+                    <div>Peak UV / Wind<strong>${Number(day.uvMax || 0).toFixed(1)} · ${escapeHtml(dWind.value)} ${escapeHtml(dWind.unitLabel)}</strong></div>
+                  </div>
+                ` : ""}
+              `;
+            }).join("")}
+          </div>
+          <div class="fw-footer">
+            <span class="flow-status-pill" data-status="success"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Live</span>
+            <span>Source: <a href="${escapeHtml(safeSourceUrl)}" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · ${escapeHtml(data.current.label)}</span>
+          </div>
+        </div>`;
+
+      weatherModal.querySelector("[data-fw-close]")?.addEventListener("click", closeWeatherPopup);
+      weatherModal.querySelector("[data-fw-unit]")?.addEventListener("click", () => {
+        weatherUnit = weatherUnit === "C" ? "F" : "C";
+        renderWeatherModal(data);
+      });
+      weatherModal.querySelector("[data-fw-refresh]")?.addEventListener("click", () => {
+        void openWeatherPopup(data.location.name);
+      });
+      weatherModal.querySelector("[data-fw-search]")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const city = new FormData(e.currentTarget).get("city")?.toString().trim();
+        if (city) void openWeatherPopup(city);
+      });
+      weatherModal.querySelectorAll("[data-fw-day]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.fwDay) || 0;
+          weatherSelectedDay = weatherSelectedDay === idx ? -1 : idx;
+          renderWeatherModal(data);
+        });
+      });
+    };
+
+    const openWeatherPopup = async (dataOrQuery) => {
+      if (!weatherBackdrop || !weatherModal) return;
+      weatherBackdrop.hidden = false;
+      window.requestAnimationFrame(() => weatherBackdrop.classList.add("is-open"));
+      if (dataOrQuery && typeof dataOrQuery === "object" && dataOrQuery.location) {
+        weatherSelectedDay = 0;
+        renderWeatherModal(dataOrQuery);
+        return;
+      }
+      const query = String(dataOrQuery || "Amsterdam").trim();
+      renderWeatherModal(null, { loading: true, query });
+      try {
+        const fetched = await fetchLiveWeather(query);
+        weatherSelectedDay = 0;
+        const active = getActiveConversation();
+        if (active) weatherByConversation.set(active.id, fetched);
+        renderWeatherModal(fetched);
+      } catch (err) {
+        renderWeatherModal(null, { error: err?.message || "Could not load weather data.", query });
+      }
+    };
+
+    weatherBackdrop?.addEventListener("click", (e) => {
+      if (e.target === weatherBackdrop) closeWeatherPopup();
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && weatherBackdrop && !weatherBackdrop.hidden) closeWeatherPopup();
+    });
+
+    const appendWeatherTriggerCard = (data, targetLog = activeExecutionLog || log) => {
+      if (!data?.location || !targetLog) return;
+      const today = data.daily?.[0];
+      const wind = formatWindValue(data.current.windKmh, weatherUnit);
+      const windDir = windDirectionArrow(data.current.windDeg);
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "flow-weather-trigger";
+      card.innerHTML = `
+        <div class="flow-weather-trigger-left">
+          <span class="flow-weather-trigger-temp">${escapeHtml(formatTemperature(data.current.tempC, weatherUnit))}</span>
+          ${weatherIconSvg(data.current.iconKey, "mono", 30)}
+          <div class="flow-weather-trigger-meta">
+            <strong>${escapeHtml(data.location.label)}</strong>
+            <span>H: ${escapeHtml(today ? formatTemperature(today.highC, weatherUnit) : "--°")} L: ${escapeHtml(today ? formatTemperature(today.lowC, weatherUnit) : "--°")} · ${escapeHtml(windDir.arrow)} ${escapeHtml(wind.value)} ${escapeHtml(wind.unitLabel)}</span>
+          </div>
+        </div>
+        <span class="flow-weather-trigger-cta">Open widget</span>`;
+      card.addEventListener("click", () => void openWeatherPopup(data));
+      targetLog.appendChild(card);
+    };
+
     const renderBubble = (role, text, targetLog = log) => {
       if (role !== "user") targetLog.querySelector(".flow-typing-indicator")?.remove();
       const message = document.createElement("div");
       message.className = "shawn-msg " + role;
       const bubble = document.createElement("div");
       bubble.className = "shawn-msg-text";
-      const parsed = role === "assistant" ? parseFlowCodeBlocks(text) : { prose: String(text || ""), blocks: [] };
-      bubble.textContent = parsed.blocks.length ? (parsed.prose || "I've added the generated code to the code viewport.") : String(text || "");
+      const parsed = role === "assistant" ? parseCodeBlocksSafe(text) : { prose: String(text || ""), blocks: [] };
+
+      if (role === "assistant") {
+        const cleanProse = parsed.blocks.length
+          ? (parsed.prose.replace(/\n?\[Generated code moved to the Code viewport:[^\]]+\]\n?/g, "\n").trim() || "I've prepared the requested code in the Code viewport on the right.")
+          : String(text || "");
+        const structured = structureFlowTurnSections(cleanProse);
+        const hasStructure = Boolean(structured.summary || structured.extras.length || parsed.blocks.length);
+
+        if (!hasStructure) {
+          bubble.textContent = cleanProse;
+        } else {
+          const wrap = document.createElement("div");
+          wrap.className = "flow-turn-structured";
+
+          // 1. Direct replying response
+          if (structured.reply) {
+            const replyEl = document.createElement("div");
+            replyEl.className = "flow-turn-reply";
+            replyEl.textContent = structured.reply;
+            wrap.appendChild(replyEl);
+          }
+
+          // 2. Summary / Conclusion
+          if (structured.summary) {
+            const sumEl = document.createElement("div");
+            sumEl.className = "flow-turn-summary";
+            const sumLabel = document.createElement("div");
+            sumLabel.className = "flow-turn-section-label";
+            sumLabel.innerHTML = `<i class="fa-solid fa-sparkles" aria-hidden="true"></i>Summary`;
+            const sumBody = document.createElement("div");
+            sumBody.style.whiteSpace = "pre-wrap";
+            sumBody.textContent = structured.summary;
+            sumEl.append(sumLabel, sumBody);
+            wrap.appendChild(sumEl);
+          }
+
+          // 3. Rest: Research, Code Viewport Launchers, Suggestions
+          structured.extras.forEach((extra) => {
+            const extraEl = document.createElement("div");
+            extraEl.className = "flow-turn-extra";
+            const extraLabel = document.createElement("div");
+            extraLabel.className = "flow-turn-section-label";
+            extraLabel.innerHTML = extra.kind === "research"
+              ? `<i class="fa-solid fa-globe" aria-hidden="true"></i>${escapeHtml(extra.title)}`
+              : `<i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>${escapeHtml(extra.title)}`;
+            const extraBody = document.createElement("div");
+            extraBody.className = "flow-turn-extra-body";
+            extraBody.textContent = extra.text;
+            extraEl.append(extraLabel, extraBody);
+            wrap.appendChild(extraEl);
+          });
+
+          parsed.blocks.forEach((block, blockIdx) => {
+            const filename = block.filename || inferFilename(block, blockIdx);
+            const lineCount = String(block.code || "").split(/\r?\n/).length;
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "flow-code-chip";
+            chip.innerHTML = `
+              <span class="flow-code-chip-main">
+                <span class="flow-code-chip-ico"><i class="fa-solid fa-code" aria-hidden="true"></i></span>
+                <span class="flow-code-chip-copy">
+                  <strong>${escapeHtml(filename)}</strong>
+                  <small>${escapeHtml(normalizeCodeLanguage(block.language, filename).toUpperCase())} · ${lineCount} line${lineCount === 1 ? "" : "s"} · Open in Code Viewport</small>
+                </span>
+              </span>
+              <span class="flow-status-pill" data-status="success"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Ready</span>`;
+            chip.addEventListener("click", () => {
+              renderCodeWorkspace(getActiveConversation(), blockIdx);
+              codeViewport?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+            });
+            wrap.appendChild(chip);
+          });
+
+          bubble.appendChild(wrap);
+        }
+      } else {
+        bubble.textContent = String(text || "");
+      }
       message.appendChild(bubble);
 
       if (role === "user") {
@@ -7452,7 +8880,7 @@ export const devShawnChatRoute = {
         copyBtn.addEventListener("click", async () => {
           try {
             await navigator.clipboard.writeText(text);
-            copyBtn.innerHTML = `<i class="fa-solid fa-check" style="color:#22c55e;" aria-hidden="true"></i><span>Copied!</span>`;
+            copyBtn.innerHTML = `<i class="fa-solid fa-check" style="color:#5eead4;" aria-hidden="true"></i><span>Copied</span>`;
             setTimeout(() => {
               if (copyBtn.isConnected) copyBtn.innerHTML = `<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span>`;
             }, 1800);
@@ -7466,7 +8894,7 @@ export const devShawnChatRoute = {
       } else if (role === "assistant") {
         const actions = document.createElement("div");
         actions.className = "shawn-msg-actions assistant-actions";
-        
+
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
         copyBtn.className = "shawn-msg-action-btn copy-btn";
@@ -7476,7 +8904,7 @@ export const devShawnChatRoute = {
         copyBtn.addEventListener("click", async () => {
           try {
             await navigator.clipboard.writeText(text);
-            copyBtn.innerHTML = `<i class="fa-solid fa-check" style="color:#22c55e;" aria-hidden="true"></i><span>Copied!</span>`;
+            copyBtn.innerHTML = `<i class="fa-solid fa-check" style="color:#5eead4;" aria-hidden="true"></i><span>Copied</span>`;
             setTimeout(() => {
               if (copyBtn.isConnected) copyBtn.innerHTML = `<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Copy</span>`;
             }, 1800);
@@ -7486,24 +8914,24 @@ export const devShawnChatRoute = {
         });
         actions.appendChild(copyBtn);
 
-        if (parsed.blocks.length) {
-          const dlBtn = document.createElement("button");
-          dlBtn.type = "button";
-          dlBtn.className = "shawn-msg-action-btn download-btn";
-          dlBtn.title = "Download generated file";
-          dlBtn.setAttribute("aria-label", "Download generated file");
-          dlBtn.innerHTML = '<i class="fa-solid fa-download" aria-hidden="true"></i><span>Download</span>';
-          dlBtn.addEventListener("click", () => {
-            const block = parsed.blocks[0];
-            const ext = block.language === "html" ? "html" : block.language === "css" ? "css" : (block.language === "javascript" || block.language === "js") ? "js" : (block.language === "typescript" || block.language === "ts") ? "ts" : block.language === "json" ? "json" : "txt";
-            const blob = new Blob([block.code], { type: "text/plain;charset=utf-8" });
-            const url = URL.createObjectURL(blob);
-            const a = Object.assign(document.createElement("a"), { href: url, download: "flow-output." + ext });
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          });
-          actions.appendChild(dlBtn);
-        }
+        const dlBtn = document.createElement("button");
+        dlBtn.type = "button";
+        dlBtn.className = "shawn-msg-action-btn download-btn";
+        dlBtn.title = parsed.blocks.length ? "Download generated code" : "Download response";
+        dlBtn.setAttribute("aria-label", parsed.blocks.length ? "Download generated code" : "Download response");
+        dlBtn.innerHTML = '<i class="fa-solid fa-download" aria-hidden="true"></i><span>Download</span>';
+        dlBtn.addEventListener("click", () => {
+          const payload = parsed.blocks.length ? parsed.blocks[0].code : String(text || "");
+          const filename = parsed.blocks.length
+            ? (parsed.blocks[0].filename || inferFilename(parsed.blocks[0], 0))
+            : "flow-response.md";
+          const blob = new Blob([payload], { type: "text/plain;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+        actions.appendChild(dlBtn);
 
         message.appendChild(actions);
       }
@@ -7514,19 +8942,24 @@ export const devShawnChatRoute = {
     const centerFlowExecutionCard = (card) => {
       if (!card || !flowScrollArea?.isConnected) return;
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const isDesktop = window.matchMedia("(min-width: 721px)").matches;
       window.requestAnimationFrame(() => {
         if (!card.isConnected || !flowScrollArea.isConnected) return;
         const areaRect = flowScrollArea.getBoundingClientRect();
         const headerRect = flowPageRoot?.querySelector(".pg-head")?.getBoundingClientRect();
         const dockRect = promptDock?.getBoundingClientRect();
-        const usableTop = Math.max(areaRect.top, headerRect?.bottom || areaRect.top) + 12;
-        const usableBottom = Math.min(areaRect.bottom, dockRect?.top || areaRect.bottom) - 12;
-        const usableCenterY = usableTop + Math.max(0, usableBottom - usableTop) / 2;
+        const usableTop = Math.max(areaRect.top, headerRect?.bottom || areaRect.top) + (isDesktop ? 24 : 12);
+        const usableBottom = Math.min(areaRect.bottom, dockRect?.top || areaRect.bottom) - (isDesktop ? 36 : 16);
+        const targetAnchorY = isDesktop
+          ? usableTop + Math.max(0, usableBottom - usableTop) * 0.42
+          : usableTop + Math.max(0, usableBottom - usableTop) * 0.5;
         const usableCenterX = areaRect.left + Math.max(0, areaRect.width) / 2;
         const cardRect = card.getBoundingClientRect();
-        const cardCenterY = cardRect.top + Math.min(cardRect.height, flowScrollArea.clientHeight) / 2;
+        const cardFocusY = isDesktop
+          ? cardRect.top + Math.min(cardRect.height * 0.38, 190)
+          : cardRect.top + Math.min(cardRect.height, flowScrollArea.clientHeight) / 2;
         const cardCenterX = cardRect.left + Math.min(cardRect.width, flowScrollArea.clientWidth) / 2;
-        const nextTop = Math.max(0, flowScrollArea.scrollTop + cardCenterY - usableCenterY);
+        const nextTop = Math.max(0, flowScrollArea.scrollTop + cardFocusY - targetAnchorY);
         const nextLeft = Math.max(0, flowScrollArea.scrollLeft + cardCenterX - usableCenterX);
         flowScrollArea.scrollTo({
           top: nextTop,
@@ -9112,6 +10545,71 @@ export const devShawnChatRoute = {
             responseChars: quickReply.length
           });
           return;
+        }
+
+        // Real live Weather AI lookup (works for both signed-in and local members via Open-Meteo).
+        const weatherIntent = pendingAttachments.length || artifactType ? { isWeather: false, query: "" } : detectWeatherIntent(value);
+        if (weatherIntent.isWeather) {
+          const cityQuery = weatherIntent.query || "Amsterdam";
+          if (contextLabel) contextLabel.textContent = `Fetching live weather for ${cityQuery}`;
+          if (processingStatus) {
+            processingStatus.hidden = false;
+            processingStatus.textContent = `Checking live Open-Meteo stations for ${cityQuery}…`;
+          }
+          try {
+            const liveWeather = await fetchLiveWeather(cityQuery, requestSignal);
+            weatherByConversation.set(conversation.id, liveWeather);
+            const summaryText = buildWeatherSummaryText(liveWeather, weatherUnit);
+            firstVisibleAt = performance.now();
+            addMessage("assistant", summaryText, conversation);
+            appendWeatherTriggerCard(liveWeather, activeExecutionLog || log);
+            const weatherResearch = {
+              visible: true,
+              busy: false,
+              archived: true,
+              error: false,
+              status: `Live weather · ${liveWeather.location.label}`,
+              query: `weather in ${liveWeather.location.label}`,
+              originalPrompt: value,
+              searchedAt: liveWeather.fetchedAt,
+              searchType: "weather",
+              target: liveWeather.location.label,
+              provider: "Open-Meteo",
+              socialProfiles: [],
+              sources: liveWeather.sources,
+              maps: null,
+              note: "Live hourly and 7-day forecast fetched directly from Open-Meteo (NOAA / DWD / ECMWF blends).",
+              emptyMessage: ""
+            };
+            researchByConversation.set(conversation.id, weatherResearch);
+            if (conversation.id === activeChatId) {
+              renderResearchWorkspace(weatherResearch);
+              void openWeatherPopup(liveWeather);
+            }
+            recordFlowPerformanceEntry({
+              query: value,
+              route: "weather",
+              routeReason: "live_open_meteo",
+              model: "open-meteo-live",
+              fallbackUsed: false,
+              streamed: false,
+              researchSkipped: false,
+              pushToFirstResponseMs: firstVisibleAt - pushAt,
+              totalResponseMs: performance.now() - pushAt,
+              modelInitMs: 0,
+              modelRequestMs: 0,
+              firstTokenMs: 0,
+              researchDurationMs: Math.round(performance.now() - pushAt),
+              toolExecutionMs: 0,
+              responseChars: summaryText.length
+            });
+            return;
+          } catch (weatherErr) {
+            if (requestSignal.aborted) throw weatherErr;
+            addMessage("assistant", `I couldn't fetch live weather for "${cityQuery}" right now (${weatherErr?.message || "network error"}). Try searching another city in the weather widget below.`, conversation);
+            void openWeatherPopup(cityQuery);
+            return;
+          }
         }
 
         const activeSession = await getFlowSession();
