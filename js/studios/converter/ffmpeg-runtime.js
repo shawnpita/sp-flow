@@ -16,6 +16,8 @@ const AUDIO_PROFILES = Object.freeze({
 });
 const VIDEO_PROFILES = Object.freeze({
   mp4: { label: "MP4 · H.264", encoder: "libx264", extension: "mp4" },
+  mov: { label: "MOV · H.264", encoder: "libx264", extension: "mov" },
+  mkv: { label: "MKV · H.264", encoder: "libx264", extension: "mkv" },
   webm: { label: "WebM · VP8/VP9", encoder: "libvpx", extension: "webm" },
   ogv: { label: "OGV · Theora", encoder: "libtheora", extension: "ogv" },
   gif: { label: "GIF · animated", encoder: "gif", extension: "gif" },
@@ -222,10 +224,14 @@ export async function getSupportedFFmpegFormats({ signal, onProgress } = {}) {
   return sharedFormatsPromise;
 }
 
-export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality = 90, maxVideoHeight = 0, videoScaleFactor = 1, videoSharpen = true, encoders = [] }) {
+export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality = 90, maxVideoHeight = 0, videoScaleFactor = 1, videoSharpen = true, encodePreset = "balanced", encoders = [] }) {
   const available = new Set(encoders);
   const q = Math.max(10, Math.min(100, Number(quality) || 90));
-  const audioBitrate = Math.round(96 + q * 1.6) + "k";
+  const audioBitrate = Math.round(64 + q * 2.56) + "k";
+  const presetName = ["fast", "balanced", "compact"].includes(encodePreset) ? encodePreset : "balanced";
+  const x264Preset = presetName === "fast" ? "veryfast" : presetName === "compact" ? "slow" : "medium";
+  const vp9CpuUsed = presetName === "fast" ? "6" : presetName === "compact" ? "1" : "3";
+  const crf = String(Math.max(16, Math.min(40, Math.round(51 - q * 0.33))));
   if (kind === "audio") {
     const profile = AUDIO_PROFILES[format];
     if (!profile || !available.has(profile.encoder)) throw new Error("That audio output format is not available in this FFmpeg build.");
@@ -239,7 +245,7 @@ export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality =
   if (kind !== "video") throw new Error("FFmpeg conversion only supports audio or video files.");
   const profile = VIDEO_PROFILES[format];
   if (!profile || (format === "webm" ? !available.has("libvpx") && !available.has("libvpx-vp9") : !available.has(profile.encoder))) throw new Error("That video output format is not available in this FFmpeg build.");
-  const args = ["-i", inputPath, "-map", "0:v:0", "-map", "0:a?"];
+  const args = ["-i", inputPath, "-map", "0:v:0", "-map", "0:a?", "-map_metadata", "0", "-map_chapters", "0"];
   const maxHeight = Number(maxVideoHeight) || 0;
   const upscale = Math.max(1, Math.min(2, Number(videoScaleFactor) || 1));
   if (upscale > 1) {
@@ -251,12 +257,18 @@ export function buildFFmpegArgs({ kind, inputPath, outputPath, format, quality =
   } else if (maxHeight > 0) {
     args.push("-vf", "scale=-2:min(" + maxHeight + "\\,ih):flags=lanczos");
   }
-  if (format === "mp4") {
-    args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(Math.round(40 - q * 0.22)), "-pix_fmt", "yuv420p");
-    if (available.has("aac")) args.push("-c:a", "aac", "-b:a", audioBitrate); else args.push("-an");
-    args.push("-movflags", "+faststart");
+  if (["mp4", "mov", "mkv"].includes(format)) {
+    args.push("-c:v", "libx264", "-preset", x264Preset, "-crf", crf, "-pix_fmt", "yuv420p");
+    if (available.has("aac")) args.push("-c:a", "aac", "-b:a", audioBitrate);
+    else if (available.has("libmp3lame")) args.push("-c:a", "libmp3lame", "-b:a", audioBitrate);
+    else args.push("-an");
+    if (format !== "mkv") args.push("-movflags", "+faststart");
+    if (format === "mov") args.push("-tag:v", "avc1");
   } else if (format === "webm") {
-    args.push("-c:v", available.has("libvpx-vp9") ? "libvpx-vp9" : "libvpx", "-deadline", "realtime", "-cpu-used", "5", "-crf", String(Math.round(45 - q * 0.25)), "-b:v", "0");
+    const videoEncoder = available.has("libvpx-vp9") ? "libvpx-vp9" : "libvpx";
+    args.push("-c:v", videoEncoder);
+    if (videoEncoder === "libvpx-vp9") args.push("-deadline", "good", "-cpu-used", vp9CpuUsed, "-row-mt", "1", "-crf", crf, "-b:v", "0");
+    else args.push("-deadline", "good", "-cpu-used", vp9CpuUsed, "-crf", String(Math.max(4, Math.min(50, Math.round(63 - q * 0.55)))), "-b:v", "0");
     if (available.has("libopus")) args.push("-c:a", "libopus", "-b:a", audioBitrate);
     else if (available.has("libvorbis")) args.push("-c:a", "libvorbis", "-q:a", String(Math.max(1, Math.min(9, Math.round(q / 10)))));
     else args.push("-an");
@@ -278,12 +290,34 @@ function extensionFor(name) {
   return match ? match[1] : "bin";
 }
 
+export async function validateMediaOutput(file, kind, format) {
+  if (!file || file.size < 16) throw new Error("The generated media file is empty or truncated.");
+  const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const ascii = (start, end) => String.fromCharCode(...bytes.slice(start, end));
+  let valid = false;
+  if (kind === "video") {
+    if (["mp4", "mov"].includes(format)) valid = ascii(4, 8) === "ftyp";
+    else if (format === "mkv" || format === "webm") valid = bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+    else if (format === "ogv") valid = ascii(0, 4) === "OggS";
+    else if (format === "gif") valid = ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a";
+  } else if (kind === "audio") {
+    if (format === "wav") valid = ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE";
+    else if (format === "mp3") valid = ascii(0, 3) === "ID3" || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
+    else if (format === "flac") valid = ascii(0, 4) === "fLaC";
+    else if (["ogg", "opus"].includes(format)) valid = ascii(0, 4) === "OggS";
+    else if (format === "m4a") valid = ascii(4, 8) === "ftyp";
+  }
+  if (!valid) throw new Error("The converter returned bytes that do not match the selected " + format.toUpperCase() + " container. The original file was left untouched.");
+  return true;
+}
+
 export async function convertWithFFmpeg(file, {
   kind,
   format,
   quality = 90,
   maxVideoHeight = 0,
   videoScaleFactor = 1,
+  encodePreset = "balanced",
   signal,
   onProgress = () => {},
 } = {}) {
@@ -318,7 +352,7 @@ export async function convertWithFFmpeg(file, {
       ? Math.round(Number(quality) * 100)
       : Number(quality);
     const args = buildFFmpegArgs({
-      kind, inputPath, outputPath, format: selected.value, quality: qualityPercent, maxVideoHeight, videoScaleFactor, encoders,
+      kind, inputPath, outputPath, format: selected.value, quality: qualityPercent, maxVideoHeight, videoScaleFactor, encodePreset, encoders,
     });
     onProgress({ phase: "transcode", progress: 25, label: "Transcoding locally · estimated progress" });
     const code = await client.exec(args, {
@@ -343,17 +377,21 @@ export async function convertWithFFmpeg(file, {
     if (!(data instanceof Uint8Array) || !data.byteLength) throw new Error("FFmpeg returned an empty output file.");
     const mime = selected.value === "mp4" || selected.value === "m4a" ? (selected.value === "mp4" ? "video/mp4" : "audio/mp4")
       : selected.value === "webm" ? "video/webm"
+      : selected.value === "mov" ? "video/quicktime"
+      : selected.value === "mkv" ? "video/x-matroska"
       : selected.value === "ogv" ? "video/ogg"
       : selected.value === "gif" ? "image/gif"
       : selected.value === "mp3" ? "audio/mpeg"
+      : selected.value === "m4a" ? "audio/mp4"
       : selected.value === "ogg" ? "audio/ogg"
       : selected.value === "opus" ? "audio/opus"
       : selected.value === "flac" ? "audio/flac"
       : selected.value === "wav" ? "audio/wav"
       : "application/octet-stream";
     const resultFile = new File([data], outputName, { type: mime, lastModified: Date.now() });
-    onProgress({ phase: "verify", progress: 96, label: "Checking converted output" });
+    onProgress({ phase: "verify", progress: 96, label: "Validating output container and file signature" });
     if (resultFile.size < 64) throw new Error("The converted output is too small to be a valid media file.");
+    await validateMediaOutput(resultFile, kind, selected.value);
     return {
       file: resultFile,
       note: "Converted in FFmpeg.wasm on this device. FFmpeg progress is an estimate; codec and quality depend on the selected profile.",
