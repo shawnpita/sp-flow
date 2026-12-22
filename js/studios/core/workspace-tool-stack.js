@@ -289,7 +289,13 @@ export function mountWorkspaceToolStack({
             .cv-workbench [data-cv-overview]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
             .cv-workbench [data-cv-overview]>.pg-card{min-width:0;border-radius:14px;background:var(--glass-card,rgba(255,255,255,.7));}
             .cv-workbench [data-cv-import-card],.cv-workbench [data-cv-engine-card],.cv-workbench [data-cv-settings-card],.cv-workbench [data-cv-queue-card],.cv-workbench [data-cv-player-card]{min-width:0;border-radius:16px;background:var(--glass-card,rgba(255,255,255,.72));}
-            .cv-workbench .cv-player-stage{min-height:220px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line-soft,rgba(148,163,184,.2));border-radius:14px;background:radial-gradient(circle at 50% 0%,rgba(56,189,248,.12),transparent 60%),#080d17;color:#cbd5e1}
+            .cv-workbench .cv-player-stage{position:relative;min-height:220px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line-soft,rgba(148,163,184,.2));border-radius:14px;background:radial-gradient(circle at 50% 0%,rgba(56,189,248,.12),transparent 60%),#080d17;color:#cbd5e1;outline:none;transition:border-color .18s ease,box-shadow .18s ease}
+            .cv-workbench .cv-player-stage.is-dragover{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.22),inset 0 0 32px rgba(56,189,248,.12)}
+            .cv-workbench .cv-drop-overlay{position:absolute;inset:10px;z-index:3;display:grid;place-content:center;gap:8px;text-align:center;border:1px dashed rgba(125,211,252,.85);border-radius:12px;background:rgba(8,13,23,.92);color:#e0f2fe;pointer-events:none}
+            .cv-workbench .cv-drop-overlay[hidden]{display:none!important}
+            .cv-workbench .cv-drop-overlay i{font-size:28px;color:#7dd3fc}
+            .cv-workbench .cv-drop-overlay strong{font-size:14px}
+            .cv-workbench .cv-drop-overlay span{font-size:11px;color:#94a3b8}
             .cv-workbench .cv-player-stage [data-cv-player-image],.cv-workbench .cv-player-stage [data-cv-player-video]{width:100%;max-height:480px;object-fit:contain;background:#05080e}
             .cv-workbench .cv-player-stage [data-cv-player-audio]{width:min(720px,92%);margin:28px auto}
             .cv-workbench .cv-player-empty{text-align:center;padding:34px 20px;color:#94a3b8}
@@ -328,11 +334,12 @@ export function mountWorkspaceToolStack({
               <div><strong>Media player</strong><p class="pg-muted" data-cv-player-status style="font-size:11px;margin:3px 0 0">Select Preview on an imported file to play it here.</p></div>
               <span style="font-size:10px;border:1px solid rgba(56,189,248,.28);color:#38bdf8;border-radius:999px;padding:5px 8px">LOCAL PLAYBACK</span>
             </div>
-            <div class="cv-player-stage" data-cv-player-stage>
-              <div class="cv-player-empty" data-cv-player-empty><i class="fa-solid fa-play"></i><strong>No media selected</strong><p style="font-size:11px;margin:5px 0 0">Video, audio and image previews appear in this player.</p></div>
+            <div class="cv-player-stage" data-cv-player-stage tabindex="0" role="region" aria-label="Bench Press media player. Drop an image, audio or video file here.">
+              <div class="cv-player-empty" data-cv-player-empty><i class="fa-solid fa-cloud-arrow-up"></i><strong>Drop media to preview</strong><p style="font-size:11px;margin:5px 0 0">Drop an image, audio or video file here, or use Import files below.</p></div>
               <img data-cv-player-image alt="Bench Press image preview" hidden />
               <video data-cv-player-video controls playsinline preload="metadata" hidden></video>
               <audio data-cv-player-audio controls preload="metadata" hidden></audio>
+              <div class="cv-drop-overlay" data-cv-drop-overlay hidden><i class="fa-solid fa-cloud-arrow-down"></i><strong>Drop to add media</strong><span>Originals stay untouched in this project</span></div>
             </div>
             <div class="cv-player-controls">
               <strong data-cv-player-title style="font-size:12px;overflow-wrap:anywhere">Waiting for media</strong>
@@ -371,8 +378,12 @@ export function mountWorkspaceToolStack({
               <label class="pg-ws-mini-ctrl"><span>Photo resize ceiling</span><select class="pg-input" data-cv-dimension><option value="0">Keep source dimensions</option><option value="4096">4096 px max</option><option value="2048">2048 px max</option></select></label>
             </div>
             <div class="pg-two-col">
-              <label class="pg-ws-mini-ctrl"><span>Photo upscale</span><select class="pg-input" data-cv-image-scale><option value="1">Original · 1×</option><option value="2">Upscale · 2×</option><option value="4">Upscale · 4×</option></select></label>
-              <label class="pg-ws-mini-ctrl"><span>Video upscale</span><select class="pg-input" data-cv-video-scale><option value="1">Original · 1×</option><option value="2">Enhance · 2× + sharpen</option></select></label>
+              <label class="pg-ws-mini-ctrl"><span>Photo upscale size</span><select class="pg-input" data-cv-image-scale><option value="1">Original · 1×</option><option value="2">Upscale · 2×</option><option value="4">Upscale · 4×</option></select></label>
+              <label class="pg-ws-mini-ctrl"><span>Photo upscale method</span><select class="pg-input" data-cv-upscale-mode><option value="resample">High-quality resampling</option><option value="ai">AI detail reconstruction · Real-ESRGAN</option></select></label>
+            </div>
+            <div class="pg-two-col">
+              <label class="pg-ws-mini-ctrl"><span>Video resize / enhance</span><select class="pg-input" data-cv-video-scale><option value="1">Original · 1×</option><option value="2">2× Lanczos + sharpen</option></select></label>
+              <label class="pg-ws-mini-ctrl"><span>Video compression profile</span><select class="pg-input" data-cv-encode-preset><option value="balanced">Balanced quality + speed</option><option value="compact">Smaller file · slower encode</option><option value="fast">Fast export · larger file</option></select></label>
             </div>
             <label class="pg-ws-mini-ctrl"><span>Maximum video height (when not upscaling)</span><select class="pg-input" data-cv-video-dimension><option value="0">Keep source dimensions</option><option value="1080">1080p max</option><option value="720">720p max</option><option value="480">480p max</option></select></label>
             <label class="pg-ws-mini-ctrl"><span>JPEG background</span><input type="color" value="#ffffff" data-cv-background></label>
@@ -382,7 +393,7 @@ export function mountWorkspaceToolStack({
             <div data-cv-queue><div class="pg-muted" style="padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px">Your files will appear here.</div></div>
             <div class="pg-muted" data-cv-status role="status" aria-live="polite" style="font-size:11px">Conversions run locally. Nothing is sent to the server.</div>
           </div>
-          <div class="pg-muted" data-cv-note style="font-size:11px;line-height:1.55">Image outputs use local WebAssembly codecs and dedicated encoders. Unsupported source images can use the larger ImageMagick decoder on demand. FFmpeg output formats are detected from the loaded codec list. FFmpeg progress is approximate; very large files can still exceed device memory. Image exports do not retain EXIF metadata, and animated image formats are exported as still frames. User media remains in the local browser project store.</div>
+          <div class="pg-muted" data-cv-note style="font-size:11px;line-height:1.55">Image outputs use local WebAssembly codecs. Optional Real-ESRGAN AI upscaling reconstructs plausible detail and can change texture; it is not pixel-faithful. Video scaling uses Lanczos and sharpening, not AI frame synthesis. FFmpeg output formats are detected from installed codecs. Browser decoding and codec coverage vary by device; unsupported files can be transcoded locally when FFmpeg supports their source codec. EXIF metadata is not copied and animated image output may be flattened. Originals remain untouched in this project.</div>
         </section>`;
 
       const cvWorkbench = body.querySelector(".cv-workbench");
