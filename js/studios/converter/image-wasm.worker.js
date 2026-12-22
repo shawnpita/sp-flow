@@ -415,6 +415,24 @@ async function encodeImage(imageData, format, quality, background) {
   return result instanceof Uint8Array ? result : new Uint8Array(result);
 }
 
+function validateEncodedImage(bytes, format) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 16) return false;
+  const ascii = (start, end) => String.fromCharCode(...bytes.slice(start, end));
+  switch (format) {
+    case "jpg": return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case "png": return ascii(0, 8) === "\x89PNG\r\n\x1a\n";
+    case "webp": return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
+    case "avif": return ascii(4, 8) === "ftyp" && /avif|avis|mif1/.test(ascii(8, 16));
+    case "jxl": return (bytes[0] === 0xff && bytes[1] === 0x0a) || ascii(0, 12) === "\x00\x00\x00\x0cJXL \x0d\x0a\x87\x0a";
+    case "tiff": return (ascii(0, 4) === "II*\x00") || (ascii(0, 4) === "MM\x00*");
+    case "bmp": return ascii(0, 2) === "BM";
+    case "gif": return ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a";
+    case "qoi": return ascii(0, 4) === "qoif";
+    case "ico": return bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0;
+    default: return false;
+  }
+}
+
 self.onmessage = async (event) => {
   const {
     file, format, quality = 90, maxDimension = 0, scaleFactor = 1, background = "#ffffff",
@@ -448,6 +466,7 @@ self.onmessage = async (event) => {
     progress(62, "encode", "Encoding " + format.toUpperCase() + " with local codecs");
     const bytes = await encodeImage(outputData, format, Math.max(1, Math.min(100, Number(quality) || 90)), background);
     if (!bytes?.byteLength) throw new Error("The image encoder returned an empty output.");
+    if (!validateEncodedImage(bytes, format)) throw new Error("The " + format.toUpperCase() + " encoder returned bytes that do not match the selected image format.");
     if (bytes.byteLength > maxBytes) throw new Error("The converted image exceeds the 512 MB browser output limit.");
     const blob = new Blob([bytes], { type: MIME[format] });
     if (blob.size < 16) throw new Error("The encoded image is too small to be a valid output.");
