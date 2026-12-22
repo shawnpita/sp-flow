@@ -1546,7 +1546,7 @@ function validateArtifactOutline(type: string, input: unknown) {
     const paths = new Set(files.map((file) => file.path.toLowerCase()));
     const reactEntry = ["src/main.jsx", "src/main.tsx", "src/index.jsx", "src/index.tsx"].find((path) => paths.has(path));
     const runtime = reactEntry && paths.has("package.json") ? "react-sandpack" : "static";
-    const required = runtime === "react-sandpack"
+    const required: string[] = runtime === "react-sandpack" && reactEntry
       ? ["index.html", "package.json", reactEntry, "src/App.jsx"]
       : ["index.html", "styles.css", "app.js"];
     if (required.some((path) => !paths.has(path))) {
