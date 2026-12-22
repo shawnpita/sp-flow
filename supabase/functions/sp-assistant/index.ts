@@ -2049,7 +2049,7 @@ Deno.serve(async (request: Request) => {
           return createStreamingModelResponse({
             messages: codeMessages,
             primaryModel: CODE_MODEL,
-            secondaryModel: MODEL,
+            secondaryModel: CODE_FALLBACK_MODEL,
             maxTokens: routeDecision.maxTokens,
             temperature: routeDecision.temperature,
             maxChars: 48_000,
@@ -2070,8 +2070,11 @@ Deno.serve(async (request: Request) => {
           });
         } catch (codeError) {
           const status = codeError instanceof ProviderError ? codeError.status : 0;
-          if (status === 429 || (status > 0 && status < 500)) throw codeError;
-          const fallback = await runTextModel(codeMessages, 3000);
+          if ((status > 0 && status < 500 && status !== 429) || status === 401 || status === 403) throw codeError;
+          const fallback = await runTextModel(codeMessages, 3000, {
+            primaryModel: CODE_FALLBACK_MODEL,
+            secondaryModel: CODE_MODEL
+          });
           return json({
             ok: true,
             reply: fallback.text,
