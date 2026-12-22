@@ -5577,7 +5577,7 @@ function ensureFlowPageStyles() {
       background: rgba(58, 14, 32, 0.88);
     }
 
-    /* 2. Dark-matter liquid "flow" empty-state wordmark */
+    /* 2. Misty-inspired Gradient Blurred Chromatic "flow" empty-state wordmark */
     .flow-empty-state {
       position: absolute;
       z-index: 5;
@@ -5586,45 +5586,225 @@ function ensureFlowPageStyles() {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 18px;
       padding: 20px 20px 18vh;
       text-align: center;
       pointer-events: none;
     }
-    .flow-empty-wordmark.is-dark-matter {
+    .flow-empty-wordmark.is-misty {
       position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       margin: 0;
-      padding: 0;
+      padding: 18px 34px;
       background: none !important;
       background-image: none !important;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: clamp(82px, 12.2vw, 152px);
+      font-weight: 900;
+      font-style: italic;
+      line-height: 0.92;
+      letter-spacing: 0.01em;
+      text-transform: lowercase;
+      isolation: isolate;
+      animation: flowMistyFloat 5.6s ease-in-out infinite;
+    }
+    .flow-misty-backdrop {
+      position: absolute;
+      inset: -28% -22%;
+      z-index: 0;
+      border-radius: 50%;
+      background:
+        radial-gradient(ellipse 36% 48% at 22% 52%, rgba(250, 204, 21, 0.34), transparent 72%),
+        radial-gradient(ellipse 38% 50% at 38% 64%, rgba(236, 72, 153, 0.34), transparent 70%),
+        radial-gradient(ellipse 40% 52% at 54% 48%, rgba(139, 92, 246, 0.32), transparent 72%),
+        radial-gradient(ellipse 38% 46% at 68% 40%, rgba(34, 211, 238, 0.30), transparent 70%),
+        radial-gradient(ellipse 32% 46% at 84% 50%, rgba(253, 224, 71, 0.28), transparent 70%);
+      filter: blur(28px);
+      opacity: 0.9;
+      pointer-events: none;
+      animation: flowMistyAuraPulse 6.4s ease-in-out infinite;
+    }
+    .flow-misty-stack {
+      position: relative;
+      z-index: 1;
+      display: inline-grid;
+      place-items: center;
+      transform: perspective(640px) rotateX(6deg) skewX(-6deg);
+    }
+    .flow-misty-layer {
+      grid-area: 1 / 1;
+      display: inline-flex;
+      align-items: baseline;
+      user-select: none;
+      white-space: nowrap;
+      pointer-events: none;
+      will-change: transform, opacity, filter;
+    }
+    .flow-misty-ch {
+      display: inline-block;
+      transform-origin: center 70%;
+    }
+    .flow-misty-ch:nth-child(1) { --ch-y: 3px; --ch-r: -1.4deg; --ch-d: 0s; margin-right: 0.055em; }
+    .flow-misty-ch:nth-child(2) { --ch-y: -3px; --ch-r: -0.6deg; --ch-d: -0.9s; margin-right: 0.015em; }
+    .flow-misty-ch:nth-child(3) { --ch-y: 4px; --ch-r: 0.8deg; --ch-d: -1.8s; margin-right: 0.01em; }
+    .flow-misty-ch:nth-child(4) { --ch-y: -3px; --ch-r: 1.8deg; --ch-d: -2.7s; }
+
+    /* Chromatic blurred ghost layers mimicking optical RGB/CMY dispersion */
+    .flow-misty-layer.is-magenta {
+      color: #f43f8e;
+      filter: blur(8px);
+      opacity: 0.88;
+      mix-blend-mode: screen;
+      animation: flowMistyMagenta 4.8s ease-in-out infinite;
+    }
+    .flow-misty-layer.is-violet {
+      color: #7c3aed;
+      filter: blur(11px);
+      opacity: 0.86;
+      mix-blend-mode: screen;
+      animation: flowMistyViolet 5.8s ease-in-out infinite;
+    }
+    .flow-misty-layer.is-cyan {
+      color: #22d3ee;
+      filter: blur(7px);
+      opacity: 0.9;
+      mix-blend-mode: screen;
+      animation: flowMistyCyan 4.4s ease-in-out infinite;
+    }
+    .flow-misty-layer.is-gold {
+      color: #fde047;
+      filter: blur(12px);
+      opacity: 0.72;
+      mix-blend-mode: screen;
+      animation: flowMistyGold 6.2s ease-in-out infinite;
+    }
+    /* Soft crisp blurred chromatic halo hugging the letters */
+    .flow-misty-layer.is-edge {
       color: transparent;
-      font-size: 0;
-      line-height: 0;
-      filter: drop-shadow(0 18px 34px rgba(2, 6, 23, 0.62)) drop-shadow(0 0 26px rgba(99, 102, 241, 0.20));
-      animation: flowWordmarkFloat 4.8s ease-in-out infinite;
+      text-shadow:
+        -6px 4px 12px rgba(244, 63, 142, 0.95),
+        -3px 7px 14px rgba(124, 58, 237, 0.92),
+        5px -3px 12px rgba(34, 211, 238, 0.95),
+        8px 2px 16px rgba(253, 224, 71, 0.78),
+        0 0 28px rgba(255, 255, 255, 0.65);
+      filter: blur(1.4px);
+      animation: flowMistyEdgeGlow 3.9s ease-in-out infinite;
     }
-    .flow-liquid-svg {
-      display: block;
-      width: clamp(290px, 42vw, 520px);
-      height: auto;
-      overflow: visible;
+    /* Main luminous flowing misty core */
+    .flow-misty-layer.is-core {
+      position: relative;
+      z-index: 4;
     }
-    .flow-liquid-drip-layer {
-      transform-origin: center top;
-      animation: flowDarkMatterDrip 6.2s ease-in-out infinite;
+    .flow-misty-layer.is-core .flow-misty-ch {
+      color: transparent;
+      background: linear-gradient(
+        110deg,
+        #fff7b2 0%,
+        #fffef8 18%,
+        #cffafe 36%,
+        #f5d0fe 54%,
+        #fef9c3 74%,
+        #e0f2fe 90%,
+        #fff7b2 100%
+      );
+      background-size: 260% 100%;
+      background-clip: text;
+      -webkit-background-clip: text;
+      filter:
+        blur(0.55px)
+        drop-shadow(-4px 3px 6px rgba(244, 63, 142, 0.78))
+        drop-shadow(4px -2px 6px rgba(34, 211, 238, 0.82))
+        drop-shadow(0 0 18px rgba(255, 254, 240, 0.62));
+      animation:
+        flowMistyLetterWave 4.6s ease-in-out infinite,
+        flowMistyCoreShift 5.2s linear infinite;
+      animation-delay: var(--ch-d), 0s;
     }
-    .flow-liquid-sheen-bar {
-      animation: flowDarkMatterSheen 5.4s linear infinite;
+    .flow-misty-layer:not(.is-core) .flow-misty-ch {
+      animation: flowMistyLetterWave 4.6s ease-in-out infinite;
+      animation-delay: var(--ch-d);
     }
-    @keyframes flowDarkMatterDrip {
-      0%, 100% { transform: translateY(0px) scaleY(1); }
-      50% { transform: translateY(5px) scaleY(1.035); }
+
+    /* Light mode adaptation: deepens chromatic prism so it pops brilliantly on light backgrounds */
+    html:not(.hmpg-dark-mode) .flow-misty-backdrop {
+      background:
+        radial-gradient(ellipse 38% 52% at 22% 52%, rgba(234, 179, 8, 0.28), transparent 72%),
+        radial-gradient(ellipse 40% 54% at 38% 64%, rgba(219, 39, 119, 0.28), transparent 70%),
+        radial-gradient(ellipse 44% 56% at 54% 48%, rgba(109, 40, 217, 0.26), transparent 72%),
+        radial-gradient(ellipse 40% 50% at 68% 40%, rgba(8, 145, 178, 0.28), transparent 70%),
+        radial-gradient(ellipse 36% 48% at 84% 50%, rgba(202, 138, 4, 0.24), transparent 70%);
+      opacity: 0.95;
     }
-    @keyframes flowDarkMatterSheen {
-      0% { transform: translateX(-160px); opacity: 0.18; }
-      50% { opacity: 0.48; }
-      100% { transform: translateX(480px); opacity: 0.18; }
+    html:not(.hmpg-dark-mode) .flow-misty-layer.is-magenta,
+    html:not(.hmpg-dark-mode) .flow-misty-layer.is-violet,
+    html:not(.hmpg-dark-mode) .flow-misty-layer.is-cyan,
+    html:not(.hmpg-dark-mode) .flow-misty-layer.is-gold {
+      mix-blend-mode: normal;
     }
+    html:not(.hmpg-dark-mode) .flow-misty-layer.is-magenta { color: #db2777; opacity: 0.72; }
+    html:not(.hmpg-dark-mode) .flow-misty-layer.is-violet { color: #6d28d9; opacity: 0.70; }
+    html:not(.hmpg-dark-mode) .flow-misty-layer.is-cyan { color: #0284c7; opacity: 0.76; }
+    html:not(.hmpg-dark-mode) .flow-misty-layer.is-gold { color: #eab308; opacity: 0.62; }
+    html:not(.hmpg-dark-mode) .flow-misty-layer.is-core .flow-misty-ch {
+      background: linear-gradient(
+        110deg,
+        #fffde7 0%,
+        #ffffff 22%,
+        #e0f2fe 44%,
+        #fae8ff 64%,
+        #fef9c3 82%,
+        #ffffff 100%
+      );
+      background-size: 260% 100%;
+      background-clip: text;
+      -webkit-background-clip: text;
+      -webkit-text-stroke: 1.4px rgba(15, 23, 42, 0.16);
+      filter:
+        blur(0.3px)
+        drop-shadow(-4px 4px 8px rgba(219, 39, 119, 0.52))
+        drop-shadow(4px -2px 8px rgba(2, 132, 199, 0.55))
+        drop-shadow(0 6px 18px rgba(15, 23, 42, 0.28));
+    }
+
+    @keyframes flowMistyFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-7px); }
+    }
+    @keyframes flowMistyLetterWave {
+      0%, 100% { transform: translateY(var(--ch-y)) rotate(var(--ch-r)) scale(1); }
+      50% { transform: translateY(calc(var(--ch-y) * -0.55)) rotate(calc(var(--ch-r) * 0.45)) scale(1.028); }
+    }
+    @keyframes flowMistyCoreShift {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 260% 50%; }
+    }
+    @keyframes flowMistyAuraPulse {
+      0%, 100% { transform: scale(1) translateX(-1%); opacity: 0.84; }
+      50% { transform: scale(1.09) translateX(2%); opacity: 1; }
+    }
+    @keyframes flowMistyMagenta {
+      0%, 100% { transform: translate(-11px, 7px); opacity: 0.82; }
+      50% { transform: translate(-15px, 11px); opacity: 0.98; }
+    }
+    @keyframes flowMistyViolet {
+      0%, 100% { transform: translate(-4px, 11px); opacity: 0.78; }
+      50% { transform: translate(2px, 14px); opacity: 0.95; }
+    }
+    @keyframes flowMistyCyan {
+      0%, 100% { transform: translate(8px, -4px); opacity: 0.84; }
+      50% { transform: translate(13px, -7px); opacity: 1; }
+    }
+    @keyframes flowMistyGold {
+      0%, 100% { transform: translate(-6px, -4px) scale(1.02); opacity: 0.65; }
+      50% { transform: translate(7px, 2px) scale(1.06); opacity: 0.85; }
+    }
+    @keyframes flowMistyEdgeGlow {
+      0%, 100% { opacity: 0.82; filter: blur(1.3px); }
+      50% { opacity: 1; filter: blur(2.1px); }
+    }
+
     .flow-sr-only {
       position: absolute;
       width: 1px;
@@ -5637,19 +5817,127 @@ function ensureFlowPageStyles() {
       border: 0;
     }
     .flow-empty-rotator {
-      margin-top: -12px;
+      margin-top: -2px;
       margin-bottom: 0;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      font-size: 11px;
+      font-weight: 600;
+      opacity: 0.88;
+      text-shadow: 0 2px 12px rgba(2, 6, 23, 0.55);
+    }
+    html:not(.hmpg-dark-mode) .flow-empty-rotator,
+    html:not(.hmpg-dark-mode) .flow-empty-rotator span {
+      color: rgba(248, 250, 252, 0.94) !important;
+      text-shadow: 0 2px 14px rgba(15, 23, 42, 0.78) !important;
     }
     @media (max-width: 640px) {
       .flow-empty-state {
         justify-content: flex-end;
         padding: 16px 14px 12vh;
+        gap: 14px;
       }
-      .flow-liquid-svg {
-        width: clamp(260px, 82vw, 390px);
+      .flow-empty-wordmark.is-misty {
+        font-size: clamp(72px, 23vw, 108px);
+        padding: 12px 18px;
       }
       .flow-empty-rotator {
-        margin-top: -8px;
+        font-size: 10px;
+        letter-spacing: 0.16em;
+      }
+    }
+
+    /* 2b. Frosted optical glass Back Button for Flow AI page */
+    .flow-ai-den-page .pg-back-btn {
+      position: relative !important;
+      overflow: hidden !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 48px !important;
+      min-width: 48px !important;
+      height: 46px !important;
+      padding: 0 !important;
+      border-radius: 16px !important;
+      border: 1px solid rgba(255, 255, 255, 0.28) !important;
+      background:
+        linear-gradient(145deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.06) 52%, rgba(255, 255, 255, 0.12) 100%) !important;
+      color: #f8fafc !important;
+      -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
+      backdrop-filter: blur(24px) saturate(190%) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.48),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+        inset 1px 0 0 rgba(255, 255, 255, 0.18),
+        0 10px 26px rgba(2, 6, 23, 0.36),
+        0 0 18px rgba(186, 230, 253, 0.14) !important;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease !important;
+      cursor: pointer;
+    }
+    .flow-ai-den-page .pg-back-btn::before {
+      content: "" !important;
+      position: absolute !important;
+      inset: 0 !important;
+      border-radius: inherit !important;
+      background: linear-gradient(125deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.06) 38%, rgba(56, 189, 248, 0.10) 70%, rgba(244, 114, 182, 0.10) 100%) !important;
+      opacity: 0.72 !important;
+      pointer-events: none !important;
+      transition: opacity 0.22s ease !important;
+    }
+    .flow-ai-den-page .pg-back-btn > i {
+      position: relative !important;
+      z-index: 1 !important;
+      font-size: 14px !important;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+    .flow-ai-den-page .pg-back-btn:hover {
+      transform: translateY(-1px) !important;
+      border-color: rgba(255, 255, 255, 0.56) !important;
+      background:
+        linear-gradient(145deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.10) 55%, rgba(186, 230, 253, 0.18) 100%) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.72),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.14),
+        0 14px 32px rgba(2, 6, 23, 0.42),
+        0 0 24px rgba(125, 211, 252, 0.32) !important;
+    }
+    .flow-ai-den-page .pg-back-btn:hover::before {
+      opacity: 1 !important;
+    }
+    .flow-ai-den-page .pg-back-btn:hover > i {
+      transform: translateX(-2px) !important;
+    }
+    .flow-ai-den-page .pg-back-btn:active {
+      transform: scale(0.94) !important;
+    }
+    html:not(.hmpg-dark-mode) .flow-ai-den-page .pg-back-btn {
+      color: #0f172a !important;
+      border-color: rgba(255, 255, 255, 0.88) !important;
+      background:
+        linear-gradient(145deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.34) 55%, rgba(224, 242, 254, 0.46) 100%) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.96),
+        inset 0 -1px 0 rgba(148, 163, 184, 0.22),
+        0 10px 26px rgba(15, 23, 42, 0.14),
+        0 0 18px rgba(255, 255, 255, 0.55) !important;
+    }
+    html:not(.hmpg-dark-mode) .flow-ai-den-page .pg-back-btn:hover {
+      background:
+        linear-gradient(145deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.52) 55%, rgba(224, 242, 254, 0.62) 100%) !important;
+      box-shadow:
+        inset 0 1px 0 #ffffff,
+        0 12px 30px rgba(15, 23, 42, 0.18),
+        0 0 22px rgba(56, 189, 248, 0.24) !important;
+    }
+    @media (max-width: 640px) {
+      .flow-ai-den-page .pg-back-btn {
+        width: 40px !important;
+        min-width: 40px !important;
+        height: 40px !important;
+        border-radius: 13px !important;
+      }
+      .flow-ai-den-page .pg-back-btn > i {
+        font-size: 12.5px !important;
       }
     }
 
@@ -6178,7 +6466,6 @@ function ensureFlowPageStyles() {
     .flow-code-cable .flow-cable-sheath { stroke: rgba(103, 232, 249, 0.34) !important; stroke-width: 7 !important; }
     .flow-code-cable .flow-cable-core { stroke: url(#flow-code-wire-gradient) !important; stroke-width: 2.6 !important; opacity: 1 !important; }
     .flow-code-cable .flow-cable-stream { stroke: #e0f2fe !important; stroke-width: 2 !important; opacity: 0.86 !important; animation: flowCableDataStream 1.15s linear infinite !important; }
-    html:not(.hmpg-dark-mode) .flow-liquid-svg .dm-word-top { fill: url(#dm-letter-fill-light); stroke: rgba(255, 255, 255, 0.72); stroke-width: 2.2; paint-order: stroke fill; }
 
     /* 8. Inline Weather Trigger Card in Chat */
     .flow-weather-trigger {
@@ -6746,98 +7033,17 @@ export const devShawnChatRoute = {
         <section class="pg-section flow-chat-section">
           <div class="flow-chat-layout">
             <div class="flow-empty-state" id="flow-empty-state" aria-hidden="false">
-              <h2 class="flow-empty-wordmark is-dark-matter">
+              <h2 class="flow-empty-wordmark is-misty">
                 <span class="flow-sr-only">flow</span>
-                <svg class="flow-liquid-svg" viewBox="0 0 540 318" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                  <defs>
-                    <!-- Dark-mode luminous chrome fading seamlessly into dark obsidian -->
-                    <linearGradient id="dm-letter-fill" x1="270" y1="28" x2="270" y2="146" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stop-color="#ffffff"/>
-                      <stop offset="46%" stop-color="#e5e7eb"/>
-                      <stop offset="72%" stop-color="#64748b"/>
-                      <stop offset="92%" stop-color="#1e1b4b"/>
-                      <stop offset="100%" stop-color="#05050a"/>
-                    </linearGradient>
-                    <!-- Light-mode sculpted obsidian liquid chrome -->
-                    <linearGradient id="dm-letter-fill-light" x1="270" y1="28" x2="270" y2="148" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stop-color="#1e293b"/>
-                      <stop offset="52%" stop-color="#0f172a"/>
-                      <stop offset="82%" stop-color="#1e1b4b"/>
-                      <stop offset="100%" stop-color="#05050a"/>
-                    </linearGradient>
-                    <!-- Glossy obsidian dark-matter body -->
-                    <linearGradient id="dm-body" x1="270" y1="88" x2="270" y2="300" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stop-color="#181230"/>
-                      <stop offset="22%" stop-color="#0d0920"/>
-                      <stop offset="58%" stop-color="#05050b"/>
-                      <stop offset="100%" stop-color="#010104"/>
-                    </linearGradient>
-                    <!-- Deep liquid violet-indigo internal currents -->
-                    <linearGradient id="dm-swirl-indigo" x1="110" y1="100" x2="430" y2="290" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stop-color="#94a3b8" stop-opacity="0.72"/>
-                      <stop offset="22%" stop-color="#6366f1" stop-opacity="0.88"/>
-                      <stop offset="58%" stop-color="#312e81" stop-opacity="0.92"/>
-                      <stop offset="100%" stop-color="#09081a" stop-opacity="0.2"/>
-                    </linearGradient>
-                    <!-- Warm subtle iridescent deep-violet rim -->
-                    <linearGradient id="dm-swirl-violet" x1="410" y1="98" x2="150" y2="278" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stop-color="#e0e7ff" stop-opacity="0.75"/>
-                      <stop offset="28%" stop-color="#7c3aed" stop-opacity="0.72"/>
-                      <stop offset="72%" stop-color="#1e1b4b" stop-opacity="0.88"/>
-                      <stop offset="100%" stop-color="#030308" stop-opacity="0.1"/>
-                    </linearGradient>
-                    <!-- Glossy mercury highlight filaments -->
-                    <linearGradient id="dm-specular" x1="270" y1="96" x2="270" y2="262" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92"/>
-                      <stop offset="28%" stop-color="#bae6fd" stop-opacity="0.58"/>
-                      <stop offset="65%" stop-color="#6366f1" stop-opacity="0.28"/>
-                      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
-                    </linearGradient>
-                    <filter id="dm-aura" x="-18%" y="-18%" width="136%" height="145%">
-                      <feGaussianBlur stdDeviation="8" result="blur"/>
-                      <feMerge>
-                        <feMergeNode in="blur"/>
-                        <feMergeNode in="SourceGraphic"/>
-                      </feMerge>
-                    </filter>
-                    <filter id="dm-soft-shadow" x="-20%" y="-15%" width="140%" height="145%">
-                      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#02030a" flood-opacity="0.65"/>
-                    </filter>
-                  </defs>
-
-                  <!-- Smooth glossy dark-matter liquid melting down from the exact stems of f, l, o, w -->
-                  <g class="flow-liquid-drip-layer" filter="url(#dm-soft-shadow)">
-                    <!-- Wide sweeping dark-matter silhouette (smooth Bezier curves, zero pixel noise) -->
-                    <path d="M126 112 C121 154, 108 192, 118 228 C124 249, 146 250, 152 224 C158 198, 154 166, 174 152 C192 140, 190 194, 186 238 C182 272, 210 284, 222 246 C234 210, 228 164, 248 150 C266 138, 258 206, 264 252 C270 296, 300 302, 310 258 C320 214, 316 172, 336 156 C356 140, 348 196, 356 236 C362 268, 386 270, 396 236 C406 200, 402 162, 422 144 C438 130, 444 176, 438 208 C434 232, 452 238, 458 208 C464 176, 458 128, 440 104 L414 104 C400 124, 378 124, 366 106 L342 106 C328 126, 294 128, 280 106 L248 106 C232 126, 210 124, 198 104 L178 104 C164 122, 148 122, 138 104 Z" fill="url(#dm-body)"/>
-
-                    <!-- Flowing indigo/silver liquid current ribbons inside the obsidian mass -->
-                    <path d="M128 112 C122 152, 118 194, 128 228 C134 246, 146 242, 148 218 C150 184, 144 148, 162 122 C154 114, 138 112, 128 112 Z" fill="url(#dm-swirl-indigo)" opacity="0.72"/>
-                    <path d="M194 110 C206 156, 188 206, 200 250 C206 268, 218 260, 222 232 C226 196, 212 154, 232 118 C222 112, 204 110, 194 110 Z" fill="url(#dm-swirl-indigo)" opacity="0.82"/>
-                    <path d="M266 116 C284 164, 260 218, 276 268 C282 288, 298 282, 304 248 C310 212, 290 162, 314 122 C300 116, 280 116, 266 116 Z" fill="url(#dm-swirl-violet)" opacity="0.86"/>
-                    <path d="M352 116 C366 158, 350 204, 366 242 C372 258, 386 250, 390 222 C394 188, 380 150, 400 118 C386 114, 366 116, 352 116 Z" fill="url(#dm-swirl-indigo)" opacity="0.76"/>
-                    <path d="M416 112 C426 146, 424 182, 434 212 C440 228, 450 222, 452 198 C454 168, 444 134, 434 110 Z" fill="url(#dm-swirl-violet)" opacity="0.68"/>
-
-                    <!-- Crisp glossy liquid mercury specular edges curving downward -->
-                    <path d="M134 112 C128 152, 134 186, 130 220" stroke="url(#dm-specular)" stroke-width="4.2" stroke-linecap="round"/>
-                    <path d="M202 112 C210 156, 198 202, 206 246" stroke="url(#dm-specular)" stroke-width="5.2" stroke-linecap="round"/>
-                    <path d="M280 118 C294 166, 274 216, 286 266" stroke="url(#dm-specular)" stroke-width="6" stroke-linecap="round"/>
-                    <path d="M366 118 C374 158, 364 196, 374 234" stroke="url(#dm-specular)" stroke-width="4.6" stroke-linecap="round"/>
-                    <path d="M430 114 C438 148, 434 176, 442 204" stroke="url(#dm-specular)" stroke-width="3.6" stroke-linecap="round"/>
-
-                    <!-- Detached glossy dark-matter droplets falling underneath -->
-                    <path d="M133 256 C133 256, 126 268, 126 273 C126 278, 129 282, 133 282 C137 282, 140 278, 140 273 C140 268, 133 256, 133 256 Z" fill="url(#dm-body)"/>
-                    <circle cx="131.5" cy="272.5" r="2.1" fill="#c7d2fe" opacity="0.65"/>
-                    <path d="M287 288 C287 288, 281 298, 281 303 C281 307, 283.6 310, 287 310 C290.4 310, 293 307, 293 303 C293 298, 287 288, 287 288 Z" fill="url(#dm-body)"/>
-                    <circle cx="285.5" cy="302.5" r="1.8" fill="#e0e7ff" opacity="0.72"/>
-                    <path d="M377 268 C377 268, 372 276, 372 280 C372 283.5, 374.2 286, 377 286 C379.8 286, 382 283.5, 382 280 C382 276, 377 268, 377 268 Z" fill="url(#dm-body)"/>
-                    <circle cx="375.8" cy="279.5" r="1.4" fill="#c4b5fd" opacity="0.7"/>
-                  </g>
-
-                  <!-- Soft liquid weld shadow merging the baseline into the melt -->
-                  <text x="270" y="130" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-weight="900" font-size="152" letter-spacing="-5.5" fill="#120c2c" opacity="0.92">flow</text>
-                  <!-- Crisp luminous sculpted "flow" letterforms on top -->
-                  <text class="dm-word-top" x="270" y="122" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-weight="900" font-size="152" letter-spacing="-5.5" fill="url(#dm-letter-fill)" filter="url(#dm-aura)">flow</text>
-                </svg>
+                <span class="flow-misty-backdrop" aria-hidden="true"></span>
+                <span class="flow-misty-stack" aria-hidden="true">
+                  <span class="flow-misty-layer is-gold"><span class="flow-misty-ch">f</span><span class="flow-misty-ch">l</span><span class="flow-misty-ch">o</span><span class="flow-misty-ch">w</span></span>
+                  <span class="flow-misty-layer is-magenta"><span class="flow-misty-ch">f</span><span class="flow-misty-ch">l</span><span class="flow-misty-ch">o</span><span class="flow-misty-ch">w</span></span>
+                  <span class="flow-misty-layer is-violet"><span class="flow-misty-ch">f</span><span class="flow-misty-ch">l</span><span class="flow-misty-ch">o</span><span class="flow-misty-ch">w</span></span>
+                  <span class="flow-misty-layer is-cyan"><span class="flow-misty-ch">f</span><span class="flow-misty-ch">l</span><span class="flow-misty-ch">o</span><span class="flow-misty-ch">w</span></span>
+                  <span class="flow-misty-layer is-edge"><span class="flow-misty-ch">f</span><span class="flow-misty-ch">l</span><span class="flow-misty-ch">o</span><span class="flow-misty-ch">w</span></span>
+                  <span class="flow-misty-layer is-core"><span class="flow-misty-ch">f</span><span class="flow-misty-ch">l</span><span class="flow-misty-ch">o</span><span class="flow-misty-ch">w</span></span>
+                </span>
               </h2>
               <div class="flow-empty-rotator" aria-live="polite">
                 <span>I want an app</span>
