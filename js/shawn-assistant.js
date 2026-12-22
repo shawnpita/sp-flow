@@ -1158,6 +1158,120 @@ export async function requestFlowArtifact({
   emitProgress({ stage: "complete", completed: partPlan.length, total: partPlan.length, label: "Deliverable ready", files: type === "website" ? toWebsiteFiles(partPlan) : [] });
   return artifact;
 }
+/**
+ * Ask Flow to repair failed website checks in-place.
+ * The existing project is retained and only up to two affected source files are regenerated per repair pass.
+ */
+export async function repairFlowWebsite({
+  artifact, diagnostics, prompt = "", conversationId = "", onProgress = () => {}, signal = undefined
+} = {}) {
+  const current = normalizeFlowArtifact(artifact);
+  if (current.type !== "website") throw new Error("Only website deliverables can be repaired by this workflow.");
+  const failures = (Array.isArray(diagnostics?.checks) ? diagnostics.checks : [])
+    .filter((item) => item && item.severity === "error")
+    .slice(0, 24);
+  if (!failures.length) return current;
+  if (signal?.aborted) throw signal.reason || new DOMException("Website repair cancelled.", "AbortError");
+
+  const client = await db();
+  const activeSession = await getFlowSession(client);
+  if (!activeSession?.access_token) throw new Error("Sign in to your member account before asking Flow to repair a website.");
+
+  const files = current.files.map((file) => ({ ...file }));
+  const byPath = new Map(files.map((file) => [file.path.toLowerCase(), file]));
+  const sourceFiles = files.filter((file) => /\\.(?:js|mjs|jsx|ts|tsx)$/i.test(file.path));
+  const fallbackSource = sourceFiles.find((file) => /(?:app|main|index|App)\\.(?:js|mjs|jsx|ts|tsx)$/i.test(file.path)) || sourceFiles[0];
+  const targets = new Map();
+  for (const failure of failures) {
+    let path = String(failure.file || "").trim().replace(/^\\/+/, "");
+    if (path && !byPath.has(path.toLowerCase())) {
+      const basename = path.split(/[\\/]/).pop()?.toLowerCase();
+      const match = files.find((file) => file.path.toLowerCase().endsWith("/" + basename) || file.path.toLowerCase() === basename);
+      path = match?.path || "";
+    }
+    if (!path && fallbackSource) path = fallbackSource.path;
+    if (!path && byPath.has("index.html")) path = "index.html";
+    if (!path || !byPath.has(path.toLowerCase())) continue;
+    const key = path.toLowerCase();
+    const bucket = targets.get(key) || { path, diagnostics: [] };
+    bucket.diagnostics.push(
+      (failure.code ? failure.code + ": " : "") +
+      (failure.file ? failure.file + " — " : "") +
+      String(failure.message || "A website verification failed.").slice(0, 500)
+    );
+    targets.set(key, bucket);
+  }
+
+  if (!targets.size) {
+    throw new Error("Flow could not map the failed checks to an existing source file. Review the diagnostic report and edit the project files directly.");
+  }
+
+  const outline = {
+    type: "website",
+    title: current.title,
+    summary: current.summary,
+    designSystem: String(current.designSystem || ""),
+    runtime: current.runtime || (files.some((file) => /\\.jsx$/i.test(file.path)) ? "react-sandpack" : "static"),
+    features: Array.isArray(current.features) ? current.features : [],
+    acceptanceTests: Array.isArray(current.acceptanceTests) ? current.acceptanceTests : [],
+    files: files.map((file) => ({
+      path: file.path,
+      role: "Existing project source file; preserve its current responsibilities.",
+      requirements: []
+    }))
+  };
+  const repairPrompt = String(prompt || "Repair the generated website so its reported verification failures are resolved. Preserve the requested features and design.");
+  let repaired = 0;
+  for (const target of [...targets.values()].slice(0, 2)) {
+    if (signal?.aborted) throw signal.reason || new DOMException("Website repair cancelled.", "AbortError");
+    const file = byPath.get(target.path.toLowerCase());
+    if (!file) continue;
+    onProgress({ stage: "repairing", file: file.path, completed: repaired, total: Math.min(2, targets.size), label: "Repairing " + file.path });
+    const planFile = outline.files.find((entry) => entry.path === file.path) || {};
+    const result = await requestFlowArtifactStage({
+      client,
+      activeSession,
+      artifactType: "website",
+      artifactStage: "part",
+      prompt: repairPrompt,
+      messages: [{ role: "user", content: repairPrompt.slice(0, 2200) }],
+      appContext: null,
+      researchContext: "",
+      researchSources: current.sources || [],
+      linkedContext: "This is a targeted repair pass on an existing SP-Flow website project. Preserve the original project goals and working functionality.",
+      thinkingSettings: { deepThink: true, flowState: true, innovate: false, webResearch: false },
+      outline,
+      partSpec: {
+        path: file.path,
+        language: file.language,
+        role: planFile.role || "Existing generated source file",
+        requirements: planFile.requirements || [],
+        existingContent: file.content,
+        repairDiagnostics: target.diagnostics
+      },
+      signal,
+      onTextDelta: () => {}
+    });
+    const replacement = result?.part?.file;
+    if (!replacement?.content) throw new Error("Flow returned no repaired source for " + file.path + ".");
+    file.content = replacement.content;
+    file.language = replacement.language || file.language;
+    repaired += 1;
+  }
+
+  if (!repaired) throw new Error("No source files were repaired.");
+  const updated = normalizeFlowArtifact({
+    ...current,
+    files,
+    validation: [
+      ...(Array.isArray(current.validation) ? current.validation : []),
+      "Flow repair pass updated " + repaired + " source file(s). Run checks again to verify the result."
+    ].slice(-12)
+  });
+  onProgress({ stage: "repair-complete", completed: repaired, total: repaired, label: "Repair pass complete · run website checks again" });
+  return updated;
+}
+
 /** Honest local-only guidance shown when a member has no authenticated cloud session. */
 export function buildLocalMemberFlowReply(query, context = {}, decision = null, attachedChats = []) {
   const resolved = decision || buildShawnDecision(query, context);
@@ -7368,6 +7482,24 @@ export const devShawnChatRoute = {
           processingStatus.hidden = false;
           processingStatus.textContent = message;
         }
+      }, async (report, currentArtifact) => {
+        const lastUserPrompt = [...(Array.isArray(chat.messages) ? chat.messages : [])]
+          .reverse().find((message) => message?.role === "user")?.content || currentArtifact.title;
+        const repaired = await repairFlowWebsite({
+          artifact: currentArtifact,
+          diagnostics: report,
+          prompt: lastUserPrompt,
+          conversationId: chat.id,
+          onProgress: (progress) => {
+            if (processingStatus) {
+              processingStatus.hidden = false;
+              processingStatus.textContent = progress.label || "Repairing website";
+            }
+          }
+        });
+        await saveFlowArtifact(chat.id, repaired);
+        artifactByConversation.set(chat.id, repaired);
+        return repaired;
       });
       artifactViewport.hidden = false;
       scheduleCableSync();
