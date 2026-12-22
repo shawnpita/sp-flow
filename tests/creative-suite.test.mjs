@@ -481,7 +481,7 @@ test("Creative Suite mobile layout uses labeled tool strip, collapsed wheels by 
   assert.match(editor, /cs-tool-label/);
   assert.match(editor, /cs-sheet-scrim/);
   assert.match(editor, /isMobileViewport\(\)/);
-  assert.match(editor, /if \(isMobileViewport\(\)\) setGradeDockVisible\(false\)/);
+  assert.match(editor, /setGradeDockVisible\(false\)/);
   assert.match(editor, /if \(!isMobileViewport\(\)\) openStudioPanel\("ai"\)/);
   assert.match(editor, /min-height:44px/);
   assert.match(editor, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)!important/);

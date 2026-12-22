@@ -31,60 +31,84 @@ body {
   touch-action: pan-y pinch-zoom;
   transition: background-color 0.35s ease, color 0.35s ease;
 }
-/* App-wide luminous glass scrollbar (matches Flow AI) */
+/* Hide scrollbars cleanly where not needed while preserving smooth scrolling */
+html, body, .pg-page, .hmpg-menu-inner, .hmpg-search-results,
+.pg-profile, .pg-profile-side, .pg-ws-stack, .pg-ws-tools-deck,
+.cs-toolbar, .cs-topbar, .cs-top-actions, .cs-inspector-launchers, .cs-grade-presets,
+.cs-suggestions, .shawn-chat-suggestions, .flow-chat-tabs {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html::-webkit-scrollbar, body::-webkit-scrollbar,
+.pg-page::-webkit-scrollbar, .hmpg-menu-inner::-webkit-scrollbar, .hmpg-search-results::-webkit-scrollbar,
+.pg-profile::-webkit-scrollbar, .pg-profile-side::-webkit-scrollbar,
+.pg-ws-stack::-webkit-scrollbar, .pg-ws-tools-deck::-webkit-scrollbar,
+.cs-toolbar::-webkit-scrollbar, .cs-topbar::-webkit-scrollbar, .cs-top-actions::-webkit-scrollbar,
+.cs-inspector-launchers::-webkit-scrollbar, .cs-grade-presets::-webkit-scrollbar,
+.cs-suggestions::-webkit-scrollbar, .shawn-chat-suggestions::-webkit-scrollbar, .flow-chat-tabs::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+/* Keep subtle thin luminous scrollbars only inside long content/code/log viewports */
 @media (min-width: 641px) {
-  html, body, .pg-page, .hmpg-search-results, .hmpg-menu-inner,
   .flow-ai-den-page .flow-chat-section,
   .flow-ai-den-page .flow-chat-log,
-  .flow-ai-den-page .flow-chat-tabs,
   .flow-ai-den-page .flow-research-results,
-  .flow-ai-den-page .flow-code-tabs,
   .flow-ai-den-page .flow-code-content,
   .flow-ai-den-page .flow-code-pre,
   .flow-ai-den-page .flow-execution-log,
   .flow-ai-den-page .flow-linked-list,
-  .flow-ai-den-page .flow-history-list {
+  .flow-ai-den-page .flow-history-list,
+  .cs-floating-body,
+  .cs-grade-dock {
     scrollbar-width: thin;
-    scrollbar-color: rgba(103,232,249,.38) rgba(148,163,184,.055);
+    scrollbar-color: rgba(139, 92, 246, .42) rgba(148, 163, 184, .05);
   }
-  *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+  .flow-ai-den-page .flow-chat-section::-webkit-scrollbar,
+  .flow-ai-den-page .flow-chat-log::-webkit-scrollbar,
+  .flow-ai-den-page .flow-research-results::-webkit-scrollbar,
+  .flow-ai-den-page .flow-code-content::-webkit-scrollbar,
+  .flow-ai-den-page .flow-code-pre::-webkit-scrollbar,
+  .flow-ai-den-page .flow-execution-log::-webkit-scrollbar,
+  .flow-ai-den-page .flow-linked-list::-webkit-scrollbar,
+  .flow-ai-den-page .flow-history-list::-webkit-scrollbar,
+  .cs-floating-body::-webkit-scrollbar,
+  .cs-grade-dock::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
     background: transparent;
   }
-  *::-webkit-scrollbar-track {
-    margin: 3px;
+  .flow-ai-den-page .flow-chat-section::-webkit-scrollbar-thumb,
+  .flow-ai-den-page .flow-chat-log::-webkit-scrollbar-thumb,
+  .flow-ai-den-page .flow-research-results::-webkit-scrollbar-thumb,
+  .flow-ai-den-page .flow-code-content::-webkit-scrollbar-thumb,
+  .flow-ai-den-page .flow-code-pre::-webkit-scrollbar-thumb,
+  .flow-ai-den-page .flow-execution-log::-webkit-scrollbar-thumb,
+  .flow-ai-den-page .flow-linked-list::-webkit-scrollbar-thumb,
+  .flow-ai-den-page .flow-history-list::-webkit-scrollbar-thumb,
+  .cs-floating-body::-webkit-scrollbar-thumb,
+  .cs-grade-dock::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    background: rgba(148,163,184,.055);
-  }
-  *::-webkit-scrollbar-thumb {
-    min-height: 28px;
-    border: 2px solid transparent;
-    border-radius: 999px;
-    background: linear-gradient(180deg, rgba(103,232,249,.52), rgba(56,189,248,.30) 58%, rgba(163,230,53,.24)) padding-box;
-    background-clip: padding-box;
-    transition: background .2s ease, opacity .2s ease;
-  }
-  *::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(180deg, rgba(103,232,249,.82), rgba(56,189,248,.58) 58%, rgba(163,230,53,.48)) padding-box;
-  }
-  *::-webkit-scrollbar-corner {
-    background: transparent;
+    background: linear-gradient(180deg, rgba(139, 92, 246, .55), rgba(103, 232, 249, .38));
   }
 }
 @media (max-width: 640px) {
   *::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
-    background: transparent;
+    width: 0;
+    height: 0;
+    display: none;
   }
-  *::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: linear-gradient(180deg, rgba(103,232,249,.44), rgba(56,189,248,.24) 60%, rgba(163,230,53,.18));
+  * {
+    scrollbar-width: none;
   }
-  *::-webkit-scrollbar-track {
-    background: transparent;
-  }
+}
+/* Prevent browser/trackpad/mobile back-forward swiping inside active tool room pages */
+html.pg-studio-lock,
+body.pg-studio-lock,
+body.pg-studio-lock .pg-page {
+  overscroll-behavior: none !important;
+  overscroll-behavior-x: none !important;
 }
 .hmpg-dark-mode body { background-image: radial-gradient(circle at 14% 8%, rgba(56,189,248,0.085), transparent 44%), radial-gradient(circle at 86% 20%, rgba(168,85,247,0.07), transparent 42%); }
 input, textarea, select { font-size: max(16px, 1rem); touch-action: manipulation; }

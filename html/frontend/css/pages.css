@@ -5245,3 +5245,74 @@ html.hmpg-dark-mode .exp-orbs-btn-learn:hover,
   .pg-head-label { font-size: 10.5px; }
 }
 
+/* Tool Room / Studio Workspace Pro Framing & Anti-Swipe Lock */
+.pg-page:has(#pg-ws-stack) {
+  overscroll-behavior: none !important;
+  overscroll-behavior-x: none !important;
+  scrollbar-width: none !important;
+}
+.pg-page:has(#pg-ws-stack)::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+}
+@media (min-width: 1024px) {
+  .pg-page:has(.cs-editor),
+  .pg-page:has(#pg-ws-stack) {
+    padding-left: 96px !important;
+  }
+  .pg-page:has(.cs-editor) .pg-inner,
+  .pg-page:has(#pg-ws-stack) .pg-inner {
+    max-width: 1480px !important;
+    width: 100% !important;
+  }
+}
+.pg-page:has(.cs-editor) .pg-ws-stack-card {
+  padding: 10px !important;
+  border-radius: 20px !important;
+  background: #11121a !important;
+  border: 1px solid rgba(139, 92, 246, 0.22) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52) !important;
+  color: #e8ecf8 !important;
+}
+.pg-page:has(.cs-editor) .pg-ws-stack-head strong {
+  color: #f1f5f9 !important;
+}
+.pg-page:has(.cs-editor) .pg-ws-stack-head small,
+.pg-page:has(.cs-editor) .pg-ws-out-note {
+  color: #94a3b8 !important;
+}
+.pg-page:has(.cs-editor) .pg-ws-remove-btn {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+.pg-page:has(.cs-editor) .pg-attach-bar,
+.hmpg-dark-mode .pg-attach-bar {
+  background: #161822 !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(139, 92, 246, 0.22) !important;
+}
+.pg-page:has(.cs-editor) .pg-attach-bar select,
+.pg-page:has(.cs-editor) .pg-attach-bar .pg-select-sm,
+.hmpg-dark-mode .pg-attach-bar select,
+.hmpg-dark-mode .pg-attach-bar .pg-select-sm {
+  background: #10121a !important;
+  color: #f1f5f9 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+.pg-page:has(.cs-editor) .pg-attach-bar select option,
+.hmpg-dark-mode .pg-attach-bar select option {
+  background: #141621 !important;
+  color: #f1f5f9 !important;
+}
+@media (max-width: 780px) {
+  .pg-page:has(.cs-editor) {
+    padding: 10px 8px 116px !important;
+  }
+  .pg-page:has(.cs-editor) .pg-ws-stack-card {
+    padding: 4px !important;
+    border-radius: 16px !important;
+  }
+}
+
+

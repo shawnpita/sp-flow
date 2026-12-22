@@ -30,8 +30,34 @@ let currentRoute = "home";
 let currentParams = {};
 let busy = false;
 let popping = false;
+let explicitNavAllowed = false;
 let pendingNavigation = null;
 let homeScrollY = 0;
+
+const isToolRoomRoute = (name = "") => name === "room/workspace" || name === "audio-studio";
+const syncStudioLock = (name = currentRoute) => {
+  const locked = isToolRoomRoute(name);
+  document.documentElement.classList.toggle("pg-studio-lock", locked);
+  document.body.classList.toggle("pg-studio-lock", locked);
+};
+
+// Prevent iOS/Android left/right edge-swipe back/forward gestures inside tool room pages
+let edgeSwipeBlocked = false;
+document.addEventListener("touchstart", (e) => {
+  edgeSwipeBlocked = false;
+  if (!isToolRoomRoute(currentRoute) || e.touches.length !== 1) return;
+  const x = e.touches[0].clientX;
+  const w = window.innerWidth || document.documentElement.clientWidth || 390;
+  if (x <= 26 || x >= w - 26) {
+    edgeSwipeBlocked = true;
+  }
+}, { passive: true, capture: true });
+document.addEventListener("touchmove", (e) => {
+  if (!edgeSwipeBlocked || !isToolRoomRoute(currentRoute)) return;
+  if (e.cancelable) e.preventDefault();
+}, { passive: false, capture: true });
+document.addEventListener("touchend", () => { edgeSwipeBlocked = false; }, { passive: true, capture: true });
+document.addEventListener("touchcancel", () => { edgeSwipeBlocked = false; }, { passive: true, capture: true });
 
 entryOrderMap.set(currentEntryId, 0);
 
@@ -445,13 +471,18 @@ export function back() {
   if (historyStack.length > 0) {
     const prev = historyStack.pop();
     popping = true;
+    explicitNavAllowed = true;
     history.replaceState({ spEntryId: prev.entryId, route: prev.name, params: prev.params }, "", buildHash(prev.name, prev.params));
     navigate(prev.name, prev.params, { direction: "back", pushHistory: false, entryId: prev.entryId }).finally(() => {
       popping = false;
+      explicitNavAllowed = false;
     });
     return;
   }
-  navigate(currentRoute.includes("/") ? currentRoute.split("/")[0] : "home", {}, { direction: "back" });
+  explicitNavAllowed = true;
+  navigate(currentRoute.includes("/") ? currentRoute.split("/")[0] : "home", {}, { direction: "back" }).finally(() => {
+    explicitNavAllowed = false;
+  });
 }
 
 export function rerenderCurrentPage() {
@@ -473,7 +504,10 @@ registerBuiltInRoutes(registerRoute);
 links.forEach((a) => a.addEventListener("click", (e) => {
   e.preventDefault();
   const tab = a.dataset.page || "home";
-  navigate(tab, {}, { triggerEl: a, direction: currentRoute.startsWith(`${tab}/`) ? "back" : "forward" });
+  explicitNavAllowed = true;
+  navigate(tab, {}, { triggerEl: a, direction: currentRoute.startsWith(`${tab}/`) ? "back" : "forward" }).finally(() => {
+    explicitNavAllowed = false;
+  });
 }));
 
 document.addEventListener("click", (e) => {
@@ -482,11 +516,25 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   if (document.getElementById("hmpg-menu")?.classList.contains("hmpg-menu-open")) window.toggleMenu?.();
   const [name, qs = ""] = t.dataset.go.split("?");
-  navigate(name, Object.fromEntries(new URLSearchParams(qs).entries()), { triggerEl: t });
+  explicitNavAllowed = true;
+  navigate(name, Object.fromEntries(new URLSearchParams(qs).entries()), { triggerEl: t }).finally(() => {
+    explicitNavAllowed = false;
+  });
 });
 
 addEventListener("popstate", (e) => {
   const parsed = parseHash(location.hash);
+  // Block accidental browser/trackpad/mobile back-forward swipes inside tool room pages.
+  // Only explicit clicks on provided nav bars or back buttons may leave the project.
+  if (isToolRoomRoute(currentRoute) && !explicitNavAllowed) {
+    const curKey = buildRouteCacheKey(currentRoute, currentParams);
+    const nextKey = buildRouteCacheKey(parsed.name, parsed.params);
+    if (curKey !== nextKey) {
+      history.pushState({ spEntryId: currentEntryId, route: currentRoute, params: currentParams }, "", buildHash(currentRoute, currentParams));
+      try { window.spToast?.("Use the navigation bar to leave your project"); } catch { /* ignore */ }
+      return;
+    }
+  }
   let targetEntryId = Number(e.state?.spEntryId || 0);
   let direction = "back";
 
@@ -520,6 +568,11 @@ addEventListener("hashchange", () => {
   const currentKey = buildRouteCacheKey(currentRoute, currentParams);
   const targetKey = buildRouteCacheKey(parsed.name, parsed.params);
   if (currentKey === targetKey) return;
+  if (isToolRoomRoute(currentRoute) && !explicitNavAllowed) {
+    history.replaceState({ spEntryId: currentEntryId, route: currentRoute, params: currentParams }, "", buildHash(currentRoute, currentParams));
+    try { window.spToast?.("Use the navigation bar to leave your project"); } catch { /* ignore */ }
+    return;
+  }
   navigate(parsed.name, parsed.params, { force: true, pushHistory: false });
 });
 
@@ -545,6 +598,22 @@ if (initialGate.route !== "home") {
     document.documentElement.classList.add("pg-open-lock");
   }
 }
+syncStudioLock(currentRoute);
+
+// Keep pg-studio-lock synced whenever route changes via navigate()
+window.addEventListener("hashchange", () => syncStudioLock(parseHash(location.hash).name));
+const _origPushState = history.pushState.bind(history);
+history.pushState = function (...args) {
+  const res = _origPushState(...args);
+  syncStudioLock(parseHash(location.hash).name);
+  return res;
+};
+const _origReplaceState = history.replaceState.bind(history);
+history.replaceState = function (...args) {
+  const res = _origReplaceState(...args);
+  syncStudioLock(parseHash(location.hash).name);
+  return res;
+};
 
 ["sp:data-changed", "sp:projects-changed", "sp:profile-changed", "sp:pouches-changed", "sp:saved-changed"].forEach((evt) => {
   window.addEventListener(evt, (e) => {
