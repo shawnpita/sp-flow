@@ -14,18 +14,19 @@ import {
   extractSseTextDelta,
   formatSseEvent
 } from "./model-router.ts";
+import { normalizeModelSetting } from "./model-config.js";
 
 const APP_ORIGIN = "https://shawnpita.github.io";
 const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const CLOUDFLARE_ACCOUNT_ID = Deno.env.get("CLOUDFLARE_ACCOUNT_ID") || "";
 const CLOUDFLARE_API_TOKEN = Deno.env.get("CLOUDFLARE_API_TOKEN") || "";
-const MODEL = Deno.env.get("SP_FLOW_AI_MODEL") || "@cf/google/gemma-4-26b-a4b-it";
-const FALLBACK_MODEL = Deno.env.get("SP_FLOW_FALLBACK_MODEL") || "@cf/qwen/qwen3.8-27b";
-const CODE_MODEL = Deno.env.get("SP_FLOW_CODE_MODEL") || "@cf/qwen/qwen3.8-27b";
-const CODE_FALLBACK_MODEL = Deno.env.get("SP_FLOW_CODE_FALLBACK_MODEL") || "@cf/google/gemma-4-26b-a4b-it";
+const MODEL = normalizeModelSetting("SP_FLOW_AI_MODEL", Deno.env.get("SP_FLOW_AI_MODEL"), "@cf/google/gemma-4-26b-a4b-it");
+const FALLBACK_MODEL = normalizeModelSetting("SP_FLOW_FALLBACK_MODEL", Deno.env.get("SP_FLOW_FALLBACK_MODEL"), "@cf/qwen/qwen3.8-27b");
+const CODE_MODEL = normalizeModelSetting("SP_FLOW_CODE_MODEL", Deno.env.get("SP_FLOW_CODE_MODEL"), "@cf/qwen/qwen3.8-27b");
+const CODE_FALLBACK_MODEL = normalizeModelSetting("SP_FLOW_CODE_FALLBACK_MODEL", Deno.env.get("SP_FLOW_CODE_FALLBACK_MODEL"), "@cf/google/gemma-4-26b-a4b-it");
 const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY") || "";
-const GROQ_MODEL = Deno.env.get("SP_FLOW_GROQ_MODEL") || "openai/gpt-oss-120b";
+const GROQ_MODEL = normalizeModelSetting("SP_FLOW_GROQ_MODEL", Deno.env.get("SP_FLOW_GROQ_MODEL"), "openai/gpt-oss-120b");
 const CODE_EXTENSIONS = new Set([".js", ".mjs", ".ts", ".tsx", ".jsx", ".css", ".html", ".json", ".sql", ".py", ".sh", ".yml", ".yaml"]);
 const ADMIN_EMAILS = (Deno.env.get("SP_FLOW_ADMIN_EMAILS") || "")
   .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
@@ -334,7 +335,8 @@ async function consumeModelStream(
   maxChars: number,
   onDelta: (piece: string) => void,
   externalSignal?: AbortSignal,
-  timeoutMs = 48_000
+  timeoutMs = 48_000,
+  reasoningEffort?: "low" | "medium" | "xhigh"
 ): Promise<string> {
   const controller = new AbortController();
   const abortFromCaller = () => controller.abort(externalSignal?.reason || new DOMException("Request cancelled.", "AbortError"));
@@ -353,7 +355,8 @@ async function consumeModelStream(
         messages,
         max_tokens: maxTokens,
         temperature,
-        stream: true
+        stream: true,
+        ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {})
       }),
       signal: controller.signal
     });
@@ -1785,13 +1788,17 @@ async function runArtifactStage(
             onTextDelta(delta);
           },
           signal,
-          60_000
+          60_000,
+          candidate.model.includes("qwen3.8-27b") ? "medium" : undefined
         );
       } else {
         const result = record(await callCloudflare(candidate.model, {
           messages,
           max_tokens: maxTokens,
-          temperature
+          temperature,
+          ...(candidate.model.includes("qwen3.8-27b")
+            ? { reasoning_effort: stage === "outline" ? "low" : "medium" }
+            : {})
         }, "application/json", signal));
         textValue = extractModelText(result, 32_000);
       }
